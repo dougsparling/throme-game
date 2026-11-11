@@ -271,7 +271,8 @@ class Character:
             self.frame(LEGS_PASS, a, swap=True, attacking=True),
             self.frame(LEGS_JUMP, a, attacking=True),
         ]
-        frames += [self.frame(legs, arm) for legs, arm in extra]
+        # Extras are (legs, arm), or (legs, arm, True) for one with the attack arm out.
+        frames += [self.frame(e[0], e[1], attacking=len(e) > 2 and e[2]) for e in extra]
         sheet = Image(16 * len(frames), 32)
         for i, f in enumerate(frames):
             sheet.blit(f, i * 16, 0)
@@ -573,6 +574,32 @@ def judas_rifle_slung(frame, pal):
 
 JUDAS = Character(JUDAS_PAL, JUDAS_HEAD, JUDAS_TORSO, behind=judas_rifle_slung,
                   attack_arm=ARM_RIFLE, behind_when_attacking=False)
+
+# Clinging to a wall, which is behind him (to the left as drawn): knees drawn
+# up in front, both boots planted flat against the wall, one above the other,
+# and a hand reaching back to it.
+LEGS_CLING = [
+    "...KPPPPPPPK....",
+    "...KPPPPPPPPK...",
+    "..KKKpPPPPPPPK..",
+    "..KooKpPPPPPPPK.",
+    "..KooKKKKPPPPPK.",
+    "..KKKK..KPPPPK..",
+    ".......KPPPPK...",
+    "......KPPPKK....",
+    "..KKKKPPPK......",
+    "..KOOOPPK.......",
+    "..KOOOKK........",
+    "..KKKK..........",
+]
+assert all(len(row) == 16 for row in LEGS_CLING)
+# The hand reaching down and back to the wall.
+ARM_WALL = ARM_BACK + [(4, 15, "K"), (3, 16, "K"), (5, 14, "K"), (6, 13, "K")]
+
+
+def judas_sheet():
+    return JUDAS.sheet(extra=[(LEGS_CLING, ARM_WALL),                 # 12 clinging to a wall
+                              (LEGS_CLING, ARM_RIFLE, True)])         # 13 the same, rifle levelled
 
 
 # --------------------------------------------------------------------------
@@ -911,6 +938,47 @@ def insect_sheet():
     sheet = Image(16, 7)
     sheet.blit(insect_frame(True), 0, 0)
     sheet.blit(insect_frame(False), 8, 0)
+    return sheet
+
+
+def drone_frame(lit):
+    """A security drone, 10x10: a small metal orb with a black bar round its
+    middle, sensors on top and a pair of emitters underneath (chapter 3
+    notes). `lit` is the emitters charged, just before it fires."""
+    img = Image(10, 10)
+    ellipse(img, 4.5, 4.5, 3.6, 3.6, rgb("9aa0aa"))
+    for x, y in ((3, 2), (4, 2), (3, 3)):
+        img.set(x, y, rgb("d8dce4"))                # where the light catches it
+    img.rect(1, 4, 8, 2, rgb("16121f"))             # the bar
+    img.set(6, 4, rgb("ff5a3c"))                    # its eye, in the bar
+    img.rect(4, 0, 2, 1, rgb("5a606a"))             # sensors
+    img.set(2, 1, rgb("5a606a"))
+    emitter = rgb("d8f8ff") if lit else rgb("3a7a9a")
+    img.rect(2, 8, 2, 1, emitter)
+    img.rect(6, 8, 2, 1, emitter)
+    img = outlined(img, rgb("16121f"))
+    if lit:
+        img.set(2, 9, rgb("7ae8ff"))
+        img.set(7, 9, rgb("7ae8ff"))
+    return img
+
+
+def drone_patrol_sprite():
+    """A group of drones seen from above, for the Molunis map: three orbs
+    flying in a wedge, nose up. 16x16."""
+    img = Image(16, 16)
+    for cx, cy in ((7.5, 4.5), (3.5, 10.5), (11.5, 10.5)):
+        ellipse(img, cx, cy, 2.6, 2.6, rgb("9aa0aa"))
+        img.set(int(cx - 1), int(cy - 1), rgb("d8dce4"))
+        img.rect(int(cx - 2), int(cy), 5, 1, rgb("16121f"))
+        img.set(int(cx), int(cy), rgb("ff5a3c"))
+    return outlined(img, rgb("16121f"))
+
+
+def drone_sheet():
+    sheet = Image(20, 10)
+    sheet.blit(drone_frame(False), 0, 0)
+    sheet.blit(drone_frame(True), 10, 0)
     return sheet
 
 
@@ -1484,6 +1552,308 @@ TILES = [tile_street, tile_ground, tile_slab, tile_wall, tile_window,
          tile_dirt, tile_dirt_deep, tile_crater, tile_rock, tile_tree_trunk, tile_tree_top,
          tile_station_roof, tile_pillar, tile_pump, tile_kiosk, tile_kiosk_window,
          tile_kiosk_door, tile_sign, tile_sign_pole]
+
+
+# --------------------------------------------------------------------------
+# The Molunis concourse. Not a ruin: a terminal that has been kept spotless
+# for a thousand years. White stone, glass from floor to ceiling, light
+# strips overhead. The posters, the banner with the red-bordered yellow
+# circle and the runes nobody can read are from the chapter 3 notes; the
+# ships climbing to the stars are Doug's brief. The glass tiles are mostly
+# clear, so the red land outside (drawn by the game) shows through them.
+# --------------------------------------------------------------------------
+
+HALL_WHITE, HALL_LIT, HALL_SHADE, HALL_DEEP = rgb("d8d4c8"), rgb("f4f2ea"), rgb("a8a498"), rgb("7a7870")
+
+
+def scrawl(t, rng, x, y, w, colour):
+    """A line of writing nobody can read: glyphs three pixels wide and three
+    high, each a few strokes."""
+    for gx in range(x, x + w - 2, 4):
+        for px, py in ((0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2), (1, 1)):
+            if rng.random() < 0.5:
+                t.set(gx + px, y + py, colour)
+
+
+def tile_hall_floor(rng):
+    """Polished white stone, bright enough to show the ceiling lights."""
+    t = Image(16, 16, HALL_WHITE)
+    t.rect(0, 0, 16, 1, rgb("ffffff"))
+    t.rect(0, 1, 16, 1, HALL_LIT)
+    t.rect(0, 15, 16, 1, HALL_SHADE)
+    t.rect(15, 2, 1, 14, HALL_SHADE)              # the joint between slabs
+    for x, y, n in ((2, 5, 5), (9, 9, 4)):        # the sheen
+        for i in range(n):
+            t.set(x + i, y - i // 2, HALL_LIT)
+    return t
+
+
+def tile_hall_base(rng):
+    t = Image(16, 16, HALL_SHADE)
+    t.rect(0, 0, 16, 1, HALL_DEEP)
+    t.rect(7, 1, 1, 15, HALL_DEEP)
+    return t
+
+
+def tile_hall_ceiling(rng):
+    t = Image(16, 16, HALL_WHITE)
+    t.rect(0, 14, 16, 1, HALL_SHADE)
+    t.rect(0, 15, 16, 1, HALL_DEEP)
+    t.rect(0, 0, 1, 14, HALL_SHADE)
+    return t
+
+
+def tile_hall_light(rng):
+    """A ceiling panel with a light strip let into its underside. Still lit."""
+    t = tile_hall_ceiling(rng)
+    t.rect(2, 12, 12, 2, rgb("d8f8ff"))
+    t.rect(2, 14, 12, 2, rgb("ffffff"))
+    return t
+
+
+def tile_glass(rng):
+    """A pane of the outer wall: clear, with the faintest tint and a glint."""
+    t = Image(16, 16, rgb("a8d8e8", 10))
+    for i in range(3):
+        t.set(4 + i, 9 - i, rgb("ffffff", 34))
+    return t
+
+
+def tile_mullion(rng):
+    """Glass, with the white upright that holds two panes."""
+    t = tile_glass(rng)
+    t.rect(6, 0, 4, 16, HALL_WHITE)
+    t.rect(6, 0, 1, 16, HALL_LIT)
+    t.rect(9, 0, 1, 16, HALL_SHADE)
+    return t
+
+
+def tile_transom(rng):
+    """Glass, with the rail that crosses the panes."""
+    t = tile_glass(rng)
+    t.rect(0, 6, 16, 3, HALL_WHITE)
+    t.rect(0, 6, 16, 1, HALL_LIT)
+    t.rect(0, 8, 16, 1, HALL_SHADE)
+    return t
+
+
+def tile_hall_wall(rng):
+    """A stretch of white wall between the windows."""
+    t = Image(16, 16, HALL_WHITE)
+    t.rect(0, 0, 1, 16, HALL_LIT)
+    t.rect(15, 0, 1, 16, HALL_SHADE)
+    return t
+
+
+def poster(rng, draw):
+    """A poster 16x32 on the white wall, as its top and bottom tiles. `draw`
+    paints the picture on a 12x20 image; a block of runes goes under it."""
+    full = Image(16, 32, HALL_WHITE)
+    full.rect(0, 0, 1, 32, HALL_LIT)
+    full.rect(15, 0, 1, 32, HALL_SHADE)
+    full.rect(1, 2, 14, 28, rgb("2a2622"))        # the frame
+    art = Image(12, 20)
+    draw(art, rng)
+    full.blit(art, 2, 3)
+    full.rect(2, 23, 12, 6, rgb("e8e0c8"))
+    scrawl(full, rng, 3, 24, 11, rgb("3a3a52"))
+    full.rect(3, 28, 7, 1, rgb("9a2a22"))
+    top, bottom = Image(16, 16), Image(16, 16)
+    for y in range(16):
+        for x in range(16):
+            top.set(x, y, full.get(x, y))
+            bottom.set(x, y, full.get(x, y + 16))
+    return top, bottom
+
+
+def art_ascent(art, rng):
+    """One ship climbing out of a red world toward the stars, on a column of fire."""
+    art.rect(0, 0, 12, 20, rgb("0a1030"))
+    for _ in range(9):
+        art.set(rng.randrange(12), rng.randrange(11), rgb("ffffff"))
+    ellipse(art, 5.5, 23, 9, 6, rgb("a83a24"))                # the world it leaves
+    for y in range(8, 18):                                    # the fire under it
+        art.set(5, y, rgb("ffd060"))
+        art.set(6, y, rgb("ff8a2a") if y > 10 else rgb("ffd060"))
+    for x, y in ((5, 2), (6, 2), (5, 3), (6, 3), (5, 4), (6, 4), (5, 5), (6, 5), (5, 6), (6, 6), (4, 6), (7, 6), (4, 7), (7, 7)):
+        art.set(x, y, rgb("e8ecf4"))
+    art.set(5, 1, rgb("e8ecf4"))
+    art.set(6, 4, rgb("5ad8ff"))
+
+
+def art_fleet(art, rng):
+    """Long, sleek ships rising together against the stars, with an eye
+    watching from behind them (chapter 3 notes, the hallway posters)."""
+    art.rect(0, 0, 12, 20, rgb("101028"))
+    for _ in range(10):
+        art.set(rng.randrange(12), rng.randrange(20), rgb("c8d0ff"))
+    ellipse(art, 5.5, 4, 4.5, 2.5, rgb("e8d890"))             # the eye
+    ellipse(art, 5.5, 4, 1.6, 1.6, rgb("16121f"))
+    for x0, y0 in ((1, 16), (5, 13), (8, 17)):                # three ships, nose up and to the right
+        for i in range(5):
+            art.set(x0 + i // 2, y0 - i, rgb("e8ecf4"))
+        art.set(x0 - 1, y0 + 1, rgb("ff8a2a"))
+        art.set(x0 - 1, y0 + 2, rgb("ffd060"))
+
+
+def tile_poster_ascent_top(rng): return poster(rng, art_ascent)[0]
+def tile_poster_ascent_bottom(rng): return poster(rng, art_ascent)[1]
+def tile_poster_fleet_top(rng): return poster(rng, art_fleet)[0]
+def tile_poster_fleet_bottom(rng): return poster(rng, art_fleet)[1]
+
+
+def banner(rng, bottom):
+    """A banner hung from the ceiling in front of the glass: blue, with the
+    red-bordered yellow circle, and runes along its top and bottom."""
+    t = tile_glass(rng)
+    t.rect(2, 0, 12, 16, rgb("24409a"))
+    t.rect(2, 0, 1, 16, rgb("3a5ac0"))
+    t.rect(13, 0, 1, 16, rgb("182c6a"))
+    if not bottom:
+        t.rect(2, 0, 12, 1, HALL_DEEP)                        # the rail it hangs from
+        scrawl(t, rng, 3, 2, 11, rgb("c8d0ff"))
+        ellipse(t, 7.5, 15.5, 4.6, 4.6, rgb("c8322c"))
+        ellipse(t, 7.5, 15.5, 3.2, 3.2, rgb("ffd040"))
+    else:
+        ellipse(t, 7.5, -0.5, 4.6, 4.6, rgb("c8322c"))
+        ellipse(t, 7.5, -0.5, 3.2, 3.2, rgb("ffd040"))
+        scrawl(t, rng, 3, 7, 11, rgb("c8d0ff"))
+        for x in range(2, 14):                                # a swallow-tailed end
+            cut = 3 - abs(x - 7.5) // 2
+            for y in range(16 - int(cut), 16):
+                t.set(x, y, tile_glass(rng).get(x, y))
+    return t
+
+
+def tile_banner_top(rng): return banner(rng, False)
+def tile_banner_bottom(rng): return banner(rng, True)
+
+
+def hall_sign(rng, right):
+    """Half of a sign hung from the ceiling: a dark board two tiles wide,
+    lit runes on it and an arrow at its right end."""
+    t = tile_glass(rng)
+    t.rect(7 if not right else 8, 0, 1, 4, HALL_DEEP)         # a hanger
+    t.rect(0 if right else 1, 4, 15, 9, rgb("1a2030"))
+    t.rect(0 if right else 1, 4, 15, 1, rgb("3a4660"))
+    scrawl(t, rng, 2, 6, 10 if right else 13, rgb("7ae8ff"))
+    scrawl(t, rng, 2, 10, 7 if right else 13, rgb("5a90b0"))
+    if right:
+        for i in range(3):
+            t.rect(10 + i, 6 + i, 1, 5 - 2 * i, rgb("ffd040"))
+    return t
+
+
+def tile_hall_sign_left(rng): return hall_sign(rng, False)
+def tile_hall_sign_right(rng): return hall_sign(rng, True)
+
+
+def tile_hall_block(rng):
+    """A block of the same white stone: plinths, steps and counters."""
+    t = Image(16, 16, HALL_WHITE)
+    t.rect(0, 0, 16, 1, rgb("ffffff"))
+    t.rect(0, 0, 1, 16, HALL_LIT)
+    t.rect(15, 0, 1, 16, HALL_SHADE)
+    t.rect(0, 15, 16, 1, HALL_SHADE)
+    t.rect(3, 4, 10, 1, HALL_LIT)
+    return t
+
+
+def tile_glass_ledge(rng):
+    """A walkway of thick glass on a steel edge. Solid."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 6, rgb("a8d8e8", 120))
+    t.rect(0, 0, 16, 1, rgb("ffffff"))
+    t.rect(0, 1, 16, 1, rgb("d8f8ff", 200))
+    t.rect(0, 5, 16, 1, rgb("5a7078"))
+    t.rect(0, 6, 16, 1, rgb("2a3a40"))
+    t.set(4, 3, rgb("ffffff", 160))
+    t.set(11, 2, rgb("ffffff", 160))
+    return t
+
+
+def tile_hall_bench(rng):
+    """Metal furniture: a bench of brushed steel. Solid, like a crate."""
+    t = Image(16, 16)
+    t.rect(0, 5, 16, 4, rgb("9aa0aa"))
+    t.rect(0, 5, 16, 1, rgb("d8dce4"))
+    t.rect(0, 8, 16, 1, rgb("5a606a"))
+    for x in (1, 13):
+        t.rect(x, 9, 2, 7, rgb("6a707a"))
+        t.rect(x, 9, 1, 7, rgb("8a909a"))
+    t.rect(0, 0, 2, 5, rgb("7a808a"))                         # an arm rest
+    return t
+
+
+def tile_shutter(rng):
+    """One of the closed gates along the inner wall: heavy horizontal plates
+    (chapter 3 notes)."""
+    t = Image(16, 16, rgb("6a707a"))
+    for y in (0, 4, 8, 12):
+        t.rect(0, y, 16, 1, rgb("9aa0aa"))
+        t.rect(0, y + 3, 16, 1, rgb("3a4048"))
+    t.rect(0, 0, 1, 16, rgb("3a4048"))
+    return t
+
+
+def tile_panel(rng):
+    """The panel beside a gate that asks for a crystal nobody has."""
+    t = tile_hall_wall(rng)
+    t.rect(5, 4, 6, 9, rgb("1a2030"))
+    t.rect(6, 5, 4, 3, rgb("7ae8ff"))
+    t.set(7, 10, rgb("ff5a3c"))
+    return t
+
+
+# The surface of Molunis, where a drone patrol catches the hauler: red sand,
+# rock, and the stumps of building work that stopped. Nothing grows.
+
+def tile_red_sand(rng):
+    t = Image(16, 16, rgb("a03c26"))
+    t.rect(0, 0, 16, 1, rgb("c85a38"))
+    t.rect(0, 1, 16, 1, rgb("b04a2e"))
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(2, 16), rgb("8a3220"))
+    for x0, y, n in ((2, 6, 5), (9, 11, 4)):                  # wind ripples
+        t.rect(x0, y, n, 1, rgb("b85034"))
+    return t
+
+
+def tile_red_sand_deep(rng):
+    t = Image(16, 16, rgb("7a2a1c"))
+    for _ in range(12):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("5e2016"))
+    return t
+
+
+def tile_red_rock(rng):
+    """A block of dark red rock. Solid: cover, and a step up."""
+    t = Image(16, 16, rgb("5e2218"))
+    t.rect(0, 0, 16, 2, rgb("8a3a28"))
+    t.rect(0, 0, 2, 16, rgb("74301f"))
+    t.rect(14, 2, 2, 14, rgb("3e140e"))
+    t.rect(2, 14, 12, 2, rgb("3e140e"))
+    for x, y, n in ((4, 5, 4), (8, 9, 5), (3, 11, 3)):        # cracks
+        t.rect(x, y, n, 1, rgb("3e140e"))
+    return t
+
+
+def tile_strut(rng):
+    """A steel upright left standing where something was going to be built."""
+    t = Image(16, 16)
+    t.rect(6, 0, 4, 16, rgb("6a707a"))
+    t.rect(6, 0, 1, 16, rgb("9aa0aa"))
+    t.rect(9, 0, 1, 16, rgb("3a4048"))
+    t.rect(3, 7, 10, 2, rgb("7a4a34"))                        # a rusted tie
+    return t
+
+
+TILES += [tile_hall_floor, tile_hall_base, tile_hall_ceiling, tile_hall_light,
+          tile_glass, tile_mullion, tile_transom, tile_hall_wall,
+          tile_poster_ascent_top, tile_poster_ascent_bottom, tile_poster_fleet_top, tile_poster_fleet_bottom,
+          tile_banner_top, tile_banner_bottom, tile_hall_sign_left, tile_hall_sign_right,
+          tile_hall_block, tile_glass_ledge, tile_hall_bench, tile_shutter, tile_panel,
+          tile_red_sand, tile_red_sand_deep, tile_red_rock, tile_strut]
 
 
 def tile_sheet():
@@ -2105,6 +2475,8 @@ def main():
     WOMAN.sheet().save(os.path.join(ROOT, "assets", "woman.png"))
     bear_sheet().save(os.path.join(ROOT, "assets", "bear.png"))
     insect_sheet().save(os.path.join(ROOT, "assets", "insect.png"))
+    drone_sheet().save(os.path.join(ROOT, "assets", "drone.png"))
+    drone_patrol_sprite().save(os.path.join(ROOT, "assets", "drone_patrol.png"))
     rat = rat_sheet()
     rat.save(os.path.join(ROOT, "assets", "rat.png"))
     sheets = {
@@ -2113,7 +2485,7 @@ def main():
         "malloc": MALLOC.sheet(),
         "atlas": ATLAS.sheet(),
         "michael": MICHAEL.sheet(),
-        "judas": JUDAS.sheet(),
+        "judas": judas_sheet(),
         "burke": BURKE.sheet(),
     }
     squishy_sheet().save(os.path.join(ROOT, "assets", "squishy.png"))

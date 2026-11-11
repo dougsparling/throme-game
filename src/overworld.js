@@ -218,7 +218,7 @@ export const THROME = {
 };
 
 // A world's map. `spec` is THROME or MOLUNIS; `sprites` has images for:
-// tiles, vehicle, and bike (if the world has bikes).
+// tiles, vehicle, and bike (what patrols it: a bike, or a group of drones).
 export class Overworld {
   constructor(spec, sprites) {
     this.spec = spec;
@@ -228,7 +228,10 @@ export class Overworld {
     this.tiles = new Uint8Array(this.width * this.height);
     // A city is not on the map, and cannot be entered, until the story reveals it.
     this.cities = spec.cities.map((c) => ({ ...c, cleared: false, revealed: !!c.alwaysShown }));
+    // What patrols this map: Protomac bikes on Throme, groups of drones on
+    // Molunis. Both are called bikes here. They go at `patrolSpeed`.
     this.bikes = [];
+    this.patrolSpeed = spec.patrolSpeed || BIKE_SPEED;
     this.tick = 0;
     this.gateOpen = false; // the story has opened the gate between the worlds
     this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
@@ -439,7 +442,7 @@ export class Overworld {
     if (b.state === 'patrol') { this.moveBike(b); return; }
     if (b.state === 'chase' && (--b.chase <= 0 || !canChase)) this.sendHome(b);
 
-    let left = BIKE_SPEED;
+    let left = this.patrolSpeed;
     while (left > 0) {
       if (b.route.length === 0) {
         if (b.state === 'return') { b.state = 'patrol'; return; }
@@ -508,7 +511,7 @@ export class Overworld {
 
   // On patrol: BIKE_SPEED pixels a tick along the loop, turning at each corner.
   moveBike(b) {
-    let left = BIKE_SPEED;
+    let left = this.patrolSpeed;
     while (left > 0) {
       const next = b.path[(b.seg + 1) % b.path.length];
       const dx = next.x - b.x, dy = next.y - b.y;

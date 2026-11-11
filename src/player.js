@@ -112,7 +112,9 @@ const PLATE_W = 20, PLATE_SPRITE_H = 5;
 
 // Frame indices in the character sheets, set by tools/gen_assets.py.
 export const FRAME_W = 16, FRAME_H = 32;
-const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5, RIDE = 12;
+const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
+const RIDE = 12;               // Jasper's sheet only: riding the plate
+const CLING = 12, CLING_ATTACK = 13; // Judas's sheet only: on a wall, and the same with the rifle levelled
 const ATTACK_OFFSET = 6;      // frames 6-11 repeat 0-5 with the attack arm out
 const STRIDE = 9;             // pixels travelled per walk frame
 
@@ -725,6 +727,7 @@ export class Player {
 
   frame() {
     if (this.mode === 'hover') return RIDE;
+    if (this.cling) return this.attacking() ? CLING_ATTACK : CLING;
     let f = IDLE;
     if (!this.onGround) f = AIR;
     else if (Math.abs(this.vx) > 0.3) f = WALK[Math.floor(this.walkDistance / STRIDE) % WALK.length];

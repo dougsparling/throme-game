@@ -1,4 +1,4 @@
-import { makeRng } from './level.js';
+import { TILE, makeRng } from './level.js';
 import { PLACES } from './text.js';
 
 // Molunis: the second overworld, beyond the gate in Saigon. The party
@@ -23,7 +23,8 @@ import { PLACES } from './text.js';
 //
 // The concourse is the only place on the map so far. It is Molunis's hub
 // (as the Village is Throme's): its menu has the roster and the gate back
-// to Saigon.
+// to Saigon. Inside it is the first area on Molunis, the hall that runs from
+// the gate to the Forge (level.js, buildConcourseHall).
 //
 // Tile ids match the column order of tiles_molunis.png in
 // tools/gen_assets.py (id = column + 1).
@@ -59,6 +60,10 @@ const DOOR = { x: 8, y: 19 };
 const CITIES = [
   // The hub of Molunis: the gate home is taken from its menu.
   { area: 'concourse', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, hub: true, gate: true, alwaysShown: true },
+  // The hall inside the concourse, from the gate to the Forge: an area, but
+  // not a place on the map. It is never shown; the party is dropped into it
+  // on arriving, and goes back in from the concourse's menu.
+  { area: 'hall', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, inside: true },
 ];
 
 // The parking tracks south of the concourse, as x positions; the haulers
@@ -93,6 +98,24 @@ const SCAFFOLDS = [[29, 29, 5, 1], [29, 30, 1, 2], [33, 30, 1, 2], [23, 3, 1, 4]
 const WRECKS = [[14, 23], [22, 22], [33, 17], [25, 36], [8, 33], [37, 9], [28, 21]];
 
 const ROCK_COUNT = 55;
+
+// Groups of security drones roam the sand, each round a fixed loop, as
+// [x0, y0, x1, y1] in tiles (the loop is the edge of that rectangle), with
+// how many ticks round it the group starts and whether it goes the other
+// way. They behave as the Protomac bikes do on Throme: a group that comes
+// within a tile of the hauler breaks off and chases it for a moment, and one
+// that catches it starts a fight on foot. The loops are kept clear of
+// everything solid. Invented for the game; the drones are from the notes.
+const PATROLS = [
+  { loop: [12, 21, 16, 27], start: 150 },
+  { loop: [14, 9, 21, 13], start: 0, reverse: true },
+  { loop: [20, 7, 31, 12], start: 200 },
+  { loop: [21, 16, 34, 23], start: 90, reverse: true },
+  { loop: [16, 30, 26, 35], start: 40 },
+];
+// A group flies at 1.45 pixels a tick against the hauler's 1: the same edge
+// a bike has over the Orion. Wait for a gap; do not race them.
+const PATROL_SPEED = 1.45;
 
 function buildMolunis(map) {
   const rand = makeRng(4207);
@@ -187,6 +210,16 @@ function buildMolunis(map) {
   for (const [k, mask] of links) map.set(k % W, Math.floor(k / W), M.TRACK + mask);
   for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.HAULER_DEAD);
 
+  // The drone patrols. Their loops stay clear of rocks.
+  for (const { loop: [x0, y0, x1, y1], start, reverse } of PATROLS) {
+    for (let x = x0; x <= x1; x++) { reserved.add(key(x, y0)); reserved.add(key(x, y1)); }
+    for (let y = y0; y <= y1; y++) { reserved.add(key(x0, y)); reserved.add(key(x1, y)); }
+    const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
+    const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
+    if (reverse) path.reverse();
+    map.addBike(path, start);
+  }
+
   // Rocks. One only goes where all eight tiles round it are open, so rocks
   // can never close off a path.
   for (let placed = 0, tries = 0; placed < ROCK_COUNT && tries < 4000; tries++) {
@@ -269,6 +302,7 @@ export const MOLUNIS = {
   cities: CITIES,
   start: START,
   speed: HAULER_SPEED,
+  patrolSpeed: PATROL_SPEED,
   solid: SOLID,
   ground: M.SAND,
   build: buildMolunis,

@@ -22,6 +22,9 @@ const MIX = {
   rifle: 0.7,
   hunterShot: 1,
   rack: 1.6,
+  charge: 0.6,
+  zap: 0.8,
+  pop: 1,
   launch: 2.5,
   grunt: 2.5,
   rush: 3.5,
@@ -194,6 +197,41 @@ const SOUNDS = {
     slide.connect(band).connect(decay(ctx, t + 0.03, 0.18, 0.1, 0.02)).connect(out);
     click(ctx, out, t + 0.16, 0.4, 2200);
     thump(ctx, out, t + 0.16, 0.2, 400, 200, 0.05);
+  },
+
+  // A drone's emitters charging: a short rising whine. The warning that it
+  // is about to fire.
+  charge(ctx, out, t) {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(900 * jitter(0.08), t);
+    o.frequency.exponentialRampToValueAtTime(2600, t + 0.36);
+    o.start(t);
+    o.stop(t + 0.4);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 0.3);
+    g.gain.linearRampToValueAtTime(0.0001, t + 0.4);
+    o.connect(g).connect(out);
+  },
+
+  // A drone firing: a bright electric snap falling away.
+  zap(ctx, out, t) {
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.setValueAtTime(2200 * jitter(0.1), t);
+    o.frequency.exponentialRampToValueAtTime(300, t + 0.12);
+    o.start(t);
+    o.stop(t + 0.14);
+    o.connect(filter(ctx, 'bandpass', 1800, 1.5)).connect(decay(ctx, t, 0.22, 0.13)).connect(out);
+    burst(ctx, out, t, 0.16, 'highpass', 4000, 0.05);
+  },
+
+  // A drone blowing up: a small sharp bang with a rattle of bits after it.
+  pop(ctx, out, t) {
+    thump(ctx, out, t, 0.5, 220, 60, 0.16);
+    burst(ctx, out, t, 0.4, 'bandpass', 1200 * jitter(0.15), 0.12, 0.8);
+    burst(ctx, out, t + 0.05, 0.18, 'highpass', 3000, 0.2);
   },
 
   // Michael's arrowhead: a high-tech launch. A rising whine with a warble in

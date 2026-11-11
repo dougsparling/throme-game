@@ -31,10 +31,12 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 //
 // Two of them run along the ground: the bear of the ruins and the giant rat
 // of the Saigon subway. Each charges whoever it notices, hops low obstacles,
-// will not run into a pit, and leaps at anyone hanging in the air above it.
+// or whoever hurts it, will not run into a pit, and leaps at anyone hanging
+// in the air above it.
 // After landing a hit it backs off for a moment, then comes again.
 // The bear is one heavy brute. Rats come in packs: quick and weak, each a
-// little faster or slower than the next so a pack strings out.
+// little faster or slower than the next so a pack strings out. A pack goes
+// all at once, as soon as any one of it comes on screen (see rousePacks).
 const RUNNERS = {
   bear: {
     w: 26, h: 16, spriteW: 30, spriteH: 20, hp: 28,
@@ -62,7 +64,7 @@ const RUNNERS = {
 };
 const BEAST_GRAVITY = 0.38;
 
-// Insects fly. They drift toward whoever they notice and every so often
+// Insects fly. They drift toward whoever they notice (or whoever hurts one) and every so often
 // dart at them. One sting each, then they pull back. They are what makes the
 // air unsafe for Jasper.
 const INSECT_W = 6, INSECT_H = 5, INSECT_SPRITE_W = 8, INSECT_SPRITE_H = 7;
@@ -71,10 +73,29 @@ const INSECT_W = 6, INSECT_H = 5, INSECT_SPRITE_W = 8, INSECT_SPRITE_H = 7;
 // the walls still use the body.
 const INSECT_HIT_PAD = 3;
 const INSECT_HP = 2;
-const INSECT_SPEED = 1.9, INSECT_DART = 3.6; // Jasper flies at 2.2: he can pull away, slowly
+// Jasper flies at 2.2. Even the dart is a little slower than that, so he can
+// always pull away from them, slowly.
+const INSECT_SPEED = 1.6, INSECT_DART = 2.0;
 const INSECT_NOTICE = 170;
 const INSECT_DART_EVERY = 95, INSECT_DART_TICKS = 16;
 const INSECT_DAMAGE = 1;
+
+// Security drones, on Molunis: small metal orbs that fly (chapter 3 notes,
+// which give them a zapper and have them blow up when they are destroyed).
+// A drone does not close in. It takes a place off to one side of whoever it
+// is after and a little above them, hangs there, and shoots: its emitters
+// light for DRONE_TELL ticks, then it fires at where its target is standing.
+// The bolt is slow enough to step out of. They come in swarms.
+const DRONE_W = 8, DRONE_H = 8, DRONE_SPRITE_W = 10, DRONE_SPRITE_H = 10;
+const DRONE_HIT_PAD = 2;
+const DRONE_HP = 3;
+const DRONE_SPEED = 1.5;
+const DRONE_NOTICE = 150;
+const DRONE_STANDOFF = 52, DRONE_HEIGHT = 26; // where it hangs: this far to the side of its target, and above them
+const DRONE_SPACING = 14;                     // how far apart the drones of a swarm hang
+const DRONE_FIRE_EVERY = 190, DRONE_TELL = 26;
+const DRONE_RANGE = 150;                      // it will not fire from further off than this
+const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
 // mouse (or after Burke, with no mouse) and clubs anything in reach. If he
@@ -117,7 +138,7 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, insect, squishy.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, insect, drone, squishy.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -131,12 +152,13 @@ export class World {
     this.crystalFound = 0; // pieces picked up and not yet counted; the game takes them from here
     this.detecting = false; // whoever is on screen can sense crystal (Thomas)
     this.tick = 0;
-    this.beasts = [];    // bears, rats and insects
+    this.beasts = [];    // bears, rats, insects and drones
+    this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
     this.cache = null;   // a crystal cache, if the level has one: { x, y, pieces, open }
     this.golem = null;   // Squishy, while Burke is on screen
     this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
     this.rescued = null; // set to who was just found; the game takes it from here
-    for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y);
+    for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack);
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
     for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
@@ -169,12 +191,16 @@ export class World {
   }
 
   // `x`, `y` is where its feet are (a bear) or where it hovers (an insect).
-  addBeast(kind, x, y) {
-    const common = { kind, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
+  // `pack` names the pack it belongs to, if it runs with one (see rousePacks).
+  addBeast(kind, x, y, pack = null) {
+    const common = { kind, pack, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
     const r = RUNNERS[kind];
     if (r) {
       const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
       this.beasts.push({ ...common, x, y: y - r.h, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, speed, onGround: false, stride: 0 });
+    } else if (kind === 'drone') {
+      const slot = this.beasts.filter((b) => b.kind === 'drone' && b.pack === pack).length; // its place in the swarm
+      this.beasts.push({ ...common, x, y, w: DRONE_W, h: DRONE_H, pad: DRONE_HIT_PAD, hp: DRONE_HP, maxHp: DRONE_HP, slot, timer: Math.floor(Math.random() * DRONE_FIRE_EVERY) });
     } else this.beasts.push({ ...common, x, y, w: INSECT_W, h: INSECT_H, pad: INSECT_HIT_PAD, hp: INSECT_HP, maxHp: INSECT_HP, phase: Math.random() * 6 });
   }
 
@@ -244,6 +270,9 @@ export class World {
     }
     hunter.hp -= dealt;
     hunter.hurtFlash = 5;
+    // An animal that is hurt comes for the party, however far off it was hit
+    // from: there is no picking one off from out of its sight.
+    if (hunter.kind && hunter.state === 'idle') this.rouse(hunter);
     this.spark(cx, cy, '#ff7a5a', 3);
     if (hunter.hp <= 0 && source === 'needle') this.wither(hunter);
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
@@ -295,7 +324,8 @@ export class World {
 
   // ---- simulation ---------------------------------------------------------
 
-  update(player) {
+  // `view` is the stretch of the level on screen, { x, w }.
+  update(player, view = null) {
     this.tick++;
     const level = this.level;
 
@@ -311,10 +341,21 @@ export class World {
     }
     this.hunters = this.hunters.filter((hunter) => hunter.hp > 0);
 
+    this.rousePacks(view);
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
-      if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]); else this.updateInsect(b, player);
+      if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
+      else if (b.kind === 'drone') this.updateDrone(b, player);
+      else this.updateInsect(b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
+      if (b.hp <= 0 && b.kind === 'drone') {
+        // A drone that is destroyed blows up. Only for show.
+        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+        this.spark(cx, cy, '#ffffff', 8);
+        this.spark(cx, cy, '#ffb040', 14);
+        this.spark(cx, cy, '#7ae8ff', 6);
+        sfx.play('pop');
+      }
     }
     this.beasts = this.beasts.filter((b) => b.hp > 0);
 
@@ -548,6 +589,32 @@ export class World {
     }
   }
 
+  // A pack goes together. As soon as one of its animals is on screen, has
+  // noticed the party or has been hurt, every one of them still waiting
+  // charges. So a pack is never seen standing about: the camera can look
+  // further ahead than any one animal notices. `view` is the stretch of the
+  // level on screen, { x, w }.
+  rousePacks(view) {
+    const roused = this.rousedPacks; // kept, so killing the one that was seen still brings the rest
+    for (const b of this.beasts) {
+      if (!b.pack || roused.has(b.pack)) continue;
+      const onScreen = view && b.x + b.w > view.x && b.x < view.x + view.w;
+      if (b.state !== 'idle' || b.hp < b.maxHp || onScreen) roused.add(b.pack);
+    }
+    for (const b of this.beasts) {
+      if (b.pack && b.state === 'idle' && roused.has(b.pack)) this.rouse(b);
+    }
+  }
+
+  // Set an animal or a drone that was waiting onto the party.
+  rouse(b) {
+    if (RUNNERS[b.kind]) b.state = 'charge';
+    else {
+      b.state = 'chase';
+      if (b.kind === 'insect') b.timer = Math.floor(Math.random() * INSECT_DART_EVERY);
+    }
+  }
+
   touches(b, player) {
     return !player.dead && b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y;
   }
@@ -592,6 +659,57 @@ export class World {
       b.timer = r.recover;
       this.spark(px, player.y + 12, '#ff7a5a', 6);
     }
+  }
+
+  updateDrone(b, player) {
+    const level = this.level;
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const dist = Math.hypot(px - cx, py - cy) || 1;
+
+    if (b.state === 'idle') {
+      // Hanging where it was posted, bobbing.
+      b.vx *= 0.9;
+      b.vy = Math.sin((this.tick + b.slot * 40) / 16) * 0.2;
+      if (dist < DRONE_NOTICE && !player.dead) this.rouse(b);
+    } else if (b.state === 'chase') {
+      // To its place: the side of the target it is already on, further out
+      // and higher for each drone of the swarm, so that they spread.
+      if (!b.side || Math.abs(cx - px) > DRONE_STANDOFF) b.side = cx < px ? -1 : 1;
+      const tx = px + b.side * (DRONE_STANDOFF + (b.slot % 3) * DRONE_SPACING);
+      const ty = py - DRONE_HEIGHT - (b.slot % 2) * DRONE_SPACING - Math.floor(b.slot / 3) * DRONE_SPACING;
+      const dx = tx - cx, dy = ty - cy, away = Math.hypot(dx, dy) || 1;
+      const speed = Math.min(DRONE_SPEED, away / 8); // easing in, so it settles
+      b.vx += ((dx / away) * speed - b.vx) * 0.1;
+      b.vy += ((dy / away) * speed + Math.sin((this.tick + b.slot * 40) / 16) * 0.15 - b.vy) * 0.1;
+      b.facing = px < cx ? -1 : 1;
+      if (++b.timer >= DRONE_FIRE_EVERY && dist < DRONE_RANGE && !player.dead) {
+        b.state = 'tell';
+        b.timer = 0;
+        sfx.play('charge');
+      }
+    } else if (b.state === 'tell') {
+      // Emitters lit: it holds still, then fires at where its target is now.
+      b.vx *= 0.8;
+      b.vy *= 0.8;
+      if (++b.timer >= DRONE_TELL) {
+        this.addShot({
+          kind: 'zap', hostile: true, damage: ZAP_DAMAGE,
+          x: cx, y: cy + 3,
+          vx: ((px - cx) / dist) * ZAP_SPEED, vy: ((py - (cy + 3)) / dist) * ZAP_SPEED,
+          life: ZAP_LIFE, color: '#7ae8ff',
+        });
+        sfx.play('zap');
+        b.state = 'chase';
+        b.timer = Math.floor(Math.random() * 40);
+      }
+    }
+
+    // They fly round walls, not through them.
+    b.x += b.vx;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.x -= b.vx; b.vx *= -0.4; }
+    b.y += b.vy;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
   }
 
   updateInsect(b, player) {
@@ -902,10 +1020,12 @@ export class World {
     for (const b of this.beasts) {
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
-      const sw = r ? r.spriteW : INSECT_SPRITE_W, sh = r ? r.spriteH : INSECT_SPRITE_H;
+      const drone = b.kind === 'drone';
+      const sw = r ? r.spriteW : drone ? DRONE_SPRITE_W : INSECT_SPRITE_W, sh = r ? r.spriteH : drone ? DRONE_SPRITE_H : INSECT_SPRITE_H;
       const x = Math.round(b.x - camX) - (sw - b.w) / 2, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > ctx.canvas.width + 40) continue;
-      const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0) : Math.floor(this.tick / 3) % 2;
+      const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
+        : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
       ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
@@ -945,6 +1065,14 @@ export class World {
         ctx.fillRect(Math.round(x - s.vx * 0.6) - 1, Math.round(y - s.vy * 0.6), 2, 1);
         ctx.fillStyle = s.color;
         ctx.fillRect(x - 1, y, 3, 1);
+      } else if (s.kind === 'zap') {
+        // A drone's bolt: a short bright dash along the way it flies.
+        ctx.fillStyle = '#2a6a9a';
+        ctx.fillRect(Math.round(x - s.vx * 1.6) - 1, Math.round(y - s.vy * 1.6) - 1, 3, 3);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(Math.round(x - s.vx * 0.8) - 1, Math.round(y - s.vy * 0.8) - 1, 3, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x - 1, y - 1, 2, 2);
       } else if (s.kind === 'bullet') {
         ctx.fillStyle = '#a02a20';
         ctx.fillRect(Math.round(x - s.vx) - 1, Math.round(y - s.vy) - 1, 2, 2);

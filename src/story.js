@@ -14,12 +14,14 @@
 //   village   where the Village is from this beat on, as [x, y] in map tiles
 //             (it is a convoy, and meets the party at a new place each time)
 //   startsIn  an area the party is dropped straight into when the pages end,
-//             instead of onto the map
+//             instead of onto the map (an area of the world the party is on
+//             by then: the hall is on Molunis)
 //   recruits  characters (by id) who join when the pages end: into the party
 //             if it has room, otherwise to wait at the Village. Judas and
 //             Burke will join this way at Molunis, which is not built yet.
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
-//   at        the objective: an area to clear, 'village' to report to Ryman,
+//   at        the objective: an area to clear ('hall' is inside the concourse
+//             on Molunis, and is entered from its menu), 'village' to report to Ryman,
 //             'gate' to go through the gate to Molunis, or null when there is
 //             nothing further
 //
@@ -38,7 +40,9 @@ const TRACK = [
   { id: 'cisguard', reveals: [], village: [45, 48], at: 'village' },
   // Ryman lets the party go through the gate; taking it is the objective.
   { id: 'toMolunis', speaker: 'ryman', reveals: [], opensGate: true, at: 'gate' },
-  { id: 'molunis', reveals: [], at: null }, // the end of what is built
+  // The far side: straight into the concourse's hall, and through it to the Forge.
+  { id: 'molunis', reveals: [], startsIn: 'hall', at: 'hall' },
+  { id: 'forge', reveals: [], at: null }, // the end of what is built
 ];
 
 // Each beat with its words filled in from text.js.

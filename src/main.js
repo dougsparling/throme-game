@@ -1,4 +1,4 @@
-import { TILE, T, AREAS, buildAmbush, makeRng } from './level.js';
+import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, makeRng } from './level.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
@@ -175,7 +175,64 @@ function drawSkyline(skyline, camX, parallax, color, holeColor) {
   }
 }
 
-function drawBackdrop(backdrop, camX, tick) {
+// The cube in the heart of Saigon, far off and very large: a building of
+// glass with the gate inside it on a raised white platform, and a few large
+// blue runes glowing on its faces (chapter 1 notes, building 6). `x` is the
+// left edge of its front face on screen. It stands on the horizon between
+// the two skylines, so the nearer ruins cover its foot.
+const CUBE_W = 112, CUBE_H = 152, CUBE_DEPTH = 26; // the front face, and how far the side and top run back
+function drawCube(x, tick) {
+  const top = HORIZON - CUBE_H, d = CUBE_DEPTH;
+  // The side and the top, running back up and to the right, a row or column at a time.
+  for (let i = 0; i < d; i++) {
+    ctx.fillStyle = 'rgba(60, 120, 150, 0.3)';
+    ctx.fillRect(x + CUBE_W + i, top - i, 1, CUBE_H);
+    ctx.fillStyle = 'rgba(170, 225, 240, 0.34)';
+    ctx.fillRect(x + i + 1, top - i - 1, CUBE_W, 1);
+  }
+  ctx.fillStyle = 'rgba(105, 175, 200, 0.36)';
+  ctx.fillRect(x, top, CUBE_W, CUBE_H);
+
+  // Inside, seen through the glass: the platform and the gate standing on it.
+  const mid = x + CUBE_W / 2, py = HORIZON - 58;
+  ctx.fillStyle = 'rgba(216, 212, 200, 0.6)';
+  ctx.fillRect(x + 20, py + 46, CUBE_W - 40, 12);
+  ctx.fillStyle = 'rgba(216, 212, 200, 0.4)';
+  ctx.fillRect(x + 28, py + 42, CUBE_W - 56, 4);
+  ctx.fillStyle = 'rgba(6, 12, 20, 0.75)';
+  ctx.fillRect(mid - 15, py, 30, 42);
+  ctx.fillStyle = 'rgba(120, 190, 215, 0.55)';
+  ctx.fillRect(mid - 11, py + 4, 22, 38);
+
+  // Edges catching the starlight.
+  ctx.fillStyle = 'rgba(210, 245, 250, 0.8)';
+  ctx.fillRect(x, top, CUBE_W, 1);
+  ctx.fillRect(x, top, 1, CUBE_H);
+  ctx.fillRect(x + CUBE_W - 1, top, 1, CUBE_H);
+  for (let i = 0; i < d; i++) {
+    ctx.fillRect(x + i + 1, top - i - 1, 1, 1);
+    ctx.fillRect(x + CUBE_W + i, top - i - 1, 1, 1);
+  }
+  ctx.fillRect(x + d, top - d - 1, CUBE_W, 1);
+  ctx.fillRect(x + CUBE_W + d - 1, top - d, 1, CUBE_H);
+  // Glints across the front.
+  ctx.fillStyle = 'rgba(235, 255, 255, 0.2)';
+  for (let i = 0; i < 44; i++) { ctx.fillRect(x + 10 + i, top + 62 - i, 4, 1); ctx.fillRect(x + 30 + i, top + 70 - i, 1, 1); }
+
+  // The runes: three on the front and one on the side, breathing. Each
+  // stroke is [x, y, w, h] on a 9 by 12 grid, drawn at twice the size.
+  const lit = 0.65 + 0.25 * Math.sin(tick / 45);
+  const rune = (rx, ry, strokes) => { for (const [sx, sy, sw, sh] of strokes) ctx.fillRect(rx + sx * 2, ry + sy * 2, sw * 2, sh * 2); };
+  ctx.fillStyle = `rgba(90, 176, 255, ${lit})`;
+  rune(x + 12, top + 18, [[0, 0, 9, 1], [4, 0, 1, 12], [0, 6, 9, 1], [0, 11, 3, 1], [6, 11, 3, 1]]);
+  rune(x + 47, top + 34, [[0, 0, 1, 12], [8, 0, 1, 12], [0, 0, 9, 1], [2, 5, 5, 1], [4, 5, 1, 7]]);
+  rune(x + 82, top + 16, [[0, 0, 9, 1], [0, 0, 1, 7], [0, 6, 9, 1], [8, 6, 1, 6], [0, 11, 9, 1], [4, 3, 1, 1]]);
+  ctx.fillStyle = `rgba(90, 176, 255, ${lit * 0.7})`;
+  rune(x + CUBE_W + 7, top + 30, [[0, 0, 1, 12], [5, -3, 1, 12], [0, 6, 6, 1]]);
+}
+
+// `cubeX` is where Saigon's cube stands on screen, or null if it is not in sight.
+function drawBackdrop(backdrop, camX, tick, cubeX = null) {
   // Perpetual starlight: the sun is sealed inside the Nightstar. The only
   // other light is whatever is still radioactive out past the city.
   const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
@@ -208,6 +265,7 @@ function drawBackdrop(backdrop, camX, tick) {
   ctx.restore();
 
   drawSkyline(backdrop.far, camX, 0.15, '#082018', '#2a7a44');
+  if (cubeX !== null) drawCube(cubeX, tick);
   drawSkyline(backdrop.near, camX, 0.4, '#06140f', '#1c5030');
 }
 
@@ -368,6 +426,217 @@ function drawFireCast(tick) {
 
 // Under Saigon there is no sky: earth above, and dark behind the tunnel
 // wall. The only light is starlight where the roof has fallen in.
+// ---- Molunis ----
+// The surface: a clouded sky that flashes without end over red sand, empty
+// of life (chapter 3 and 4 notes), with a few of the map's domes far off.
+// It is what is behind a fight out on the sand, and what is seen through
+// the concourse's glass.
+const SAND_LINE = 150; // where the sand meets the sky
+function drawMolunisSurface(camX, tick) {
+  // The sky flashes in bursts: most of the time one bank of cloud is lit
+  // from inside, and now and then the whole sky goes.
+  const beat = Math.floor(tick / 6);
+  const roll = ((beat * 2654435761) >>> 0) % 100;
+  const litBank = roll < 26 ? roll % 7 : -1, wholeSky = roll < 3;
+  const bands = wholeSky ? ['#3a1218', '#501a22', '#68242c', '#803038'] : ['#12060a', '#220a10', '#36101a', '#501a22'];
+  for (const [i, colour] of bands.entries()) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, i * 38, VIEW_W, i === bands.length - 1 ? HORIZON - i * 38 : 38); // the last runs down behind the dunes
+  }
+  for (let i = 0; i < 7; i++) {
+    const span = 7 * 84;
+    const x0 = ((i * 84 - camX * 0.04) % span + span) % span - 84;
+    const y0 = 14 + (i * 37) % 70;
+    const lit = i === litBank || wholeSky;
+    for (let j = 0; j < 8; j++) {
+      const lump = Math.round(Math.sin(j * 1.7 + i * 2.3) * 5);
+      ctx.fillStyle = lit ? '#9a4252' : i % 2 ? '#2a0a12' : '#1c080c';
+      ctx.fillRect(Math.round(x0) + j * 12, y0 + lump, 16, 14 - lump);
+      if (lit && j > 1 && j < 6) {
+        ctx.fillStyle = '#d89aa8';
+        ctx.fillRect(Math.round(x0) + j * 12 + 3, y0 + lump + 5, 8, 4);
+      }
+    }
+  }
+
+  // Sand: a far line of dunes and a near one, and what stands out there.
+  const dune = (parallax, base, colour, a, b) => {
+    ctx.fillStyle = colour;
+    for (let x = 0; x < VIEW_W; x += 2) {
+      const wx = x + camX * parallax;
+      const h = Math.round(a * Math.sin(wx / 41) + b * Math.sin(wx / 13 + 1));
+      ctx.fillRect(x, base - h, 2, HORIZON - base + h);
+    }
+  };
+  dune(0.08, SAND_LINE, wholeSky ? '#a03a28' : '#7a2a1c', 6, 2);
+  for (const [i, wx] of [150, 430, 760].entries()) {
+    // An abandoned dome, half sunk.
+    const x = Math.round(wx - camX * 0.08), r = 9 + (i % 2) * 4;
+    for (let k = 0; k < r; k++) {
+      const half = Math.round(Math.sqrt(r * r - k * k));
+      ctx.fillStyle = k > r * 0.6 ? '#8a7a74' : '#6a5a56';
+      ctx.fillRect(x - half, SAND_LINE - 2 - k, half * 2, 1);
+    }
+    ctx.fillStyle = '#3a2a28';
+    ctx.fillRect(x - 1, SAND_LINE - 2 - r, 1, r); // a rib
+  }
+  dune(0.2, SAND_LINE + 26, wholeSky ? '#c04c30' : '#a03c26', 5, 3);
+  ctx.fillStyle = '#c85a38'; // wind ripples
+  for (let i = 0; i < 26; i++) {
+    const wx = i * 53 + (i % 3) * 17;
+    const x = ((wx - camX * 0.2) % 520 + 520) % 520 - 20;
+    ctx.fillRect(Math.round(x), SAND_LINE + 34 + (i * 7) % 22, 7 + (i % 3) * 3, 1);
+  }
+
+  ctx.fillStyle = '#08080a'; // below the ground
+  ctx.fillRect(0, HORIZON, VIEW_W, VIEW_H - HORIZON);
+}
+
+// The concourse: the surface, seen through the hall's glass, and then the
+// two stretches of wall the level leaves bare for the game to draw: the
+// alcove the gate stands in at the near end, and the tall grey room at the
+// far end with the Forge in it.
+function drawConcourseBackdrop(level, camX, tick) {
+  drawMolunisSurface(camX, tick);
+
+  if (level.gate) {
+    // The gate's alcove: white wall, and the gate on its platform, still lit.
+    const right = 4 * TILE - camX;
+    if (right > 0) {
+      ctx.fillStyle = '#d8d4c8';
+      ctx.fillRect(0, 2 * TILE, right, HORIZON - 2 * TILE);
+      drawGate(level.gate.x - camX, tick);
+    }
+  }
+  if (level.forge) {
+    const x0 = level.forge.roomX - camX;
+    if (x0 < VIEW_W) {
+      // Tall, grey, with no windows and nothing on its walls.
+      ctx.fillStyle = '#34363c';
+      ctx.fillRect(x0, TILE, VIEW_W - x0, HORIZON - TILE);
+      ctx.fillStyle = '#2a2c32';
+      for (let x = x0 + 40; x < VIEW_W; x += 48) ctx.fillRect(x, TILE, 1, HORIZON - TILE);
+      ctx.fillRect(x0, 96, VIEW_W - x0, 1);
+      // The massive gate in its far wall, shut: plates from floor to roof.
+      const gx = level.forge.x + 96 - camX;
+      for (let y = 40; y < HORIZON; y += 12) {
+        ctx.fillStyle = '#6a707a';
+        ctx.fillRect(gx, y, 56, 12);
+        ctx.fillStyle = '#9aa0aa';
+        ctx.fillRect(gx, y, 56, 1);
+        ctx.fillStyle = '#3a4048';
+        ctx.fillRect(gx, y + 11, 56, 1);
+      }
+      ctx.fillStyle = '#1a1c22';
+      ctx.fillRect(gx - 3, 36, 3, HORIZON - 36);
+      ctx.fillRect(gx - 3, 36, 62, 4);
+      drawForge(level.forge.x - camX, tick);
+      // The golden archway between the hall and this room, seen edge on.
+      ctx.fillStyle = '#b8862a';
+      ctx.fillRect(x0 - 5, 2 * TILE, 10, HORIZON - 2 * TILE);
+      ctx.fillStyle = '#f0c858';
+      ctx.fillRect(x0 - 5, 2 * TILE, 3, HORIZON - 2 * TILE);
+      ctx.fillStyle = '#7a5818';
+      ctx.fillRect(x0 + 4, 2 * TILE, 1, HORIZON - 2 * TILE);
+      ctx.fillStyle = '#f0c858';
+      ctx.fillRect(x0 - 8, 2 * TILE, 16, 5);
+      ctx.fillRect(x0 - 8, HORIZON - 5, 16, 5);
+    }
+  }
+}
+
+// The gate the party came in by, at `x` (its middle): a dark ring on a white
+// platform with the way through still shimmering in it.
+function drawGate(x, tick) {
+  const w = 36, h = 60, top = HORIZON - 6 - h;
+  ctx.fillStyle = '#f4f2ea';
+  ctx.fillRect(x - 26, HORIZON - 6, 52, 6);
+  ctx.fillStyle = '#a8a498';
+  ctx.fillRect(x - 26, HORIZON - 1, 52, 1);
+  ctx.fillStyle = '#1a2030';
+  ctx.fillRect(x - w / 2, top, w, h);
+  ctx.fillStyle = '#3a4660';
+  ctx.fillRect(x - w / 2, top, w, 1);
+  ctx.fillRect(x - w / 2, top, 1, h);
+  ctx.fillStyle = '#2a8ab0';
+  ctx.fillRect(x - w / 2 + 4, top + 4, w - 8, h - 4);
+  for (let y = 0; y < h - 4; y += 3) {
+    const shift = Math.round(Math.sin((tick + y * 5) / 14) * 3);
+    ctx.fillStyle = (y / 3 + Math.floor(tick / 8)) % 4 === 0 ? '#d8f8ff' : '#5ad8ff';
+    ctx.fillRect(x - w / 2 + 6 + shift, top + 5 + y, w - 14, 1);
+  }
+}
+
+// The Forge, at `x` (its middle): over twenty yards of metal scaffold
+// twisting up into the air, hung with instruments, on supports that grip the
+// floor like roots, with a small console to its right (chapter 3 notes,
+// which also call it a Source). It stands behind everything, like the cube.
+const FORGE_H = 184;
+function drawForge(x, tick) {
+  const base = HORIZON, top = base - FORGE_H;
+  // The roots: heavy struts stepping down and out into the floor.
+  for (const side of [-1, 1]) {
+    for (const [reach, rise, thick] of [[64, 30, 5], [44, 44, 4], [24, 54, 4]]) {
+      for (let i = 0; i <= reach; i += 2) {
+        const y = base - rise + Math.round(rise * (i / reach) ** 1.6);
+        ctx.fillStyle = '#4a4e58';
+        ctx.fillRect(x + side * (8 + i) - 1, y, 3, thick);
+        ctx.fillStyle = '#8a909a';
+        ctx.fillRect(x + side * (8 + i) - 1, y, 3, 1);
+      }
+    }
+  }
+  // The light inside it, breathing.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const pulse = 0.6 + 0.25 * Math.sin(tick / 40);
+  const glow = ctx.createRadialGradient(x, base - 80, 4, x, base - 80, 70);
+  glow.addColorStop(0, `rgba(255, 200, 120, ${0.5 * pulse})`);
+  glow.addColorStop(0.5, `rgba(120, 200, 255, ${0.16 * pulse})`);
+  glow.addColorStop(1, 'rgba(60, 120, 200, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 80, top, 160, FORGE_H);
+  ctx.restore();
+  // Three scaffolds winding round each other, wide at the foot and drawing
+  // in toward the top. One behind is darker than one in front.
+  for (let y = base - 4; y >= top; y -= 2) {
+    const up = (base - y) / FORGE_H;
+    const reach = 30 - 20 * up;
+    const turn = (base - y) / 21;
+    const strands = [0, 1, 2].map((k) => ({ at: Math.sin(turn + k * 2.094), front: Math.cos(turn + k * 2.094) }));
+    strands.sort((a, b) => a.front - b.front);
+    for (const st of strands) {
+      ctx.fillStyle = st.front > 0.3 ? '#c8ccd4' : st.front > -0.3 ? '#8a909a' : '#5a606a';
+      ctx.fillRect(Math.round(x + st.at * reach) - 2, y, 4, 2);
+    }
+    // A tie across, every so often.
+    if ((base - y) % 16 === 0) {
+      ctx.fillStyle = '#6a707a';
+      ctx.fillRect(Math.round(x - reach), y, Math.round(reach * 2), 1);
+    }
+  }
+  // Instruments along it: small housings, each with a light of its own.
+  for (let i = 0; i < 9; i++) {
+    const y = base - 22 - i * 18, up = (base - y) / FORGE_H;
+    const at = Math.round(x + Math.sin(i * 2.4) * (26 - 18 * up));
+    ctx.fillStyle = '#2a2e3a';
+    ctx.fillRect(at - 3, y - 2, 7, 6);
+    ctx.fillStyle = '#5a606a';
+    ctx.fillRect(at - 3, y - 2, 7, 1);
+    const on = Math.floor(tick / (10 + i * 3) + i) % 3 !== 0;
+    ctx.fillStyle = on ? ['#ff5a3c', '#7ae8ff', '#ffd040'][i % 3] : '#16121f';
+    ctx.fillRect(at - 1, y, 2, 2);
+  }
+  // The console: symbols that never stop moving sideways.
+  const cx = Math.round(x + 46), cy = base - 20;
+  ctx.fillStyle = '#4a4e58';
+  ctx.fillRect(cx + 5, cy + 8, 4, 12);
+  ctx.fillStyle = '#1a2030';
+  ctx.fillRect(cx, cy, 14, 9);
+  ctx.fillStyle = '#7ae8ff';
+  for (let i = 0; i < 4; i++) ctx.fillRect(cx + 1 + ((i * 4 + Math.floor(tick / 6)) % 12), cy + 2 + (i % 2) * 3, 2, 2);
+}
+
 function drawSubwayBackdrop() {
   ctx.fillStyle = '#020403';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -460,7 +729,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -477,6 +746,8 @@ async function start() {
     loadImage('assets/squishy.png'),
     loadImage('assets/tiles_molunis.png'),
     loadImage('assets/hauler.png'),
+    loadImage('assets/drone.png'),
+    loadImage('assets/drone_patrol.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -496,7 +767,7 @@ async function start() {
   // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
   // `map` is whichever the party is on.
   const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike });
-  const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler });
+  const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol });
   molunis.gateOpen = true; // from that side the gate always leads home
   let map = overworld;
   const GATE_BEAT = BEATS.findIndex((b) => b.opensGate);
@@ -557,6 +828,54 @@ async function start() {
     if (next === 'overworld') save();
   };
 
+  // ---- fades ----
+  // Going between the map and an area, the screen fades to black and back.
+  // Nothing moves and no input is taken while it does, and whatever was held
+  // going in is let go: a key held across the change does nothing on the
+  // other side until it is pressed again.
+  const FADE_TICKS = 14;  // each way
+  const FADE_STEPS = 4;   // the darkness goes in steps, not smoothly
+  let fade = null;        // { phase: 'out' | 'in', ticks, then }
+
+  function letGoOfEverything() {
+    releaseAllKeys();
+    input.attack = false;
+    input.pressed = {};
+  }
+
+  // Fade out, do `then` (which changes what is on screen), and fade in.
+  function fadeThrough(then) {
+    if (fade) { then(); return; } // already dark, or about to be
+    fade = { phase: 'out', ticks: 0, then };
+    letGoOfEverything();
+  }
+
+  // Start from black: for something that begins without a fade out.
+  function fadeIn() {
+    if (fade) return;
+    fade = { phase: 'in', ticks: 0 };
+    letGoOfEverything();
+  }
+
+  function updateFade() {
+    input.pressed = {};
+    input.jumpPressed = false;
+    if (++fade.ticks < FADE_TICKS) return;
+    if (fade.phase === 'out') {
+      const then = fade.then;
+      fade = { phase: 'in', ticks: 0 };
+      then();
+      letGoOfEverything();
+    } else fade = null;
+  }
+
+  function drawFade() {
+    const part = fade.ticks / FADE_TICKS;
+    const dark = fade.phase === 'out' ? part : 1 - part;
+    ctx.fillStyle = `rgba(0, 0, 0, ${Math.ceil(dark * FADE_STEPS) / FADE_STEPS})`;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
   // ---- saving ----
   // The game saves itself whenever the party is on the map: on arriving
   // there, and every second or so while the Orion is at rest. It also saves
@@ -564,6 +883,7 @@ async function start() {
   // can be undone by reloading. Areas are not saved part-way: loading always
   // puts the party on the map. Losing everyone erases the save.
   const bikesGone = []; // ids of bikes removed for good
+  const dronesGone = []; // and of Molunis's drone patrols
 
   // Crystal the party holds, in common. `raw` is unidentified: it has to go
   // to Ryman before it is any use. See docs/progression.md.
@@ -577,6 +897,7 @@ async function start() {
       pagesRead,
       cities: overworld.cities.map((c) => ({ area: c.area, x: c.x, y: c.y, revealed: c.revealed, cleared: c.cleared })),
       bikesGone,
+      dronesGone,
       orion: { x: tile.x, y: tile.y, dir: overworld.vehicle.dir },
       hauler: { x: haulerTile.x, y: haulerTile.y, dir: molunis.vehicle.dir },
       world: map === molunis ? 'molunis' : 'throme',
@@ -599,6 +920,11 @@ async function start() {
       if (c.hub) overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves; nothing else does
       if (saved.cleared) overworld.markCleared(c);
       if (saved.revealed) overworld.reveal(saved.area);
+    }
+    for (const id of data.dronesGone || []) { // absent in saves from before the drone patrols
+      const b = molunis.bikes.find((group) => group.id === id);
+      if (b) molunis.removeBike(b);
+      dronesGone.push(id);
     }
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
@@ -662,7 +988,7 @@ async function start() {
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
       else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
       if (back === 'village') { save(); setMode('village'); }
-      else if (beat.startsIn) { save(); enterCity(overworld.cityFor(beat.startsIn)); }
+      else if (beat.startsIn) { save(); enterCity(map.cityFor(beat.startsIn)); }
       else setMode('overworld');
     });
     save();
@@ -688,7 +1014,12 @@ async function start() {
   // `off` is why an entry cannot be used right now, if it cannot.
   function villageMenu() {
     if (atConcourse()) {
+      // While the story's objective is the hall beyond the gate room, that
+      // is where the party goes from here (again, if they were driven out).
+      const hall = story.beat.at === 'hall' && pagesRead
+        ? [{ label: VILLAGE.toForge, run: () => fadeThrough(() => enterCity(molunis.cityFor('hall'))) }] : [];
       return [
+        ...hall,
         { label: VILLAGE.takeGate, run: takeGate },
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         { label: VILLAGE.leave, run: () => setMode('overworld') },
@@ -820,10 +1151,11 @@ async function start() {
 
   function startLevel(built) {
     level = built;
-    world = new World(level, { debris, cover, hunter, bear, rat, insect, squishy });
+    world = new World(level, { debris, cover, hunter, bear, rat, insect, drone, squishy });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
+    fadeIn(); // every area opens from black
   }
 
   function enterCity(target) {
@@ -832,23 +1164,25 @@ async function start() {
     startLevel(AREAS[city.area]());
   }
 
-  // A bike caught the Orion. The party fights its way out on foot; getting
-  // off either end of the street puts it back on the map where it was.
-  // `street` forces one of the ambush streets; it is there for testing.
+  // A patrol caught the party's vehicle: a bike on Throme, a group of
+  // drones on Molunis. The party fights its way out on foot; getting off
+  // either end of the street (or the stretch of sand) puts it back on the
+  // map where it was. `street` forces one of the layouts; it is there for testing.
   function enterAmbush(bike = null, street = undefined) {
     ambush = true;
     ambushBike = bike;
-    startLevel(buildAmbush(Math.random, street));
-    ambushSize = world.hunters.length;
+    startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
+    ambushSize = ambushLeft();
   }
+  const ambushLeft = () => world.hunters.length + world.beasts.length;
 
   // Back to the map. Killing more than half of the ambush party breaks the
-  // patrol: the bike that sprang it does not come back.
+  // patrol: the bike, or the group of drones, that sprang it does not come back.
   function leaveAmbush() {
-    const killed = ambushSize - world.hunters.length;
+    const killed = ambushSize - ambushLeft();
     if (ambushBike && killed > ambushSize / 2) {
-      overworld.removeBike(ambushBike);
-      bikesGone.push(ambushBike.id);
+      map.removeBike(ambushBike);
+      (map === molunis ? dronesGone : bikesGone).push(ambushBike.id);
       notice = { text: MAP.patrolBroken, ticks: NOTICE_TICKS };
     }
     ambushBike = null;
@@ -984,6 +1318,7 @@ async function start() {
   }
 
   function update() {
+    if (fade) { updateFade(); return; }
     const pressed = input.pressed;
     input.pressed = {};
 
@@ -1099,12 +1434,12 @@ async function start() {
       const event = map.update(input, pressed);
       if (notice && --notice.ticks <= 0) notice = null;
       if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving) save();
-      if (event?.type === 'caught') enterAmbush(event.bike);
+      if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike));
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
       else if (event?.type === 'gate') takeGate();
       else if (event?.type === 'enter' && event.city.hub) enterVillage(event.city);
-      else if (event?.type === 'enter') enterCity(event.city);
+      else if (event?.type === 'enter') fadeThrough(() => enterCity(event.city));
       input.jumpPressed = false;
       tick++;
       return;
@@ -1112,17 +1447,20 @@ async function start() {
 
     if (mode === 'clear') {
       if (modeTicks >= CLEAR_BANNER_TICKS) {
-        overworld.markCleared(city);
-        if (city.leadsTo) {
-          // One stage of a longer way in: straight on to the next, on foot.
-          enterCity(overworld.cityFor(city.leadsTo));
-        } else {
-          overworld.parkAt(city);
-          // Clearing the story's objective starts the next beat.
-          const next = story.reached(city.area);
-          if (next) beginBeat(next);
-          else setMode('overworld');
-        }
+        fadeThrough(() => {
+          // `map` is the world the area is on: Throme, or Molunis.
+          map.markCleared(city);
+          if (city.leadsTo) {
+            // One stage of a longer way in: straight on to the next, on foot.
+            enterCity(map.cityFor(city.leadsTo));
+          } else {
+            if (!city.inside) map.parkAt(city); // an area inside a hub leaves the vehicle where it was
+            // Clearing the story's objective starts the next beat.
+            const next = story.reached(city.area);
+            if (next) beginBeat(next);
+            else setMode('overworld');
+          }
+        });
       }
       input.jumpPressed = false;
       return;
@@ -1131,7 +1469,7 @@ async function start() {
     const before = player.x;
     input.aim = mouse.seen ? { x: mouse.x + Math.round(cameraX), y: mouse.y } : null;
     player.update(input, world);
-    world.update(player);
+    world.update(player, { x: cameraX, w: VIEW_W });
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     world.crystalFound = 0;
     if (world.rescued) {
@@ -1160,8 +1498,8 @@ async function start() {
       && player.y + player.h >= level.pixelHeight - 4;
     if (down) startLevel(AREAS[level.next]());
     else if (player.dead) characterDied();
-    else if (out && ambush) leaveAmbush();
-    else if (out && level.kind === 'ruin') leaveRuin();
+    else if (out && ambush) fadeThrough(leaveAmbush);
+    else if (out && level.kind === 'ruin') fadeThrough(leaveRuin);
     else if (out) setMode('clear');
   }
 
@@ -1325,13 +1663,26 @@ async function start() {
     ctx.restore();
   }
 
+  // A level with `landmark: 'cube'` has Saigon's cube in its backdrop. It
+  // comes in from the right once the camera is half way along the level, and
+  // by the far end it stands CUBE_REST pixels from the left of the screen.
+  const CUBE_REST = 64;
+  function cubeOnScreen(camX) {
+    if (level.landmark !== 'cube') return null;
+    const half = (level.pixelWidth - VIEW_W) / 2;
+    if (camX <= half) return null;
+    return Math.round(VIEW_W - (camX - half) / half * (VIEW_W - CUBE_REST));
+  }
+
   function renderLevel() {
     const camX = Math.round(cameraX);
     const desert = level.backdrop === 'desert', subway = level.backdrop === 'subway', burning = level.backdrop === 'burning';
     if (desert) drawDesertBackdrop(backdrop, camX, tick);
     else if (subway) drawSubwayBackdrop();
+    else if (level.backdrop === 'concourse') drawConcourseBackdrop(level, camX, tick);
+    else if (level.backdrop === 'molunis') drawMolunisSurface(camX, tick);
     else if (burning) drawBurningBackdrop(backdrop, camX, tick);
-    else drawBackdrop(backdrop, camX, tick);
+    else drawBackdrop(backdrop, camX, tick, cubeOnScreen(camX));
     drawLayer(tiles, level, level.bg, camX);
     drawLayer(tiles, level, level.fg, camX);
     const exitOpen = !level.mustKillAll || world.hunters.length === 0;
@@ -1625,6 +1976,11 @@ async function start() {
   }
 
   function render() {
+    renderScene();
+    if (fade) drawFade();
+  }
+
+  function renderScene() {
     if (helpOpen) { renderHelp(); return; }
     if (mode === 'gameover') { renderGameOver(); return; }
     if (mode === 'title') { renderTitle(); return; }
@@ -1632,8 +1988,10 @@ async function start() {
     if (mode === 'village') { renderVillage(); return; }
     if (mode === 'overworld') {
       // The objective's place, if it is on this map. Taking the gate means
-      // going to Saigon.
-      const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null) : story.beat.at;
+      // going to Saigon, and the hall inside the concourse is reached from
+      // the concourse (or, from Throme, by way of the gate in Saigon).
+      const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null)
+        : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse') : story.beat.at;
       const goal = at && map.cityFor(at);
       map.draw(ctx, goal || null);
       // The current objective, top right.

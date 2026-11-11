@@ -51,12 +51,41 @@ export const T = {
   KIOSK_DOOR: 39,
   SIGN: 40,
   SIGN_POLE: 41,
+  // The Molunis concourse
+  HALL_FLOOR: 42,
+  HALL_BASE: 43,
+  HALL_CEILING: 44,
+  HALL_LIGHT: 45,
+  GLASS: 46,
+  MULLION: 47,
+  TRANSOM: 48,
+  HALL_WALL: 49,
+  POSTER_ASCENT_TOP: 50,
+  POSTER_ASCENT_BOTTOM: 51,
+  POSTER_FLEET_TOP: 52,
+  POSTER_FLEET_BOTTOM: 53,
+  BANNER_TOP: 54,
+  BANNER_BOTTOM: 55,
+  HALL_SIGN_LEFT: 56,
+  HALL_SIGN_RIGHT: 57,
+  HALL_BLOCK: 58,
+  GLASS_LEDGE: 59,
+  BENCH: 60,
+  SHUTTER: 61,
+  PANEL: 62,
+  // The surface of Molunis
+  RED_SAND: 63,
+  RED_SAND_DEEP: 64,
+  RED_ROCK: 65,
+  STRUT: 66,
 };
 
 const SOLID = new Set([
   T.STREET, T.GROUND, T.SLAB, T.CRATE, T.SAND, T.SAND_DEEP, T.CANOPY,
   T.ROOF, T.ROOF_LAMP, T.EARTH, T.TRACK, T.SEATS,
   T.DIRT, T.DIRT_DEEP, T.CRATER, T.ROCK, T.STATION_ROOF,
+  T.HALL_FLOOR, T.HALL_BASE, T.HALL_CEILING, T.HALL_LIGHT, T.HALL_BLOCK, T.GLASS_LEDGE, T.BENCH,
+  T.RED_SAND, T.RED_SAND_DEEP, T.RED_ROCK,
 ]);
 
 // Small deterministic generator, so a level looks the same on every load.
@@ -77,12 +106,12 @@ export class Level {
     this.debrisSpots = []; // where loose debris starts: { x, y, variant } in pixels
     this.hunterSpots = []; // Protomac hunters: { x, y, facing, cover } in pixels
     this.name = '';
-    this.backdrop = 'saigon'; // what is behind the level: 'saigon', 'desert', 'subway' or 'burning'
+    this.backdrop = 'saigon'; // what is behind the level: 'saigon', 'desert', 'subway', 'burning', 'concourse' or 'molunis' (its surface)
     this.lights = [];         // lit lanterns, for their glow: { x, y } in pixels
     this.npcs = [];           // people standing about: { who, x, y } with y at their feet
     this.kind = 'area';       // 'area' (cleared by reaching the far end), 'ruin', or 'ambush'
     this.mustKillAll = false; // the far end only clears the area once every enemy is dead
-    this.beastSpots = [];     // animals: { kind, x, y }; y is a bear's feet or where an insect hovers
+    this.beastSpots = [];     // animals and drones: { kind, x, y, pack }; y is a bear's feet or where an insect or a drone hovers
     this.cacheSpot = null;    // a crystal cache: { x, y, pieces }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
     this.exitLeftX = null;           // if set, walking back past this does too
@@ -93,6 +122,12 @@ export class Level {
     this.next = null;
     this.banner = null;      // shown briefly on arrival
     this.beams = [];         // starlight falling through a broken roof: { x, w } in pixels
+    // Things in the backdrop that the game draws itself (main.js), by where
+    // they stand in the level, in pixels. `forge`: { roomX, x }, the room
+    // the Forge is in from roomX to the far end, and the middle of the
+    // Forge. `gate`: { x }, the middle of the gate the party came in by.
+    this.forge = null;
+    this.gate = null;
     this.music = null;       // the theme to play here (music.js); null for the area theme. Molunis's areas: 'molunisArea'
     // Someone to find, who joins the party: { who, x, y, needsClear, phased }
     // with x the left of their sprite and y their feet. `needsClear`: every
@@ -219,9 +254,11 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     },
 
     // `count` giant rats on the street round tile `tx`, a little apart.
+    // They are one pack: when one of them goes for the party, they all do.
     rats(tx, count) {
+      const pack = `rats${tx}`;
       for (let i = 0; i < count; i++) {
-        lv.beastSpots.push({ kind: 'rat', x: tx * TILE + i * 14, y: FLOOR * TILE });
+        lv.beastSpots.push({ kind: 'rat', x: tx * TILE + i * 14, y: FLOOR * TILE, pack });
       }
     },
 
@@ -229,6 +266,15 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     insects(tx, up, count) {
       for (let i = 0; i < count; i++) {
         lv.beastSpots.push({ kind: 'insect', x: tx * TILE + (i - count / 2) * 10, y: (FLOOR - up) * TILE + (i % 2) * 8 });
+      }
+    },
+
+    // A swarm of `count` security drones hanging `up` tiles above the floor
+    // round tile `tx`. One pack: they all come at once.
+    drones(tx, up, count) {
+      const pack = `drones${tx}`;
+      for (let i = 0; i < count; i++) {
+        lv.beastSpots.push({ kind: 'drone', x: tx * TILE + (i - count / 2) * 14, y: (FLOOR - up) * TILE + (i % 3) * 10, pack });
       }
     },
 
@@ -324,6 +370,7 @@ export function buildReganCamp() {
 // street lamps, looted supply containers. Nothing here has power.
 export function buildSaigonStreet() {
   const k = streetKit(PLACES.saigon, 96, 2350);
+  k.lv.landmark = 'cube'; // the cube that holds the gate, in the backdrop from half way along
 
   k.ruin(4, 7, 7);
   k.deadLamp(3);
@@ -435,6 +482,115 @@ export function buildSaigonSubway() {
   k.rats(75, 5);
 
   lv.spawn = { x: 1 * TILE + 11, y: 0 };
+  return lv;
+}
+
+// The Molunis concourse, on the far side of the gate: the first area on
+// Molunis. Not a ruin. A terminal kept spotless for a thousand years: white
+// stone, an outer wall of glass from floor to ceiling with the red land and
+// the flashing sky beyond it, light strips still burning, posters and
+// banners in writing nobody can read. The party comes in by the gate at the
+// near end and fights along the hall through swarms of security drones to
+// the room at the far end where the Forge stands.
+//
+// From the chapter 3 notes: the long room with the window as long and tall
+// as it is, the closed gates with their plated shutters and crystal panels,
+// the banners with the red-bordered yellow circle, the posters, the metal
+// furniture, the golden archway, and the tall grey featureless room with
+// the Forge in it and a massive gate to its right. The drones are from the
+// notes too (they come out of the Forge). Posters of ships climbing to the
+// stars are Doug's brief. Invented: the layout, the glass walkways, and
+// leaving the park out.
+export function buildConcourseHall() {
+  const W = 124;
+  const k = streetKit(PLACES.concourse, W, 9127, [T.HALL_FLOOR, T.HALL_BASE]);
+  const lv = k.lv;
+  lv.backdrop = 'concourse';
+  lv.music = 'molunisArea';
+  const FORGE_ROOM = W - 22;        // the tile the Forge's room starts at
+  const ALCOVE = 4;                 // the gate's alcove at the near end
+  const CEILING = 1;                // the row the hall's ceiling is on
+
+  // The ceiling: two rows of stone, a light strip in every third panel. The
+  // Forge's room is a row taller.
+  for (let x = 0; x < W; x++) {
+    lv.set(lv.fg, x, 0, T.HALL_CEILING);
+    if (x < FORGE_ROOM) lv.set(lv.fg, x, CEILING, x % 3 === 1 ? T.HALL_LIGHT : T.HALL_CEILING);
+  }
+
+  // The outer wall, in bays of eight tiles between white uprights. Most
+  // bays are glass with a rail across; every third is white wall with
+  // posters on it. The gate's alcove and the Forge's room are left bare:
+  // the game draws those walls itself.
+  const BAY = 8;
+  for (let x = ALCOVE; x < FORGE_ROOM; x++) {
+    const bay = Math.floor((x - ALCOVE) / BAY), inBay = (x - ALCOVE) % BAY;
+    const walled = bay % 3 === 2;
+    for (let y = CEILING + 1; y < k.FLOOR; y++) {
+      let id = walled ? T.HALL_WALL : y === 5 ? T.TRANSOM : T.GLASS;
+      if (inBay === 0) id = walled ? T.HALL_WALL : T.MULLION;
+      lv.set(lv.bg, x, y, id);
+    }
+    if (walled && (inBay === 2 || inBay === 5)) {
+      const fleet = (bay + inBay) % 2 === 0;
+      lv.set(lv.bg, x, 7, fleet ? T.POSTER_FLEET_TOP : T.POSTER_ASCENT_TOP);
+      lv.set(lv.bg, x, 8, fleet ? T.POSTER_FLEET_BOTTOM : T.POSTER_ASCENT_BOTTOM);
+    }
+  }
+  // A banner hanging in front of the glass, and a sign hung from the ceiling.
+  const banner = (x) => { lv.set(lv.bg, x, 2, T.BANNER_TOP); lv.set(lv.bg, x, 3, T.BANNER_BOTTOM); };
+  const sign = (x) => { lv.set(lv.bg, x, 2, T.HALL_SIGN_LEFT); lv.set(lv.bg, x + 1, 2, T.HALL_SIGN_RIGHT); };
+  // One of the closed gates, three tiles wide and four high, with its panel.
+  const shutter = (x) => {
+    for (let i = 0; i < 3; i++) for (let up = 1; up <= 4; up++) lv.set(lv.bg, x + i, k.FLOOR - up, T.SHUTTER);
+    lv.set(lv.bg, x + 3, k.FLOOR - 2, T.PANEL);
+  };
+  for (const x of [7, 15, 31, 39, 55, 63, 79, 87]) banner(x);
+  for (const x of [10, 34, 58, 82]) sign(x);
+  for (const x of [21, 45, 69, 93]) shutter(x);   // the four closed gates, one in each walled bay
+
+  // Furniture, plinths and glass walkways: cover from the drones, and a way
+  // up to them for anyone who cannot fly.
+  k.solid(T.BENCH, 9, 1, 2, 1);
+  k.solid(T.GLASS_LEDGE, 13, 4, 4, 1);
+  k.solid(T.HALL_BLOCK, 18, 1);
+  k.solid(T.HALL_BLOCK, 19, 2, 1, 2);
+
+  k.solid(T.BENCH, 27, 1, 2, 1);
+  k.solid(T.GLASS_LEDGE, 30, 3, 3, 1);
+  k.solid(T.GLASS_LEDGE, 35, 5, 4, 1);
+  k.solid(T.HALL_BLOCK, 41, 1, 2, 1);
+
+  k.solid(T.HALL_BLOCK, 49, 1);
+  k.solid(T.HALL_BLOCK, 50, 2, 1, 2);
+  k.solid(T.HALL_BLOCK, 51, 3, 1, 3);
+  k.solid(T.GLASS_LEDGE, 52, 3, 5, 1);
+  k.solid(T.BENCH, 60, 1, 2, 1);
+
+  k.solid(T.GLASS_LEDGE, 66, 4, 3, 1);
+  k.solid(T.HALL_BLOCK, 72, 1, 2, 1);
+  k.solid(T.GLASS_LEDGE, 76, 3, 4, 1);
+  k.solid(T.GLASS_LEDGE, 82, 5, 3, 1);
+  k.solid(T.BENCH, 88, 1, 2, 1);
+  k.solid(T.HALL_BLOCK, 96, 1);
+  k.solid(T.HALL_BLOCK, 97, 2, 1, 2);
+
+  // Loose metal for Jasper: fittings and tools the staff left lying.
+  k.debris([6, 11, 17, 24, 29, 37, 43, 48, 57, 62, 68, 74, 81, 90, 95, 100, 106, 112]);
+
+  // The drones: a swarm in each stretch, bigger the nearer the Forge, and
+  // the last of them in its room.
+  k.drones(16, 6, 3);
+  k.drones(30, 7, 3);
+  k.drones(44, 6, 4);
+  k.drones(58, 7, 4);
+  k.drones(72, 6, 4);
+  k.drones(86, 7, 5);
+  k.drones(FORGE_ROOM + 9, 8, 5);
+
+  lv.gate = { x: 2 * TILE };
+  lv.forge = { roomX: FORGE_ROOM * TILE, x: (FORGE_ROOM + 11) * TILE };
+  lv.spawn = { x: 1 * TILE + 3, y: (k.FLOOR - 3) * TILE };
   return lv;
 }
 
@@ -816,6 +972,73 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
   return k.lv;
 }
 
+// A drone patrol has caught the hauler out on Molunis. The same shape as an
+// ambush on Throme: a short stretch, two screens long, with the party in
+// the middle and a way out at each end. Here it is open red sand under the
+// flashing sky, with rock for cover and the steel stumps of building work
+// that stopped, and what comes at the party is drones, in the air on both
+// sides. Invented for the game, as the Throme ambush is.
+//
+// Each site builds its ground and returns the places a cluster of drones
+// can hang, as [tile, tiles above the sand]. Two or three are filled, so
+// sometimes one side is clear.
+const DRONE_SITES = [
+  // Open sand, a rock each side of the middle.
+  (k) => {
+    k.solid(T.RED_ROCK, 11, 1, 2, 1);
+    k.solid(T.RED_ROCK, 20, 1);
+    k.solid(T.RED_ROCK, 21, 2, 1, 2);
+    k.strut(5, 5);
+    k.strut(27, 4);
+    k.debris([8, 14, 18, 24]);
+    return [[4, 6], [9, 7], [23, 6], [28, 7]];
+  },
+  // A stand of steel uprights, and a ledge of rock to climb.
+  (k) => {
+    k.solid(T.RED_ROCK, 13, 1, 6, 1);
+    k.solid(T.RED_ROCK, 15, 2, 2, 1);
+    for (const x of [7, 9, 22, 25]) k.strut(x, 4 + (x % 3));
+    k.debris([4, 10, 20, 27]);
+    return [[3, 5], [8, 8], [24, 8], [29, 5]];
+  },
+  // A hollow in the middle, between two banks of rock.
+  (k) => {
+    k.solid(T.RED_ROCK, 6, 1, 4, 1);
+    k.solid(T.RED_ROCK, 7, 2, 2, 1);
+    k.solid(T.RED_ROCK, 22, 1, 4, 1);
+    k.solid(T.RED_ROCK, 23, 2, 2, 1);
+    k.strut(3, 6);
+    k.strut(29, 6);
+    k.debris([11, 15, 17, 21]);
+    return [[5, 7], [10, 6], [21, 6], [27, 7]];
+  },
+];
+
+// `rand` returns numbers in [0, 1). `site` forces one of the three.
+export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * DRONE_SITES.length)) {
+  const W = 32;
+  const k = streetKit(PLACES.ambush, W, 6230 + site, [T.RED_SAND, T.RED_SAND_DEEP]);
+  k.lv.kind = 'ambush';
+  k.lv.backdrop = 'molunis';
+  k.lv.music = 'molunisArea';
+  // A steel upright `h` tiles tall, standing in the sand.
+  k.strut = (x, h) => { for (let up = 1; up <= h; up++) k.lv.set(k.lv.bg, x, k.FLOOR - up, T.STRUT); };
+  const spots = DRONE_SITES[site](k);
+
+  // Shuffle the places, then put a cluster of two or three drones in the
+  // first two or three of them.
+  for (let i = spots.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [spots[i], spots[j]] = [spots[j], spots[i]];
+  }
+  const clusters = 2 + Math.floor(rand() * 2);
+  for (const [tx, up] of spots.slice(0, clusters)) k.drones(tx, up, 2 + Math.floor(rand() * 2));
+
+  k.lv.spawn = { x: 16 * TILE - 5, y: (k.FLOOR - 2) * TILE };
+  k.lv.exitLeftX = 2 * TILE;
+  return k.lv;
+}
+
 // Area id to builder. The overworld's cities refer to these ids.
 export const AREAS = {
   regan: buildReganCamp,
@@ -829,4 +1052,5 @@ export const AREAS = {
   ruin6: buildThomasRuin,
   road: buildRoadNorth,
   cisguard: buildCisguard,
+  hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own
 };
