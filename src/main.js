@@ -533,13 +533,19 @@ async function start() {
   const cameraTarget = () =>
     Math.max(0, Math.min(level.pixelWidth - VIEW_W, player.x + player.w / 2 - VIEW_W / 2 + player.facing * 16));
 
-  // Each mode has its theme. The area theme plays on through the "cleared"
-  // banner, and the game over screen is silent.
-  const THEME = { title: 'overworld', story: 'overworld', village: 'overworld', level: 'area', clear: 'area', overworld: 'overworld', gameover: null };
+  // Each mode has its theme. Off the levels it is the world's: Throme's
+  // overworld theme, or Molunis's. A level plays its own `music` if it has
+  // one, otherwise the area theme, which plays on through the "cleared"
+  // banner. The game over screen is silent.
+  const themeFor = (m) => {
+    if (m === 'gameover') return null;
+    if (m === 'level' || m === 'clear') return level.music || 'area';
+    return map === molunis ? 'molunis' : 'overworld';
+  };
   const setMode = (next) => {
     mode = next;
     modeTicks = 0;
-    music.play(THEME[next]);
+    music.play(themeFor(next));
     if (next === 'overworld') save();
   };
 

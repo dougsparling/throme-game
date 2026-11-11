@@ -93,6 +93,7 @@ export class Level {
     this.next = null;
     this.banner = null;      // shown briefly on arrival
     this.beams = [];         // starlight falling through a broken roof: { x, w } in pixels
+    this.music = null;       // the theme to play here (music.js); null for the area theme. Molunis's areas: 'molunisArea'
     // Someone to find, who joins the party: { who, x, y, needsClear, phased }
     // with x the left of their sprite and y their feet. `needsClear`: every
     // Protomac here has to be dead first. `phased`: they are half inside the
@@ -396,7 +397,10 @@ export function buildSaigonSubway() {
     for (let x = x0; x < x1; x++) {
       for (let y = 0; y < row; y++) lv.set(lv.fg, x, y, T.EARTH);
       lv.set(lv.fg, x, row, x % 7 === 3 ? T.ROOF_LAMP : T.ROOF);
-      for (let y = row + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.TUNNEL);
+      for (let y = row + 1; y < k.FLOOR; y++) {
+        lv.set(lv.fg, x, y, T.EMPTY); // a higher roof replaces a lower one laid first
+        lv.set(lv.bg, x, y, T.TUNNEL);
+      }
     }
   };
   // A hole all the way up. With `light`, starlight falls through it.

@@ -1,15 +1,27 @@
 // Music, synthesised with the Web Audio API. No samples: every sound is an
 // oscillator or filtered noise, in keeping with the rest of the game.
 //
-// Both themes are built on one leitmotif, the ruin motif: a four-note fall,
-// long-short-medium-medium, A F E D in D minor. All of the music is invented
-// for the game.
+// Throme's themes are built on one leitmotif, the ruin motif: a four-note
+// fall, long-short-medium-medium, A F E D in D minor. Molunis has a second,
+// the machine motif: an even, rising figure, D A D Eb and back to D, in D
+// phrygian. It is everything the ruin motif is not: level rhythm, climbing,
+// with the flat second for a cold edge. The ruin motif surfaces in the
+// Molunis themes bent into the same mode, A F Eb D, because Molunis is where
+// the ruin was made. All of the music is invented for the game.
 //
-//   overworld  54 bpm. The motif at full length over a drone and wind. It
-//              plays four times, adding layers to a climax on the third pass
-//              and thinning out on the fourth.
-//   area       96 bpm. The motif at double speed over a driving bass, then
-//              (second half) at its original length over the same bass.
+//   overworld   54 bpm. The ruin motif at full length over a drone and wind.
+//               It plays four times, adding layers to a climax on the third
+//               pass and thinning out on the fourth.
+//   area        96 bpm. The ruin motif at double speed over a driving bass,
+//               then (second half) at its original length over the same bass.
+//   molunis     72 bpm. Mysterious. The machine motif ticks over as a clanking
+//               ostinato under a hum and a storm, and a glass bell plays it
+//               slowly. The second time round the bent ruin motif rises out of
+//               it.
+//   molunisArea 112 bpm. Relentless and industrial, after "Devil's Lab" from
+//               Final Fantasy VI. The machine motif drives the bass and is the
+//               hook; in the second half the bent ruin motif plays at full
+//               length over the same machine bass, and comes home on D.
 //
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
@@ -37,6 +49,14 @@ const PHRASES = [
   [['A4', 3], ['F4', 1], ['E4', 2], ['D4', 1], ['C4', 1]],
   [['D4', 4], ['A3', 4]],
 ];
+
+// The machine motif: four even eighths climbing, then the octave held.
+const MACHINE = [['D4', 0.5], ['A4', 0.5], ['D5', 0.5], ['Eb5', 0.5], ['D5', 2]];
+// The same on Eb, kept in the mode (F above, not E).
+const MACHINE_EB = [['Eb4', 0.5], ['Bb4', 0.5], ['Eb5', 0.5], ['F5', 0.5], ['Eb5', 2]];
+
+// The ruin motif bent into D phrygian, for Molunis.
+const RUIN_BENT = [['A4', 3], ['F4', 1], ['Eb4', 2], ['D4', 2]];
 
 // The same phrases a third below, staying in the key.
 const PHRASES_BELOW = [
@@ -196,7 +216,108 @@ function areaTheme() {
   return { bpm: 96, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
 }
 
-const THEMES = { overworld: overworldTheme, area: areaTheme };
+function molunisTheme() {
+  const s = new Score();
+  const LENGTH = 32; // 8 bars
+  const FIRST = [0], SECOND = [1];
+
+  // One chord a bar, all from D phrygian.
+  const bars = [
+    ['D2', ['D3', 'A3', 'D4', 'F4']], ['D2', ['D3', 'A3', 'D4', 'F4']],
+    ['Eb2', ['Eb3', 'Bb3', 'Eb4', 'G4']], ['D2', ['D3', 'A3', 'D4', 'F4']],
+    ['Bb1', ['Bb2', 'F3', 'D4', 'A4']], ['C2', ['C3', 'G3', 'D4', 'Eb4']],
+    ['Eb2', ['Eb3', 'Bb3', 'Eb4', 'G4']], ['D2', ['D3', 'A3', 'D4']],
+  ];
+
+  // Always there: a low pedal, the machine hum, and the storm.
+  s.add(0, LENGTH, 'D1', 'sub', 0.1);
+  s.add(0, LENGTH, 'D2', 'drone', 0.05);
+  s.add(0, LENGTH, 'D2', 'hum', 0.06);
+  s.add(0, LENGTH, 'D4', 'wind', 0.04);
+
+  bars.forEach(([root, pad], bar) => {
+    const t = bar * 4;
+    s.chord(t, 4, pad, 'pad', 0.03);
+    s.add(t, 3.9, root, 'bass', 0.16);
+    // The machine motif as a clanking ostinato, an octave down, every bar,
+    // on D whatever the chord: the machine does not listen to the harmony.
+    s.line(t, MACHINE, 'clank', 0.08, { shift: -12, gate: 0.6 });
+    // Ticks in sixteenths, accented three, three, two.
+    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.05, 'D6', 'tick', [0, 3, 6, 8, 11, 14].includes(i) ? 0.05 : 0.014);
+  });
+  s.add(0, 1, 'D1', 'boom', 0.3);
+  s.add(16, 1, 'D1', 'boom', 0.24);
+
+  // First time: the glass bell plays the machine motif slowly, high up.
+  s.line(16, MACHINE, 'bell', 0.09, { passes: FIRST, scale: 2, shift: 12 });
+  s.line(24, [['D6', 2], ['A5', 2], ['D6', 4]], 'bell', 0.06, { passes: FIRST });
+  // Second time: single pings, then the bent ruin motif rising out of it.
+  for (let bar = 0; bar < 4; bar++) s.add(bar * 4, 3, bar === 2 ? 'Eb6' : 'D6', 'bell', 0.05, SECOND);
+  s.line(16, [['F4', 3], ['D4', 1], ['C4', 2], ['Bb3', 2]], 'soft', 0.2, { passes: SECOND }); // on Bb, C
+  s.line(24, RUIN_BENT, 'soft', 0.22, { passes: SECOND });                                // on Eb, D
+  s.line(24, RUIN_BENT, 'bell', 0.04, { passes: SECOND, shift: 12 });
+
+  return { bpm: 72, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
+}
+
+function molunisAreaTheme() {
+  const s = new Score();
+  const LENGTH = 64; // 16 bars
+  const SECOND = [1];
+
+  const bars = ['D2', 'D2', 'Eb2', 'D2', 'D2', 'D2', 'Eb2', 'D2', 'Bb1', 'Bb1', 'C2', 'C2', 'Eb2', 'Eb2', 'D2', 'D2'];
+  const PADS = { D2: ['D3', 'A3', 'F4'], Eb2: ['Eb3', 'Bb3', 'G4'], Bb1: ['Bb2', 'F3', 'D4'], C2: ['C3', 'G3', 'Eb4'] };
+
+  bars.forEach((root, bar) => {
+    const t = bar * 4, r = midi(root);
+    // The bass is the machine: its motif (root, fifth, octave, the step
+    // above) and an answer that turns back, in eighths, every bar, never
+    // letting up. The step above stays in the mode: a half step only on D.
+    const step = root === 'D2' ? 13 : 14;
+    const seventh = root === 'Eb2' || root === 'Bb1' ? 11 : 10;
+    [0, 7, 12, step, 12, 7, 12, seventh].forEach((up, i) => s.add(t + i / 2, 0.4, r + up, 'bass', i % 4 === 0 ? 0.28 : 0.2));
+    s.chord(t, 4, PADS[root], 'pad', 0.028);
+
+    // Drums: a kick that stamps, anvils for the backbeat, ticking sixteenths.
+    for (const k of [0, 1.5, 2, 3.5]) s.add(t + k, 0.5, 'D1', 'kick', k % 2 === 0 ? 0.5 : 0.36);
+    s.add(t + 1, 0.3, 'D5', 'clank', 0.13);
+    s.add(t + 3, 0.3, 'D5', 'clank', 0.15);
+    if (bar % 2) s.add(t + 3.75, 0.2, 'A5', 'clank', 0.08);
+    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.05, 'D6', 'tick', i % 2 ? 0.015 : 0.035);
+    if (bar % 4 === 3) s.add(t + 3, 1, 'D4', 'hiss', 0.07); // steam, into each fourth bar
+  });
+  for (let k = 0; k < 8; k++) s.add(62 + k / 4, 0.2, 'D5', 'clank', 0.05 + 0.014 * k); // fill into the repeat
+
+  // First half: the machine motif is the hook, answered by a falling turn.
+  const answer = [['C5', 0.5], ['A4', 0.5], ['Bb4', 0.5], ['G4', 0.5], ['A4', 2]];
+  const answerHome = [['C5', 0.5], ['Bb4', 0.5], ['A4', 0.5], ['Eb4', 0.5], ['D4', 2]];
+  for (const half of [0, 16]) {
+    s.line(half, MACHINE, 'lead', 0.14, { gate: 0.85 });
+    s.line(half + 4, answer, 'lead', 0.12, { gate: 0.85 });
+    s.line(half + 8, MACHINE_EB, 'lead', 0.14, { gate: 0.85 });
+    s.line(half + 12, answerHome, 'lead', 0.12, { gate: 0.85 });
+    // Second time round, doubled an octave down.
+    s.line(half, MACHINE, 'soft', 0.12, { passes: SECOND, shift: -12 });
+    s.line(half + 8, MACHINE_EB, 'soft', 0.12, { passes: SECOND, shift: -12 });
+  }
+
+  // Second half: the bent ruin motif at full length on each chord in turn,
+  // over the machine bass, arriving home on D.
+  const ruins = [
+    [32, [['F5', 3], ['D5', 1], ['C5', 2], ['Bb4', 2]]],
+    [40, [['G5', 3], ['Eb5', 1], ['D5', 2], ['C5', 2]]],
+    [48, [['Bb4', 3], ['G4', 1], ['F4', 2], ['Eb4', 2]]],
+    [56, RUIN_BENT],
+  ];
+  for (const [t, notes] of ruins) {
+    s.line(t, notes, 'soft', 0.24);
+    s.line(t, notes, 'lead', 0.08, { passes: SECOND, shift: 12 });
+  }
+
+  return { bpm: 112, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
+}
+
+const THEMES = { overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -354,6 +475,71 @@ const VOICES = {
     thump(ctx, bus.dry, t, level * 0.8, 210, 150, 0.08);
   },
   hat(ctx, bus, t, dur, f, level) { burst(ctx, bus.dry, t, level, 'highpass', 7000, 0.045); },
+
+  // ---- Molunis ----
+
+  // Struck metal, pitched: a square and an inharmonic partial through a
+  // band-pass, dying fast, with a scrape of noise on the strike.
+  clank(ctx, bus, t, dur, f, level) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(level, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = Math.min(6000, f * 2);
+    band.Q.value = 1.5;
+    osc(ctx, 'square', f, t, t + 0.2).connect(band);
+    osc(ctx, 'sine', f * 2.76, t, t + 0.2).connect(band);
+    band.connect(g).connect(bus.wet);
+    burst(ctx, bus.dry, t, level * 0.5, 'bandpass', 3200, 0.03);
+  },
+
+  // A tiny mechanical tick.
+  tick(ctx, bus, t, dur, f, level) { burst(ctx, bus.dry, t, level, 'highpass', 6000, 0.022); },
+
+  // Glass bell: frequency modulation whose brightness dies away first.
+  bell(ctx, bus, t, dur, f, level) {
+    const ring = dur + 1.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(level, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
+    const carrier = osc(ctx, 'sine', f, t, t + ring);
+    const mod = osc(ctx, 'sine', f * 3.5, t, t + ring);
+    const index = ctx.createGain();
+    index.gain.setValueAtTime(f * 2, t);
+    index.gain.exponentialRampToValueAtTime(f * 0.05, t + 1);
+    mod.connect(index).connect(carrier.frequency);
+    carrier.connect(g).connect(bus.wet);
+  },
+
+  // Steam: noise swelling, then cut off.
+  hiss(ctx, bus, t, dur, f, level) {
+    const src = noise(ctx, t, t + dur);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 3000;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(level, t + dur * 0.85);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(filter).connect(g).connect(bus.wet);
+  },
+
+  // The machine hum: two saws a hair apart behind a resonant filter that
+  // sweeps slowly, like something large turning over in the dark.
+  hum(ctx, bus, t, dur, f, level) {
+    const g = ctx.createGain();
+    const end = envelope(g.gain, t, dur, level, 2, 2);
+    const filter = lowpass(ctx, 300, 6);
+    const sweep = osc(ctx, 'sine', 0.25, t, end);
+    const depth = ctx.createGain();
+    depth.gain.value = 150;
+    sweep.connect(depth).connect(filter.frequency);
+    osc(ctx, 'sawtooth', f, t, end).connect(filter);
+    osc(ctx, 'sawtooth', f * 1.005, t, end).connect(filter);
+    filter.connect(g).connect(bus.dry);
+  },
 };
 
 // ---- playback ------------------------------------------------------------

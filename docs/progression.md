@@ -175,7 +175,7 @@ Optional places off the main path. No story, no name: a ruin to go into for crys
 
 ## Molunis
 
-**Built:** the map, 40 by 40, with the concourse, its parking tracks (two dead haulers and the empty track), the derelict lot, the rails and the rusted box, the building to the east, and invented domes, growth, scaffolds and wrecks. Fire along the north edge and storm along the south are the map's walls. The party's hauler crosses it at 16 ticks a tile. The gate goes both ways from the concourse and from Saigon; the hauler waits wherever it was left. Not built: any area on it, anything that moves on it, quarter gravity, the heat, and its music.
+**Built:** the map, 40 by 40, with the concourse, its parking tracks (two dead haulers and the empty track), the derelict lot, the rails and the rusted box, the building to the east, and invented domes, growth, scaffolds and wrecks. Fire along the north edge and storm along the south are the map's walls. The party's hauler crosses it at 16 ticks a tile. The gate goes both ways from the concourse and from Saigon; the hauler waits wherever it was left. Not built: any area on it, anything that moves on it, quarter gravity, and the heat. Its music is composed (below).
 
 A second overworld, on another planet. The party arrives through the gate without the Orion and crosses the map in one of the grav haulers parked in the concourse. The chapter 3 notes describe them: long-distance haulers bearing the Dyson insignia, no cockpit, each with an intelligence that has long since malfunctioned.
 
@@ -192,7 +192,11 @@ The Molunis map gets its own track and a second leitmotif.
 - **The track:** more mysterious than the Throme overworld theme.
 - The ruin motif can surface inside it. Molunis is where the ruin was made.
 
-Not composed yet.
+**Composed** (`src/music.js`), as two tracks:
+
+- **The machine motif:** D A D Eb in even eighths, then D held: level and climbing where the ruin motif is uneven and falling. D phrygian, for the flat second's cold edge. On Eb chords it is played Eb Bb Eb F, to stay in the mode.
+- **Molunis overworld** (`molunis`, 72 bpm, 8 bars, twice round): the machine motif as a clanking ostinato on D that ignores the chords, over a resonant machine hum, a low pedal and the storm, with ticking sixteenths. The first time a glass bell plays the motif slowly; the second time the ruin motif rises out of it, bent into the mode (A F Eb D).
+- **Molunis destinations** (`molunisArea`, 112 bpm, 16 bars, twice round): the machine motif drives the bass in eighths without a break and is the lead's hook, over stamping kicks, anvil backbeats, ticks and steam. In the second half the bent ruin motif plays at full length on each chord over the same machine bass and comes home on D. No area on Molunis exists yet; an area gets it by setting `music` to `'molunisArea'`.
 
 ## The time skip
 
