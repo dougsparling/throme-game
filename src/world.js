@@ -1,0 +1,798 @@
+import { TILE } from './level.js';
+
+// Everything in a level that is not the player: loose debris and barricades,
+// Protomac hunters, the animals of the ruins, shots in flight, sparks, what
+// Malloc drains, dropped crystal, and crystal caches.
+// Units are pixels and 60 Hz ticks.
+
+const DEBRIS_GRAVITY = 0.3;
+const MAX_FALL = 7;
+const DEBRIS_HURT_SPEED = 3;   // thrown debris only hurts while it is moving this fast
+const DEBRIS_DAMAGE = 8;
+const COVER_DAMAGE = 14;       // a barricade is heavier than a scrap of pipe
+
+// Protomac hunters lie prone and shoot at whoever they have a clear line to.
+const HUNTER_W = 20, HUNTER_H = 10, HUNTER_SPRITE_W = 26;
+const HUNTER_HP = 12;
+const HUNTER_ARMOUR = 2;       // subtracted from every hit that does not ignore armour
+const HUNTER_RANGE = 210;
+const HUNTER_AIM_TICKS = 50;   // time between spotting a target and firing
+const HUNTER_SIGHT_TICKS = 28; // the sight line shows for this much of the aim
+const HUNTER_COOLDOWN = 80;
+const BULLET_SPEED = 4.5;
+const BULLET_DAMAGE = 2;
+const CRYSTAL_CHANCE = 0.3;    // of a hunter carrying crystal, which they drop when they die
+const HUNTER_LEAD = 1;         // how much of the target's movement a hunter allows for: 0 none, 1 all of it
+
+const CRYSTAL_W = 6, CRYSTAL_H = 5;
+
+// Animals of the ruins. Invented for the game.
+//
+// The bear is fast on the ground: it charges whoever it notices, hops low
+// obstacles, will not run into a pit, and leaps at anyone hanging in the air
+// above it. After landing a hit it backs off for a moment.
+const BEAR_W = 26, BEAR_H = 16, BEAR_SPRITE_W = 30, BEAR_SPRITE_H = 20;
+const BEAR_HP = 28;
+const BEAR_SPEED = 3.1;        // faster than anyone walks, or than Jasper flies
+const BEAR_ACCEL = 0.22;
+const BEAR_NOTICE = 150;       // pixels, sideways
+const BEAR_DAMAGE = 4;
+const BEAR_RECOVER = 50;       // ticks it backs off after a hit
+const BEAR_HOP = -5.2, BEAR_LEAP = -6.8;
+const BEAST_GRAVITY = 0.38;
+
+// Insects fly. They drift toward whoever they notice and every so often
+// dart at them. One sting each, then they pull back. They are what makes the
+// air unsafe for Jasper.
+const INSECT_W = 6, INSECT_H = 5, INSECT_SPRITE_W = 8, INSECT_SPRITE_H = 7;
+const INSECT_HP = 2;
+const INSECT_SPEED = 1.9, INSECT_DART = 3.6; // Jasper flies at 2.2: he can pull away, slowly
+const INSECT_NOTICE = 170;
+const INSECT_DART_EVERY = 95, INSECT_DART_TICKS = 16;
+const INSECT_DAMAGE = 1;
+
+// A cache: the reason to go into a ruin. Touching it spills its crystal.
+const CACHE_W = 12, CACHE_H = 10;
+
+// A hunter killed by Malloc's needles withers, and what is left of them
+// streams back to him as red motes. He heals when they arrive.
+const WITHER_TICKS = 34;
+const DRAIN_MOTES = 9;
+const DRAIN_HEAL = 1;
+
+// A piece of crystal: a silver glob, 6x5, with a glint that comes and goes.
+// Also used for the count in the heads-up display.
+export function drawCrystal(ctx, x, y, tick = 0) {
+  ctx.fillStyle = '#16121f';
+  ctx.fillRect(x + 1, y, 4, 5);
+  ctx.fillRect(x, y + 1, 6, 3);
+  ctx.fillStyle = '#9aa6c0';
+  ctx.fillRect(x + 1, y + 1, 4, 3);
+  ctx.fillStyle = '#d8e4f8';
+  ctx.fillRect(x + 2, y + 1, 2, 1);
+  if (Math.floor(tick / 10) % 4 === 0) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 1, y + 1, 1, 1);
+  }
+}
+
+export class World {
+  // `sprites` has images for: debris, cover, hunter, bear, insect.
+  constructor(level, sprites) {
+    this.level = level;
+    this.sprites = sprites;
+    this.debris = [];
+    this.hunters = [];
+    this.shots = [];
+    this.sparks = [];
+    this.withering = []; // hunters killed by needles, mid-collapse: { x, y, facing, t }
+    this.motes = [];     // what is drained out of them, on its way to Malloc
+    this.crystals = [];  // dropped crystal waiting to be picked up: { x, y, vy, t }
+    this.crystalFound = 0; // pieces picked up and not yet counted; the game takes them from here
+    this.detecting = false; // whoever is on screen can sense crystal (Thomas)
+    this.tick = 0;
+    this.beasts = [];    // bears and insects
+    this.cache = null;   // a crystal cache, if the level has one: { x, y, pieces, open }
+    for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y);
+    if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
+    for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
+    for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
+  }
+
+  addDebris(x, y, { variant = 0, cover = false } = {}) {
+    const size = cover ? 14 : 8;
+    const d = {
+      x, y, vx: 0, vy: 0, w: size, h: size, variant, cover,
+      state: 'rest', // rest | loose | held
+    };
+    this.debris.push(d);
+    return d;
+  }
+
+  // `x`, `y` is the top-left of the hunter's body. With `cover`, a barricade
+  // is stood up between the hunter and whatever they are facing.
+  addHunter(x, y, facing, cover) {
+    this.hunters.push({
+      x, y, w: HUNTER_W, h: HUNTER_H, facing,
+      hp: HUNTER_HP, armour: HUNTER_ARMOUR,
+      state: 'idle', // idle | aim | cool
+      timer: 0, flash: 0, hurtFlash: 0, aimAt: null,
+      crystal: Math.random() < CRYSTAL_CHANCE, // carrying a piece
+    });
+    if (cover) {
+      const cx = facing > 0 ? x + HUNTER_W + 8 : x - 8 - 14;
+      this.addDebris(cx, y + HUNTER_H - 14, { cover: true });
+    }
+  }
+
+  // `x`, `y` is where its feet are (a bear) or where it hovers (an insect).
+  addBeast(kind, x, y) {
+    const common = { kind, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
+    if (kind === 'bear') this.beasts.push({ ...common, x, y: y - BEAR_H, w: BEAR_W, h: BEAR_H, hp: BEAR_HP, maxHp: BEAR_HP, onGround: false, stride: 0 });
+    else this.beasts.push({ ...common, x, y, w: INSECT_W, h: INSECT_H, hp: INSECT_HP, maxHp: INSECT_HP, phase: Math.random() * 6 });
+  }
+
+  // Everything the party can hurt.
+  targets() {
+    return this.beasts.length ? [...this.hunters, ...this.beasts] : this.hunters;
+  }
+
+  // ---- queries and effects used by the player's attacks --------------------
+
+  // A piece of debris within `range` pixels of a point that is not already
+  // being held. Barricades count: Jasper can pull a hunter's cover away.
+  // With `aim` (the point under the mouse) it is the piece nearest the
+  // mouse. Without, it is the nearest piece, and anything in front (see
+  // `facing`) is preferred over anything behind.
+  nearestDebris(x, y, range, facing = 0, aim = null) {
+    let best = null, bestScore = Infinity;
+    for (const d of this.debris) {
+      if (d.state === 'held') continue;
+      const dx = d.x + d.w / 2 - x;
+      const dist = Math.hypot(dx, d.y + d.h / 2 - y);
+      if (dist >= range) continue;
+      const score = aim
+        ? Math.hypot(d.x + d.w / 2 - aim.x, d.y + d.h / 2 - aim.y)
+        : dist + (facing && Math.sign(dx) === -facing ? range : 0);
+      if (score < bestScore) { best = d; bestScore = score; }
+    }
+    return best;
+  }
+
+  // A melee hit on everything overlapping a rectangle: debris is knocked away
+  // and hunters take `damage`. `already` is a Set used to hit each thing only
+  // once per swing.
+  strike(x, y, w, h, vx, vy, damage, already) {
+    const overlaps = (o) => o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y;
+    for (const d of this.debris) {
+      if (d.state === 'held' || already.has(d) || !overlaps(d)) continue;
+      already.add(d);
+      const heft = d.cover ? 0.7 : 1;
+      d.vx = vx * heft;
+      d.vy = vy * heft;
+      d.state = 'loose';
+      this.spark(d.x + d.w / 2, d.y + d.h / 2, '#ffffff', 4);
+    }
+    for (const hunter of this.targets()) {
+      if (already.has(hunter) || !overlaps(hunter)) continue;
+      already.add(hunter);
+      this.damageHunter(hunter, damage, false);
+    }
+  }
+
+  // Returns the damage that got through. `source` is what did it: a shot's
+  // kind, or nothing for melee and thrown debris.
+  damageHunter(hunter, damage, ignoresArmour, source = null) {
+    const dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
+    const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
+    if (dealt <= 0) {
+      this.spark(cx, cy, '#9aa0b0', 2); // glanced off the battle suit
+      return 0;
+    }
+    hunter.hp -= dealt;
+    hunter.hurtFlash = 5;
+    this.spark(cx, cy, '#ff7a5a', 3);
+    if (hunter.hp <= 0 && source === 'needle') this.wither(hunter);
+    else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
+    return dealt;
+  }
+
+  // The needle death: the body stays where it fell and collapses, and motes
+  // rise out of it. One of them carries the healing.
+  wither(hunter) {
+    // Only hunters have the collapsing body; an animal just gives up its motes.
+    if (!hunter.kind) this.withering.push({ x: hunter.x, y: hunter.y, facing: hunter.facing, t: 0 });
+    for (let i = 0; i < DRAIN_MOTES; i++) {
+      this.motes.push({
+        x: hunter.x + Math.random() * hunter.w, y: hunter.y + Math.random() * hunter.h,
+        vx: (Math.random() - 0.5) * 2.4, vy: -0.6 - Math.random() * 1.6,
+        age: -i * 3,          // they leave the body a few ticks apart
+        heals: i === 0,
+      });
+    }
+  }
+
+  addShot(shot) {
+    this.shots.push(shot);
+  }
+
+  spark(x, y, color, count = 3) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2, speed = 0.4 + Math.random() * 1.4;
+      this.sparks.push({
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.5,
+        life: 8 + Math.floor(Math.random() * 8), color,
+      });
+    }
+  }
+
+  // True if nothing solid lies on the straight line between two points.
+  // Only level tiles block sight; barricades do not, because the hunter
+  // behind one shoots over it.
+  lineOfSight(x0, y0, x1, y1) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.ceil(dist / 4);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE))) return false;
+    }
+    return true;
+  }
+
+  // ---- simulation ---------------------------------------------------------
+
+  update(player) {
+    this.tick++;
+    const level = this.level;
+
+    for (const d of this.debris) if (d.state === 'loose') this.updateDebris(d);
+    this.debris = this.debris.filter((d) => d.y < level.pixelHeight + 40);
+
+    for (const hunter of this.hunters) this.updateHunter(hunter, player);
+    // The dead drop whatever crystal they carried.
+    for (const hunter of this.hunters) {
+      if (hunter.hp <= 0 && hunter.crystal) {
+        this.crystals.push({ x: hunter.x + hunter.w / 2 - CRYSTAL_W / 2, y: hunter.y, vy: -2.2, t: 0 });
+      }
+    }
+    this.hunters = this.hunters.filter((hunter) => hunter.hp > 0);
+
+    for (const b of this.beasts) {
+      if (b.hurtFlash > 0) b.hurtFlash--;
+      if (b.kind === 'bear') this.updateBear(b, player); else this.updateInsect(b, player);
+      if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
+    }
+    this.beasts = this.beasts.filter((b) => b.hp > 0);
+
+    // A cache spills its crystal when touched.
+    const cache = this.cache;
+    if (cache && !cache.open && !player.dead
+      && cache.x < player.x + player.w && cache.x + CACHE_W > player.x
+      && cache.y < player.y + player.h && cache.y + CACHE_H > player.y) {
+      cache.open = true;
+      for (let i = 0; i < cache.pieces; i++) {
+        this.crystals.push({
+          x: cache.x + CACHE_W / 2 - CRYSTAL_W / 2, y: cache.y - 2,
+          vx: (i - (cache.pieces - 1) / 2) * 0.9, vy: -3 - Math.random() * 1.5, t: -i * 2,
+        });
+      }
+      this.spark(cache.x + CACHE_W / 2, cache.y, '#bfe0ff', 12);
+    }
+
+    // Dropped crystal falls to the ground and waits. Touching it picks it up.
+    this.detecting = !!player.character.detectsCrystal;
+    for (const c of this.crystals) {
+      c.t++;
+      c.vy = Math.min(MAX_FALL, c.vy + DEBRIS_GRAVITY);
+      if (c.vx) {
+        c.x += c.vx;
+        if (level.rectHitsSolid(c.x, c.y, CRYSTAL_W, CRYSTAL_H)) { c.x -= c.vx; c.vx = 0; }
+      }
+      c.y += c.vy;
+      if (c.vy > 0 && level.rectHitsSolid(c.x, c.y, CRYSTAL_W, CRYSTAL_H)) {
+        c.y = Math.floor((Math.ceil(c.y + CRYSTAL_H) - 1) / TILE) * TILE - CRYSTAL_H;
+        c.vy = 0;
+        c.vx = 0;
+      }
+      const reach = 3; // a little generous
+      if (c.t > 12 && !player.dead
+        && c.x < player.x + player.w + reach && c.x + CRYSTAL_W > player.x - reach
+        && c.y < player.y + player.h + reach && c.y + CRYSTAL_H > player.y - reach) {
+        c.taken = true;
+        this.crystalFound++;
+        this.spark(c.x + CRYSTAL_W / 2, c.y + CRYSTAL_H / 2, '#e8f4ff', 8);
+      }
+    }
+    this.crystals = this.crystals.filter((c) => !c.taken && c.y < level.pixelHeight + 40);
+
+    for (const s of this.shots) this.updateShot(s, player);
+    this.shots = this.shots.filter((s) => s.life > 0);
+
+    for (const p of this.sparks) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.12;
+      p.life--;
+    }
+    this.sparks = this.sparks.filter((p) => p.life > 0);
+
+    for (const body of this.withering) body.t++;
+    this.withering = this.withering.filter((body) => body.t < WITHER_TICKS);
+
+    // Motes drift up out of the body, then home in on whoever is on screen,
+    // faster the longer they have been going.
+    const tx = player.x + player.w / 2, ty = player.y + 12;
+    for (const m of this.motes) {
+      if (++m.age < 0) continue;
+      const dx = tx - m.x, dy = ty - m.y, dist = Math.hypot(dx, dy) || 1;
+      const pull = Math.min(0.5, m.age / 60);
+      m.vx = m.vx * 0.9 + (dx / dist) * pull * 4;
+      m.vy = m.vy * 0.9 + (dy / dist) * pull * 4;
+      m.x += m.vx;
+      m.y += m.vy;
+      if (dist < 7 || m.age > 240) {
+        m.done = true;
+        if (m.heals) player.absorb(DRAIN_HEAL);
+      }
+    }
+    this.motes = this.motes.filter((m) => !m.done);
+  }
+
+  updateShot(s, player) {
+    s.x += s.vx;
+    s.y += s.vy;
+    s.life--;
+    const inside = (o) => s.x >= o.x && s.x < o.x + o.w && s.y >= o.y && s.y < o.y + o.h;
+
+    if (this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE))) {
+      this.spark(s.x - s.vx, s.y - s.vy, s.color, 2);
+      s.life = 0;
+      return;
+    }
+
+    if (s.hostile) {
+      if (inside(player) && player.hurt(s.damage, Math.sign(s.vx))) {
+        this.spark(s.x, s.y, '#ff7a5a', 4);
+        s.life = 0;
+      }
+      return;
+    }
+
+    for (const d of this.debris) {
+      if (d.state === 'held' || !inside(d)) continue;
+      if (d.cover) {
+        // A barricade stops everything the party fires.
+        this.spark(s.x, s.y, '#c2c8d6', 2);
+        s.life = 0;
+        return;
+      }
+      // Shot pellets knock small debris about. Malloc's needles pass through it.
+      if (s.kind === 'pellet') {
+        d.vx += s.vx * 0.45;
+        d.vy = Math.min(d.vy, -1.6);
+        d.state = 'loose';
+        this.spark(s.x, s.y, s.color, 2);
+        s.life = 0;
+        return;
+      }
+    }
+
+    for (const hunter of this.targets()) {
+      if (!inside(hunter)) continue;
+      this.damageHunter(hunter, s.damage, !!s.ignoresArmour, s.kind);
+      s.life = 0;
+      return;
+    }
+  }
+
+  updateDebris(d) {
+    const level = this.level;
+    d.vy = Math.min(MAX_FALL, d.vy + DEBRIS_GRAVITY);
+
+    // Anything thrown hard enough hurts the hunter it lands on.
+    if (Math.hypot(d.vx, d.vy) > DEBRIS_HURT_SPEED) {
+      for (const hunter of this.targets()) {
+        if (d.x < hunter.x + hunter.w && d.x + d.w > hunter.x && d.y < hunter.y + hunter.h && d.y + d.h > hunter.y) {
+          this.damageHunter(hunter, d.cover ? COVER_DAMAGE : DEBRIS_DAMAGE, false);
+          d.vx *= -0.3;
+          d.vy = -2;
+          break;
+        }
+      }
+      // Small debris bounces off a standing barricade, same as a shot would.
+      if (!d.cover) {
+        for (const c of this.debris) {
+          if (!c.cover || c.state !== 'rest') continue;
+          if (d.x < c.x + c.w && d.x + d.w > c.x && d.y < c.y + c.h && d.y + d.h > c.y) {
+            this.spark(d.x + d.w / 2, d.y + d.h / 2, '#c2c8d6', 3);
+            d.x -= d.vx; // back out of it before bouncing
+            d.vx *= -0.35;
+            d.vy = -1.5;
+            break;
+          }
+        }
+      }
+    }
+
+    d.x += d.vx;
+    if (level.rectHitsSolid(d.x, d.y, d.w, d.h)) {
+      if (d.vx > 0) d.x = Math.floor((Math.ceil(d.x + d.w) - 1) / TILE) * TILE - d.w;
+      else d.x = (Math.floor(d.x / TILE) + 1) * TILE;
+      if (Math.abs(d.vx) > 2) this.spark(d.x + d.w / 2, d.y + d.h / 2, '#ffd9a0', 3);
+      d.vx *= -0.35;
+    }
+
+    d.y += d.vy;
+    let grounded = false;
+    if (level.rectHitsSolid(d.x, d.y, d.w, d.h)) {
+      if (d.vy > 0) {
+        d.y = Math.floor((Math.ceil(d.y + d.h) - 1) / TILE) * TILE - d.h;
+        d.vy = d.vy > 2.5 ? -d.vy * 0.3 : 0;
+        d.vx *= 0.7;
+        grounded = d.vy === 0;
+      } else {
+        d.y = (Math.floor(d.y / TILE) + 1) * TILE;
+        d.vy = 0;
+      }
+    }
+    if (grounded && Math.abs(d.vx) < 0.15) {
+      d.vx = 0;
+      d.state = 'rest';
+    }
+  }
+
+  // ---- animals ------------------------------------------------------------
+
+  // Move something with weight: sideways, then down, stopping at solid tiles.
+  moveBeast(b) {
+    const level = this.level;
+    b.vy = Math.min(MAX_FALL, b.vy + BEAST_GRAVITY);
+    b.blocked = false;
+    b.x += b.vx;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) {
+      b.x = b.vx > 0 ? Math.floor((Math.ceil(b.x + b.w) - 1) / TILE) * TILE - b.w : (Math.floor(b.x / TILE) + 1) * TILE;
+      b.vx = 0;
+      b.blocked = true;
+    }
+    b.y += b.vy;
+    b.onGround = false;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) {
+      if (b.vy > 0) {
+        b.y = Math.floor((Math.ceil(b.y + b.h) - 1) / TILE) * TILE - b.h;
+        b.onGround = true;
+      } else {
+        b.y = (Math.floor(b.y / TILE) + 1) * TILE;
+      }
+      b.vy = 0;
+    }
+  }
+
+  touches(b, player) {
+    return !player.dead && b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y;
+  }
+
+  updateBear(b, player) {
+    const level = this.level;
+    const px = player.x + player.w / 2, bx = b.x + b.w / 2;
+    const dx = px - bx;
+    const above = b.y - (player.y + player.h); // how far the target's feet are over its back
+
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < BEAR_NOTICE && Math.abs(player.y - b.y) < 90) b.state = 'charge';
+    } else if (b.state === 'recover') {
+      if (--b.timer <= 0) b.state = 'charge';
+    }
+
+    let want = 0;
+    if (b.state === 'charge') want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
+    else if (b.state === 'recover') want = -Math.sign(dx) * 0.5; // backing off
+    if (want) b.facing = b.state === 'recover' ? -Math.sign(want) : Math.sign(want);
+
+    // It will not run off an edge: no ground within two tiles under its front feet.
+    if (want && b.onGround) {
+      const front = want > 0 ? b.x + b.w + 4 : b.x - 4;
+      const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
+      if (!level.solidAt(tx, ty) && !level.solidAt(tx, ty + 1)) want = 0;
+    }
+    b.vx += Math.max(-BEAR_ACCEL, Math.min(BEAR_ACCEL, want * BEAR_SPEED - b.vx));
+
+    if (b.onGround && b.state === 'charge') {
+      // Over low obstacles, and up at anyone hanging in the air overhead.
+      if (b.blocked) b.vy = BEAR_HOP;
+      else if (Math.abs(dx) < 34 && above > 6 && above < 80) b.vy = BEAR_LEAP;
+    }
+
+    this.moveBeast(b);
+    if (b.onGround) b.stride += Math.abs(b.vx);
+
+    if (b.state === 'charge' && this.touches(b, player) && player.hurt(BEAR_DAMAGE, Math.sign(dx) || 1)) {
+      b.state = 'recover';
+      b.timer = BEAR_RECOVER;
+      this.spark(px, player.y + 12, '#ff7a5a', 6);
+    }
+  }
+
+  updateInsect(b, player) {
+    const level = this.level;
+    const tx = player.x + player.w / 2, ty = player.y + 10;
+    const dx = tx - (b.x + b.w / 2), dy = ty - (b.y + b.h / 2);
+    const dist = Math.hypot(dx, dy) || 1;
+    b.timer++;
+
+    if (b.state === 'idle') {
+      // Hanging in the air, bobbing.
+      b.vx *= 0.9;
+      b.vy = Math.sin((this.tick + b.phase * 20) / 12) * 0.3;
+      if (dist < INSECT_NOTICE) { b.state = 'chase'; b.timer = Math.floor(Math.random() * INSECT_DART_EVERY); }
+    } else if (b.state === 'chase') {
+      // Drift in, weaving.
+      const weave = Math.sin((this.tick + b.phase * 20) / 9) * 0.8;
+      b.vx += ((dx / dist) * INSECT_SPEED - (dy / dist) * weave - b.vx) * 0.08;
+      b.vy += ((dy / dist) * INSECT_SPEED + (dx / dist) * weave - b.vy) * 0.08;
+      if (b.timer >= INSECT_DART_EVERY && dist < 110) {
+        b.state = 'dart';
+        b.timer = 0;
+        b.vx = (dx / dist) * INSECT_DART;
+        b.vy = (dy / dist) * INSECT_DART;
+      }
+    } else if (b.state === 'dart') {
+      if (b.timer >= INSECT_DART_TICKS) { b.state = 'chase'; b.timer = 0; }
+    } else if (--b.pause <= 0) { // 'back': pulling away after a sting
+      b.state = 'chase';
+      b.timer = 0;
+    }
+    if (b.vx) b.facing = Math.sign(b.vx);
+
+    // They fly round walls, not through them.
+    b.x += b.vx;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.x -= b.vx; b.vx *= -0.4; }
+    b.y += b.vy;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
+
+    if (b.state !== 'back' && b.state !== 'idle' && this.touches(b, player) && player.hurt(INSECT_DAMAGE, Math.sign(dx) || 1)) {
+      b.state = 'back';
+      b.pause = 40;
+      b.vx = -(dx / dist) * 2.2;
+      b.vy = -(dy / dist) * 2.2 - 0.6;
+    }
+  }
+
+  hunterMuzzle(hunter) {
+    return {
+      x: hunter.facing > 0 ? hunter.x + HUNTER_SPRITE_W : hunter.x - (HUNTER_SPRITE_W - HUNTER_W),
+      y: hunter.y + 4,
+    };
+  }
+
+  // Where a bullet fired now from `m` would meet the target if the target
+  // held its present velocity: the first time t at which the distance to the
+  // target equals the distance a bullet has flown.
+  leadPoint(m, target, player) {
+    const vx = player.vx * HUNTER_LEAD, vy = player.vy * HUNTER_LEAD;
+    const rx = target.x - m.x, ry = target.y - m.y;
+    const a = vx * vx + vy * vy - BULLET_SPEED * BULLET_SPEED;
+    const b = 2 * (rx * vx + ry * vy);
+    const c = rx * rx + ry * ry;
+    const disc = b * b - 4 * a * c;
+    if (a >= 0 || disc < 0) return target; // faster than a bullet: no leading it
+    const t = (-b - Math.sqrt(disc)) / (2 * a);
+    return { x: target.x + vx * t, y: target.y + vy * t };
+  }
+
+  updateHunter(hunter, player) {
+    if (hunter.flash > 0) hunter.flash--;
+    if (hunter.hurtFlash > 0) hunter.hurtFlash--;
+
+    const target = { x: player.x + player.w / 2, y: player.y + 14 };
+    if (hunter.state !== 'cool') hunter.facing = target.x < hunter.x + hunter.w / 2 ? -1 : 1;
+    const m = this.hunterMuzzle(hunter);
+    const sees = Math.hypot(target.x - m.x, target.y - m.y) < HUNTER_RANGE
+      && this.lineOfSight(m.x, m.y, target.x, target.y);
+
+    if (hunter.state === 'idle') {
+      if (sees) { hunter.state = 'aim'; hunter.timer = HUNTER_AIM_TICKS; }
+    } else if (hunter.state === 'aim') {
+      if (!sees) { hunter.state = 'idle'; hunter.aimAt = null; return; }
+      // They lead the target: the sight line and the shot go to where it
+      // will be if it keeps moving as it is. Changing direction dodges.
+      const at = this.leadPoint(m, target, player);
+      hunter.aimAt = at;
+      if (--hunter.timer <= 0) {
+        const dist = Math.hypot(at.x - m.x, at.y - m.y) || 1;
+        this.addShot({
+          kind: 'bullet', hostile: true, damage: BULLET_DAMAGE,
+          x: m.x, y: m.y,
+          vx: ((at.x - m.x) / dist) * BULLET_SPEED, vy: ((at.y - m.y) / dist) * BULLET_SPEED,
+          life: 70, color: '#ff8a5a',
+        });
+        hunter.flash = 4;
+        hunter.aimAt = null;
+        hunter.state = 'cool';
+        hunter.timer = HUNTER_COOLDOWN;
+      }
+    } else if (--hunter.timer <= 0) {
+      hunter.state = 'idle';
+    }
+  }
+
+  // ---- drawing ------------------------------------------------------------
+
+  drawDebris(ctx, camX) {
+    for (const d of this.debris) {
+      const x = Math.round(d.x - camX), y = Math.round(d.y);
+      if (x < -16 || x > ctx.canvas.width + 16) continue;
+      if (d.cover) ctx.drawImage(this.sprites.cover, x, y);
+      else ctx.drawImage(this.sprites.debris, d.variant * 8, 0, 8, 8, x, y, 8, 8);
+      if (d.state === 'held') {
+        // Magnetic shimmer around whatever Jasper is holding.
+        ctx.fillStyle = 'rgba(150, 170, 255, 0.85)';
+        const phase = Math.floor(this.tick / 4) % 4;
+        const s = d.w;
+        const ring = [[-2, 1], [s - 5, -2], [s + 1, 2], [s, s], [2, s + 1], [-1, s - 2]];
+        for (let i = 0; i < 3; i++) {
+          const [ox, oy] = ring[(phase + i * 2) % ring.length];
+          ctx.fillRect(x + ox, y + oy, 1, 1);
+        }
+      }
+    }
+  }
+
+  drawHunters(ctx, camX) {
+    // Bodies withering: flushed red, sinking toward the ground, fading.
+    for (const body of this.withering) {
+      const left = 1 - body.t / WITHER_TICKS;
+      const x = Math.round(body.x - camX), y = Math.round(body.y);
+      ctx.save();
+      ctx.translate(body.facing < 0 ? x + HUNTER_W : x, y + HUNTER_H);
+      ctx.scale(body.facing < 0 ? -1 : 1, 0.25 + 0.75 * left);
+      ctx.globalAlpha = Math.min(1, left * 1.6);
+      ctx.drawImage(this.sprites.hunter, 0, -HUNTER_H);
+      ctx.globalAlpha = 0.55 * left * (body.t % 6 < 3 ? 1 : 0.5); // the throb
+      ctx.fillStyle = '#ff2a2a';
+      ctx.fillRect(1, -7, HUNTER_W, 6);
+      ctx.restore();
+    }
+
+    for (const hunter of this.hunters) {
+      const x = Math.round(hunter.x - camX), y = Math.round(hunter.y);
+      if (x < -40 || x > ctx.canvas.width + 40) continue;
+
+      // Camouflage: hard to make out until they start aiming.
+      ctx.save();
+      ctx.globalAlpha = hunter.state === 'idle' && hunter.hurtFlash === 0 ? 0.55 : 1;
+      if (hunter.facing < 0) {
+        ctx.translate(x + HUNTER_W, y);
+        ctx.scale(-1, 1);
+      } else {
+        ctx.translate(x, y);
+      }
+      ctx.drawImage(this.sprites.hunter, 0, 0);
+      if (hunter.hurtFlash > 0) {
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(2, 3, HUNTER_W, 5);
+      }
+      ctx.restore();
+
+      const m = this.hunterMuzzle(hunter);
+      const mx = Math.round(m.x - camX), my = Math.round(m.y);
+      if (hunter.flash > 0) {
+        ctx.fillStyle = '#ffb040';
+        ctx.fillRect(mx - 2, my - 2, 5, 5);
+        ctx.fillStyle = '#fffbe0';
+        ctx.fillRect(mx - 1, my - 1, 3, 3);
+      } else if (hunter.state === 'aim') {
+        // The rifle's red glow, then a sight line shortly before the shot.
+        ctx.fillStyle = Math.floor(this.tick / 4) % 2 ? '#ff5a3c' : '#a02a20';
+        ctx.fillRect(mx - 1, my - 1, 2, 2);
+        if (hunter.timer <= HUNTER_SIGHT_TICKS && hunter.aimAt) {
+          const dx = hunter.aimAt.x - m.x, dy = hunter.aimAt.y - m.y;
+          const dist = Math.hypot(dx, dy);
+          ctx.fillStyle = 'rgba(255, 90, 60, 0.6)';
+          for (let i = 6; i < dist; i += 5) {
+            ctx.fillRect(Math.round(m.x + (dx / dist) * i - camX), Math.round(m.y + (dy / dist) * i), 1, 1);
+          }
+        }
+      }
+
+      if (this.detecting && hunter.crystal) {
+        // Thomas can sense the crystal they carry: a faint blue glow, even
+        // on one who is still hidden.
+        const pulse = 0.5 + 0.5 * Math.sin(this.tick / 14);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(70, 130, 255, ${0.1 + 0.1 * pulse})`;
+        ctx.fillRect(x + 1, y + 1, HUNTER_W - 2, HUNTER_H - 2);
+        ctx.fillStyle = `rgba(120, 180, 255, ${0.35 + 0.3 * pulse})`;
+        ctx.fillRect(x + 9, y + 5, 2, 2);
+        ctx.restore();
+      }
+
+      if (hunter.hp < HUNTER_HP) {
+        ctx.fillStyle = '#16121f';
+        ctx.fillRect(x + 3, y - 5, 14, 3);
+        ctx.fillStyle = '#ff5a3c';
+        ctx.fillRect(x + 4, y - 4, Math.max(1, Math.round(12 * hunter.hp / HUNTER_HP)), 1);
+      }
+    }
+  }
+
+  drawBeasts(ctx, camX) {
+    const cache = this.cache;
+    if (cache) {
+      // A sealed canister, or what is left of it once it has been opened.
+      const x = Math.round(cache.x - camX), y = Math.round(cache.y);
+      ctx.fillStyle = '#16121f';
+      ctx.fillRect(x, y + 1, CACHE_W, CACHE_H - 1);
+      ctx.fillStyle = cache.open ? '#3a4254' : '#6a7284';
+      ctx.fillRect(x + 1, y + 2, CACHE_W - 2, CACHE_H - 3);
+      ctx.fillStyle = '#a89848';
+      ctx.fillRect(x + 1, y + 5, CACHE_W - 2, 1);
+      if (cache.open) {
+        ctx.fillStyle = '#0a0c12';
+        ctx.fillRect(x + 2, y + 2, CACHE_W - 4, 2);
+      } else {
+        ctx.fillStyle = Math.floor(this.tick / 16) % 2 ? '#bfe0ff' : '#7aa0d8';
+        ctx.fillRect(x + 4, y, 4, 2);
+      }
+    }
+
+    for (const b of this.beasts) {
+      const bear = b.kind === 'bear';
+      const sw = bear ? BEAR_SPRITE_W : INSECT_SPRITE_W, sh = bear ? BEAR_SPRITE_H : INSECT_SPRITE_H;
+      const x = Math.round(b.x - camX) - (sw - b.w) / 2, y = Math.round(b.y) - (sh - b.h);
+      if (x < -40 || x > ctx.canvas.width + 40) continue;
+      const frame = bear ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / 10) % 2 : 0) : Math.floor(this.tick / 3) % 2;
+      ctx.save();
+      if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+      ctx.drawImage(bear ? this.sprites.bear : this.sprites.insect, frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      if (b.hurtFlash > 0) {
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(2, sh - b.h, sw - 4, b.h - 4);
+      }
+      ctx.restore();
+      if (bear && b.hp < b.maxHp) {
+        const hx = Math.round(b.x - camX);
+        ctx.fillStyle = '#16121f';
+        ctx.fillRect(hx + 4, Math.round(b.y) - 9, 18, 3);
+        ctx.fillStyle = '#ff5a3c';
+        ctx.fillRect(hx + 5, Math.round(b.y) - 8, Math.max(1, Math.round(16 * b.hp / b.maxHp)), 1);
+      }
+    }
+  }
+
+  drawShots(ctx, camX) {
+    for (const s of this.shots) {
+      const x = Math.round(s.x - camX), y = Math.round(s.y);
+      if (s.kind === 'needle') {
+        ctx.fillStyle = '#5ec07a';
+        ctx.fillRect(Math.round(x - s.vx * 0.6) - 1, Math.round(y - s.vy * 0.6), 2, 1);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(x - 1, y, 3, 1);
+      } else if (s.kind === 'bullet') {
+        ctx.fillStyle = '#a02a20';
+        ctx.fillRect(Math.round(x - s.vx) - 1, Math.round(y - s.vy) - 1, 2, 2);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(x - 1, y - 1, 3, 2);
+      } else {
+        ctx.fillStyle = s.life > 5 ? s.color : '#c8742c';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    for (const p of this.sparks) {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x - camX), Math.round(p.y), 1, 1);
+    }
+    for (const c of this.crystals) drawCrystal(ctx, Math.round(c.x - camX), Math.round(c.y), this.tick + c.x);
+    for (const m of this.motes) {
+      if (m.age < 0) continue;
+      const x = Math.round(m.x - camX), y = Math.round(m.y);
+      ctx.fillStyle = '#7a0c14';
+      ctx.fillRect(Math.round(x - m.vx), Math.round(y - m.vy), 2, 2);
+      ctx.fillStyle = m.heals ? '#ffb0a0' : '#ff3a3a';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+}

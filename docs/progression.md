@@ -1,0 +1,224 @@
+# Progression
+
+How the world map carries the player through the [plot](plot.md). This is the design to build from. None of it is built yet except where noted.
+
+**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon's mall and subway are told in the text for now. Four ruins appear on the map as the story goes: two with Saigon, two with Cisguard.
+
+## Decisions
+
+Doug's calls, 2026-11-10:
+
+1. **Crystal is the loot.** Unidentified crystal drops from fallen foes, Protomac hunters included. Ryman identifies it at the Village. Some of it heals; a rarer kind raises a fallen ally at half health. It is held by the party as a whole and used only at the Village.
+2. **The game opens at the Regan camp**, where the story started.
+3. **The main areas come in sequence.** The player is funnelled from one to the next. Off the main path are generic ruins: optional, risky, and worth entering for crystal.
+4. **Molunis gets its own overworld**, crossed in a grav hauler, with its own music.
+
+## The shape of it
+
+- One map of Throme, used for the whole game, so that the fifteen-year skip shows the player a place they know.
+- The map starts mostly unknown. Places appear on it as the elders decipher the Book of Toloway. A place that is not on the map cannot be entered.
+- A story track decides what is on the map and where the party is meant to go next.
+- The Village is the hub between chapters.
+
+## Story track
+
+One objective at a time. Each row reveals the next destination.
+
+| # | Objective | Where | What it reveals |
+|---|---|---|---|
+| 1 | Drive the Protomac from the Regan camp | Regan camp | The lost pages |
+| 1b | Take the pages to Ryman | The Village | Saigon appears |
+| 2 | Explore Saigon | Saigon: streets, mall, subway | The deal with Sari; the Village rendezvous |
+| 3 | Report to Ryman | The Village | Cisguard appears |
+| 4 | Ask the Scapers about the ticket | The road north, then Cisguard | Where the gate leads |
+| 5 | Report to Ryman | The Village | The town meeting; the schematic crystal |
+| 6 | Open the gate | Saigon: the crowd and the cube | Molunis |
+| 7 | Molunis | The Molunis overworld and its areas | The way home |
+| 8 | Get out of Saigon | Saigon, fifteen years on | The changed map |
+
+After row 8 the plot doc has no more story, so neither does this.
+
+## The Throme map
+
+Rough layout. Saigon is close to the start (the notes put it "ten clicks" from the Village). Cisguard is far to the north (a three-week trip in the log).
+
+```
+            CISGUARD
+     - - Orion shut-down line - -
+     ~~~~~~ burning belt ~~~~~~~
+
+   ruins          Village (rows 3, 5)
+                                      ruins
+                          SAIGON
+     Village (start)
+               REGAN CAMP
+   ruins     Sodam Desert
+```
+
+What is on it:
+
+| Thing | Behaviour | Status |
+|---|---|---|
+| Ruin blocks | Walls. The Orion moves on the grid between them. | Built |
+| Protomac bikes | Circle fixed loops, chase the Orion if it comes within a tile, and start an ambush if they catch it | Built |
+| Main areas | Appear when the story reveals them. Entered once per visit, in order. | Built |
+| The Village | A hub node. It sits in a different place in different chapters (the campaign used rendezvous points). | Built |
+| Generic ruins | Optional side areas. See below. | Built |
+| The burning belt | Flashfire tiles that flare on a timer. Crossing it is a timing puzzle on the grid. From log 2.1: "carefully make their way across the burning terrain by going slowly". | Built |
+| The shut-down line | The Scapers disable the Orion short of Cisguard (log 2.1). The Orion stops here and the last stretch is a road level on foot. | Built |
+
+The map is 48 by 72 tiles: the old 48 by 36 map is its southern half.
+
+### The belt and the line, as built
+
+- **The belt** is six rows across the whole map (rows 20 to 25). Fire travels along each row at a tile every 12 ticks, alternate rows in opposite directions. About six tiles in every seventeen are alight, and a tile's cracks glow for 36 ticks before it lights.
+- A flashfire under the Orion throws it back to the last tile it rested on outside the belt. Every living character loses 1 health, but never their last point: nobody dies on the map. The health cost and the throw-back are invented; the log has a heat blast stripping the Orion's armour.
+- A blind dash straight across never works. Stepping one row at a time, each time the tile ahead is dark, always does. The best crossing takes a little over two seconds.
+- **The line** is row 14. Driving north onto it with Cisguard on the map shows two pages (the Orion goes dark) and starts the road north on foot. Clearing the road leads straight into Cisguard without going back to the map. Clearing Cisguard puts the party on the map at Cisguard with the Orion working, and the line is gone, so the way back to the Village is across the belt again.
+- Before Cisguard is on the map the Orion simply will not cross the line. This is invented, to keep the main areas in order.
+- **The road north** is a street level with three bears and three swarms of insects, and the booth from log 2.1 half way along. The log names no enemies on the road; the animals are borrowed from the ruins. A party that has walked the road and then loads a saved game goes from the line straight into Cisguard.
+- Ryman warns about the belt when he sends the party to Cisguard. The Village's two later rendezvous points are both south of the belt.
+- All of the numbers are guesses to tune by playing.
+
+### Areas with stages and states
+
+An area is a chain of levels, and the same place can hold a different chain on each visit.
+
+| Saigon visit | Stages |
+|---|---|
+| Row 2 | Streets, mall, subway, ending at the Klein hideout |
+| Row 6 | Short: the Protomac crowd, the cube, through the gate |
+| Row 8 | The same streets burning, then down through the cube floor into the subway |
+
+## The Village
+
+Where each chapter turns over. On the map it is a node the party drives to.
+
+- **Briefings.** Ryman gives the next objective. This is where the story is told.
+- **Identification.** Ryman identifies crystal the party brings back.
+- **Healing and raising.** See the next section.
+- Later, possibly: Espia improving Atlas's armour (from the roster doc).
+
+After the time skip the Village is grounded and under raid, at a fixed place.
+
+## Crystal
+
+The loot and the healing economy in one.
+
+### How it works
+
+1. Fallen foes sometimes drop **unidentified crystal**. The party picks it up. In the field it is all the same: a silver glob.
+2. At the Village, Ryman identifies each piece. Most turn out to be one of the kinds below.
+3. Identified crystal is spent at the Village.
+
+| Kind | Rarity | Effect |
+|---|---|---|
+| Biomedical | Common | Heals. Spent at the Village to restore health. |
+| Reanimation | Rare | Raises a fallen ally at half health |
+| Exotic kinds | Only from crystal users | To be decided. Room for powers a character equips. |
+
+Permadeath stays as built, with one way back: a reanimation crystal.
+
+### Where this comes from
+
+Most of this is already in the campaign's crystal rules:
+
+- Crystal passes to a new host on death, and extraction "always succeeds on an incapacitated or slain foe". Foes dropping it is in keeping.
+- Ryman has a crystal extractor and the extraction skill, and the rules say the skill "can also be used to determine what Crystal a given target possesses". Identification is his job on the sheet.
+- Ryman's crystal college is healing, and he knows a restoration spell. In log 2.2 he cures the party's radiation sickness.
+
+Invented for the game: crystal as a countable pickup, the biomedical and reanimation kinds, and raising the dead.
+
+### As built
+
+| Number | Value |
+|---|---|
+| Chance a hunter carries a piece | 3 in 10 |
+| Chance a piece turns out to be reanimation | 12 in 100; the rest are biomedical |
+| Health one biomedical crystal restores | 6, to whoever is missing the most |
+| Health on being raised | Half, rounded up |
+
+- A dropped piece has to be touched to be picked up. One left behind when the party leaves the area is lost, and so is one that falls down a pit.
+- Ryman identifies everything the party holds at once.
+- Healing spends one crystal a press and picks the most wounded character itself. There is no choosing who.
+- All of the numbers are guesses to tune by playing.
+
+### Settled
+
+- **Who drops it:** Protomac hunters carry crystal too. This stretches the notes, where crystal belongs to crystal users, and is accepted. The exotic kinds are saved for the real crystal users (Epsilon, Scapers and their robots).
+- **Whose it is:** one inventory for the whole party, so nothing is lost when a character dies. Later, crystal will be something a character equips, swapped at the Village.
+- **Where it is used:** only at the Village, for now. Getting back there is the cost of healing.
+
+- **Thomas sees it:** enemies carrying crystal have a subtle blue glow while Thomas is on screen. This is the Detect Crystal on his sheet. Built: it shows even on a hunter who is still hidden.
+- **Malloc heals without it:** he recovers one health for each enemy his needles kill. Built. It is the only healing away from the Village, and it replaces the regeneration over time on his sheet, which would be hard to balance here.
+
+## Generic ruins
+
+Optional places off the main path. No story, no name: a ruin to go into for crystal.
+
+- **Reward:** a cache of unidentified crystal.
+- **Risk:** animals, not tribes. Two to start with, both invented for the game:
+  - A mutated bear: fast, closes distance, hits hard.
+  - Flying insects: they go where Jasper goes, so hovering above the fight stops being safe.
+- The notes have creatures that could fill the same roles or join them later: spitbeasts (pack cats that spit acid), the black beetle swarms in the Saigon subway, and the leaping many-eyed beasts of the Western Scarps.
+
+### As built
+
+- Four ruins on the map, in two layouts: a long street broken by four pits (the old Crossroads placeholder), and a shorter one with the cache at the back of a gutted building.
+- The cache holds three to five pieces. Touching it spills them; they still have to be picked up.
+- Either end of a ruin is a way out. Opening the cache and leaving finishes the ruin: it cannot be entered again. Leaving without opening it leaves the ruin open, and the animals are back next time.
+- **The bear:** 28 health, faster than anyone walks and faster than Jasper flies. It charges whoever it notices, hops low obstacles, will not run into a pit, and leaps about four tiles at anyone in the air above it. 4 damage, then it backs off for most of a second.
+- **The insects:** swarms of three or four, 2 health each. They drift toward whoever they notice a little slower than Jasper flies, weave, and dart from close in. 1 damage a sting, then they pull back.
+- Animals carry no crystal. Malloc's needles drain them as they do hunters.
+- All of the numbers are guesses to tune by playing.
+
+## Molunis
+
+A second overworld, on another planet. The party arrives through the gate without the Orion and crosses the map in one of the grav haulers parked in the concourse. The chapter 3 notes describe them: long-distance haulers bearing the Dyson insignia, no cockpit, each with an intelligence that has long since malfunctioned.
+
+- **Look:** red sand under a sky of constant flashes, with fires to the north and endless storm to the south (chapter 4 notes).
+- **Places on it**, all from the notes: the concourse where the gate is, the Forge inside it, the hatch down to the maintenance tunnels, the wreck of the Returner ship burning in the distance, the rails running to the horizon.
+- **Rules that differ:** quarter gravity on the surface, so jumps go three times as far (chapter 4 notes). The air outside is too hot to breathe; the notes have it draining fatigue and burning slowly.
+- **What moves on it:** security drones before Genesis dies, Returner marines after.
+
+### Music
+
+The Molunis map gets its own track and a second leitmotif.
+
+- **The machine motif:** high-tech and mechanical, against the ruin motif's falling line. The reference is "Devil's Lab" from Final Fantasy VI: industrial, clanking, relentless.
+- **The track:** more mysterious than the Throme overworld theme.
+- The ruin motif can surface inside it. Molunis is where the ruin was made.
+
+Not composed yet.
+
+## The time skip
+
+Row 8 returns the party to the same map, changed. From the chapter 5 notes:
+
+- Saigon and hundreds of square kilometres round it are burning, under a rain of red ash.
+- Flashfires and eddies cover land that used to be safe.
+- The Protomac control most of the usable land: more patrols.
+- The Epsilon are waiting at Saigon.
+- The Village is grounded. The Regan camp is gone.
+
+In practice this is a second state of the same map: a different palette, more hazard tiles, a different set of things moving on it.
+
+## What has to exist first
+
+- **Saving.** A game this long cannot restart from the beginning on every reload. **Built:** automatic, one slot, saved on the map.
+- **A way to tell story beats:** text screens at the least, for briefings and deals.
+- **The story track** itself, and map nodes that appear when it says so.
+
+## Suggested build order
+
+1. Story track, map reveal, and text screens, using the three areas that exist. **Done.**
+2. Saving. **Done.**
+3. The Village as a hub. **Done**, as a menu with Ryman's briefings. Identification and healing arrive with crystal in step 4.
+4. Crystal: drops, identification, healing, raising. **Done.**
+5. The Regan camp as the opening level. **Done.**
+6. Generic ruins, with the bear and the insects. **Done.**
+7. The larger map, the burning belt, and the shut-down line. **Done.**
+8. Molunis, with its track.
+9. The time-skip state of the map.
+
+Steps 1 to 4 make the existing game into a loop that can be played and tuned. The rest is content.

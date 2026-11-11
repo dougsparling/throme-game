@@ -1,0 +1,125 @@
+# Throme
+
+A side-scrolling action game based on Throme, a tabletop campaign Doug ran in 2008. This file describes what we're building and where the source material lives.
+
+## What we're going for
+
+- **Genre:** side-scrolling action in the style of the NES *Teenage Mutant Ninja Turtles* (1989).
+- **Structure:** side-scrolling areas tied together by a top-down overworld map. The party crosses the overworld in a grav vehicle and enters areas from it.
+- **The map:** 48 by 72 tiles. The south is the Sodam Desert and Saigon. Cisguard is far to the north, past the burning belt and the shut-down line, which both run the whole width of the map.
+- **The burning belt:** six rows of flashfire. Fire travels along each row, alternate rows in opposite directions, and a tile's cracks glow before it lights. A flashfire that catches the Orion throws it back to where it entered the belt and takes one health from every living character, but never the last point. Going one row at a time and waiting for the gap always gets across.
+- **The shut-down line:** a few tiles north of the belt the Scapers switch the Orion off. The party walks the road north (a level with bears and insects), which leads straight into Cisguard. Clearing Cisguard frees the Orion, which is then waiting there, and the line is gone. Before Cisguard is on the map the Orion will not cross the line at all.
+- **Party:** four playable characters, swappable at any time, each with their own health bar. One is on screen at a time.
+- **Death is permanent.** A character who runs out of health or falls down a pit leaves the roster, and the player picks a survivor to carry on. When nobody is left the game ends. The one way back is a reanimation crystal at the Village.
+- **Crystal:** the loot and the healing. About three hunters in ten carry a piece and drop it when they die; touching it picks it up. It is unidentified until Ryman looks at it at the Village, where it turns out to be biomedical (heals 6 health) or, rarely, reanimation (raises a fallen character at half health). The party holds it in common and can only use it at the Village. Thomas sees who is carrying it: they glow faintly blue while he is on screen. Away from the Village the only healing is Malloc's, one health for each enemy his needles kill.
+- **Flow:** the game opens with pages of story text, then drops the party straight into the first area, the Regan camp. After that it plays from the overworld. A story track decides which places are on the map and where the party is sent next. An objective is either an area to clear or a report to Ryman at the Village; reaching it shows the next pages and reveals the next place. Walking past the far end of an area clears it, except the Regan camp, which is only cleared once every hunter in it is dead. The track currently runs the Regan camp, Ryman, Saigon, Ryman, Cisguard, Ryman, then stops.
+- **The Village:** the hub. A place on the map that the story moves between chapters (it is a convoy). Visiting it opens a menu: speak to Ryman (he gives the briefings), have him identify crystal, heal, and raise the fallen.
+- **Saving:** automatic, one slot, in the browser's localStorage. The game saves whenever the party is on the map, when a story beat starts, and when a character dies. Loading always puts the party on the map; areas are not saved part-way. Losing all four characters erases the save. With a save present the game opens on a continue / new game screen. Bump `VERSION` in `src/save.js` when the shape of a save changes.
+- **Ruins:** optional places on the map with no story. Each holds a cache of three to five unidentified crystal near its far end, and animals in between: bears on the ground and insects in the air. Either end is a way out. Opening the cache and leaving finishes the ruin for good; leaving without it leaves the ruin open, and its animals come back.
+- **Ambushes:** bikes circle fixed loops but chase the Orion briefly if it comes within a tile of them. A bike that catches the Orion on the overworld drops the party into one of three short streets with three to six enemies placed at random and an exit at each end. Getting out either way returns to the map, and killing more than half of the enemies first removes that bike for good. Bikes deal no damage on the map itself.
+- **Characters:** the roster comes from the campaign's player characters. Every power should trace back to a character sheet or something that happened at the table. See [docs/roster.md](docs/roster.md).
+- **Tone:** post-apocalyptic science fantasy played fairly straight, with room for in-jokes from the campaign (the Jasper/Atlas throw is the model).
+
+## Setting in brief
+
+- Throme is Earth, a thousand years after its advanced civilization evacuated and left the rest behind. The survivors are nomadic tribes who call the surviving technology "magic".
+- A Dyson sphere (the Nightstar) encloses the sun, so the world sits in **perpetual starlight**. Darkness and light sources matter.
+- **The look is ruin.** Crumbling buildings from a high-tech age: composite panels, exposed girders, broken tops. There is no electricity, so no working lamps or lit windows. Light comes from stars, fire, crystal, or radioactive remains. The first area is lit by a green radioactive glow on the horizon.
+- **Crystal** is a nanomachine swarm that grants powers. Passive crystal powers are always on. Active ones cost fatigue.
+- The party belongs to the **Toloway** tribe, who live in a convoy of hovering grav vehicles called The Village.
+- Hazards include flashfires, radiation zones (Eddies), time distortions (Splits), and failing weather machines (Shapers).
+- Factions: Protomac (camouflaged riflemen and shamans), Epsilon (red-robed crystal users), Scapers (dreamers defended by silver crystal robots), Xanfir (hulking suited warriors), Returners (black-armored marines from off-world).
+- Creatures: spitbeasts (acid-spitting pack cats), seekshells (burrowing explosive drones), Lurkers (shadow forms in the Scape, the virtual world). The two in the game so far, a fast mutated bear and flying insects, are invented.
+
+## Source material
+
+The original campaign notes are in `/path/to/campaign-notes`. Treat them as read-only.
+
+| Path | Contents |
+|---|---|
+| `players/*.gcs` | Character sheets (GURPS Character Sheet XML). The campaign used GURPS 4th edition, not D&D. |
+| `players/Malloc.doc`, `players/Atlas' backstory.txt` | Character backstories |
+| `log.txt` | Session-by-session log of what actually happened |
+| `sessions/` | GM prep notes per chapter, plus a plot summary |
+| `world-ideas.txt`, `crystal.txt`, `technology.txt` | Setting, crystal rules, weapons and armor |
+| `factions/`, `enemies/`, `creatures/`, `neutral/`, `allies/` | Stat blocks and descriptions, a ready-made enemy and boss list |
+| `vehicles/` | Grav vehicles, including the Orion and Icarus |
+
+One `.gcs` file embeds a large base64 portrait. Parse the XML and skip the `portrait` element instead of printing the file.
+
+## Tech
+
+- **Platform:** web, so it is easy to share. The game is static files with no server-side component.
+- **Engine:** none. Plain JavaScript (ES modules) drawing to a 2D canvas. No dependencies and no build step. A tile-based side-scroller does not need more, and it keeps hosting to "copy the folder".
+- **Controls:** keyboard to move, mouse to aim and attack. The look is NES; the controls are not. H opens a help screen (the `HELP` table in `src/main.js`) that lists the controls and rules and pauses the game; keep it up to date when either changes.
+- **Resolution:** 256x240 (the NES resolution), scaled up by whole numbers. Tiles are 16x16. Character frames are 16x32.
+- **Timing:** fixed 60 Hz update step. Movement constants are in pixels per tick.
+- **Sound:** music only so far, synthesised with the Web Audio API (no samples). Two looping themes, overworld and area, share one leitmotif, the ruin motif (A F E D, long-short-medium-medium, in D minor). New themes should quote it. No sound effects yet.
+
+### Running it
+
+ES modules do not load from `file://`, so serve the folder:
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+# then open http://127.0.0.1:8765/
+```
+
+That server sends no cache headers, so a browser can keep running old modules after a plain reload. Hard-reload after changing code.
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `index.html` | Page shell and canvas |
+| `src/main.js` | Asset loading, input, backdrop, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover) including the Village menu, story pages, what happens when a character dies, and ambushes |
+| `src/level.js` | Tile ids, the `Level` class, the street-building kit, one builder per area, the ruin layouts, the ambush streets, and `AREAS` (area id to builder) |
+| `src/save.js` | Reads and writes the one saved game in localStorage. What goes in a save, and when, is in `main.js` under "saving". |
+| `src/story.js` | The story track: the ordered beats, each with its pages of text, the places it reveals, where it puts the Village, and its objective. The fields are described at the top of the file. |
+| `src/overworld.js` | The top-down map: ruin blocks, bike loops, cities, the Village, the Orion, the burning belt and the shut-down line. The layout tables and the flashfire timing are at the top. |
+| `src/characters.js` | The party of four: sprite sheet, movement numbers, and which attack each has |
+| `src/player.js` | Physics, animation and attacks for whoever is on screen, including swapping in place. Tuning constants are at the top. |
+| `src/world.js` | Everything else in a level: loose debris and barricades, Protomac hunters, the bear and the insects, shots in flight, sparks, dropped crystal, crystal caches. Enemy tuning constants are at the top. |
+| `src/menu.js` | The paused swap menu, a four-square of portraits cropped from the idle frames. Also the forced pick after a death. |
+| `src/music.js` | The synth, the scores for both themes, and the `Music` player. `renderTheme` renders a theme offline for checking levels. |
+| `src/font.js` | 3x5 pixel font. Use this for all in-game text; canvas text is anti-aliased and looks wrong. |
+| `tools/gen_assets.py` | Generates every PNG in `assets/` |
+| `assets/` | Generated sprite sheets and tilesets. Do not edit by hand. `tiles_saigon.png` holds every area's tiles, the Regan camp's included, despite the name. |
+| `docs/` | Design docs: [plot](docs/plot.md), [progression](docs/progression.md) (how the map carries the plot; the build plan), [roster](docs/roster.md), [areas](docs/areas.md) |
+
+### Art pipeline
+
+All art is drawn in code. `tools/gen_assets.py` holds each sprite as a grid of characters plus a palette and writes the PNGs. It uses only the Python standard library.
+
+```sh
+python3 tools/gen_assets.py                     # regenerate assets/
+python3 tools/gen_assets.py --preview out.png   # also write an 8x contact sheet to look at
+```
+
+- Frame order in a sprite sheet and tile order in a tileset are shared with the JavaScript. Change both sides together.
+- Each character sheet has 12 frames: idle, four walk, airborne, then the same six with the attack arm out. Jasper has a 13th for riding the plate.
+- Characters share leg and arm animation. A new character is a palette, a head grid, and a torso grid passed to the `Character` class, plus optional extras drawn behind or in front (Atlas's sword, Thomas's coat tails).
+- People who are not playable have sheets too, built the same way: Ryman (`ryman.png`) and the old Regan woman (`woman.png`). The game crops the idle frame for a portrait, and draws it whole where they stand in a level.
+- The bear and the insect are drawn from shapes with an automatic outline, not from grids. Two frames each.
+- Besides the character sheets there are small single sprites: the scrap plate, debris, the barricade, the prone hunter, and the Orion and a Protomac bike seen from above. The last two are drawn nose-up and rotated by the game.
+- The game only reads the PNGs. Hand-drawn art can replace a generated sheet later, as long as the frame layout matches.
+- Look at the preview after changing a sprite. A grid that reads fine as text can still look wrong as pixels.
+
+### Debugging
+
+`window.throme` exposes `player`, `level`, `world`, `overworld`, `story`, `crystal`, `save`, `clearGame`, `mode`, `fallen`, `input`, `menu`, `characters`, `enterCity(city)`, `enterAmbush()`, `enterVillage()`, and `step(n)`, which advances the simulation `n` ticks. `enterCity(overworld.cityFor('cisguard'))` jumps straight into an area, and `overworld.parkAt({ x: 24, y: 26 })` puts the Orion at the south edge of the belt. This is enough to drive the game from a browser console or a headless browser.
+
+## Not decided yet
+
+- The ending. [docs/plot.md](docs/plot.md) has the story up to where the campaign stopped, told as one party from the start (the campaign's second party is dropped).
+- The open questions listed in [docs/progression.md](docs/progression.md).
+- What Cisguard really is. It is a placeholder: an invented layout using Saigon's tiles and hunters.
+- Level format. Areas are built in code from a shared kit. They should move to a data format once levels grow.
+
+Don't assume answers to these. Ask.
+
+## Working conventions
+
+- Design docs go in `docs/`.
+- When a design decision comes from the campaign, say where (sheet, log entry, or backstory) so it can be checked.
+- When something is invented for the game, mark it as invented.

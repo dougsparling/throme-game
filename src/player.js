@@ -1,0 +1,707 @@
+import { TILE } from './level.js';
+
+// The character on screen. One Player object persists; swapping characters
+// changes which character it is playing as.
+//
+// Everyone walks and jumps, and everyone has one attack on the attack button:
+//
+//   Jasper  telekinesis. He rides a piece of scrap metal that he holds up with
+//           magnetism and can fly anywhere on it, but his telekinesis does one
+//           job at a time. While attack is held the plate drops, he is on
+//           foot, and the loose debris nearest the mouse lifts into his grip.
+//           Releasing throws it at the mouse and calls the plate back.
+//   Thomas  auto shotgun. Short-range spread with recoil; fired at the
+//           ground it lifts him. Twelve shells, then a long reload.
+//   Malloc  toxic needles. A long, fast stream that ignores armour. A kill
+//           with them heals him a point (the draining is in world.js).
+//   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
+//
+// Aiming is with the mouse: `input.aim` is the point under the cursor in
+// level pixels. Guns fire at it from any angle, and whoever is attacking
+// turns to face it, so a character can run one way while shooting the other.
+// With no mouse (`input.aim` is null) everything aims the way the character
+// faces, and holding down angles Thomas's and Malloc's shots at the ground.
+//
+// Units are pixels and 60 Hz ticks. Per-character movement is in characters.js.
+
+// On foot
+const AIR_ACCEL = 0.12;
+const AIR_FRICTION = 0.03;
+const GRAVITY = 0.38;
+const MAX_FALL = 7;
+const JUMP_CUT = -2.2;        // releasing jump early caps upward speed at this
+const COYOTE_TICKS = 6;       // grace period to jump after walking off a ledge
+const JUMP_BUFFER_TICKS = 6;  // a jump pressed just before landing still counts
+
+// Riding the plate
+const HOVER_SPEED = 2.2;
+const HOVER_ACCEL = 0.11;
+const HOVER_DRAG = 0.07;
+const PLATE_RETURN_SPEED = 6;
+const PLATE_LOST_DEPTH = 24;  // how far below the level a dropped plate can fall
+
+// Damage dealt. Hunters subtract their armour from each hit unless it ignores armour.
+const NEEDLE_DAMAGE = 1;      // ignores armour
+const PELLET_DAMAGE = 4;      // per pellet, six per blast
+const SWORD_DAMAGE = 10;
+
+const AIM_DOWN = 25 * Math.PI / 180; // holding down angles a shot at the ground
+const HURT_INVULNERABLE = 45; // ticks of safety after being hit
+const THROB_TICKS = 26;
+const REVIVE_INVULNERABLE = 120; // and after stepping in for someone who died
+
+// Telekinesis
+const GRAB_RANGE = 80;
+const THROW_SPEED = 7.5;
+
+// Needles
+const NEEDLE_INTERVAL = 4;
+const NEEDLE_SPEED = 6;
+const NEEDLE_LIFE = 42;       // about a screen's width
+
+// Shotgun
+const SHOTGUN_INTERVAL = 10;  // fully automatic
+const SHOTGUN_PELLETS = 6;
+const SHOTGUN_SPREAD = 0.5;   // radians, edge to edge
+const SHOTGUN_RECOIL = 1.5;   // sideways shove per blast
+// Firing downward kicks him upward. Each blast adds SHOTGUN_LIFT of upward
+// speed but never takes him past SHOTGUN_LIFT_MAX, so a whole magazine fired
+// at the ground carries him up a few tiles and no further.
+const SHOTGUN_LIFT = 4.2;
+const SHOTGUN_LIFT_MAX = 2.6;
+export const SHOTGUN_MAG = 12;
+export const SHOTGUN_RELOAD = 150; // ticks; it starts when the magazine is empty, or on the reload key
+
+// Sword: ticks spent winding up, cutting, and recovering
+const SWING_WINDUP = 9, SWING_ACTIVE = 8, SWING_RECOVER = 16;
+const SWING_REACH = 30;
+const BLADE_LENGTH = 23;
+const DEG = Math.PI / 180;
+
+const BODY_W = 10, BODY_H = 28;
+const PLATE_H = 4;            // how far the plate extends the hitbox below his feet
+const PLATE_W = 20, PLATE_SPRITE_H = 5;
+
+// Frame indices in the character sheets, set by tools/gen_assets.py.
+export const FRAME_W = 16, FRAME_H = 32;
+const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5, RIDE = 12;
+const ATTACK_OFFSET = 6;      // frames 6-11 repeat 0-5 with the attack arm out
+const STRIDE = 9;             // pixels travelled per walk frame
+
+function approach(value, target, step) {
+  if (value < target) return Math.min(target, value + step);
+  if (value > target) return Math.max(target, value - step);
+  return value;
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export class Player {
+  // `sprites` maps character id to its sheet image; `plateSprite` is the scrap plate.
+  constructor(character, sprites, plateSprite, spawn) {
+    this.character = character;
+    this.sprites = sprites;
+    this.plateSprite = plateSprite;
+    this.w = BODY_W;
+    this.spawn = spawn;
+    this.tick = 0;
+    this.held = null;
+    this.health = {};         // per character id; filled in on first use
+    this.invulnerable = 0;
+    this.dead = null;         // 'health' or 'pit' once whoever is on screen has died
+    this.ammo = SHOTGUN_MAG;  // shells in Thomas's shotgun
+    this.reload = 0;          // ticks of reloading left; he cannot fire meanwhile
+    this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
+    this.throb = 0;           // ticks left of the red pulse when Malloc absorbs a kill
+    this.respawn();
+  }
+
+  // Start an area: stand at its spawn point.
+  enterLevel(spawn) {
+    this.spawn = spawn;
+    this.dead = null;
+    this.invulnerable = 0;
+    this.respawn();
+  }
+
+  respawn() {
+    this.x = this.spawn.x;
+    this.y = this.spawn.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1;
+    this.onGround = false;
+    this.coyote = 0;
+    this.jumpBuffer = 0;
+    this.walkDistance = 0;
+    this.lastSafe = { x: this.x, y: this.y }; // last place he stood on solid ground
+    this.resetAttack();
+    const riding = !!this.character.ridesPlate;
+    this.mode = riding ? 'hover' : 'foot';
+    this.h = riding ? BODY_H + PLATE_H : BODY_H;
+    // The plate as a free object. Only meaningful while Jasper is on foot.
+    this.plate = { x: 0, y: 0, vy: 0, state: 'ridden' }; // ridden | falling | resting | returning
+  }
+
+  get hp() {
+    const c = this.character;
+    if (this.health[c.id] === undefined) this.health[c.id] = c.maxHealth;
+    return this.health[c.id];
+  }
+
+  // Take health off whoever is on screen, after armour. Returns true if that
+  // killed them. Death is permanent: the game takes them out of the party.
+  damage(amount) {
+    const c = this.character;
+    const taken = c.armoured ? Math.ceil(amount / 2) : amount;
+    this.health[c.id] = Math.max(0, this.hp - taken);
+    if (this.health[c.id] === 0) this.dead = 'health';
+    return this.health[c.id] === 0;
+  }
+
+  // Malloc takes in what his needles drained from a kill. Only he can: if
+  // someone else is on screen by the time it arrives, it is wasted.
+  absorb(amount) {
+    const c = this.character;
+    if (c.attack !== 'needles' || this.dead) return;
+    this.health[c.id] = Math.min(c.maxHealth, this.hp + amount);
+    this.throb = THROB_TICKS;
+  }
+
+  // Take a hit. Returns false if it was ignored. `fromDir` is the direction
+  // the hit was travelling, for knockback.
+  hurt(damage, fromDir) {
+    if (this.invulnerable > 0 || this.dead) return false;
+    const c = this.character;
+    this.damage(damage);
+    this.invulnerable = HURT_INVULNERABLE;
+    this.vx += fromDir * (c.armoured ? 0.6 : 1.6);
+    if (this.mode === 'foot') this.vy = Math.min(this.vy, c.armoured ? -1 : -2.2);
+    return true;
+  }
+
+  // Carry on as another character after the last one died. Someone who died
+  // of their wounds is replaced where they fell; someone who fell down a pit
+  // is replaced at the last solid ground they stood on.
+  revive(character, world) {
+    const cause = this.dead;
+    this.dead = null;
+    this.setCharacter(character, world);
+    if (cause === 'pit') {
+      this.x = this.lastSafe.x;
+      this.y = this.lastSafe.y;
+    }
+    this.vx = this.vy = 0;
+    this.invulnerable = REVIVE_INVULNERABLE;
+  }
+
+  resetAttack() {
+    if (this.held) this.held.state = 'loose'; // let go of whatever he was holding
+    this.held = null;       // debris in Jasper's grip
+    this.focusing = false;  // Jasper's telekinesis is engaged
+    this.cooldown = 0;      // ticks until the next shot
+    this.aimTimer = 0;      // ticks left holding the attack pose
+    this.flash = 0;         // ticks of muzzle flash left
+    this.swing = null;      // Atlas's swing in progress: { t, hit }
+  }
+
+  // Swap to another character in place, keeping position and momentum.
+  setCharacter(character, world) {
+    if (character === this.character) return;
+    this.resetAttack();
+    this.character = character;
+    this.mode = 'foot';
+    this.h = BODY_H; // if he was riding, the hitbox bottom moves up to his feet
+    this.walkDistance = 0;
+    if (character.ridesPlate) {
+      // The plate flies in from below the screen and picks him up.
+      this.plate = {
+        x: this.x + this.w / 2 - PLATE_W / 2,
+        y: (world ? world.level.pixelHeight : 0) + PLATE_LOST_DEPTH, // no level yet on the map before the first area
+        vy: 0,
+        state: 'returning',
+      };
+    }
+  }
+
+  update(input, world) {
+    const level = world.level;
+    const c = this.character;
+    const telekinetic = c.attack === 'telekinesis';
+    this.focusing = telekinetic && input.attack;
+
+    // Atlas commits to a swing: no turning or walking until it is over.
+    let dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (this.swing) dir = 0;
+    if (dir) this.facing = dir;
+    // Attacking turns him toward the mouse, whichever way he is walking.
+    // Atlas only turns before a swing, not during one.
+    if (input.aim && !this.swing && (input.attack || this.aimTimer > 0 || this.held)) {
+      this.facing = input.aim.x >= this.x + this.w / 2 ? 1 : -1;
+    }
+
+    if (this.mode === 'hover' && this.focusing) this.dropPlate();
+
+    if (this.mode === 'hover') this.updateHover(input, dir, level);
+    else this.updateFoot(input, dir, level);
+
+    if (c.ridesPlate && this.mode === 'foot') this.updatePlate(input, level);
+
+    this.updateAttack(input, world);
+
+    if (this.invulnerable > 0) this.invulnerable--;
+    if (this.throb > 0) this.throb--;
+    if (this.y > level.pixelHeight + 32) this.dead = 'pit';
+    this.tick++;
+  }
+
+  // ---- attacks ------------------------------------------------------------
+
+  updateAttack(input, world) {
+    if (this.cooldown > 0) this.cooldown--;
+    if (this.aimTimer > 0) this.aimTimer--;
+    if (this.flash > 0) this.flash--;
+    if (this.lifted > 0) this.lifted--;
+
+    // The shotgun reloads whoever is on screen, so swapping away does not skip it.
+    if (this.reload === 0 && this.ammo < SHOTGUN_MAG && (this.ammo === 0 || (input.reload && this.character.attack === 'shotgun'))) {
+      this.reload = SHOTGUN_RELOAD;
+    } else if (this.reload > 0 && --this.reload === 0) {
+      this.ammo = SHOTGUN_MAG;
+    }
+
+    switch (this.character.attack) {
+      case 'telekinesis': this.updateTelekinesis(input, world); break;
+      case 'needles': if (input.attack && this.cooldown === 0) this.fireNeedle(input, world); break;
+      case 'shotgun': if (input.attack && this.cooldown === 0 && this.reload === 0 && this.ammo > 0) this.fireShotgun(input, world); break;
+      case 'sword': this.updateSwing(input, world); break;
+    }
+  }
+
+  // Where a shot leaves the sprite: the end of the outstretched arm or barrel.
+  muzzle() {
+    return {
+      x: this.facing > 0 ? this.x + 13 : this.x - 4,
+      y: this.y + 8,
+    };
+  }
+
+  // The direction a shot leaves the muzzle, in radians.
+  shotAngle(input, m) {
+    if (input.aim) return Math.atan2(input.aim.y - m.y, input.aim.x - m.x);
+    const down = input.down ? AIM_DOWN : 0;
+    return this.facing > 0 ? down : Math.PI - down;
+  }
+
+  updateTelekinesis(input, world) {
+    const cx = this.x + this.w / 2;
+    if (this.focusing && !this.held && this.mode === 'foot') {
+      const d = world.nearestDebris(cx, this.y + BODY_H / 2, GRAB_RANGE, this.facing, input.aim);
+      if (d) {
+        d.state = 'held';
+        d.vx = d.vy = 0;
+        this.held = d;
+      }
+    }
+    if (!this.held) return;
+
+    if (this.focusing) {
+      // Float it up to a point just ahead of and above his outstretched hand.
+      const tx = cx + this.facing * 15 - this.held.w / 2;
+      const ty = this.y - 6 + Math.sin(this.tick / 9) * 1.5;
+      this.held.x = lerp(this.held.x, tx, 0.25);
+      this.held.y = lerp(this.held.y, ty, 0.25);
+    } else {
+      this.throwHeld(input, world);
+    }
+  }
+
+  throwHeld(input, world) {
+    const d = this.held;
+    this.held = null;
+    // If it was still on its way through a wall, start it from above his head.
+    if (world.level.rectHitsSolid(d.x, d.y, d.w, d.h)) {
+      d.x = this.x + this.w / 2 - d.w / 2;
+      d.y = this.y - d.h;
+    }
+    if (input.aim) {
+      // Straight at the mouse. It still falls, so far targets need a lead.
+      const dx = input.aim.x - (d.x + d.w / 2), dy = input.aim.y - (d.y + d.h / 2);
+      const dist = Math.hypot(dx, dy) || 1;
+      d.vx = (dx / dist) * THROW_SPEED;
+      d.vy = (dy / dist) * THROW_SPEED;
+    } else {
+      d.vx = this.facing * THROW_SPEED;
+      d.vy = input.up ? -3.4 : input.down ? 2.4 : -1.2;
+    }
+    d.state = 'loose';
+    this.aimTimer = 12;
+    world.spark(d.x + d.w / 2, d.y + d.h / 2, '#a8b8ff', 5);
+  }
+
+  fireNeedle(input, world) {
+    const m = this.muzzle();
+    const angle = this.shotAngle(input, m) + (Math.random() - 0.5) * 0.04;
+    world.addShot({
+      kind: 'needle',
+      x: m.x, y: m.y + Math.floor(Math.random() * 3) - 1,
+      vx: Math.cos(angle) * NEEDLE_SPEED, vy: Math.sin(angle) * NEEDLE_SPEED,
+      life: NEEDLE_LIFE,
+      color: '#e4ffe0',
+      damage: NEEDLE_DAMAGE,
+      ignoresArmour: true,
+    });
+    this.cooldown = NEEDLE_INTERVAL;
+    this.aimTimer = 14;
+  }
+
+  fireShotgun(input, world) {
+    const m = this.muzzle();
+    const aim = this.shotAngle(input, m);
+    for (let i = 0; i < SHOTGUN_PELLETS; i++) {
+      const angle = aim + (i / (SHOTGUN_PELLETS - 1) - 0.5) * SHOTGUN_SPREAD + (Math.random() - 0.5) * 0.08;
+      const speed = 5 + Math.random();
+      world.addShot({
+        kind: 'pellet',
+        x: m.x, y: m.y,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: 11 + Math.floor(Math.random() * 4), // about 70 pixels of range
+        color: '#fff0b0',
+        damage: PELLET_DAMAGE,
+      });
+    }
+    this.vx -= Math.cos(aim) * SHOTGUN_RECOIL; // he is skinny; it shoves him
+    const lift = Math.sin(aim) * SHOTGUN_LIFT;  // positive when firing downward
+    if (lift > 0 && this.vy > -SHOTGUN_LIFT_MAX) {
+      this.vy = Math.max(this.vy - lift, -SHOTGUN_LIFT_MAX);
+      this.lifted = SHOTGUN_INTERVAL;
+    }
+    this.ammo--;
+    this.cooldown = SHOTGUN_INTERVAL;
+    this.aimTimer = 16;
+    this.flash = 3;
+  }
+
+  updateSwing(input, world) {
+    if (!this.swing) {
+      if (!input.attack) return;
+      this.swing = { t: 0, hit: new Set() };
+    }
+    const s = this.swing;
+    const cutStart = SWING_WINDUP, cutEnd = SWING_WINDUP + SWING_ACTIVE;
+    if (s.t >= cutStart && s.t < cutEnd) {
+      const cx = this.x + this.w / 2;
+      const x = this.facing > 0 ? cx : cx - SWING_REACH;
+      world.strike(x, this.y - 14, SWING_REACH, this.h + 14, this.facing * 4.5, -3.2, SWORD_DAMAGE, s.hit);
+      if (s.t === cutEnd - 1) {
+        // The blade bites into whatever is at the end of the arc.
+        const tip = this.bladePoint(this.bladeAngle(), BLADE_LENGTH);
+        if (world.level.solidAt(Math.floor(tip.x / TILE), Math.floor(tip.y / TILE))) {
+          world.spark(tip.x, tip.y - 1, '#ffd9a0', 5);
+        }
+      }
+    }
+    s.t++;
+    if (s.t >= cutEnd + SWING_RECOVER) this.swing = null;
+  }
+
+  // Blade angle in radians from straight ahead; negative is up.
+  bladeAngle() {
+    const t = this.swing.t;
+    if (t < SWING_WINDUP) return lerp(-95, -128, t / SWING_WINDUP) * DEG;
+    if (t < SWING_WINDUP + SWING_ACTIVE) return lerp(-128, 55, (t - SWING_WINDUP + 1) / SWING_ACTIVE) * DEG;
+    return 55 * DEG;
+  }
+
+  // A point `dist` pixels along the blade from his hands, in world pixels.
+  bladePoint(angle, dist) {
+    return {
+      x: this.x + this.w / 2 + this.facing * (2 + Math.cos(angle) * dist),
+      y: this.y + 8 + Math.sin(angle) * dist,
+    };
+  }
+
+  attacking() {
+    return this.aimTimer > 0 || this.focusing || !!this.swing;
+  }
+
+  // ---- riding the plate ---------------------------------------------------
+
+  updateHover(input, dir, level) {
+    let dx = dir;
+    let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+    this.vx = approach(this.vx, dx * HOVER_SPEED, dx ? HOVER_ACCEL : HOVER_DRAG);
+    this.vy = approach(this.vy, dy * HOVER_SPEED, dy ? HOVER_ACCEL : HOVER_DRAG);
+
+    this.moveX(level);
+    this.moveY(level);
+    this.onGround = false;
+
+    // Keep him inside the level vertically; there is nothing above or below it.
+    const maxY = level.pixelHeight - this.h;
+    if (this.y < 0) { this.y = 0; this.vy = 0; }
+    if (this.y > maxY) { this.y = maxY; this.vy = 0; }
+  }
+
+  dropPlate() {
+    const p = this.platePosition();
+    this.plate = { x: p.x, y: p.y, vy: Math.max(0, this.vy), state: 'falling' };
+    this.mode = 'foot';
+    this.h = BODY_H; // the hitbox bottom moves up to his feet; he falls from there
+  }
+
+  // Get back on the plate if there is room for the taller hitbox, lifting him
+  // off the floor by the plate's thickness when he is standing on something.
+  tryMount(level) {
+    for (const lift of [0, PLATE_H]) {
+      if (!level.rectHitsSolid(this.x, this.y - lift, this.w, BODY_H + PLATE_H)) {
+        this.y -= lift;
+        this.h = BODY_H + PLATE_H;
+        this.mode = 'hover';
+        this.vy *= 0.3;
+        this.plate.state = 'ridden';
+        return true;
+      }
+    }
+    return false;
+  }
+
+  updatePlate(input, level) {
+    const plate = this.plate;
+    if (!input.attack) plate.state = 'returning';
+    else if (plate.state === 'returning') plate.state = 'falling';
+
+    if (plate.state === 'returning') {
+      const target = this.platePosition();
+      const dx = target.x - plate.x, dy = target.y - plate.y;
+      const dist = Math.hypot(dx, dy);
+      // The further away it is, the harder he pulls.
+      const speed = Math.max(PLATE_RETURN_SPEED, dist * 0.2);
+      if (dist <= speed) {
+        plate.x = target.x;
+        plate.y = target.y;
+        this.tryMount(level);
+      } else {
+        plate.x += (dx / dist) * speed;
+        plate.y += (dy / dist) * speed;
+      }
+    } else if (plate.state === 'falling') {
+      plate.vy = Math.min(MAX_FALL, plate.vy + GRAVITY);
+      plate.y += plate.vy;
+      const ty = Math.floor((plate.y + PLATE_SPRITE_H) / TILE);
+      const tx = Math.floor((plate.x + PLATE_W / 2) / TILE);
+      const lostY = level.pixelHeight + PLATE_LOST_DEPTH;
+      if (level.solidAt(tx, ty)) {
+        plate.y = ty * TILE - PLATE_SPRITE_H;
+        plate.vy = 0;
+        plate.state = 'resting';
+      } else if (plate.y >= lostY) {
+        // Dropped down a pit. It stops just out of sight, so it never gets
+        // further away than this and comes back promptly when called.
+        plate.y = lostY;
+        plate.vy = 0;
+        plate.state = 'resting';
+      }
+    }
+  }
+
+  // Where the plate sits when it is under his feet.
+  platePosition() {
+    return {
+      x: this.x + this.w / 2 - PLATE_W / 2,
+      y: this.y + BODY_H - 1,
+    };
+  }
+
+  // ---- on foot ------------------------------------------------------------
+
+  updateFoot(input, dir, level) {
+    const c = this.character;
+    if (dir) {
+      const turning = this.vx !== 0 && Math.sign(this.vx) !== dir;
+      const accel = !this.onGround ? AIR_ACCEL : turning ? c.turnDecel : c.walkAccel;
+      this.vx = approach(this.vx, dir * c.walkSpeed, accel);
+    } else {
+      this.vx = approach(this.vx, 0, this.onGround ? c.walkFriction : AIR_FRICTION);
+    }
+
+    // While Jasper's telekinesis is engaged, up and down aim the throw, so
+    // only the jump key jumps.
+    const upJumps = !this.focusing;
+    const wantsJump = input.jumpPressed && (upJumps || input.jump);
+    const jumpHeld = input.jump || (upJumps && input.up);
+
+    this.coyote = this.onGround ? COYOTE_TICKS : Math.max(0, this.coyote - 1);
+    this.jumpBuffer = wantsJump ? JUMP_BUFFER_TICKS : Math.max(0, this.jumpBuffer - 1);
+    if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
+      this.vy = c.jumpVelocity;
+      this.jumpBuffer = 0;
+      this.coyote = 0;
+    }
+    if (!jumpHeld && this.lifted === 0 && this.vy < JUMP_CUT) this.vy = JUMP_CUT;
+
+    this.vy = Math.min(MAX_FALL, this.vy + GRAVITY);
+
+    this.moveX(level);
+    this.moveY(level);
+
+    if (this.onGround) {
+      this.walkDistance += Math.abs(this.vx);
+      this.lastSafe = { x: this.x, y: this.y };
+    }
+  }
+
+  // ---- collision ----------------------------------------------------------
+  // Positions are fractional. The far edge of the hitbox is the last pixel it
+  // touches, ceil(edge) - 1, so a fraction of a pixel of overlap still counts.
+
+  moveX(level) {
+    this.x += this.vx;
+    const top = Math.floor(this.y / TILE);
+    const bottom = Math.floor((Math.ceil(this.y + this.h) - 1) / TILE);
+    if (this.vx > 0) {
+      const tx = Math.floor((Math.ceil(this.x + this.w) - 1) / TILE);
+      for (let ty = top; ty <= bottom; ty++) {
+        if (level.solidAt(tx, ty)) { this.x = tx * TILE - this.w; this.vx = 0; break; }
+      }
+    } else if (this.vx < 0) {
+      const tx = Math.floor(this.x / TILE);
+      for (let ty = top; ty <= bottom; ty++) {
+        if (level.solidAt(tx, ty)) { this.x = (tx + 1) * TILE; this.vx = 0; break; }
+      }
+    }
+  }
+
+  moveY(level) {
+    this.y += this.vy;
+    this.onGround = false;
+    const left = Math.floor(this.x / TILE);
+    const right = Math.floor((Math.ceil(this.x + this.w) - 1) / TILE);
+    if (this.vy > 0) {
+      const ty = Math.floor((Math.ceil(this.y + this.h) - 1) / TILE);
+      for (let tx = left; tx <= right; tx++) {
+        if (level.solidAt(tx, ty)) { this.y = ty * TILE - this.h; this.vy = 0; this.onGround = true; break; }
+      }
+    } else if (this.vy < 0) {
+      const ty = Math.floor(this.y / TILE);
+      for (let tx = left; tx <= right; tx++) {
+        if (level.solidAt(tx, ty)) { this.y = (ty + 1) * TILE; this.vy = 0; break; }
+      }
+    }
+  }
+
+  // ---- drawing ------------------------------------------------------------
+
+  frame() {
+    if (this.mode === 'hover') return RIDE;
+    let f = IDLE;
+    if (!this.onGround) f = AIR;
+    else if (Math.abs(this.vx) > 0.3) f = WALK[Math.floor(this.walkDistance / STRIDE) % WALK.length];
+    return this.attacking() ? f + ATTACK_OFFSET : f;
+  }
+
+  draw(ctx, camX) {
+    const riding = this.mode === 'hover';
+    // A slow float while riding. Drawing only; the hitbox does not move.
+    const bob = riding ? Math.round(Math.sin(this.tick / 24) * 1.4) : 0;
+
+    if (this.character.ridesPlate) {
+      const plate = riding ? this.platePosition() : this.plate;
+      const px = Math.round(plate.x - camX);
+      const py = Math.round(plate.y) + bob;
+      ctx.drawImage(this.plateSprite, px, py);
+      if (riding || this.plate.state === 'returning') {
+        // Magnetic shimmer under the plate.
+        ctx.fillStyle = 'rgba(140, 160, 255, 0.75)';
+        const phase = Math.floor(this.tick / 5) % 3;
+        for (let i = 0; i < 3; i++) ctx.fillRect(px + 3 + ((i * 6 + phase * 2) % 15), py + PLATE_SPRITE_H, 2, 1);
+      }
+    }
+
+    if (this.throb > 0) {
+      // A red pulse through him as he absorbs a kill: two beats, fading.
+      const beat = Math.abs(Math.sin((THROB_TICKS - this.throb) / THROB_TICKS * Math.PI * 2));
+      const grow = Math.round(beat * 3);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 30, 40, ${0.26 * beat * this.throb / THROB_TICKS + 0.04})`;
+      const bx = Math.round(this.x - camX), by = Math.round(this.y) + bob;
+      ctx.fillRect(bx - 2 - grow, by + 2 - grow, this.w + 4 + grow * 2, BODY_H - 2 + grow * 2);
+      ctx.fillRect(bx - grow, by - 2 - grow, this.w + grow * 2, BODY_H + 4 + grow * 2);
+      ctx.restore();
+    }
+
+    // Blink while recovering from a hit.
+    const hidden = this.invulnerable > 0 && Math.floor(this.invulnerable / 3) % 2 === 1;
+
+    // The sprite is wider and taller than the body hitbox; feet and centre line up.
+    const sx = Math.round(this.x - camX) - (FRAME_W - this.w) / 2;
+    const sy = Math.round(this.y) - (FRAME_H - BODY_H) + bob;
+    ctx.save();
+    if (this.facing < 0) {
+      ctx.translate(sx + FRAME_W, sy);
+      ctx.scale(-1, 1);
+    } else {
+      ctx.translate(sx, sy);
+    }
+    if (!hidden) ctx.drawImage(this.sprites[this.character.id], this.frame() * FRAME_W, 0, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
+    if (this.focusing && !riding) {
+      // Sparks at the hand while telekinesis is engaged.
+      ctx.fillStyle = 'rgba(160, 180, 255, 0.9)';
+      const phase = Math.floor(this.tick / 4) % 4;
+      const sparks = [[15, 10], [17, 12], [16, 15], [14, 14]];
+      for (let i = 0; i < 2; i++) {
+        const [ox, oy] = sparks[(phase + i * 2) % 4];
+        ctx.fillRect(ox, oy, 1, 1);
+      }
+    }
+    if (this.flash > 0) {
+      ctx.fillStyle = '#ffb040';
+      ctx.fillRect(16, 10, 5, 5);
+      ctx.fillStyle = '#fffbe0';
+      ctx.fillRect(16, 11, 3, 3);
+    }
+    ctx.restore();
+
+    if (this.swing) this.drawBlade(ctx, camX);
+  }
+
+  drawBlade(ctx, camX) {
+    const angle = this.bladeAngle();
+    const t = this.swing.t;
+    const cutting = t >= SWING_WINDUP && t < SWING_WINDUP + SWING_ACTIVE;
+
+    // A smear behind the blade while it is cutting.
+    if (cutting) {
+      const step = (183 / SWING_ACTIVE) * DEG;
+      for (let k = 1; k <= 3; k++) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.3 / k})`;
+        for (let i = 9; i <= BLADE_LENGTH; i++) {
+          const p = this.bladePoint(angle - step * k * 0.6, i);
+          ctx.fillRect(Math.round(p.x - camX), Math.round(p.y), 2, 2);
+        }
+      }
+    }
+
+    for (let i = 0; i <= BLADE_LENGTH; i++) {
+      const p = this.bladePoint(angle, i);
+      const x = Math.round(p.x - camX), y = Math.round(p.y);
+      if (i < 3) {
+        ctx.fillStyle = '#5a3c24'; // grip
+        ctx.fillRect(x, y, 2, 2);
+      } else if (i === 3) {
+        ctx.fillStyle = '#c8a040'; // crossguard
+        ctx.fillRect(x - 1, y - 1, 4, 4);
+      } else {
+        ctx.fillStyle = '#16121f';
+        ctx.fillRect(x - 1, y - 1, 4, 4);
+      }
+    }
+    for (let i = 4; i <= BLADE_LENGTH; i++) {
+      const p = this.bladePoint(angle, i);
+      ctx.fillStyle = i % 5 === 0 ? '#ffffff' : '#d0d4e0';
+      ctx.fillRect(Math.round(p.x - camX), Math.round(p.y), 2, 2);
+    }
+  }
+}

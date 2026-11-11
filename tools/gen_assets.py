@@ -1,0 +1,1295 @@
+#!/usr/bin/env python3
+"""Generate the game's pixel art as PNG files.
+
+Art is authored here as character grids plus a palette, so it stays diffable
+and needs no image editor. Standard library only.
+
+    python3 tools/gen_assets.py            # writes assets/*.png
+    python3 tools/gen_assets.py --preview out.png   # also writes an upscaled contact sheet
+"""
+import os
+import random
+import struct
+import sys
+import zlib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CLEAR = (0, 0, 0, 0)
+
+
+def rgb(hexstr, a=255):
+    hexstr = hexstr.lstrip("#")
+    return (int(hexstr[0:2], 16), int(hexstr[2:4], 16), int(hexstr[4:6], 16), a)
+
+
+class Image:
+    def __init__(self, w, h, fill=CLEAR):
+        self.w, self.h = w, h
+        self.px = [[fill] * w for _ in range(h)]
+
+    def set(self, x, y, c):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.px[y][x] = c
+
+    def get(self, x, y):
+        return self.px[y][x] if 0 <= x < self.w and 0 <= y < self.h else CLEAR
+
+    def rect(self, x, y, w, h, c):
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                self.set(xx, yy, c)
+
+    def blit(self, src, dx, dy):
+        for y in range(src.h):
+            for x in range(src.w):
+                c = src.px[y][x]
+                if c[3]:
+                    self.set(dx + x, dy + y, c)
+
+    def scaled(self, n):
+        out = Image(self.w * n, self.h * n)
+        for y in range(out.h):
+            for x in range(out.w):
+                out.px[y][x] = self.px[y // n][x // n]
+        return out
+
+    def save(self, path):
+        raw = b"".join(b"\x00" + bytes(v for p in row for v in p) for row in self.px)
+
+        def chunk(tag, data):
+            return (struct.pack(">I", len(data)) + tag + data
+                    + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+        if os.path.dirname(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n"
+                    + chunk(b"IHDR", struct.pack(">IIBBBBB", self.w, self.h, 8, 6, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw, 9))
+                    + chunk(b"IEND", b""))
+
+
+def from_grid(rows, palette, width):
+    img = Image(width, len(rows))
+    for y, row in enumerate(rows):
+        if len(row) != width:
+            raise ValueError(f"row {y} is {len(row)} wide, expected {width}: {row!r}")
+        for x, ch in enumerate(row):
+            if ch != ".":
+                img.px[y][x] = palette[ch]
+    return img
+
+
+# --------------------------------------------------------------------------
+# Jasper Toloway. 16x32 per frame, facing right.
+# Long straight brown hair, pale skin, blue eyes, cloth tunic, leather pants,
+# boots, kusari chain coiled at the hip (all from his character sheet).
+# --------------------------------------------------------------------------
+
+JASPER_PAL = {
+    "K": rgb("16121f"),  # outline
+    "H": rgb("7a4a28"),  # hair
+    "h": rgb("a8703c"),  # hair highlight
+    "S": rgb("f4d8bc"),  # skin
+    "s": rgb("c99a7a"),  # skin shade
+    "E": rgb("4ab4ff"),  # eye
+    "T": rgb("3a9aa0"),  # tunic
+    "t": rgb("236a74"),  # tunic shade (sleeve)
+    "B": rgb("4a3420"),  # belt
+    "C": rgb("c4c8d8"),  # chain
+    "P": rgb("8a6444"),  # near leg
+    "p": rgb("5e4230"),  # far leg
+    "O": rgb("4a3a5a"),  # near boot
+    "o": rgb("342a44"),  # far boot
+}
+
+HEAD = [
+    ".....KKKKK......",
+    "...KKHHHHHKK....",
+    "..KHHHHhhHHHK...",
+    "..KHHHHHHHHHK...",
+    "..KHHHHSSSSSK...",
+    "..KHHHSSSESSK...",
+    "..KHHHSSSSSSK...",
+    "..KHHHsSSSSK....",
+    "..KHHHKsSSK.....",
+    "..KHHHKKSSK.....",
+]
+
+TORSO = [
+    "..KHHKTTTTKK....",
+    "..KHKTTTTTTTK...",
+    "..KHKTTTTTTTK...",
+    "..KKKTTTTTTTK...",
+    "...KTTTTTTTTK...",
+    "...KTTTTTTTK....",
+    "...KBBBBBBBK....",
+    "...KTCTTTTTK....",
+    "...KTCCTTTTK....",
+    "...KTTTTTTTK....",
+]
+
+# Arm overlays: (x, y, palette key), y relative to the top of the sprite.
+ARM_NEUTRAL = [(7, 11, "t"), (7, 12, "t"), (7, 13, "t"), (7, 14, "t"), (7, 15, "S")]
+ARM_FORWARD = [(7, 11, "t"), (8, 12, "t"), (9, 13, "t"), (10, 14, "t"), (11, 15, "S"), (11, 14, "K"), (12, 15, "K")]
+ARM_BACK = [(7, 11, "t"), (6, 12, "t"), (5, 13, "t"), (4, 14, "t"), (3, 15, "S"), (3, 14, "K"), (2, 15, "K")]
+# Arm held straight out. Used for every character's attack pose.
+ARM_COMMAND = [(8, 12, "t"), (9, 12, "t"), (10, 12, "t"), (11, 12, "t"),
+               (12, 12, "t"), (13, 12, "t"), (14, 12, "S"),
+               (12, 11, "K"), (13, 11, "K"), (14, 11, "K"), (15, 12, "K"),
+               (12, 13, "K"), (13, 13, "K"), (14, 13, "K")]
+
+LEGS_IDLE = [
+    "...KPPPPPPPK....",
+    "...KpppKPPPK....",
+    "...KppK.KPPK....",
+    "...KppK.KPPK....",
+    "...KppK.KPPK....",
+    "...KppK.KPPK....",
+    "...KppK.KPPK....",
+    "...KooK.KOOK....",
+    "...KooK.KOOK....",
+    "...KooKKKOOKK...",
+    "...KoooKKOOOK...",
+    "...KKKKKKKKKK...",
+]
+
+LEGS_SPREAD = [
+    "...KPPPPPPPK....",
+    "...KpppPPPPK....",
+    "..KpppKKPPPPK...",
+    "..KppK..KPPPK...",
+    ".KppK....KPPK...",
+    ".KppK....KPPK...",
+    "KppK......KPPK..",
+    "KooK......KOOK..",
+    "KooK......KOOK..",
+    "KooKK.....KOOKK.",
+    "KoooK.....KOOOK.",
+    "KKKKK.....KKKKK.",
+]
+
+LEGS_PASS = [
+    "...KPPPPPPPK....",
+    "...KPPPPpppK....",
+    "....KPPPpppK....",
+    "....KPPKpppK....",
+    "....KPPKKppK....",
+    "....KPPK.KooK...",
+    "....KPPK.KooK...",
+    "....KOOK..KK....",
+    "....KOOK........",
+    "....KOOKK.......",
+    "....KOOOK.......",
+    "....KKKKK.......",
+]
+
+LEGS_JUMP = [
+    "...KPPPPPPPK....",
+    "..KpppKPPPPK....",
+    ".KppKK.KPPPPK...",
+    ".KppK...KPPPK...",
+    "KooK.....KPPK...",
+    "KooK.....KOOK...",
+    "KKKK.....KOOKK..",
+    ".........KOOOK..",
+    ".........KKKKK..",
+    "................",
+    "................",
+    "................",
+]
+
+# Braced stance for riding the plate: feet apart, knees soft.
+LEGS_RIDE = [
+    "...KPPPPPPPK....",
+    "...KpppKPPPPK...",
+    "..KpppK.KPPPK...",
+    "..KppK...KPPK...",
+    "..KppK...KPPK...",
+    "..KppK...KPPK...",
+    "..KppK...KPPK...",
+    "..KooK...KOOK...",
+    "..KooK...KOOK...",
+    "..KooKK..KOOKK..",
+    "..KoooK..KOOOK..",
+    "..KKKKK..KKKKK..",
+]
+
+SWAP_LEGS = str.maketrans("PpOo", "pPoO")
+
+
+class Character:
+    """A playable character built from shared leg and arm animation plus their
+    own palette, head and torso. Palettes must define the keys the shared
+    grids use: K outline, S hand, t sleeve, P/p legs, O/o boots.
+
+    `behind` and `in_front` are optional functions that draw extra pixels
+    under or over the body (a sword on the back, the tails of a coat).
+
+    `attack_arm` is the arm overlay for the attack pose. `behind_when_attacking`
+    is False when the thing on the character's back is what they attack with."""
+
+    def __init__(self, pal, head, torso, behind=None, in_front=None,
+                 attack_arm=ARM_COMMAND, behind_when_attacking=True):
+        self.pal, self.head, self.torso = pal, head, torso
+        self.behind, self.in_front = behind, in_front
+        self.attack_arm = attack_arm
+        self.behind_when_attacking = behind_when_attacking
+
+    def frame(self, legs, arm, upper_dy=0, swap=False, attacking=False):
+        if swap:
+            legs = [row.translate(SWAP_LEGS) for row in legs]
+        frame = Image(16, 32)
+        if self.behind and (self.behind_when_attacking or not attacking):
+            self.behind(frame, self.pal)
+        upper = from_grid(self.head + self.torso, self.pal, 16)
+        for x, y, key in arm:
+            upper.set(x, y, self.pal[key])
+        frame.blit(upper, 0, upper_dy)
+        frame.blit(from_grid(legs, self.pal, 16), 0, 20)
+        if self.in_front:
+            self.in_front(frame, self.pal)
+        return frame
+
+    def sheet(self, extra=()):
+        # Frame order is part of the contract with src/player.js.
+        frames = [
+            self.frame(LEGS_IDLE, ARM_NEUTRAL),                           # 0 idle
+            self.frame(LEGS_SPREAD, ARM_BACK, upper_dy=1),                # 1 walk contact
+            self.frame(LEGS_PASS, ARM_NEUTRAL),                           # 2 walk pass
+            self.frame(LEGS_SPREAD, ARM_FORWARD, upper_dy=1, swap=True),  # 3 walk contact
+            self.frame(LEGS_PASS, ARM_NEUTRAL, swap=True),                # 4 walk pass
+            self.frame(LEGS_JUMP, ARM_FORWARD),                           # 5 airborne
+        ]
+        # 6-11: the same six poses with the attack arm out.
+        a = self.attack_arm
+        frames += [
+            self.frame(LEGS_IDLE, a, attacking=True),
+            self.frame(LEGS_SPREAD, a, upper_dy=1, attacking=True),
+            self.frame(LEGS_PASS, a, attacking=True),
+            self.frame(LEGS_SPREAD, a, upper_dy=1, swap=True, attacking=True),
+            self.frame(LEGS_PASS, a, swap=True, attacking=True),
+            self.frame(LEGS_JUMP, a, attacking=True),
+        ]
+        frames += [self.frame(legs, arm) for legs, arm in extra]
+        sheet = Image(16 * len(frames), 32)
+        for i, f in enumerate(frames):
+            sheet.blit(f, i * 16, 0)
+        return sheet
+
+
+JASPER = Character(JASPER_PAL, HEAD, TORSO)
+
+
+def jasper_sheet():
+    return JASPER.sheet(extra=[(LEGS_RIDE, ARM_COMMAND)])              # 12 riding the plate
+
+
+# --------------------------------------------------------------------------
+# Thomas Zackary. Short brown hair, light tan skin, blue eyes, tall and
+# skinny, in the crystal-enhanced leather duster from his character sheet.
+# --------------------------------------------------------------------------
+
+THOMAS_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("6a4526"), "h": rgb("8e6238"),
+    "S": rgb("e8c09a"), "s": rgb("b98a66"),
+    "E": rgb("4ab4ff"),
+    "D": rgb("a06c3a"),  # duster
+    "L": rgb("cc9458"),  # lapel
+    "t": rgb("6e4826"),  # sleeve
+    "B": rgb("2e2218"),
+    "P": rgb("56627a"), "p": rgb("3a4458"),
+    "O": rgb("3e2c22"), "o": rgb("2a1e18"),
+    "G": rgb("9aa0b0"),  # shotgun barrel
+    "g": rgb("5a3c24"),  # shotgun furniture
+}
+
+# The auto shotgun, levelled. The muzzle is the rightmost pixel of row 12.
+ARM_SHOTGUN = [(7, 11, "t"), (8, 12, "t"),
+               (9, 11, "K"), (10, 11, "K"), (11, 11, "K"), (12, 11, "K"), (13, 11, "K"), (14, 11, "K"), (15, 11, "K"),
+               (9, 12, "G"), (10, 12, "G"), (11, 12, "G"), (12, 12, "G"), (13, 12, "G"), (14, 12, "G"), (15, 12, "G"),
+               (8, 13, "t"), (9, 13, "g"), (10, 13, "g"), (11, 13, "S"), (12, 13, "g"), (13, 13, "g"), (14, 13, "K"), (15, 13, "K"),
+               (9, 14, "K"), (10, 14, "K"), (11, 14, "K"), (12, 14, "K"), (13, 14, "K")]
+
+THOMAS_HEAD = [
+    ".....KKKKK......",
+    "...KKHHHHHKK....",
+    "..KHHHHhhHHHK...",
+    "..KHHHHHHHHHK...",
+    "..KHHHSSSSSSK...",
+    "..KHHSSSSESSK...",
+    "...KHSSSSSSSK...",
+    "...KKsSSSSSK....",
+    "....KKsSSSK.....",
+    ".....KKSSK......",
+]
+
+THOMAS_TORSO = [
+    "....KKDDDDKK....",
+    "...KDDDDDDDDK...",
+    "...KDDLDDDDDK...",
+    "...KDDLDDDDDK...",
+    "...KDDDLDDDDK...",
+    "...KDDDLDDDK....",
+    "...KBBBBBBBK....",
+    "...KDDDDDDDK....",
+    "...KDDDDDDDK....",
+    "...KDDDDDDDK....",
+]
+
+
+def thomas_coat_tails(frame, pal):
+    for y in range(20, 25):
+        frame.set(3, y, pal["K"])
+        frame.set(4, y, pal["t"])
+        frame.set(5, y, pal["D"])
+        frame.set(6, y, pal["D"])
+    for x in range(3, 8):
+        frame.set(x, 25, pal["K"])
+    frame.set(7, 24, pal["K"])
+
+
+THOMAS = Character(THOMAS_PAL, THOMAS_HEAD, THOMAS_TORSO, in_front=thomas_coat_tails, attack_arm=ARM_SHOTGUN)
+
+
+# --------------------------------------------------------------------------
+# Malloc. Shoulder-length black hair that stands on end (it is protoplasm,
+# not hair), short beard, black eyes, unnaturally white skin, leather jacket.
+# --------------------------------------------------------------------------
+
+MALLOC_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("2a2a3e"), "h": rgb("56567a"),
+    "S": rgb("f0ece8"), "s": rgb("c4bcb8"),
+    "b": rgb("3a3848"),  # beard
+    "E": rgb("0c0c14"),
+    "J": rgb("5a5272"),  # jacket
+    "j": rgb("9a94b4"),  # zip
+    "t": rgb("3c3650"),
+    "B": rgb("241f2e"),
+    "P": rgb("5e4a3c"), "p": rgb("3e3028"),
+    "O": rgb("34303e"), "o": rgb("24212c"),
+}
+
+MALLOC_HEAD = [
+    "...K.KKKK.K.....",
+    "..KHKHHHHKHK....",
+    "..KHHHHhHHHHK...",
+    "..KHHHHHHHHHK...",
+    "..KHHHHSSSSSK...",
+    "..KHHHSSSESSK...",
+    "..KHHHSSSSSSK...",
+    "..KHHHbSSSSK....",
+    "..KHHHKbbbK.....",
+    "..KHHKKKSSK.....",
+]
+
+MALLOC_TORSO = [
+    "..KHHKJJJJKK....",
+    "..KHKJJJJJJJK...",
+    "...KKJJJjJJJK...",
+    "...KJJJJjJJJK...",
+    "...KJJJJjJJJK...",
+    "...KJJJJjJJK....",
+    "...KBBBBBBBK....",
+    "...KJJJJJJJK....",
+    "...KJJJJJJJK....",
+    "...KJJJJJJJK....",
+]
+
+MALLOC = Character(MALLOC_PAL, MALLOC_HEAD, MALLOC_TORSO)
+
+
+# --------------------------------------------------------------------------
+# Atlas Jenkins. Full plate armour, red, with a dead guardian's greatsword
+# across his back. He has no character sheet; the red is from Doug's memory.
+# --------------------------------------------------------------------------
+
+ATLAS_PAL = {
+    "K": rgb("16121f"),
+    "R": rgb("c8322c"),  # plate
+    "r": rgb("f47860"),  # plate highlight
+    "d": rgb("861e22"),  # plate shade
+    "V": rgb("ffe27a"),  # visor slit
+    "S": rgb("6a6c7c"),  # gauntlet
+    "t": rgb("9a2426"),  # arm
+    "B": rgb("3a2c20"),
+    "P": rgb("b42c28"), "p": rgb("7c1c20"),
+    "O": rgb("6a6c7c"), "o": rgb("44465a"),
+    "W": rgb("d0d4e0"),  # blade
+    "G": rgb("c8a040"),  # crossguard
+    "g": rgb("5a3c24"),  # grip
+}
+
+ATLAS_HEAD = [
+    ".....KKKKKK.....",
+    "....KRRRRRRK....",
+    "...KRRrRRRRRK...",
+    "...KRRRRRRRRK...",
+    "...KRRRKKKKKK...",
+    "...KRRRKVVVVK...",
+    "...KRRRKKKKKK...",
+    "...KRRRRRRRRK...",
+    "....KdRRRRRK....",
+    ".....KKddKK.....",
+]
+
+ATLAS_TORSO = [
+    "..KKRRRRRRRKK...",
+    ".KRRrRRRRRRRRK..",
+    ".KRRRRRRRRRRRK..",
+    ".KdRRRRrRRRRdK..",
+    "..KRRRRrRRRRK...",
+    "..KdRRRRRRRdK...",
+    "..KBBBBBBBBBK...",
+    "..KRRdRRRdRRK...",
+    "..KRRdRRRdRRK...",
+    "..KKRRRRRRRKK...",
+]
+
+
+def atlas_sword(frame, pal):
+    frame.rect(0, 2, 4, 25, pal["K"])
+    frame.rect(1, 3, 2, 3, pal["g"])
+    frame.rect(0, 6, 4, 1, pal["G"])
+    frame.rect(1, 7, 2, 19, pal["W"])
+
+
+# In his attack frames the sword is off his back; the game draws the swing.
+ATLAS = Character(ATLAS_PAL, ATLAS_HEAD, ATLAS_TORSO, behind=atlas_sword, behind_when_attacking=False)
+
+
+# --------------------------------------------------------------------------
+# Elder Ryman Toloway. Not playable; the game uses his idle frame as a
+# portrait. Ceremonial garb from his notes: fine brown fabric open over a
+# white undershirt, with a flap of black fabric reaching the belt line. He is
+# over a thousand years old; the long white hair is invented.
+# --------------------------------------------------------------------------
+
+RYMAN_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("c8c8d4"), "h": rgb("ffffff"),
+    "S": rgb("e0b898"), "s": rgb("b08a6c"),
+    "E": rgb("4ab4ff"),
+    "G": rgb("7a5230"),  # garb
+    "W": rgb("f0ece8"),  # undershirt
+    "F": rgb("2a2430"),  # black flap
+    "t": rgb("5c3c22"),
+    "P": rgb("6a4628"), "p": rgb("46301c"),
+    "O": rgb("3e2c22"), "o": rgb("2a1e18"),
+}
+
+RYMAN_TORSO = [
+    "..KHHKGGGGKK....",
+    "..KHKGGWWGGGK...",
+    "..KHKGGWWGGGK...",
+    "..KKKGGWWGGGK...",
+    "...KGGGFFGGGK...",
+    "...KGGGFFGGK....",
+    "...KGGGFFGGK....",
+    "...KGGGFFGGK....",
+    "...KGGGGGGGK....",
+    "...KGGGGGGGK....",
+]
+
+RYMAN = Character(RYMAN_PAL, HEAD, RYMAN_TORSO)
+
+
+# The old Regan woman who hands over the lost pages. Not playable: she stands
+# in the camp, and her idle frame is her portrait. The notes call her a crafty
+# saleswoman in a dingy dark tent; her look is invented.
+WOMAN_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("9a9aa8"), "h": rgb("c8c8d4"),
+    "S": rgb("c89a78"), "s": rgb("9a7458"),
+    "E": rgb("1c1c24"),
+    "D": rgb("4a3a5a"),  # shawl
+    "L": rgb("6a5680"),  # shawl edge
+    "t": rgb("3a2e48"),
+    "B": rgb("2a2230"),
+    "P": rgb("3e3448"), "p": rgb("2c2434"),
+    "O": rgb("3e2c22"), "o": rgb("2a1e18"),
+}
+
+WOMAN = Character(WOMAN_PAL, THOMAS_HEAD, THOMAS_TORSO)
+
+
+# The piece of scrap metal Jasper rides. 20x5.
+SCRAP_PAL = {
+    "K": rgb("16121f"),
+    "M": rgb("8e94a4"),
+    "m": rgb("5a6072"),
+    "L": rgb("c2c8d6"),
+    "R": rgb("a2582e"),
+}
+
+SCRAP = [
+    "..KKKKKKKKKKKKKKK...",
+    ".KLLLMMMLLMMMMRMMKK.",
+    "KMMMRMMMMMMMmMMMMMmK",
+    ".KKmmmmmRmmmmmmmmKK.",
+    "...KKKKKKKKKKKKKK...",
+]
+
+
+def scrap_sprite():
+    return from_grid(SCRAP, SCRAP_PAL, 20)
+
+
+# Loose debris Jasper can pick up and throw. Three 8x8 pieces in a row.
+DEBRIS = [
+    [   # torn plate
+        "..KKKK..",
+        ".KLMMMK.",
+        "KLMMRMMK",
+        "KMMMMmMK",
+        "KMRMMmmK",
+        ".KMmmmK.",
+        "..KmmK..",
+        "...KK...",
+    ],
+    [   # length of pipe
+        "........",
+        ".KKKKKK.",
+        "KLLLLLMK",
+        "KMRMMMmK",
+        "KmmmmmmK",
+        ".KKKKKK.",
+        "........",
+        "........",
+    ],
+    [   # chunk of machinery
+        ".KKK....",
+        "KLMMKKK.",
+        "KMMMMLMK",
+        "KMRMMMMK",
+        ".KMMmMRK",
+        ".KmmmmmK",
+        "..KKKKK.",
+        "........",
+    ],
+]
+
+
+# A sheet-metal barricade. Protomac hunters lie behind these. 14x14.
+COVER = [
+    "....KKKKKK....",
+    "...KLLMMMMK...",
+    "..KLMMMMRMMK..",
+    "..KMMMMMMMmK..",
+    ".KLMMRMMMMmK..",
+    ".KMMMMMMMMmK..",
+    ".KMMMMMMRMmmK.",
+    ".KMMmMMMMMmmK.",
+    "KLMMMMMMMMMmK.",
+    "KMMRMMMMmMMmmK",
+    "KMMMMMMMMMMmmK",
+    "KMmMMMRMMMmmmK",
+    "KmmmmmmmmmmmmK",
+    "KKKKKKKKKKKKKK",
+]
+
+
+def cover_sprite():
+    return from_grid(COVER, SCRAP_PAL, 14)
+
+
+# Protomac hunter, prone behind a rifle, facing right. 26x10. Camouflaged
+# battle suit and goggles, per the faction notes. The first 20 columns are
+# the body; the rifle sticks out past it.
+HUNTER_PAL = {
+    "K": rgb("16121f"),
+    "C": rgb("5c6e52"),  # camouflage
+    "c": rgb("3e4c3e"),
+    "d": rgb("7c8a5e"),
+    "G": rgb("b8f0d8"),  # goggles
+    "S": rgb("c9a07a"),  # hands
+    "R": rgb("3a3a48"),  # rifle
+    "o": rgb("2c2a34"),  # boots
+}
+
+HUNTER = [
+    "..................KKKK....",
+    ".................KCCCCK...",
+    "...........KKKKKKKCGGCK...",
+    "......KKKKKCCdCCCCCCCCKKKK",
+    "..KKKKccCCCCCdCCCCCSSRRRRR",
+    ".KooccccCCCdCCCCCCcKKKKKKK",
+    "KooocccccCCCCCCCcccK......",
+    "KKKKKKKKKKccCCCcccK.......",
+    "..........KccKKccK........",
+    "..........KKK..KKK........",
+]
+
+
+def hunter_sprite():
+    return from_grid(HUNTER, HUNTER_PAL, 26)
+
+
+# --------------------------------------------------------------------------
+# Animals of the ruins. Both are invented for the game. They are drawn with
+# shapes instead of grids: a body, then an outline round whatever was drawn.
+# --------------------------------------------------------------------------
+
+def ellipse(img, cx, cy, rx, ry, c):
+    for y in range(img.h):
+        for x in range(img.w):
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1:
+                img.set(x, y, c)
+
+
+def outlined(img, c):
+    """Put colour `c` on every empty pixel that touches a drawn one."""
+    out = Image(img.w, img.h)
+    for y in range(img.h):
+        for x in range(img.w):
+            p = img.get(x, y)
+            if p[3]:
+                out.px[y][x] = p
+            elif any(img.get(x + dx, y + dy)[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                out.px[y][x] = c
+    return out
+
+
+def bear_frame(legs):
+    """A mutated bear, facing right. 30x20. Heavy shoulders, bone spines
+    through the hide, and the green eyes and teeth the notes give spitbeasts.
+    `legs` is the x of each of its four legs."""
+    fur, dark, bone, green = rgb("4a3c34"), rgb("2e2622"), rgb("d8d0b8"), rgb("7aff8a")
+    img = Image(30, 20)
+    for x in legs:
+        img.rect(x, 12, 3, 7, dark)
+    ellipse(img, 13, 9, 12, 5.5, fur)        # body
+    ellipse(img, 10, 6, 6, 4.5, fur)         # shoulders
+    ellipse(img, 23, 8, 4.5, 4, fur)         # head
+    img.rect(25, 9, 4, 3, fur)               # snout
+    for y in range(11, 15):                  # belly in shadow
+        for x in range(2, 24):
+            if img.get(x, y) == fur:
+                img.set(x, y, dark)
+    for x, y in ((6, 1), (10, 0), (14, 2)):  # spines
+        img.rect(x, y, 1, 3, bone)
+    img.set(24, 7, green)
+    for x in (26, 28):
+        img.set(x, 12, green)
+    return outlined(img, rgb("16121f"))
+
+
+def bear_sheet():
+    sheet = Image(60, 20)
+    sheet.blit(bear_frame((3, 8, 16, 21)), 0, 0)    # standing, and one stride
+    sheet.blit(bear_frame((1, 10, 14, 23)), 30, 0)  # the other stride
+    return sheet
+
+
+def insect_frame(wings_up):
+    """A flying insect, facing right. 8x7. A dark body with a glowing tail."""
+    img = Image(8, 7)
+    img.rect(2, 3, 4, 2, rgb("2a2430"))
+    img.set(6, 3, rgb("2a2430"))
+    img.set(1, 4, rgb("7aff8a"))
+    img.set(6, 3, rgb("ff5a3c"))             # eye
+    wing = rgb("b8c8e0", 200)
+    if wings_up:
+        img.rect(3, 1, 3, 2, wing)
+    else:
+        img.rect(3, 5, 3, 1, wing)
+        img.rect(2, 2, 4, 1, wing)
+    return outlined(img, rgb("16121f"))
+
+
+def insect_sheet():
+    sheet = Image(16, 7)
+    sheet.blit(insect_frame(True), 0, 0)
+    sheet.blit(insect_frame(False), 8, 0)
+    return sheet
+
+
+def debris_sheet():
+    sheet = Image(8 * len(DEBRIS), 8)
+    for i, grid in enumerate(DEBRIS):
+        sheet.blit(from_grid(grid, SCRAP_PAL, 8), i * 8, 0)
+    return sheet
+
+
+# --------------------------------------------------------------------------
+# Saigon tiles. 16x16 each. Order is part of the contract with src/level.js
+# (tile id = column + 1).
+#
+# Saigon is the ruin of a high-tech city: composite wall panels, slit
+# windows, exposed girders. Nothing is powered. The only light is the green
+# glow of something radioactive on the horizon, so highlights lean green.
+# --------------------------------------------------------------------------
+
+def tile_street(rng):
+    t = Image(16, 16, rgb("3a4846"))
+    t.rect(0, 0, 16, 1, rgb("a6d8b0"))
+    t.rect(0, 1, 16, 1, rgb("5c7a6c"))
+    seam = rgb("252f2e")
+    t.rect(0, 8, 16, 1, seam)
+    t.rect(7, 2, 1, 6, seam)
+    t.rect(13, 9, 1, 7, seam)
+    for x, y in ((2, 3), (3, 4), (3, 5), (4, 6), (10, 10), (10, 11), (9, 12), (9, 13)):
+        t.set(x, y, seam)
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(3, 16), rgb("465654"))
+    return t
+
+
+def tile_ground(rng):
+    t = Image(16, 16, rgb("171e1d"))
+    for _ in range(14):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("222c2a"))
+    for _ in range(5):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("101615"))
+    return t
+
+
+def tile_slab(rng):
+    t = Image(16, 16, rgb("76847e"))
+    t.rect(0, 0, 16, 1, rgb("c8e6cc"))
+    t.rect(0, 0, 1, 16, rgb("a4b8aa"))
+    t.rect(0, 15, 16, 1, rgb("3e4a46"))
+    t.rect(15, 0, 1, 16, rgb("4c5a54"))
+    for x, y in ((9, 3), (9, 4), (10, 5), (10, 6), (11, 7), (4, 10), (5, 11), (5, 12)):
+        t.set(x, y, rgb("4c5a54"))
+    for _ in range(5):
+        t.set(rng.randrange(2, 14), rng.randrange(2, 14), rgb("8a9a92"))
+    return t
+
+
+def panel(rng):
+    """Composite wall panel: the basic building material of the old city."""
+    t = Image(16, 16, rgb("1c2927"))
+    t.rect(0, 0, 16, 1, rgb("263632"))
+    t.rect(0, 0, 1, 16, rgb("263632"))
+    t.rect(0, 15, 16, 1, rgb("141e1d"))
+    t.rect(15, 0, 1, 16, rgb("141e1d"))
+    for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
+        t.set(x, y, rgb("2e423c"))
+    for _ in range(2):  # water stains
+        x, y = rng.randrange(3, 13), rng.randrange(1, 6)
+        t.rect(x, y, 1, rng.randrange(3, 9), rgb("182321"))
+    return t
+
+
+def tile_wall(rng):
+    return panel(rng)
+
+
+def tile_window(rng):
+    t = panel(rng)
+    t.rect(2, 5, 12, 6, rgb("34483f"))
+    t.rect(3, 6, 10, 4, rgb("060a0a"))
+    for x, y in ((3, 6), (4, 6), (3, 7), (12, 9), (11, 9), (12, 8)):
+        t.set(x, y, rgb("5a8a78"))
+    return t
+
+
+def broken_top(rng, profile, rebar):
+    """A panel whose top has crumbled away. `profile` is the height of the
+    break in 2px columns; `rebar` lists x positions of exposed rods."""
+    t = panel(rng)
+    for x in range(16):
+        cut = profile[x // 2]
+        for y in range(cut):
+            t.set(x, y, CLEAR)
+        t.set(x, cut, rgb("33463f"))
+    for x in rebar:
+        cut = profile[x // 2]
+        for y in range(max(0, cut - 4), cut):
+            t.set(x, y, rgb("7a4a30"))
+    return t
+
+
+def tile_broken_a(rng):
+    return broken_top(rng, [10, 8, 9, 5, 4, 6, 11, 12], rebar=(5, 12))
+
+
+def tile_broken_b(rng):
+    return broken_top(rng, [3, 5, 4, 9, 12, 10, 7, 6], rebar=(9,))
+
+
+def tile_cracked(rng):
+    t = panel(rng)
+    hole = {6: (6, 9), 7: (5, 10), 8: (4, 10), 9: (5, 11), 10: (6, 10), 11: (7, 9)}
+    for y, (x0, x1) in hole.items():
+        for x in range(x0, x1 + 1):
+            t.set(x, y, CLEAR)
+    for x, y in ((11, 5), (12, 4), (13, 3), (4, 11), (3, 12), (2, 13)):
+        t.set(x, y, rgb("0e1514"))
+    return t
+
+
+def tile_girder(rng):
+    t = Image(16, 16)
+    t.rect(6, 0, 4, 16, rgb("5e3c2a"))
+    t.rect(6, 0, 1, 16, rgb("7e5236"))
+    t.rect(9, 0, 1, 16, rgb("3c261c"))
+    for y in (3, 11):
+        t.rect(5, y, 6, 1, rgb("3c261c"))
+    return t
+
+
+def tile_crate(rng):
+    t = Image(16, 16, rgb("34564c"))
+    t.rect(0, 0, 16, 1, rgb("6a9a84"))
+    t.rect(0, 0, 1, 16, rgb("4a7466"))
+    t.rect(0, 15, 16, 1, rgb("172a26"))
+    t.rect(15, 0, 1, 16, rgb("1f3832"))
+    for x in (4, 8, 12):
+        t.rect(x, 2, 1, 12, rgb("244038"))
+    t.rect(2, 7, 12, 2, rgb("a89848"))  # faded hazard stripe
+    for x in (3, 7, 11):
+        t.rect(x, 7, 2, 2, rgb("1c1c24"))
+    for x, y in ((2, 3), (3, 3), (11, 12), (12, 12), (12, 11), (6, 13)):
+        t.set(x, y, rgb("6a4630"))  # rust
+    return t
+
+
+def tile_pole(rng):
+    t = Image(16, 16)
+    t.rect(7, 0, 2, 16, rgb("34443f"))
+    t.rect(7, 0, 1, 16, rgb("4a5e56"))
+    return t
+
+
+def tile_lamp_dead(rng):
+    t = Image(16, 16)
+    t.rect(7, 9, 2, 7, rgb("34443f"))
+    t.rect(7, 9, 1, 7, rgb("4a5e56"))
+    t.rect(4, 3, 8, 6, rgb("2a3834"))
+    t.rect(5, 4, 6, 4, rgb("0a0f0e"))
+    t.rect(3, 2, 10, 1, rgb("3c4e48"))
+    for x, y in ((5, 4), (6, 4), (10, 7)):
+        t.set(x, y, rgb("4a6a5e"))
+    return t
+
+
+# --------------------------------------------------------------------------
+# Regan camp tiles, in the same sheet after Saigon's. A trading camp in the
+# Sodam Desert: white and grey plastic pavilions ringed by blue-white
+# lanterns (chapter 1 notes). The lanterns are lit; they are the camp's light.
+# --------------------------------------------------------------------------
+
+def tile_sand(rng):
+    t = Image(16, 16, rgb("3a4050"))
+    t.rect(0, 0, 16, 1, rgb("8e98ae"))
+    t.rect(0, 1, 16, 1, rgb("5a6478"))
+    for x0, y, n in ((2, 5, 5), (9, 8, 6), (1, 12, 4), (11, 13, 4)):  # wind ripples
+        t.rect(x0, y, n, 1, rgb("48506a"))
+    for _ in range(8):
+        t.set(rng.randrange(16), rng.randrange(3, 16), rgb("2e3442"))
+    return t
+
+
+def tile_sand_deep(rng):
+    t = Image(16, 16, rgb("222632"))
+    for _ in range(12):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("2c3140"))
+    for _ in range(5):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("181b24"))
+    return t
+
+
+def tent_panel(rng, base, seam, lit, patch):
+    """A plastic pavilion wall: a pale sheet with a seam and a patch or two."""
+    t = Image(16, 16, base)
+    t.rect(0, 0, 1, 16, lit)
+    t.rect(15, 0, 1, 16, seam)
+    t.rect(7, 0, 1, 16, seam)
+    for _ in range(2):
+        x, y = rng.randrange(1, 11), rng.randrange(1, 11)
+        t.rect(x, y, 4, 3, patch)
+        t.rect(x, y, 4, 1, seam)
+    return t
+
+
+def tile_tent(rng):
+    return tent_panel(rng, rgb("7c8496"), rgb("5c6476"), rgb("9ea6b8"), rgb("6a7284"))
+
+
+def tile_tent_door(rng):
+    t = tile_tent(rng)
+    t.rect(3, 2, 10, 14, rgb("11131b"))
+    t.rect(3, 2, 10, 1, rgb("5c6476"))
+    for y in range(3, 16):  # a flap pulled to one side
+        t.set(3 + (y - 3) // 5, y, rgb("9ea6b8"))
+    return t
+
+
+def tile_canopy(rng):
+    """The roof of a pavilion. Solid: it can be stood on."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 9, rgb("a8b0c2"))
+    t.rect(0, 0, 16, 1, rgb("e4ecfa"))
+    t.rect(0, 1, 16, 1, rgb("c2cadc"))
+    t.rect(0, 9, 16, 2, rgb("6a7284"))
+    for x in (0, 4, 8, 12):  # scalloped edge
+        t.rect(x, 11, 3, 2, rgb("7c8496"))
+        t.rect(x + 1, 13, 1, 1, rgb("5c6476"))
+    t.rect(7, 2, 1, 7, rgb("8e96a8"))
+    return t
+
+
+def tile_tent_dark(rng):
+    return tent_panel(rng, rgb("3a3644"), rgb("26232e"), rgb("4c4858"), rgb("302c3a"))
+
+
+def tile_lantern(rng):
+    t = Image(16, 16)
+    t.rect(7, 10, 2, 6, rgb("4a5262"))
+    t.rect(7, 10, 1, 6, rgb("6a7284"))
+    t.rect(4, 3, 8, 7, rgb("3a4254"))
+    t.rect(5, 4, 6, 5, rgb("bfe0ff"))
+    t.rect(6, 5, 4, 3, rgb("ffffff"))
+    t.rect(3, 2, 10, 1, rgb("5a6478"))
+    return t
+
+
+def tile_stall(rng):
+    """A trader's table of scrap. The Regans take no money, only trade."""
+    t = Image(16, 16)
+    t.rect(0, 8, 16, 2, rgb("6a5236"))
+    t.rect(0, 8, 16, 1, rgb("8e7048"))
+    t.rect(1, 10, 2, 6, rgb("4a3824"))
+    t.rect(13, 10, 2, 6, rgb("4a3824"))
+    for x, y, w, h, c in ((2, 5, 3, 3, "8e94a4"), (6, 4, 2, 4, "a2582e"), (9, 6, 4, 2, "5a6072"), (12, 3, 2, 5, "c2c8d6")):
+        t.rect(x, y, w, h, rgb(c))
+        t.rect(x, y, w, 1, rgb("d8e4f8"))
+    return t
+
+
+TILES = [tile_street, tile_ground, tile_slab, tile_wall, tile_window,
+         tile_broken_a, tile_broken_b, tile_cracked, tile_girder,
+         tile_crate, tile_pole, tile_lamp_dead,
+         tile_sand, tile_sand_deep, tile_tent, tile_tent_door, tile_canopy,
+         tile_tent_dark, tile_lantern, tile_stall]
+
+
+def tile_sheet():
+    rng = random.Random(2346)  # fixed seed so regenerated art is stable
+    sheet = Image(16 * len(TILES), 16)
+    for i, fn in enumerate(TILES):
+        sheet.blit(fn(rng), i * 16, 0)
+    return sheet
+
+
+# --------------------------------------------------------------------------
+# Overworld. Top-down, 16x16 tiles. Order is part of the contract with
+# src/overworld.js (tile id = column + 1).
+# --------------------------------------------------------------------------
+
+def ow_sand(rng):
+    t = Image(16, 16, rgb("1d2a28"))
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("26352f"))
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("172220"))
+    return t
+
+
+def ow_sand_b(rng):
+    t = ow_sand(rng)
+    for x0, y, n in ((2, 4, 6), (8, 9, 6), (1, 13, 5)):  # dune ripples
+        t.rect(x0, y, n, 1, rgb("2c3d36"))
+        t.set(x0 + n, y + 1, rgb("2c3d36"))
+    return t
+
+
+def ow_road(rng):
+    """Old paving. No lane markings, so one tile works in either direction."""
+    t = Image(16, 16, rgb("2b3536"))
+    t.rect(0, 0, 16, 1, rgb("364243"))
+    t.rect(0, 0, 1, 16, rgb("364243"))
+    for x, y in ((4, 3), (5, 4), (5, 5), (6, 6), (11, 9), (11, 10), (10, 11), (12, 12), (3, 12)):
+        t.set(x, y, rgb("1a2222"))
+    for _ in range(5):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("3c4a48"))
+    return t
+
+
+def ow_ruin(rng, gaps=(), litter=0):
+    """The shell of a building from above: standing walls round a dark floor.
+    `gaps` are (x, y, w, h) bites out of the wall."""
+    t = Image(16, 16, rgb("0c1211"))
+    wall, lit, shade = rgb("4a5c56"), rgb("8fb8a0"), rgb("2c3a36")
+    t.rect(0, 0, 16, 3, wall)
+    t.rect(0, 13, 16, 3, wall)
+    t.rect(0, 0, 3, 16, wall)
+    t.rect(13, 0, 3, 16, wall)
+    t.rect(0, 0, 16, 1, lit)
+    t.rect(0, 0, 1, 16, lit)
+    t.rect(0, 15, 16, 1, shade)
+    t.rect(15, 0, 1, 16, shade)
+    t.rect(3, 3, 10, 1, rgb("060a0a"))  # shadow the wall throws inside
+    for x, y, w, h in gaps:
+        t.rect(x, y, w, h, rgb("141c1a"))
+    for _ in range(litter):
+        t.set(rng.randrange(3, 13), rng.randrange(4, 13), rgb("5c6e66"))
+    return t
+
+
+def ow_ruin_a(rng):
+    return ow_ruin(rng, litter=3)
+
+
+def ow_ruin_b(rng):
+    return ow_ruin(rng, gaps=((5, 0, 5, 3), (13, 8, 3, 5), (0, 10, 3, 3)), litter=12)
+
+
+def ow_rubble(rng):
+    t = ow_sand(rng)
+    for x, y, w, h in ((3, 6, 6, 5), (8, 4, 5, 5), (7, 9, 6, 4), (2, 10, 4, 3)):
+        t.rect(x, y, w, h, rgb("4a5c56"))
+        t.rect(x, y, w, 1, rgb("8fb8a0"))
+        t.rect(x, y + h - 1, w, 1, rgb("2c3a36"))
+    return t
+
+
+def ow_city(rng, cleared=False):
+    """A city seen from far off: a clump of broken towers. Cleared cities
+    carry a yellow marker (invented for the game)."""
+    t = ow_sand(rng)
+    body = rgb("33423e") if cleared else rgb("46585a")
+    top = rgb("5c7a6c") if cleared else rgb("a6e8b8")
+    for x, y, w in ((1, 7, 3), (5, 3, 3), (9, 5, 2), (12, 8, 3)):
+        t.rect(x, y, w, 14 - y, body)
+        t.rect(x, y, w, 1, top)
+        t.rect(x + w - 1, y + 1, 1, 13 - y, rgb("1c2927"))
+    t.set(6, 2, top)          # broken tops
+    t.set(13, 7, top)
+    t.rect(0, 14, 16, 1, rgb("141c1a"))
+    if cleared:
+        t.rect(6, 9, 4, 4, rgb("16121f"))
+        t.rect(7, 10, 2, 2, rgb("ffd866"))
+    return t
+
+
+def ow_city_clear(rng):
+    return ow_city(rng, cleared=True)
+
+
+def ow_village(rng):
+    """The Village from above: the Exernev in the middle of a loose convoy of
+    smaller grav vehicles, each with a lantern and a little rune glow."""
+    t = ow_sand(rng)
+    hull, lit, shade = rgb("5a6a52"), rgb("8aa07a"), rgb("2c3a2e")
+    for x, y, w, h in ((5, 5, 6, 6), (1, 2, 3, 2), (11, 1, 4, 3), (0, 9, 3, 3), (12, 10, 3, 2), (6, 13, 4, 2)):
+        t.rect(x, y + 1, w, h, rgb("141c1a"))   # shadow: they are off the ground
+        t.rect(x, y, w, h, hull)
+        t.rect(x, y, w, 1, lit)
+        t.rect(x + w - 1, y + 1, 1, h - 1, shade)
+        t.set(x + w // 2, y + h // 2, rgb("ffd27a"))  # lantern
+        t.set(x, y + h, rgb("5a9aff"))                # runes
+    return t
+
+
+def ow_camp(rng):
+    """The Regan camp from above: pale pavilions ringed by blue-white lanterns."""
+    t = ow_sand(rng)
+    for x, y, w, h in ((2, 3, 5, 4), (9, 2, 5, 5), (4, 9, 4, 4), (10, 9, 4, 4)):
+        t.rect(x, y + 1, w, h, rgb("141c1a"))
+        t.rect(x, y, w, h, rgb("8a92a4"))
+        t.rect(x, y, w, 1, rgb("c2cadc"))
+        t.rect(x + w - 1, y + 1, 1, h - 1, rgb("5c6476"))
+    for x, y in ((0, 0), (15, 0), (0, 15), (15, 15), (7, 0), (8, 15), (0, 8), (15, 7)):
+        t.set(x, y, rgb("bfe0ff"))
+    return t
+
+
+def ow_ruins(rng):
+    """A ruin worth going into: a few walls still standing round a dark hole."""
+    t = ow_sand(rng)
+    wall, lit, shade = rgb("4a5c56"), rgb("8fb8a0"), rgb("2c3a36")
+    t.rect(4, 5, 8, 7, rgb("060a0a"))
+    for x, y, w, h in ((2, 3, 8, 2), (2, 3, 2, 8), (11, 6, 3, 7), (5, 12, 5, 2)):
+        t.rect(x, y, w, h, wall)
+        t.rect(x, y, w, 1, lit)
+        t.rect(x, y + h - 1, w, 1, shade)
+    t.set(7, 8, rgb("bfe0ff"))  # something glints inside
+    return t
+
+
+def ow_burn(rng):
+    """The burning belt at rest: scorched ground, cracked, with a little heat
+    still showing in the cracks."""
+    t = Image(16, 16, rgb("1a1413"))
+    for _ in range(12):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("261c1a"))
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("0e0a0a"))
+    for x, y in ((3, 2), (4, 3), (4, 4), (5, 5), (6, 5), (11, 8), (12, 9), (12, 10), (11, 11), (2, 12), (3, 13), (9, 13)):
+        t.set(x, y, rgb("0a0606"))
+    for x, y in ((5, 4), (12, 8), (3, 12)):
+        t.set(x, y, rgb("6a2a14"))
+    return t
+
+
+def ow_ember(rng):
+    """About to flare: the cracks light up."""
+    t = ow_burn(rng)
+    for x, y in ((3, 2), (4, 3), (4, 4), (5, 5), (6, 5), (11, 8), (12, 9), (12, 10), (11, 11), (2, 12), (3, 13), (9, 13)):
+        t.set(x, y, rgb("ff8a3c"))
+    for x, y in ((5, 4), (12, 8), (3, 12), (8, 7), (13, 3), (7, 11)):
+        t.set(x, y, rgb("ffd866"))
+    for _ in range(8):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("8a3418"))
+    return t
+
+
+def ow_flare(rng, shift):
+    """A flashfire, from above: tongues of flame over the whole tile. Two
+    frames, the tongues offset between them."""
+    t = Image(16, 16, rgb("a8300c"))
+    for _ in range(26):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("d8501a"))
+    for i, (x, y, h) in enumerate(((1, 3, 6), (4, 8, 6), (7, 1, 7), (10, 7, 7), (13, 2, 6), (5, 0, 4), (12, 11, 4))):
+        x, y = (x + shift * 2) % 15, (y + shift * 3 * (1 if i % 2 else -1)) % 11
+        t.rect(x, y, 2, h, rgb("ff8a3c"))
+        t.rect(x, y + 1, 1, h - 2, rgb("ffd866"))
+        t.set(x, y + h // 2, rgb("fff4c0"))
+    return t
+
+
+def ow_flare_a(rng):
+    return ow_flare(rng, 0)
+
+
+def ow_flare_b(rng):
+    return ow_flare(rng, 1)
+
+
+OW_TILES = [ow_sand, ow_sand_b, ow_road, ow_ruin_a, ow_ruin_b, ow_rubble, ow_city, ow_city_clear, ow_village, ow_camp, ow_ruins,
+            ow_burn, ow_ember, ow_flare_a, ow_flare_b]
+
+
+def overworld_sheet():
+    rng = random.Random(4410)
+    sheet = Image(16 * len(OW_TILES), 16)
+    for i, fn in enumerate(OW_TILES):
+        sheet.blit(fn(rng), i * 16, 0)
+    return sheet
+
+
+# The Orion from above, nose up. 16x16. Green panelling patched with wood,
+# black-framed windows at the front, a glass dome, blue runes glowing along
+# the underside (all from the vehicle notes).
+ORION_PAL = {
+    "K": rgb("16121f"),
+    "G": rgb("4e8a5c"),  # panelling
+    "g": rgb("356446"),
+    "W": rgb("0c1018"),  # windows
+    "D": rgb("a8d8e8"),  # dome
+    "P": rgb("8a6444"),  # wood patch
+    "b": rgb("5a9aff"),  # rune glow
+}
+
+ORION = [
+    "....KKKKKKKK....",
+    "...KGGGGGGGGK...",
+    "..bKGWWGGWWGKb..",
+    "..bKGWWGGWWGKb..",
+    "...KGGGGGGGGK...",
+    "...KGgGGGGgGK...",
+    "..bKGGGDDGGGKb..",
+    "..bKGGGDDGGGKb..",
+    "...KGGGGGGGGK...",
+    "...KGPPGGGGGK...",
+    "..bKGPPGGGgGKb..",
+    "..bKGGGGGGGGKb..",
+    "...KGGGGGPPGK...",
+    "...KgGGGGPPgK...",
+    "..bKKggggggKKb..",
+    "....KKKKKKKK....",
+]
+
+# A Protomac grav bike and rider from above, nose up. 16x16. Camouflaged
+# rider with goggles and a bio-light at the front, per the faction notes.
+BIKE_PAL = {
+    "K": rgb("16121f"),
+    "M": rgb("6a7080"),  # bike body
+    "L": rgb("e8ffd0"),  # bio-light
+    "H": rgb("9aa0b0"),  # handlebars
+    "C": rgb("5c6e52"),  # rider
+    "c": rgb("3e4c3e"),
+    "G": rgb("b8f0d8"),  # goggles
+    "r": rgb("ff7a5a"),  # rune orb
+}
+
+BIKE = [
+    "................",
+    "................",
+    ".......LL.......",
+    "......KLLK......",
+    "......KMMK......",
+    ".....KMMMMK.....",
+    "....HKMCCMKH....",
+    ".....KCGGCK.....",
+    ".....KCCCCK.....",
+    ".....KCCCCK.....",
+    ".....KMccMK.....",
+    "......KMMK......",
+    "......KMMK......",
+    "......KrrK......",
+    ".......KK.......",
+    "................",
+]
+
+
+def main():
+    ow_tiles = overworld_sheet()
+    orion, bike = from_grid(ORION, ORION_PAL, 16), from_grid(BIKE, BIKE_PAL, 16)
+    ow_tiles.save(os.path.join(ROOT, "assets", "tiles_overworld.png"))
+    orion.save(os.path.join(ROOT, "assets", "orion.png"))
+    bike.save(os.path.join(ROOT, "assets", "bike.png"))
+    RYMAN.sheet().save(os.path.join(ROOT, "assets", "ryman.png"))
+    WOMAN.sheet().save(os.path.join(ROOT, "assets", "woman.png"))
+    bear_sheet().save(os.path.join(ROOT, "assets", "bear.png"))
+    insect_sheet().save(os.path.join(ROOT, "assets", "insect.png"))
+    sheets = {
+        "jasper": jasper_sheet(),
+        "thomas": THOMAS.sheet(),
+        "malloc": MALLOC.sheet(),
+        "atlas": ATLAS.sheet(),
+    }
+    scrap = scrap_sprite()
+    tiles = tile_sheet()
+    for name, sheet in sheets.items():
+        sheet.save(os.path.join(ROOT, "assets", f"{name}.png"))
+    scrap.save(os.path.join(ROOT, "assets", "scrap.png"))
+    debris = debris_sheet()
+    debris.save(os.path.join(ROOT, "assets", "debris.png"))
+    cover, hunter = cover_sprite(), hunter_sprite()
+    cover.save(os.path.join(ROOT, "assets", "cover.png"))
+    hunter.save(os.path.join(ROOT, "assets", "hunter.png"))
+    tiles.save(os.path.join(ROOT, "assets", "tiles_saigon.png"))
+    print(", ".join(f"{n}.png {s.w}x{s.h}" for n, s in sheets.items())
+          + f", scrap.png {scrap.w}x{scrap.h}, tiles_saigon.png {tiles.w}x{tiles.h}")
+
+    if "--preview" in sys.argv:
+        path = sys.argv[sys.argv.index("--preview") + 1]
+        scale = 5
+        rows = list(sheets.values())
+        out = Image(max(tiles.w, max(s.w for s in rows) + scrap.w + 8) * scale + 16,
+                    (sum(s.h + 2 for s in rows) + tiles.h + 20) * scale + 24, rgb("12301f"))
+        y = 8
+        for s in rows:
+            out.blit(s.scaled(scale), 8, y)
+            y += (s.h + 2) * scale
+        out.blit(scrap.scaled(scale), 8 + (rows[0].w + 8) * scale, 8 + 27 * scale)
+        out.blit(debris.scaled(scale), 8 + (rows[0].w + 8) * scale, 8 + 40 * scale)
+        out.blit(hunter.scaled(scale), 8 + (rows[0].w + 8) * scale, 8 + 60 * scale)
+        out.blit(cover.scaled(scale), 8 + (rows[0].w + 40) * scale, 8 + 56 * scale)
+        out.blit(tiles.scaled(scale), 8, y)
+        y += (tiles.h + 2) * scale
+        out.blit(ow_tiles.scaled(scale), 8, y)
+        out.blit(orion.scaled(scale), 8 + (ow_tiles.w + 4) * scale, y)
+        out.blit(bike.scaled(scale), 8 + (ow_tiles.w + 24) * scale, y)
+        out.save(path)
+        print(f"preview {path}")
+
+
+if __name__ == "__main__":
+    main()

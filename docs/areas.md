@@ -1,0 +1,73 @@
+# Areas
+
+Ideas for side-scrolling areas, pulled from the campaign notes.
+
+## What is built
+
+- **The Regan camp** is the opening area: flat sand, white and grey plastic pavilions whose canopies can be stood on, lit blue-white lanterns, traders' tables, and Protomac hunters dug in among the tents. Every one of them has to be killed before the far end clears the area. The old woman who hands over the lost pages stands by her dark tent at the far end. The look is from the chapter 1 notes; the layout is invented. It has its own backdrop (a clear desert sky and dunes) and no pits, since it is where the game is learned.
+- **Saigon streets** (stage 1 below) is the second area.
+- **The overworld** has the Village, the Regan camp, two cities (Saigon and Cisguard), and four generic ruins. The party crosses it in the Orion, which moves on the grid one tile at a time. Blocks of ruin stand in the way and Protomac grav bikes circle them on fixed loops, faster than the Orion. A bike that comes within one tile of the Orion breaks off its loop and chases it for most of a second before giving up and going back. A bike that catches it starts an ambush: a short two-screen street with the party in the middle and an exit at each end. There are three streets (two containers for cover, an island between two pits, and the space under a standing floor), and each ambush puts three to six Protomac hunters in randomly chosen spots, so one side is sometimes clear. Leaving by either exit returns the party to the map. If the party killed more than half of the hunters on the way out, the bike that caught it is gone for good. The ambush is invented for the game. The bikes circling are from the Protomac faction notes ("teams of grav bikes fly concentric circles around various cities and landmarks"). The map layout and the cities' positions are invented.
+- **The overworld is 48 by 72 tiles.** Cisguard is in the far north, behind the burning belt (rows of travelling flashfire) and the line where the Scapers switch the Orion off. From the line the party walks **the road north**, a street with bears, insects and the booth from session log 2.1, which leads straight into Cisguard. See the [progression doc](progression.md).
+- **Cisguard** exists only as a placeholder: an invented street layout with Saigon's tiles and Protomac hunters. The table below says what it should become. The Crossroads placeholder is gone; its layout is now one of the two ruin layouts.
+- **Generic ruins** are optional: a crystal cache guarded by a fast mutated bear and swarms of flying insects, both invented. See the [progression doc](progression.md).
+
+## Recommendation: Saigon is the first area
+
+Saigon is where the campaign's first real adventure happened, and the notes describe it in more detail than anywhere else. It splits naturally into three stages with different looks, and it ends at a landmark (the JAUNT gate) that leads to the next part of the story.
+
+The walking prototype is already set on its outskirts.
+
+### Stage 1: Saigon streets (outdoor)
+
+- **Look:** the crumbling shell of a high-tech city. Panelled buildings with their tops broken away, exposed girders, dead street lamps, crashed grav vehicles, looted supply containers. No electricity. Radioactive remains past the city cast a green glow over everything. (Doug's direction. The GM notes describe white stone, red tile roofs, working lamps, and a fire on the northern horizon from a destroyed weather machine; the game departs from that.)
+- **Landmarks:** a crossroads piled with wrecks under lights blinking red and green, a park of fossilized trees around contaminated water, a black crater nearly a kilometer across.
+- **Enemies:** Protomac hunters (camouflaged, rifle with a spear attachment, so they work at range and up close). Protomac grav bikes circling with searchlights.
+- **Hazards:** weather that swings between stinging rain and a warm wind that drains fatigue. Distant gunfights between Protomac and Klein as background life.
+
+Source: GM notes for chapter 1 ("City of Saigon") and the Protomac faction notes.
+
+### Stage 2: The mall (interior, vertical)
+
+- **Look:** a building with glowing signs in the Ancient language, hallways of advertisements showing cheerful people piloting grav vehicles, a two-level indoor plaza under a shattered ceiling with starlight coming through, stagnant pools.
+- **Layout:** two identical floors joined by dead lifts, maintenance hallways around the outside, stairs down at each end. Good for a stage that climbs and drops.
+- **Enemies:** Protomac hunters pinning the party down. The campaign's party was badly hurt here.
+- **Ends at:** stairs down to the subway.
+
+Source: GM notes for chapter 1 (location 1) and session log 1.2.
+
+### Stage 3: The subway (tunnel)
+
+- **Look:** crumbling white stone tunnels, dim overhead lights at intervals, a long chain of derelict train cars with skeletons in the seats and barricades made of torn-out seating.
+- **Enemies and hazards:** swarms of black beetles that pour out of a crust on the walls, a crushed car you have to crawl through, traps laid by the Klein tribe.
+- **Friendly stop:** the Klein hideout, a dark room of families behind overturned shipping containers. The Klein fight with a crystal weapon in one hand and a force shield in the other, and they are allies.
+- **Ends at:** the JAUNT cube.
+
+Source: GM notes for chapter 5 ("Retreat into the Subway"), chapter 1 (location 1E), and the Klein faction notes.
+
+### Boss candidates for Saigon
+
+- **The JAUNT cube's defenses.** The gate sits inside a building of self-repairing glass with a shield and a lightning projector that keep people out. In the campaign, Atlas and Jasper smashed in and got sealed inside when the glass regrew.
+- **The Protomac tower lobby.** A gold door that slams shut behind you, three wall turrets, and a toppled gold statue for cover.
+- **Sari Zai**, the Protomac shaman: heals, deflects, raises walls of sand, and calls lightning.
+- **Merton Zari** and his personnel carrier, which chased the second party down with radar drones. Better as an outdoor chase.
+
+## Other areas, roughly in campaign order
+
+| Area | Look | Enemies | Source |
+|---|---|---|---|
+| **Sodam Desert and the Regan camp** | Starlit dunes and sandstorms. A trading camp of white and grey plastic pavilions ringed by blue-white lanterns. | Protomac ambushers dug into the sand. | Chapter 1 notes, the opening short story |
+| **Cisguard** | A walled prison beside a boiling lake, under a shattered dome of girders and glass. Sweeping green lights make living things glow. | Silver crystal robots with a blade arm and a gun arm; weak point is the power cell in the chest. Boss: the Guardian, 7 feet tall in sand-colored armor. | Chapter 2 notes |
+| **The Crossroads** | A dead border town where crystal powers become unreliable. | Spitbeast packs that hide in buildings and swarm loners. Their acid eats armor. | Chapter 2.5 notes, session log 2.5A |
+| **Western Scarps** | Jagged cliffs under lightning, fire jets from the ground, a swaying rope bridge over a radioactive gash. | Headless many-eyed beasts that leap between rocks. Xanfir hunters on rope-lashed towers (neutral). | Chapter 2.5 notes |
+| **Molunis concourse** | A pristine white terminal on another planet. Red sky through a giant window, posters, a tidy park, and a Forge like a metal tree. | Floating security drone orbs, reprogrammed maintenance staff. Boss: Genesis, the facility's AI. | Chapter 3 notes |
+| **Molunis surface and tunnels** | Red sand under quarter gravity, so jumps go three times as far. Metal maintenance tunnels below. | Returner marines in black suits with regenerating force fields. | Chapter 4 notes |
+| **Saigon, 15 years later** | The same city on fire, raining red ash, with the cube glowing red. | Invisible Epsilon scouts and red-robed Carriers. Boss: Walter O'Dim. | Chapter 5 notes |
+
+Two of these stand out for a side-scroller:
+
+- **Molunis surface** changes the jump physics, which makes it feel different for free.
+- **Saigon, 15 years later** reuses the first area's layout with a new palette and new enemies. It is cheap to build and it lands as a story beat.
+
+## Open questions
+
+- Resolved: the game follows the campaign's order with all four characters together from the start. See [plot.md](plot.md). The Sodam Desert, Cisguard, Molunis, and later Saigon rows above are on that path. The Crossroads and Western Scarps come from the dropped second-party thread and are optional.
