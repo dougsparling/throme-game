@@ -1,4 +1,5 @@
 import { drawText, textWidth } from './font.js';
+import { SWAP } from './text.js';
 
 // The character swap menu: a paused four-square of portraits, one for each
 // member of the party (up to four; a smaller party leaves empty squares).
@@ -56,7 +57,7 @@ export class SwapMenu {
     ctx.fillRect(px - 1, py - 1, PANEL_W + 2, PANEL_H + 2);
     ctx.fillStyle = '#07100d';
     ctx.fillRect(px, py, PANEL_W, PANEL_H);
-    const title = this.forced ? `${current.name} HAS FALLEN` : 'SWAP';
+    const title = this.forced ? SWAP.fallen(current.name) : SWAP.title;
     drawText(ctx, title, px + Math.floor((PANEL_W - textWidth(title)) / 2), py + PAD, this.forced ? '#ff8a6a' : '#7ab890');
 
     for (let i = 0; i < 4; i++) {

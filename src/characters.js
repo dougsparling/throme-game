@@ -1,3 +1,5 @@
+import { NAMES } from './text.js';
+
 // Everyone who can be in the party. Up to four go out at a time, chosen at
 // the Village; the rest wait there (main.js keeps track of who has joined
 // and who is in the party). The game starts with Jasper, Michael and Atlas.
@@ -17,7 +19,7 @@ const STANDARD = {
 export const CHARACTERS = [
   {
     id: 'jasper',
-    name: 'JASPER',
+    name: NAMES.jasper,
     sheet: 'assets/jasper.png',
     ridesPlate: true,  // hovers on scrap metal unless telekinesis is held
     maxHealth: 8,
@@ -26,7 +28,7 @@ export const CHARACTERS = [
   },
   {
     id: 'michael',
-    name: 'MICHAEL',
+    name: NAMES.michael,
     sheet: 'assets/michael.png',
     attack: 'arrow',       // a slow arrowhead that steers toward the mouse
     maxHealth: 10,
@@ -35,7 +37,7 @@ export const CHARACTERS = [
   {
     // Full plate: slowest walk, shortest jump, slow to get moving and to stop.
     id: 'atlas',
-    name: 'ATLAS',
+    name: NAMES.atlas,
     sheet: 'assets/atlas.png',
     attack: 'sword',       // slow, wide swing; he plants his feet for it
     maxHealth: 20,
@@ -48,7 +50,7 @@ export const CHARACTERS = [
   },
   {
     id: 'thomas',
-    name: 'THOMAS',
+    name: NAMES.thomas,
     sheet: 'assets/thomas.png',
     attack: 'shotgun',     // short-range spread, with recoil
     detectsCrystal: true,  // enemies carrying crystal glow blue while he is on screen
@@ -57,7 +59,7 @@ export const CHARACTERS = [
   },
   {
     id: 'malloc',
-    name: 'MALLOC',
+    name: NAMES.malloc,
     sheet: 'assets/malloc.png',
     attack: 'needles',     // hold for a long-range stream that ignores armour
     maxHealth: 12,
@@ -65,7 +67,7 @@ export const CHARACTERS = [
   },
   {
     id: 'judas',
-    name: 'JUDAS',
+    name: NAMES.judas,
     sheet: 'assets/judas.png',
     attack: 'rifle',       // aims like a Protomac hunter, then one heavy shot
     clings: true,          // sticks to a wall he jumps at, and jumps off it again
@@ -75,7 +77,7 @@ export const CHARACTERS = [
   },
   {
     id: 'burke',
-    name: 'BURKE',
+    name: NAMES.burke,
     sheet: 'assets/burke.png',
     attack: null,          // he does not fight; Squishy does (world.js)
     golem: true,           // Squishy is with him while he is on screen

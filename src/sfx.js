@@ -1,0 +1,349 @@
+// Sound effects, synthesised with the Web Audio API like the music: no
+// samples. They share the music's audio context and go out through its
+// master gain, so muting (M) silences both.
+//
+// Game code calls `sfx.play(name)` at the moment something happens. Before
+// the first key press or click there is no audio context yet and calls do
+// nothing. Jasper's hum is the one continuous sound: `sfx.hum()` every tick
+// while he holds something keeps it going, and it fades out by itself a
+// moment after the calls stop (he throws, is swapped out, or the game pauses).
+//
+// Every sound here is invented for the game.
+
+const LEVEL = 0.9;             // all effects, against the music
+const HUM_TIMEOUT = 0.1;       // seconds without a hum() call before the hum fades
+
+// Each sound's volume, against the rest. 1 is as built; change these to
+// rebalance. Measured so that the guns peak a little over the music, the
+// rush and the launch are clearly heard, and the hum sits under everything.
+const MIX = {
+  shotgun: 0.75,
+  needle: 1.5,
+  rifle: 0.7,
+  hunterShot: 1,
+  rack: 1.6,
+  launch: 2.5,
+  grunt: 2.5,
+  rush: 3.5,
+  throb: 1,
+  heal: 1,
+  choir: 1.2,
+  hum: 0.4,
+};
+
+class Sfx {
+  constructor() {
+    this.ctx = null;
+    this.out = null;
+    this.humVoice = null;
+    this.humLast = 0;
+  }
+
+  // Use the music's context once it exists. Called whenever sound is unlocked.
+  attach(music) {
+    if (this.ctx || !music.ctx) return;
+    this.ctx = music.ctx;
+    this.out = this.ctx.createGain();
+    this.out.gain.value = LEVEL;
+    this.out.connect(music.master);
+    setInterval(() => this.checkHum(), 50);
+  }
+
+  play(name, ...args) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    SOUNDS[name](this.ctx, mixed(this.ctx, this.out, name), this.ctx.currentTime + 0.005, ...args);
+  }
+
+  // ---- Jasper's hum ----
+
+  hum() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this.humLast = this.ctx.currentTime;
+    if (!this.humVoice) this.humVoice = startHum(this.ctx, mixed(this.ctx, this.out, 'hum'));
+  }
+
+  checkHum() {
+    if (this.humVoice && this.ctx.currentTime - this.humLast > HUM_TIMEOUT) {
+      this.humVoice.stop();
+      this.humVoice = null;
+    }
+  }
+}
+
+export const sfx = new Sfx();
+
+// ---- building blocks --------------------------------------------------------
+
+const noiseBuffers = new WeakMap();
+function noise(ctx, t, end) {
+  let buffer = noiseBuffers.get(ctx);
+  if (!buffer) {
+    buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    noiseBuffers.set(ctx, buffer);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  src.loopStart = Math.random() * 0.5; // so repeated bursts do not sound identical
+  src.start(t, src.loopStart);
+  src.stop(end + 0.05);
+  return src;
+}
+
+function osc(ctx, type, f, t, end) {
+  const o = ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.start(t);
+  o.stop(end + 0.05);
+  return o;
+}
+
+function filter(ctx, type, f, q = 0.7) {
+  const node = ctx.createBiquadFilter();
+  node.type = type;
+  node.frequency.value = f;
+  node.Q.value = q;
+  return node;
+}
+
+// A gain that jumps to `level` (or ramps up over `attack`) and dies away
+// exponentially over `length` seconds.
+function decay(ctx, t, level, length, attack = 0) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  if (attack) g.gain.linearRampToValueAtTime(level, t + attack);
+  else g.gain.setValueAtTime(level, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + length);
+  return g;
+}
+
+// Filtered noise that dies away: the body of every gunshot.
+function burst(ctx, out, t, level, type, f, length, q = 0.7) {
+  noise(ctx, t, t + length).connect(filter(ctx, type, f, q)).connect(decay(ctx, t, level, length)).connect(out);
+}
+
+// A sine falling in pitch: the low punch under a shot, or a heartbeat.
+function thump(ctx, out, t, level, from, to, length) {
+  const o = osc(ctx, 'sine', from, t, t + length);
+  o.frequency.exponentialRampToValueAtTime(to, t + length * 0.7);
+  o.connect(decay(ctx, t, level, length)).connect(out);
+}
+
+// A short metallic click: part of a rifle being worked.
+function click(ctx, out, t, level, f) {
+  burst(ctx, out, t, level, 'bandpass', f, 0.025, 4);
+  const o = osc(ctx, 'square', f / 3, t, t + 0.02);
+  o.connect(decay(ctx, t, level * 0.25, 0.02)).connect(out);
+}
+
+const jitter = (amount) => 1 + (Math.random() * 2 - 1) * amount;
+
+// A gain set to the sound's level in MIX, on its way to `out`. It is let go
+// once the sound has finished.
+function mixed(ctx, out, name) {
+  const g = ctx.createGain();
+  g.gain.value = MIX[name];
+  g.connect(out);
+  return g;
+}
+
+// ---- the sounds -------------------------------------------------------------
+
+const SOUNDS = {
+  // Thomas's auto shotgun: a wide, heavy blast.
+  shotgun(ctx, out, t) {
+    burst(ctx, out, t, 0.7, 'lowpass', 2600 * jitter(0.1), 0.28);
+    burst(ctx, out, t, 0.3, 'highpass', 3000, 0.06);
+    thump(ctx, out, t, 0.8, 140, 45, 0.18);
+  },
+
+  // Malloc's needles: fifteen a second, so each is a small, quiet spit.
+  needle(ctx, out, t) {
+    burst(ctx, out, t, 0.12, 'bandpass', 5200 * jitter(0.15), 0.035, 3);
+    const o = osc(ctx, 'sine', 2600 * jitter(0.1), t, t + 0.04);
+    o.frequency.exponentialRampToValueAtTime(1300, t + 0.04);
+    o.connect(decay(ctx, t, 0.05, 0.04)).connect(out);
+  },
+
+  // Judas's rifle: a hard crack with a long tail.
+  rifle(ctx, out, t) {
+    burst(ctx, out, t, 0.6, 'highpass', 1200, 0.1);
+    burst(ctx, out, t, 0.45, 'lowpass', 1800, 0.55);
+    thump(ctx, out, t, 0.9, 200, 50, 0.22);
+  },
+
+  // A Protomac rifle firing: the same crack as Judas's, further off and duller.
+  hunterShot(ctx, out, t) {
+    burst(ctx, out, t, 0.35, 'bandpass', 1600 * jitter(0.1), 0.09, 1.2);
+    burst(ctx, out, t, 0.28, 'lowpass', 1100, 0.45);
+    thump(ctx, out, t, 0.45, 170, 50, 0.18);
+  },
+
+  // A Protomac rifle being worked as the hunter settles his sight on someone:
+  // a click, the bolt sliding back, and a clack as it goes home. The warning
+  // that a shot is coming.
+  rack(ctx, out, t) {
+    click(ctx, out, t, 0.3, 3200);
+    const slide = noise(ctx, t + 0.03, t + 0.13);
+    const band = filter(ctx, 'bandpass', 1400, 3);
+    band.frequency.setValueAtTime(1400, t + 0.03);
+    band.frequency.exponentialRampToValueAtTime(3800, t + 0.12);
+    slide.connect(band).connect(decay(ctx, t + 0.03, 0.18, 0.1, 0.02)).connect(out);
+    click(ctx, out, t + 0.16, 0.4, 2200);
+    thump(ctx, out, t + 0.16, 0.2, 400, 200, 0.05);
+  },
+
+  // Michael's arrowhead: a high-tech launch. A rising whine with a warble in
+  // it, a zap at the front, and a rush of air behind.
+  launch(ctx, out, t) {
+    const carrier = osc(ctx, 'sawtooth', 260, t, t + 0.3);
+    carrier.frequency.exponentialRampToValueAtTime(1900, t + 0.2);
+    const warble = osc(ctx, 'sine', 38, t, t + 0.3);
+    const depth = ctx.createGain();
+    depth.gain.value = 120;
+    warble.connect(depth).connect(carrier.frequency);
+    carrier.connect(filter(ctx, 'lowpass', 3500, 2)).connect(decay(ctx, t, 0.16, 0.26, 0.02)).connect(out);
+    const zap = osc(ctx, 'square', 2400, t, t + 0.06);
+    zap.frequency.exponentialRampToValueAtTime(600, t + 0.06);
+    zap.connect(decay(ctx, t, 0.08, 0.06)).connect(out);
+    const air = noise(ctx, t, t + 0.35);
+    const band = filter(ctx, 'bandpass', 900, 1.5);
+    band.frequency.exponentialRampToValueAtTime(4000, t + 0.3);
+    air.connect(band).connect(decay(ctx, t, 0.12, 0.3, 0.05)).connect(out);
+  },
+
+  // Squishy swinging: a wet, rotten grunt. A low buzzing voice that sags in
+  // pitch, shaped by two vowel-like filters, with breath under it.
+  grunt(ctx, out, t) {
+    const length = 0.38 * jitter(0.15);
+    const pitch = 95 * jitter(0.12);
+    const voice = osc(ctx, 'sawtooth', pitch * 1.15, t, t + length);
+    voice.frequency.linearRampToValueAtTime(pitch * 0.7, t + length);
+    const wobble = osc(ctx, 'sine', 11, t, t + length);
+    const wobbleDepth = ctx.createGain();
+    wobbleDepth.gain.value = pitch * 0.08;
+    wobble.connect(wobbleDepth).connect(voice.frequency);
+    const g = decay(ctx, t, 0.5, length, 0.03);
+    for (const [f, q, level] of [[480, 3, 1], [1050, 4, 0.6]]) {
+      const formant = filter(ctx, 'bandpass', f, q);
+      const mix = ctx.createGain();
+      mix.gain.value = level;
+      voice.connect(formant).connect(mix).connect(g);
+    }
+    noise(ctx, t, t + length).connect(filter(ctx, 'bandpass', 700, 1)).connect(decay(ctx, t, 0.08, length, 0.03)).connect(out);
+    g.connect(out);
+  },
+
+  // Jasper letting go: a rush of air that climbs as the debris flies.
+  rush(ctx, out, t) {
+    const air = noise(ctx, t, t + 0.4);
+    const band = filter(ctx, 'bandpass', 350, 1.2);
+    band.frequency.exponentialRampToValueAtTime(3200, t + 0.28);
+    air.connect(band).connect(decay(ctx, t, 0.5, 0.35, 0.03)).connect(out);
+    const tone = osc(ctx, 'sine', 180, t, t + 0.3);
+    tone.frequency.exponentialRampToValueAtTime(720, t + 0.25);
+    tone.connect(decay(ctx, t, 0.15, 0.25)).connect(out);
+  },
+
+  // Malloc taking in what his needles drained: a heartbeat, two beats, with
+  // a dark tone swelling under it.
+  throb(ctx, out, t) {
+    thump(ctx, out, t, 0.7, 90, 45, 0.18);
+    thump(ctx, out, t + 0.22, 0.55, 80, 40, 0.2);
+    const tone = osc(ctx, 'triangle', 147, t, t + 0.6);
+    tone.connect(filter(ctx, 'lowpass', 600)).connect(decay(ctx, t, 0.12, 0.45, 0.12)).connect(out);
+  },
+
+  // A biomedical crystal at the Village: the same heartbeat, steadier, and
+  // a bright run of notes climbing out of it.
+  heal(ctx, out, t) {
+    thump(ctx, out, t, 0.6, 90, 45, 0.18);
+    thump(ctx, out, t + 0.22, 0.45, 80, 40, 0.2);
+    [587, 698, 880, 1175].forEach((f, i) => {
+      const at = t + 0.3 + i * 0.08;
+      osc(ctx, 'sine', f, at, at + 0.5).connect(decay(ctx, at, 0.12, 0.5, 0.01)).connect(out);
+      osc(ctx, 'triangle', f * 2, at, at + 0.3).connect(decay(ctx, at, 0.03, 0.3, 0.01)).connect(out);
+    });
+  },
+
+  // Someone raised by reanimation crystal: a choir crying out. A D major
+  // chord sung on "ah": each voice is a few detuned saws through the
+  // formants of the vowel, swelling, held, and fading with a slow vibrato.
+  choir(ctx, out, t) {
+    const length = 1.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.22, t + 0.12);
+    g.gain.setValueAtTime(0.22, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    const vowel = ctx.createGain();
+    for (const [f, q, level] of [[800, 6, 1], [1150, 7, 0.7], [2900, 9, 0.35]]) {
+      const formant = filter(ctx, 'bandpass', f, q);
+      const mix = ctx.createGain();
+      mix.gain.value = level;
+      vowel.connect(formant).connect(mix).connect(g);
+    }
+    const vibrato = osc(ctx, 'sine', 5.2, t, t + length);
+    for (const f of [147, 220, 294, 370, 440, 587]) {
+      for (const detune of [-14, 0, 13]) {
+        const voice = osc(ctx, 'sawtooth', f, t, t + length);
+        voice.detune.value = detune;
+        const depth = ctx.createGain();
+        depth.gain.value = f * 0.012;
+        vibrato.connect(depth).connect(voice.frequency);
+        voice.connect(vowel);
+      }
+    }
+    g.connect(out);
+    burst(ctx, out, t, 0.15, 'highpass', 5000, 0.5); // the breath of the shout
+  },
+};
+
+// Jasper's grip: a low electric hum with a tremble in it. Returns something
+// with stop(), which fades it out.
+function startHum(ctx, out) {
+  const t = ctx.currentTime;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.13, t + 0.12);
+  const lp = filter(ctx, 'lowpass', 900, 1);
+  const voices = [110, 165.5, 220.8].map((f) => {
+    const o = ctx.createOscillator();
+    o.type = f === 110 ? 'sawtooth' : 'sine';
+    o.frequency.value = f;
+    o.start(t);
+    o.connect(lp);
+    return o;
+  });
+  const tremble = ctx.createOscillator();
+  tremble.frequency.value = 7;
+  const trembleDepth = ctx.createGain();
+  trembleDepth.gain.value = 0.04;
+  tremble.connect(trembleDepth).connect(g.gain);
+  tremble.start(t);
+  lp.connect(g).connect(out);
+  return {
+    stop() {
+      const now = ctx.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.linearRampToValueAtTime(0.0001, now + 0.08);
+      for (const o of [...voices, tremble]) o.stop(now + 0.1);
+    },
+  };
+}
+
+// Render one effect to an AudioBuffer without playing it, for checking
+// levels. The game does not use it. 'hum' renders a second of the hum.
+export async function renderSound(name, seconds = 2, sampleRate = 44100) {
+  const ctx = new OfflineAudioContext(1, Math.ceil(seconds * sampleRate), sampleRate);
+  const out = ctx.createGain();
+  out.gain.value = LEVEL;
+  out.connect(ctx.destination);
+  if (name === 'hum') startHum(ctx, mixed(ctx, out, 'hum'));
+  else SOUNDS[name](ctx, mixed(ctx, out, name), 0.01);
+  return ctx.startRendering();
+}

@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). This is the design to build from. None of it is built yet except where noted.
 
-**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Thomas) instead of a cache.
+**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Thomas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map exists (step 8, see below) with the concourse as its only place.
 
 ## Decisions
 
@@ -174,6 +174,8 @@ Optional places off the main path. No story, no name: a ruin to go into for crys
 - All of the numbers are guesses to tune by playing.
 
 ## Molunis
+
+**Built:** the map, 40 by 40, with the concourse, its parking tracks (two dead haulers and the empty track), the derelict lot, the rails and the rusted box, the building to the east, and invented domes, growth, scaffolds and wrecks. Fire along the north edge and storm along the south are the map's walls. The party's hauler crosses it at 16 ticks a tile. The gate goes both ways from the concourse and from Saigon; the hauler waits wherever it was left. Not built: any area on it, anything that moves on it, quarter gravity, the heat, and its music.
 
 A second overworld, on another planet. The party arrives through the gate without the Orion and crosses the map in one of the grav haulers parked in the concourse. The chapter 3 notes describe them: long-distance haulers bearing the Dyson insignia, no cockpit, each with an intelligence that has long since malfunctioned.
 

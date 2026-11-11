@@ -1691,6 +1691,316 @@ def overworld_sheet():
     return sheet
 
 
+# --------------------------------------------------------------------------
+# Molunis from above. 16x16 tiles. Order is part of the contract with
+# src/molunis.js (tile id = column + 1). Red sand, white stone, rust; the
+# growth round the domes is a dull, hardy green. Never named as Mars.
+# --------------------------------------------------------------------------
+
+def mo_sand(rng):
+    t = Image(16, 16, rgb("6a2e22"))
+    for _ in range(12):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("7a3a2a"))
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("56241a"))
+    return t
+
+
+def mo_sand_b(rng):
+    t = mo_sand(rng)
+    for x0, y, n in ((1, 3, 6), (8, 8, 7), (3, 12, 5)):  # wind ripples
+        t.rect(x0, y, n, 1, rgb("8a4630"))
+        t.set(x0 + n, y + 1, rgb("8a4630"))
+    return t
+
+
+def mo_dust(rng):
+    t = Image(16, 16, rgb("4a1e16"))
+    for _ in range(14):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("5a261c"))
+    for _ in range(4):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("3a1610"))
+    return t
+
+
+def mo_growth(rng):
+    """Red sand with tufts of something hardy growing in it."""
+    t = mo_sand(rng)
+    for _ in range(7):
+        x, y = rng.randrange(1, 14), rng.randrange(1, 14)
+        t.rect(x, y, 2, 2, rgb("4a5a2e"))
+        t.set(x, y, rgb("6a7a3a"))
+    return t
+
+
+def mo_rail(rng):
+    """The pair of damaged rails running east, on their sleepers."""
+    t = mo_sand(rng)
+    for x in range(1, 16, 4):
+        t.rect(x, 3, 2, 10, rgb("3a2a22"))
+    for y in (5, 10):
+        t.rect(0, y, 16, 1, rgb("8a7468"))
+        t.rect(0, y + 1, 16, 1, rgb("4a3a32"))
+    t.rect(9, 5, 3, 1, rgb("6a2e22"))   # a break in one rail
+    return t
+
+
+def mo_track(rng):
+    """A parking track: a pale slab with a guide channel down the middle."""
+    t = Image(16, 16, rgb("8a8478"))
+    t.rect(0, 0, 1, 16, rgb("b8b0a0"))
+    t.rect(15, 0, 1, 16, rgb("5a564e"))
+    t.rect(6, 0, 4, 16, rgb("4a463e"))
+    t.rect(7, 0, 2, 16, rgb("2a2622"))
+    for _ in range(5):
+        t.set(rng.randrange(1, 15), rng.randrange(16), rgb("9a5a3a"))  # blown sand
+    return t
+
+
+def mo_lot(rng):
+    """The parking lot: paving under a skin of red dust."""
+    t = Image(16, 16, rgb("6a5a52"))
+    t.rect(0, 0, 16, 1, rgb("7a6a60"))
+    t.rect(0, 0, 1, 16, rgb("7a6a60"))
+    for _ in range(18):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("7a3a2a"))
+    t.rect(14, 2, 1, 12, rgb("b8b0a0"))  # a faded bay line
+    return t
+
+
+def mo_dome(rng, corner):
+    """One quarter of an abandoned dome 32 across: a pale shell, ribbed,
+    with a few panels gone dark. `corner` is 0-3: TL, TR, BL, BR."""
+    t = mo_sand(rng)
+    ox, oy = (0 if corner in (0, 2) else -16), (0 if corner in (0, 1) else -16)
+    for y in range(16):
+        for x in range(16):
+            dx, dy = x - ox - 16 + 0.5, y - oy - 16 + 0.5
+            r = (dx * dx + dy * dy) ** 0.5
+            if r < 15:
+                shade = rgb("c8c0b0") if dx + dy < -8 else rgb("a8a094") if dx + dy < 8 else rgb("7a746a")
+                if abs(dx) < 1 or abs(dy) < 1 or abs(abs(dx) - abs(dy)) < 0.8:
+                    shade = rgb("6a645a")              # ribs
+                t.set(x, y, shade)
+            elif r < 16:
+                t.set(x, y, rgb("2a1610"))             # where it meets the sand
+    for x, y in ((5, 6), (9, 4), (11, 10), (4, 11)):
+        px, py = (x if corner in (0, 2) else 15 - x), (y if corner in (0, 1) else 15 - y)
+        if t.get(px, py) != rgb("6a2e22"):
+            t.rect(px, py, 2, 2, rgb("2a2a34"))        # broken panels
+    return t
+
+
+def mo_dome_tl(rng): return mo_dome(rng, 0)
+def mo_dome_tr(rng): return mo_dome(rng, 1)
+def mo_dome_bl(rng): return mo_dome(rng, 2)
+def mo_dome_br(rng): return mo_dome(rng, 3)
+
+
+def mo_dome_small(rng):
+    t = mo_sand(rng)
+    ellipse(t, 7.5, 7.5, 7, 7, rgb("a8a094"))
+    ellipse(t, 6, 6, 4, 4, rgb("c8c0b0"))
+    t.rect(7, 1, 1, 14, rgb("6a645a"))
+    t.rect(1, 7, 14, 1, rgb("6a645a"))
+    t.rect(9, 9, 3, 2, rgb("2a2a34"))
+    return t
+
+
+def mo_scaffold(rng):
+    """Scaffolding from above: a lattice of rusted poles and planks."""
+    t = mo_sand(rng)
+    pole, plank = rgb("8a5a3a"), rgb("a8986a")
+    for x in (1, 7, 13):
+        t.rect(x, 0, 2, 16, pole)
+    for y in (2, 9):
+        t.rect(0, y, 16, 3, plank)
+        t.rect(0, y + 2, 16, 1, rgb("6a5a3a"))
+    for i in range(16):
+        t.set(i, i, rgb("5a3a26"))                     # bracing
+    return t
+
+
+def mo_wreck(rng, bent):
+    """A derelict grav vehicle from above, windows broken, parts missing."""
+    t = mo_sand(rng)
+    hull, lit, dark = rgb("7a7a84"), rgb("a8a8b4"), rgb("3a3a44")
+    t.rect(4, 3, 8, 11, rgb("2a1610"))                 # shadow
+    t.rect(3, 2, 8, 11, hull)
+    t.rect(3, 2, 8, 1, lit)
+    t.rect(4, 3, 6, 3, rgb("1a1a22"))                  # broken windscreen
+    t.set(6, 4, rgb("8ab8c8"))
+    t.rect(4, 8, 6, 4, dark)                           # open engine bay
+    if bent:
+        t.rect(10, 9, 3, 4, hull)                      # a panel torn loose
+        t.rect(2, 11, 2, 2, rgb("9a5a3a"))             # rust
+    else:
+        t.rect(3, 12, 2, 1, rgb("9a5a3a"))
+    return t
+
+
+def mo_wreck_a(rng): return mo_wreck(rng, False)
+def mo_wreck_b(rng): return mo_wreck(rng, True)
+
+
+def mo_hauler_dead(rng):
+    """A hauler still on its parking track, dark: its mind has gone."""
+    t = mo_track(rng)
+    t.blit(hauler_sprite(dead=True), 0, 0)
+    return t
+
+
+def roof(rng, edge):
+    t = Image(16, 16, rgb("d8d4c8"))
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("c8c4b8"))
+    if edge == "n":
+        t.rect(0, 0, 16, 2, rgb("f0ece0"))
+    if edge == "s":
+        t.rect(0, 12, 16, 4, rgb("a8a498"))
+        t.rect(0, 15, 16, 1, rgb("2a1610"))
+    return t
+
+
+def mo_roof_n(rng): return roof(rng, "n")
+def mo_roof(rng): return roof(rng, "")
+def mo_roof_s(rng): return roof(rng, "s")
+
+
+def mo_pillbox(rng):
+    """The pillbox on the concourse roof, with its communication gear."""
+    t = roof(rng, "")
+    t.rect(3, 3, 10, 10, rgb("a8a498"))
+    t.rect(3, 3, 10, 1, rgb("f0ece0"))
+    t.rect(7, 1, 2, 7, rgb("5a5a64"))                  # mast
+    t.rect(5, 5, 6, 1, rgb("5a5a64"))
+    t.set(8, 1, rgb("ff5a3c"))                         # its light, still blinking? no: dead red
+    return t
+
+
+def mo_window(rng):
+    """The concourse's sweeping window, seen edge on from above."""
+    t = Image(16, 16, rgb("d8d4c8"))
+    t.rect(0, 0, 9, 16, rgb("b8b4a8"))
+    t.rect(9, 0, 5, 16, rgb("3a5a6a"))
+    t.rect(10, 0, 1, 16, rgb("8ab8c8"))
+    t.rect(14, 0, 2, 16, rgb("2a1610"))
+    return t
+
+
+def mo_door(rng):
+    """The great glass door in the window: the way in."""
+    t = mo_window(rng)
+    t.rect(9, 2, 7, 12, rgb("6a2e22"))
+    t.rect(9, 2, 1, 12, rgb("f0ece0"))
+    t.rect(9, 2, 7, 1, rgb("f0ece0"))
+    t.rect(9, 13, 7, 1, rgb("f0ece0"))
+    t.rect(11, 5, 3, 6, rgb("8ab8c8"))
+    return t
+
+
+def mo_box(rng):
+    """The large rusted box at the foot of the rails."""
+    t = mo_sand(rng)
+    t.rect(3, 3, 12, 12, rgb("2a1610"))
+    t.rect(2, 2, 12, 12, rgb("8a4a2a"))
+    t.rect(2, 2, 12, 1, rgb("b8683a"))
+    t.rect(3, 6, 10, 1, rgb("5a2a1a"))
+    t.rect(3, 10, 10, 1, rgb("5a2a1a"))
+    for x, y in ((5, 4), (9, 8), (11, 12), (4, 12)):
+        t.set(x, y, rgb("3a1a10"))
+    return t
+
+
+def mo_hut(rng):
+    """The small building to the east: a flat white roof, one hatch."""
+    t = mo_sand(rng)
+    t.rect(3, 3, 12, 11, rgb("2a1610"))
+    t.rect(2, 2, 12, 11, rgb("c8c4b8"))
+    t.rect(2, 2, 12, 1, rgb("f0ece0"))
+    t.rect(6, 6, 4, 4, rgb("6a6a74"))
+    t.rect(7, 7, 2, 2, rgb("3a3a44"))
+    return t
+
+
+def mo_rock(rng):
+    t = mo_sand(rng)
+    ellipse(t, 8, 9, 6, 5, rgb("3a1a12"))
+    ellipse(t, 7, 7, 6, 5, rgb("8a4a34"))
+    ellipse(t, 6, 6, 3, 2, rgb("aa6648"))
+    return t
+
+
+def mo_fire(rng, shift):
+    """Fire on the northern horizon, as the edge of the map."""
+    t = Image(16, 16, rgb("2a0a06"))
+    for x in range(16):
+        h = 6 + ((x * 7 + shift * 5) % 9)
+        t.rect(x, 16 - h, 1, h, rgb("c8401c"))
+        t.rect(x, 16 - h, 1, max(1, h // 3), rgb("ffb040"))
+    return t
+
+
+def mo_fire_a(rng): return mo_fire(rng, 0)
+def mo_fire_b(rng): return mo_fire(rng, 1)
+
+
+def mo_storm(rng, shift):
+    """The endless storm to the south: dust churning, too thick to drive into."""
+    t = Image(16, 16, rgb("3a1a14"))
+    for i in range(5):
+        y = (i * 4 + shift * 2) % 16
+        for x in range(16):
+            yy = (y + (x // 4 + shift) % 3) % 16
+            t.set(x, yy, rgb("5a2a1e"))
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("2a100c"))
+    return t
+
+
+def mo_storm_a(rng): return mo_storm(rng, 0)
+def mo_storm_b(rng): return mo_storm(rng, 1)
+
+
+MO_TILES = [mo_sand, mo_sand_b, mo_dust, mo_growth, mo_rail, mo_track, mo_lot,
+            mo_dome_tl, mo_dome_tr, mo_dome_bl, mo_dome_br, mo_dome_small, mo_scaffold,
+            mo_wreck_a, mo_wreck_b, mo_hauler_dead,
+            mo_roof_n, mo_roof, mo_roof_s, mo_pillbox, mo_window, mo_door,
+            mo_box, mo_hut, mo_rock, mo_fire_a, mo_fire_b, mo_storm_a, mo_storm_b]
+
+
+def molunis_sheet():
+    rng = random.Random(4207)
+    sheet = Image(16 * len(MO_TILES), 16)
+    for i, fn in enumerate(MO_TILES):
+        sheet.blit(fn(rng), i * 16, 0)
+    return sheet
+
+
+def hauler_sprite(dead=False):
+    """A long-distance grav hauler from above, nose up. 16x16. No cockpit:
+    a sensor band across the nose where a cockpit would be, three cargo pods
+    behind, and the red-bordered yellow circle of its maker on the roof (all
+    from the chapter 3 notes, which also have their minds long malfunctioned).
+    A dead one is drawn dark."""
+    body, lit, shade = (rgb("8a8478"), rgb("b8b0a0"), rgb("5a564e")) if not dead else (rgb("4a4842"), rgb("5a5852"), rgb("2e2c28"))
+    sensor = rgb("5ad8ff") if not dead else rgb("1a2a30")
+    t = Image(16, 16)
+    t.rect(3, 1, 10, 14, rgb("16121f"))
+    t.rect(4, 2, 8, 12, body)
+    t.rect(4, 2, 8, 1, lit)
+    t.rect(11, 3, 1, 11, shade)
+    t.rect(5, 3, 6, 1, sensor)                         # the sensor band
+    for y in (6, 9, 12):
+        t.rect(4, y, 8, 1, shade)                      # seams between the pods
+    t.rect(6, 7, 4, 3, rgb("c8302a"))                  # the insignia: red ring
+    t.rect(7, 8, 2, 1, rgb("ffd040"))                  # yellow circle
+    for y in (3, 8, 13):
+        t.set(2, y, rgb("5a9aff") if not dead else rgb("2a2e3a"))  # grav glow
+        t.set(13, y, rgb("5a9aff") if not dead else rgb("2a2e3a"))
+    return t
+
+
 # The Orion from above, nose up. 16x16. Green panelling patched with wood,
 # black-framed windows at the front, a glass dome, blue runes glowing along
 # the underside (all from the vehicle notes).
@@ -1762,6 +2072,8 @@ def main():
     ow_tiles.save(os.path.join(ROOT, "assets", "tiles_overworld.png"))
     orion.save(os.path.join(ROOT, "assets", "orion.png"))
     bike.save(os.path.join(ROOT, "assets", "bike.png"))
+    molunis_sheet().save(os.path.join(ROOT, "assets", "tiles_molunis.png"))
+    hauler_sprite().save(os.path.join(ROOT, "assets", "hauler.png"))
     RYMAN.sheet().save(os.path.join(ROOT, "assets", "ryman.png"))
     WOMAN.sheet().save(os.path.join(ROOT, "assets", "woman.png"))
     bear_sheet().save(os.path.join(ROOT, "assets", "bear.png"))

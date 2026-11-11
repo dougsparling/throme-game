@@ -3,11 +3,14 @@ import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
 import { World, drawCrystal } from './world.js';
-import { Overworld } from './overworld.js';
+import { Overworld, THROME } from './overworld.js';
+import { MOLUNIS } from './molunis.js';
 import { Music } from './music.js';
-import { Story, LINE_PAGES, RESCUES } from './story.js';
+import { sfx } from './sfx.js';
+import { Story, BEATS, LINE_PAGES, RESCUES } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
+import { HELP, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, GATE, PLACES } from './text.js';
 
 // NES resolution. The canvas is scaled up by whole numbers in CSS.
 const VIEW_W = 256, VIEW_H = 240;
@@ -68,7 +71,7 @@ function releaseAllKeys() {
 }
 
 window.addEventListener('keydown', (e) => {
-  music.unlock(); // browsers only allow sound once a key has been pressed
+  music.unlock(); sfx.attach(music); // browsers only allow sound once a key has been pressed
   // Leave the browser's own shortcuts alone. Cmd+R is "reload the page", not
   // "reload the shotgun": taking it both blocks the page reload and, because
   // macOS sends no key-up for a key released while Cmd is held, leaves the
@@ -99,7 +102,7 @@ function trackMouse(e) {
 }
 canvas.addEventListener('mousemove', trackMouse);
 canvas.addEventListener('mousedown', (e) => {
-  music.unlock();
+  music.unlock(); sfx.attach(music);
   if (e.button !== 0) return;
   e.preventDefault();
   trackMouse(e);
@@ -448,43 +451,16 @@ const CLEAR_BANNER_TICKS = 110;  // how long "cleared" shows before the overworl
 const AMBUSH_BANNER_TICKS = 80;
 const BIOMEDICAL_HEAL = 6;        // health one biomedical crystal restores
 const REANIMATION_CHANCE = 0.12;  // of an unidentified piece turning out to be reanimation crystal
-// Ryman's words when he identifies crystal. Invented for the game.
-const RYMAN_IDENTIFIES = 'LET ME SEE WHAT YOU HAVE BROUGHT.';
-const RYMAN_ON_REANIMATION = "REANIMATION CRYSTAL. I HAVE SEEN IT TWICE IN A THOUSAND YEARS.\n\nIT CAN CALL BACK ONE WHO HAS FALLEN, HALF MENDED. USE IT WELL.";
 const FLASHFIRE_DAMAGE = 1;       // health everyone loses when a flashfire catches the Orion
 const NOTICE_TICKS = 150;         // how long a line like "patrol broken" stays up on the map
 const SAVE_EVERY_TICKS = 60;      // on the map, while the Orion is at rest
 const STORY_WRAP = 52;            // letters to a line of story text
 const STORY_LETTERS_PER_TICK = 2;
-// The help screen, opened with H. Headings start with a colon; a line with
-// a bar in it is a control and its keys. The font has no brackets or slashes.
-const HELP = [
-  ':CONTROLS',
-  'MOVE|ARROWS OR WASD',
-  'JUMP|Z, SPACE OR UP',
-  'AIM|MOUSE',
-  'ATTACK|CLICK, X OR SHIFT',
-  'SWAP CHARACTER|ENTER OR TAB',
-  'RELOAD|R',
-  'MUTE|M',
-  'STORY TEXT|CLICK OR JUMP TO GO ON, ESCAPE TO SKIP',
-  ':THE PARTY',
-  'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE.',
-  'JASPER FLIES ON HIS PLATE. HOLD ATTACK TO LIFT DEBRIS, RELEASE TO THROW IT. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
-  'JUDAS: HOLD TO AIM. JUMP AT A WALL TO CLING, JUMP AGAIN TO SPRING OFF. BURKE: SQUISHY FOLLOWS THE MOUSE.',
-  ':AREAS',
-  'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE, OR FIND WHO IS INSIDE.',
-  ':THE MAP',
-  'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. A BIKE THAT CATCHES YOU MEANS A FIGHT ON FOOT: GET OUT EITHER WAY. IN THE BURNING LAND, WAIT FOR THE GAP.',
-  ':',
-  'DEATH IS PERMANENT. LOSE EVERYONE AND IT IS OVER. THE GAME SAVES ON THE MAP.',
-];
 const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
-const GAME_OVER_CAPTION = 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...';
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -499,6 +475,8 @@ async function start() {
     loadImage('assets/insect.png'),
     loadImage('assets/rat.png'),
     loadImage('assets/squishy.png'),
+    loadImage('assets/tiles_molunis.png'),
+    loadImage('assets/hauler.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -514,7 +492,14 @@ async function start() {
   //   gameover   everyone is dead
   let mode = 'story';
   let modeTicks = 0;
-  const overworld = new Overworld({ tiles: owTiles, orion, bike });
+  // Two worlds, each with its map. `overworld` is Throme, crossed in the
+  // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
+  // `map` is whichever the party is on.
+  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike });
+  const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler });
+  molunis.gateOpen = true; // from that side the gate always leads home
+  let map = overworld;
+  const GATE_BEAT = BEATS.findIndex((b) => b.opensGate);
   const story = new Story();
   let city = null;                // the city the party is in, or was last in
   let level, world;
@@ -572,13 +557,15 @@ async function start() {
   let pagesRead = false; // the current beat's pages have been read to the end
 
   function save() {
-    const tile = overworld.orionTile();
+    const tile = overworld.vehicleTile(), haulerTile = molunis.vehicleTile();
     saveGame({
       beat: story.index,
       pagesRead,
       cities: overworld.cities.map((c) => ({ area: c.area, x: c.x, y: c.y, revealed: c.revealed, cleared: c.cleared })),
       bikesGone,
-      orion: { x: tile.x, y: tile.y, dir: overworld.orion.dir },
+      orion: { x: tile.x, y: tile.y, dir: overworld.vehicle.dir },
+      hauler: { x: haulerTile.x, y: haulerTile.y, dir: molunis.vehicle.dir },
+      world: map === molunis ? 'molunis' : 'throme',
       fallen: [...fallen].map((c) => c.id),
       recruited: [...recruited].map((c) => c.id),
       party: party.map((c) => c.id),
@@ -605,7 +592,10 @@ async function start() {
       bikesGone.push(id);
     }
     overworld.parkAt(data.orion);
-    overworld.orion.dir = data.orion.dir;
+    overworld.vehicle.dir = data.orion.dir;
+    molunis.parkAt(data.hauler);
+    molunis.vehicle.dir = data.hauler.dir;
+    map = data.world === 'molunis' ? molunis : overworld;
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);
     recruited.clear();
     for (const id of data.recruited) recruited.add(byId(id));
@@ -654,8 +644,9 @@ async function start() {
       if (beat.village) overworld.moveCity('village', ...beat.village);
       const goal = beat.at && overworld.cityFor(beat.at);
       pagesRead = true;
-      if (goal && fresh.includes(goal)) notice = { text: `${goal.name} IS ON THE MAP`, ticks: NOTICE_TICKS };
-      else if (beat.village) notice = { text: 'THE VILLAGE HAS MOVED ON', ticks: NOTICE_TICKS };
+      if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
+      else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
+      else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
       if (back === 'village') { save(); setMode('village'); }
       else if (beat.startsIn) { save(); enterCity(overworld.cityFor(beat.startsIn)); }
       else setMode('overworld');
@@ -676,15 +667,15 @@ async function start() {
   function villageMenu() {
     const wounded = mostWounded();
     const items = [
-      { label: 'SPEAK TO RYMAN', run: speakToRyman },
-      { label: 'THE ROSTER', run: openRoster, off: recruited.size > 1 ? '' : 'NOBODY ELSE HAS JOINED' },
-      { label: 'IDENTIFY CRYSTAL', run: identifyCrystal, off: crystal.raw ? '' : 'NO UNIDENTIFIED CRYSTAL' },
+      { label: VILLAGE.speak, run: speakToRyman },
+      { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
+      { label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw ? '' : VILLAGE.identifyOff },
       {
-        label: 'HEAL', run: heal,
-        off: !crystal.biomedical ? 'NO BIOMEDICAL CRYSTAL' : !wounded ? 'NOBODY IS WOUNDED' : '',
+        label: VILLAGE.heal, run: heal,
+        off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
       },
     ];
-    items.push({ label: 'LEAVE', run: () => setMode('overworld') });
+    items.push({ label: VILLAGE.leave, run: () => setMode('overworld') });
     return items;
   }
 
@@ -723,17 +714,17 @@ async function start() {
   function toggleMember(c) {
     if (fallen.has(c)) {
       if (crystal.reanimation) raise(c);
-      else villageNote = `${c.name} HAS FALLEN. NO CRYSTAL CAN RAISE THEM.`;
+      else villageNote = ROSTER.cannotRaise(c.name);
       return;
     }
     if (party.includes(c)) {
-      if (party.length === 1) { villageNote = 'SOMEONE HAS TO GO'; return; }
+      if (party.length === 1) { villageNote = ROSTER.lastOne; return; }
       party = party.filter((m) => m !== c);
-      villageNote = `${c.name} STAYS AT THE VILLAGE`;
+      villageNote = ROSTER.stays(c.name);
     } else {
-      if (party.length >= PARTY_SIZE) { villageNote = 'THE PARTY IS FULL'; return; }
+      if (party.length >= PARTY_SIZE) { villageNote = ROSTER.full; return; }
       party.push(c);
-      villageNote = `${c.name} JOINS THE PARTY`;
+      villageNote = ROSTER.joins(c.name);
     }
     if (!party.includes(player.character)) player.setCharacter(party[0]);
     save();
@@ -750,11 +741,11 @@ async function start() {
     crystal.reanimation += reanimation;
     save();
     const found = [];
-    if (biomedical) found.push(`BIOMEDICAL: ${biomedical}`);
-    if (reanimation) found.push(`REANIMATION: ${reanimation}`);
-    const texts = [`${RYMAN_IDENTIFIES}\n\n${found.join('\n')}`];
-    if (reanimation) texts.push(RYMAN_ON_REANIMATION);
-    showPages({ title: 'ELDER RYMAN', speaker: 'ryman' }, texts, () => setMode('village'));
+    if (biomedical) found.push(VILLAGE.found(VILLAGE.biomedical, biomedical));
+    if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
+    const texts = [`${VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`];
+    if (reanimation) texts.push(VILLAGE.rymanOnReanimation);
+    showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
   }
 
   // One biomedical crystal, on whoever needs it most.
@@ -762,7 +753,8 @@ async function start() {
     const c = mostWounded();
     crystal.biomedical--;
     player.health[c.id] = Math.min(c.maxHealth, healthOf(c) + BIOMEDICAL_HEAL);
-    villageNote = `${c.name} IS MENDED`;
+    sfx.play('heal');
+    villageNote = VILLAGE.mended(c.name);
     save();
   }
 
@@ -772,14 +764,15 @@ async function start() {
     fallen.delete(c);
     recruit(c); // back into the party if there is room
     player.health[c.id] = Math.ceil(c.maxHealth / 2);
-    villageNote = `${c.name} RISES`;
+    sfx.play('choir');
+    villageNote = VILLAGE.rises(c.name);
     save();
   }
 
   function speakToRyman() {
     const next = story.reached('village');
     if (next) beginBeat(next, 'village');
-    else showPages({ title: 'ELDER RYMAN', speaker: 'ryman' }, [story.beat.reminder], () => setMode('village'));
+    else showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, [story.beat.reminder], () => setMode('village'));
   }
 
   function startLevel(built) {
@@ -813,7 +806,7 @@ async function start() {
     if (ambushBike && killed > ambushSize / 2) {
       overworld.removeBike(ambushBike);
       bikesGone.push(ambushBike.id);
-      notice = { text: 'PATROL BROKEN', ticks: NOTICE_TICKS };
+      notice = { text: MAP.patrolBroken, ticks: NOTICE_TICKS };
     }
     ambushBike = null;
     setMode('overworld');
@@ -825,10 +818,10 @@ async function start() {
   function leaveRuin() {
     if (world.rescue && world.rescue.done) {
       overworld.markCleared(city);
-      notice = { text: 'NOBODY ELSE IS LEFT IN THE RUIN', ticks: NOTICE_TICKS };
+      notice = { text: MAP.ruinEmptied, ticks: NOTICE_TICKS };
     } else if (world.cache && world.cache.open) {
       overworld.markCleared(city);
-      notice = { text: 'THE RUIN IS PICKED CLEAN', ticks: NOTICE_TICKS };
+      notice = { text: MAP.ruinPickedClean, ticks: NOTICE_TICKS };
     }
     overworld.parkAt(city);
     setMode('overworld');
@@ -840,7 +833,7 @@ async function start() {
     for (const c of party) {
       player.health[c.id] = Math.max(1, healthOf(c) - FLASHFIRE_DAMAGE);
     }
-    notice = { text: 'FLASHFIRE', ticks: NOTICE_TICKS };
+    notice = { text: MAP.flashfire, ticks: NOTICE_TICKS };
   }
 
   // The Orion reached the shut-down line. If Cisguard is on the map the
@@ -849,9 +842,25 @@ async function start() {
   // loaded a saved game) goes straight to Cisguard.
   function reachLine() {
     const cisguard = overworld.cityFor('cisguard'), road = overworld.cityFor('road');
-    if (!cisguard.revealed) notice = { text: 'NOTHING ON THE MAP LIES THIS WAY YET', ticks: NOTICE_TICKS };
+    if (!cisguard.revealed) notice = { text: MAP.lineClosed, ticks: NOTICE_TICKS };
     else if (road.cleared) enterCity(cisguard);
     else showPages({ title: road.name }, LINE_PAGES, () => enterCity(road));
+  }
+
+  // Through the gate, either way. The vehicle left behind stays where it is:
+  // the Orion in Saigon, the hauler at the concourse door. The first trip
+  // to Molunis is a beat of the story; after that, a page each way.
+  function takeGate() {
+    if (map === overworld) {
+      map = molunis;
+      const next = story.reached('gate');
+      if (next) beginBeat(next);
+      else showPages({ title: PLACES.concourse }, GATE.toMolunis, () => setMode('overworld'));
+    } else {
+      map = overworld;
+      overworld.parkAt(overworld.cityFor('saigon'));
+      showPages({ title: PLACES.saigon }, GATE.toThrome, () => setMode('overworld'));
+    }
   }
 
   // Whoever was on screen is gone for good. The player picks who carries on,
@@ -868,10 +877,11 @@ async function start() {
       // party goes out from there.
       party = benched().slice(0, PARTY_SIZE);
       player.revive(party[0], world);
+      map = overworld;
       overworld.parkAt(overworld.cityFor('village'));
       notice = null;
       enterVillage();
-      villageNote = 'THE PARTY IS LOST. ANOTHER MUST GO.';
+      villageNote = VILLAGE.partyLost;
       save();
     } else {
       clearGame(); // the Toloways have failed; there is nothing to go back to
@@ -899,7 +909,7 @@ async function start() {
         y += 2;
       }
     }
-    drawCentred(ctx, 'H OR ESCAPE TO GO BACK', VIEW_W / 2, VIEW_H - 10, '#5a8a70');
+    drawCentred(ctx, HELP_BACK, VIEW_W / 2, VIEW_H - 10, '#5a8a70');
   }
 
   function update() {
@@ -996,12 +1006,14 @@ async function start() {
     }
 
     if (mode === 'overworld') {
-      const event = overworld.update(input, pressed);
+      overworld.gateOpen = story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead);
+      const event = map.update(input, pressed);
       if (notice && --notice.ticks <= 0) notice = null;
-      if (modeTicks % SAVE_EVERY_TICKS === 0 && !overworld.orion.moving) save();
+      if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving) save();
       if (event?.type === 'caught') enterAmbush(event.bike);
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
+      else if (event?.type === 'gate') takeGate();
       else if (event?.type === 'enter' && event.city.hub) enterVillage();
       else if (event?.type === 'enter') enterCity(event.city);
       input.jumpPressed = false;
@@ -1039,7 +1051,7 @@ async function start() {
       world.rescued = null;
       const joined = recruit(c);
       const rescue = RESCUES[c.id];
-      const last = joined ? `${c.name} JOINS THE PARTY.` : `THE PARTY IS FULL. ${c.name} WILL WAIT AT THE VILLAGE.`;
+      const last = joined ? VILLAGE.joinsAfterRescue(c.name) : VILLAGE.waitsAfterRescue(c.name);
       input.jumpPressed = false;
       showPages({ title: rescue.title }, [...rescue.pages, last], () => setMode('level'));
       return;
@@ -1075,9 +1087,9 @@ async function start() {
     drawLayer(tiles, level, level.fg, camX);
     const exitOpen = !level.mustKillAll || world.hunters.length === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
-      if (level.exitX < level.pixelWidth) drawText(ctx, 'EXIT', level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
-      if (level.drop) drawText(ctx, 'DOWN', (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
-      if (level.exitLeftX !== null) drawText(ctx, 'EXIT', level.exitLeftX - 12 - camX, 8 * TILE, '#d8ffe0');
+      if (level.exitX < level.pixelWidth) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
+      if (level.drop) drawText(ctx, AREA.down, (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
+      if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, 8 * TILE, '#d8ffe0');
     }
     // People standing about, facing the way the party comes from.
     for (const npc of level.npcs) {
@@ -1107,7 +1119,7 @@ async function start() {
       ctx.fillRect(mx, my - 4, 1, 3);
       ctx.fillRect(mx, my + 2, 1, 3);
     }
-    const banner = ambush ? 'AMBUSH' : level.kind === 'ruin' ? 'RUINS' : level.banner;
+    const banner = ambush ? level.name : level.kind === 'ruin' ? AREA.ruinsBanner : level.banner;
     if (banner && mode === 'level' && modeTicks < AMBUSH_BANNER_TICKS) {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 44, VIEW_W, 14);
@@ -1115,13 +1127,13 @@ async function start() {
     }
     if ((level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done)) && mode === 'level' && world.hunters.length > 0) {
       // How many are left to drive off.
-      const text = `PROTOMAC LEFT: ${world.hunters.length}`;
+      const text = AREA.protomacLeft(world.hunters.length);
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#ff8a6a');
     }
     if (mode === 'clear') {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 100, VIEW_W, 28);
-      drawCentred(ctx, [level.name, 'CLEARED'], VIEW_W / 2, 106, '#d8ffe0');
+      drawCentred(ctx, [level.name, AREA.cleared], VIEW_W / 2, 106, '#d8ffe0');
     }
   }
 
@@ -1149,27 +1161,27 @@ async function start() {
       ctx.fillStyle = Math.floor(tick / 6) % 2 ? '#c8f0ff' : '#6a8aa0'; // where he meets the stone
       for (let i = 0; i < 4; i++) ctx.fillRect(tx * TILE - camX, y + 6 + ((i * 7 + tick) % 24), 1, 2);
     } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.hunters.length === 0)) {
-      drawText(ctx, 'HELP', x + 1, y - 9, '#d8ffe0');
+      drawText(ctx, AREA.help, x + 1, y - 9, '#d8ffe0');
     }
   }
 
   function renderGameOver() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    drawCentred(ctx, 'GAME OVER', VIEW_W / 2, 84, '#ff5a3c');
-    drawCentred(ctx, wrapText(GAME_OVER_CAPTION, 44), VIEW_W / 2, 104, '#b8d8c8');
+    drawCentred(ctx, GAME_OVER.title, VIEW_W / 2, 84, '#ff5a3c');
+    drawCentred(ctx, wrapText(GAME_OVER.caption, 44), VIEW_W / 2, 104, '#b8d8c8');
     if (modeTicks > GAME_OVER_HOLD && Math.floor(modeTicks / 30) % 2 === 0) {
-      drawCentred(ctx, 'PRESS JUMP', VIEW_W / 2, 150, '#5a8a70');
+      drawCentred(ctx, GAME_OVER.prompt, VIEW_W / 2, 150, '#5a8a70');
     }
   }
 
   function renderTitle() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    drawCentred(ctx, 'THROME', VIEW_W / 2, 70, '#d8ffe0');
+    drawCentred(ctx, TITLE.name, VIEW_W / 2, 70, '#d8ffe0');
     ctx.fillStyle = '#2a4a3c';
     ctx.fillRect(VIEW_W / 2 - 40, 80, 80, 1);
-    for (const [i, label] of ['CONTINUE', 'NEW GAME'].entries()) {
+    for (const [i, label] of [TITLE.continue, TITLE.newGame].entries()) {
       const chosen = i === titleChoice;
       drawCentred(ctx, label, VIEW_W / 2, 112 + i * 14, chosen ? '#d8ffe0' : '#5a8a70');
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
@@ -1177,7 +1189,7 @@ async function start() {
         ctx.fillRect(VIEW_W / 2 - textWidth(label) / 2 - 8, 114 + i * 14, 3, 1);
       }
     }
-    if (titleChoice === 1) drawCentred(ctx, 'THIS ERASES THE SAVED GAME', VIEW_W / 2, 160, '#ff8a6a');
+    if (titleChoice === 1) drawCentred(ctx, TITLE.newGameWarning, VIEW_W / 2, 160, '#ff8a6a');
   }
 
   // Head and shoulders from the idle frame of a character sheet, at 3x, in a frame.
@@ -1192,7 +1204,7 @@ async function start() {
   function renderVillage() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    drawCentred(ctx, 'THE VILLAGE', VIEW_W / 2, 20, '#d8ffe0');
+    drawCentred(ctx, VILLAGE.title, VIEW_W / 2, 20, '#d8ffe0');
 
     // The convoy at rest, side on: hulls off the ground, a lantern on each,
     // runes glowing underneath. The tall one is the Exernev.
@@ -1216,7 +1228,7 @@ async function start() {
     if (rosterOpen) { renderRoster(); return; }
 
     drawPortrait(ryman, 20, 104);
-    drawCentred(ctx, 'ELDER RYMAN', 44, 152, '#7ab890');
+    drawCentred(ctx, VILLAGE.ryman, 44, 152, '#7ab890');
 
     for (const [i, item] of villageMenu().entries()) {
       const chosen = i === villageChoice;
@@ -1229,7 +1241,7 @@ async function start() {
     }
 
     // What the party holds.
-    const held = [['UNIDENTIFIED', crystal.raw], ['BIOMEDICAL', crystal.biomedical], ['REANIMATION', crystal.reanimation]];
+    const held = [[VILLAGE.unidentified, crystal.raw], [VILLAGE.biomedical, crystal.biomedical], [VILLAGE.reanimation, crystal.reanimation]];
     for (const [i, [label, count]] of held.entries()) {
       drawCrystal(ctx, 176, 104 + i * 10, modeTicks + i * 13);
       drawText(ctx, `${label} ${count}`, 186, 104 + i * 10, count ? '#b8d8c8' : '#3a5a4c');
@@ -1237,7 +1249,7 @@ async function start() {
 
     // One line: what was just done, or that Ryman is waiting.
     if (villageNote) drawCentred(ctx, villageNote, VIEW_W / 2, 180, '#d8ffe0');
-    else if (story.beat.at === 'village') drawCentred(ctx, 'RYMAN IS WAITING FOR YOUR REPORT', VIEW_W / 2, 180, '#ffd866');
+    else if (story.beat.at === 'village') drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
 
     // The party.
     for (const [i, c] of party.entries()) {
@@ -1260,10 +1272,10 @@ async function start() {
     const list = rosterList();
     const pick = list[rosterChoice];
     drawPortrait(sprites[pick.id], 20, 104);
-    drawCentred(ctx, `PARTY ${party.length} OF ${PARTY_SIZE}`, 44, 152, '#7ab890');
+    drawCentred(ctx, ROSTER.partySize(party.length, PARTY_SIZE), 44, 152, '#7ab890');
     for (const [i, c] of list.entries()) {
       const y = 104 + i * 10, chosen = i === rosterChoice;
-      const where = fallen.has(c) ? 'FALLEN' : party.includes(c) ? 'IN THE PARTY' : 'AT THE VILLAGE';
+      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : ROSTER.atVillage;
       const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
       drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
       drawText(ctx, where, 132, y, colour);
@@ -1273,10 +1285,10 @@ async function start() {
       }
     }
     if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
-    const hint = fallen.has(pick) ? (crystal.reanimation ? 'JUMP TO RAISE WITH REANIMATION CRYSTAL' : '')
-      : party.includes(pick) ? 'JUMP TO LEAVE AT THE VILLAGE' : 'JUMP TO TAKE ALONG';
+    const hint = fallen.has(pick) ? (crystal.reanimation ? ROSTER.hintRaise : '')
+      : party.includes(pick) ? ROSTER.hintLeave : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
-    drawCentred(ctx, 'ESCAPE TO GO BACK', VIEW_W / 2, 210, '#5a8a70');
+    drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
   }
 
   function renderStory() {
@@ -1303,7 +1315,7 @@ async function start() {
       ctx.fillStyle = i === pageIndex ? '#d8ffe0' : '#2a4a3c';
       ctx.fillRect(VIEW_W / 2 - pages.length * 3 + i * 6, 196, 3, 3);
     }
-    if (budget > 0 && Math.floor(modeTicks / 30) % 2 === 0) drawCentred(ctx, 'CLICK OR JUMP', VIEW_W / 2, 208, '#5a8a70');
+    if (budget > 0 && Math.floor(modeTicks / 30) % 2 === 0) drawCentred(ctx, STORY_PROMPT, VIEW_W / 2, 208, '#5a8a70');
   }
 
   function render() {
@@ -1313,8 +1325,11 @@ async function start() {
     if (mode === 'story') { renderStory(); return; }
     if (mode === 'village') { renderVillage(); return; }
     if (mode === 'overworld') {
-      const goal = story.beat.at && overworld.cityFor(story.beat.at);
-      overworld.draw(ctx, goal || null);
+      // The objective's place, if it is on this map. Taking the gate means
+      // going to Saigon.
+      const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null) : story.beat.at;
+      const goal = at && map.cityFor(at);
+      map.draw(ctx, goal || null);
       // The current objective, top right.
       const text = story.beat.goal;
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#a6e8b8');
@@ -1343,7 +1358,7 @@ async function start() {
 
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, fallen, recruited, music, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, molunis, get map() { return map; }, fallen, recruited, music, story, crystal, save, clearGame, characters: CHARACTERS,
     get party() { return party; },
     recruit: (id) => recruit(byId(id)),
     get level() { return level; },

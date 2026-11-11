@@ -1,6 +1,8 @@
 // Tile maps. Two layers: `bg` is decoration, `fg` is what the player collides with.
 // Tile ids match the column order in tools/gen_assets.py (id = column + 1).
 
+import { PLACES, AREA } from './text.js';
+
 export const TILE = 16;
 
 export const T = {
@@ -280,7 +282,7 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
 // pages waits by her dark tent at the far end. Flat ground and no pits: this
 // is where the game is learned. The layout is invented.
 export function buildReganCamp() {
-  const k = streetKit('THE REGAN CAMP', 80, 3301, [T.SAND, T.SAND_DEEP]);
+  const k = streetKit(PLACES.regan, 80, 3301, [T.SAND, T.SAND_DEEP]);
   k.lv.backdrop = 'desert';
   k.lv.mustKillAll = true; // the party is here to drive the raiders off, not to get past them
 
@@ -320,7 +322,7 @@ export function buildReganCamp() {
 // panelled buildings with their tops crumbled away, exposed girders, dead
 // street lamps, looted supply containers. Nothing here has power.
 export function buildSaigonStreet() {
-  const k = streetKit('SAIGON', 96, 2350);
+  const k = streetKit(PLACES.saigon, 96, 2350);
 
   k.ruin(4, 7, 7);
   k.deadLamp(3);
@@ -382,10 +384,10 @@ export function buildSaigonStreet() {
 // invented too. Reaching the far end, where the roof is open, clears Saigon.
 export function buildSaigonSubway() {
   const W = 84;
-  const k = streetKit('SAIGON SUBWAY', W, 4471, [T.TRACK, T.GROUND]);
+  const k = streetKit(PLACES.subway, W, 4471, [T.TRACK, T.GROUND]);
   const lv = k.lv;
   lv.backdrop = 'subway';
-  lv.banner = 'THE SUBWAY';
+  lv.banner = AREA.subwayBanner;
   const LOW = 9, HIGH = 8; // rows the roof hangs from
 
   // The roof: earth from the top of the map down to it, then the tunnel wall.
@@ -523,7 +525,7 @@ const RUIN_LAYOUTS = [
 // `layout` picks one of the two; `seed` varies how its buildings crumbled.
 export function buildRuin(layout, seed) {
   const { width, build } = RUIN_LAYOUTS[layout];
-  const k = streetKit('RUINS', width, seed);
+  const k = streetKit(PLACES.ruins, width, seed);
   k.lv.kind = 'ruin';
   build(k);
   k.lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
@@ -539,7 +541,7 @@ export function buildRuin(layout, seed) {
 // Malloc, found half phased into a wall and stuck there. Animals in the
 // ruin, as in the others.
 export function buildMallocRuin() {
-  const k = streetKit('RUINS', 64, 8821);
+  const k = streetKit(PLACES.ruins, 64, 8821);
   k.lv.kind = 'ruin';
   k.ruin(3, 7, 6);
   k.solid(T.CRATE, 11, 1);
@@ -567,7 +569,7 @@ export function buildMallocRuin() {
 // Thomas, pinned down inside a warehouse by Protomac dug in around it. He
 // can only be got out once they are all dead.
 export function buildThomasRuin() {
-  const k = streetKit('RUINS', 64, 9902);
+  const k = streetKit(PLACES.ruins, 64, 9902);
   const lv = k.lv;
   lv.kind = 'ruin';
   k.ruin(2, 6, 5);
@@ -614,7 +616,7 @@ export function buildThomasRuin() {
 // look and the layout are invented (Doug's direction).
 export function buildRoadNorth() {
   const W = 92;
-  const k = streetKit('THE ROAD NORTH', W, 6117, [T.DIRT, T.DIRT_DEEP]);
+  const k = streetKit(PLACES.road, W, 6117, [T.DIRT, T.DIRT_DEEP]);
   const lv = k.lv;
   lv.backdrop = 'burning';
 
@@ -683,7 +685,7 @@ export function buildRoadNorth() {
 // invented and it borrows Saigon's tiles and enemies. In the campaign it was
 // guarded by silver crystal robots (chapter 2 notes).
 export function buildCisguard() {
-  const k = streetKit('CISGUARD', 112, 9103);
+  const k = streetKit(PLACES.cisguard, 112, 9103);
 
   k.ruin(2, 10, 11);
   k.deadLamp(13);
@@ -793,7 +795,7 @@ const AMBUSH_STREETS = [
 // `rand` returns numbers in [0, 1). `street` forces one of the three.
 export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMBUSH_STREETS.length)) {
   const W = 32;
-  const k = streetKit('AMBUSH', W, 5120 + street);
+  const k = streetKit(PLACES.ambush, W, 5120 + street);
   k.lv.kind = 'ambush';
   const spots = AMBUSH_STREETS[street](k);
 

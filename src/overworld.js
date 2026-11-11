@@ -1,11 +1,15 @@
 import { TILE, makeRng } from './level.js';
 import { drawText, textWidth, drawCentred } from './font.js';
+import { PLACES, MAP } from './text.js';
 
-// The overworld: a top-down map the party crosses in the Orion. Blocks of
-// ruin stand in the way, Protomac grav bikes circle them on fixed loops (and
-// break off to chase the Orion if it comes close), and cities are the way
-// into the side-scrolling areas.
+// The overworld: a top-down map the party crosses in a vehicle, one tile at
+// a time. Places on it are the way into the side-scrolling areas. There are
+// two worlds, each its own map: Throme, crossed in the Orion, and Molunis
+// (molunis.js), crossed in a hauler. The `Overworld` class at the bottom is
+// shared; a world is a spec of its size, tiles, places, vehicle and layout.
 //
+// Throme: blocks of ruin stand in the way, Protomac grav bikes circle them
+// on fixed loops (and break off to chase the Orion if it comes close).
 // The south of the map is the Sodam Desert and Saigon. Cisguard is far to the
 // north, past two things that lie right across the map:
 //   the burning belt     flashfires that sweep along each row. Crossing is a
@@ -27,6 +31,7 @@ export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, C
 const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUBBLE]);
 
 const W = 48, H = 72;
+const ORION_SPEED = 1.6;      // ten ticks a tile
 
 // The burning belt: these rows, the whole width of the map.
 const BELT_TOP = 20, BELT_ROWS = 6;
@@ -47,21 +52,21 @@ const LINE_Y = 14;
 // The Village is on this list too. It is a hub, not an area: it has no level,
 // is never cleared, and the story moves it about (it is a convoy).
 const CITIES = [
-  { area: 'village', name: 'THE VILLAGE', x: 4, y: 67, hub: true },
-  { area: 'regan', name: 'THE REGAN CAMP', x: 10, y: 67, camp: true },
-  { area: 'saigon', name: 'SAIGON', x: 6, y: 64 },
+  { area: 'village', name: PLACES.village, x: 4, y: 67, hub: true },
+  { area: 'regan', name: PLACES.regan, x: 10, y: 67, camp: true },
+  { area: 'saigon', name: PLACES.saigon, x: 6, y: 64, gate: true }, // the gate to Molunis, once the story opens it
   // Generic ruins: optional, and all called the same thing.
-  { area: 'ruin1', name: 'RUINS', x: 24, y: 51, ruin: true },
-  { area: 'ruin2', name: 'RUINS', x: 2, y: 56, ruin: true },
-  { area: 'ruin3', name: 'RUINS', x: 33, y: 67, ruin: true },
-  { area: 'ruin4', name: 'RUINS', x: 36, y: 34, ruin: true },
+  { area: 'ruin1', name: PLACES.ruins, x: 24, y: 51, ruin: true },
+  { area: 'ruin2', name: PLACES.ruins, x: 2, y: 56, ruin: true },
+  { area: 'ruin3', name: PLACES.ruins, x: 33, y: 67, ruin: true },
+  { area: 'ruin4', name: PLACES.ruins, x: 36, y: 34, ruin: true },
   // Two more, each with someone to rescue: Malloc, then Thomas.
-  { area: 'ruin5', name: 'RUINS', x: 12, y: 52, ruin: true },
-  { area: 'ruin6', name: 'RUINS', x: 40, y: 45, ruin: true },
-  { area: 'cisguard', name: 'CISGUARD', x: 24, y: 5 },
+  { area: 'ruin5', name: PLACES.ruins, x: 12, y: 52, ruin: true },
+  { area: 'ruin6', name: PLACES.ruins, x: 40, y: 45, ruin: true },
+  { area: 'cisguard', name: PLACES.cisguard, x: 24, y: 5 },
   // The road the party walks from the shut-down line to Cisguard. It is
   // never shown on the map; it is here so that having walked it is saved.
-  { area: 'road', name: 'THE ROAD NORTH', x: 24, y: LINE_Y, leadsTo: 'cisguard' },
+  { area: 'road', name: PLACES.road, x: 24, y: LINE_Y, leadsTo: 'cisguard' },
 ];
 
 // Blocks of ruin as [x, y, w, h] in tiles. Keep at least three clear tiles
@@ -111,8 +116,7 @@ const START = { x: 6, y: 67 }; // where the Orion begins: on the road south of S
 
 const RUBBLE_COUNT = 90;
 
-const ORION_SIZE = 12;        // hitbox; the sprite is 16x16
-const ORION_SPEED = 1.6;      // ten ticks a tile
+const VEHICLE_SIZE = 12;      // hitbox; the sprite is 16x16
 const BIKE_SPEED = 2.3;       // faster than the Orion: wait for a gap, do not race them
 const CHASE_TRIGGER = 1;      // a bike breaks off its loop if the Orion is within this many tiles
 const CHASE_TICKS = 45;       // how long it keeps after the Orion before giving up
@@ -124,114 +128,148 @@ const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
 const DIR_NAMES = ['up', 'right', 'down', 'left']; // the input action for each
 
+function buildThrome(map) {
+  const rand = makeRng(1568);
+  const W = map.width, H = map.height;
+  for (let i = 0; i < W * H; i++) map.tiles[i] = rand() < 0.22 ? O.SAND_B : O.SAND;
+
+  // Tiles that must stay clear: bike loops and the cities.
+  const reserved = new Set();
+  const key = (x, y) => y * W + x;
+
+  for (const [x, y, w, h] of Object.values(BLOCKS)) {
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) map.set(x + i, y + j, rand() < 0.3 ? O.RUIN_B : O.RUIN);
+    }
+  }
+
+  for (const spec of BIKES) {
+    const [x, y, w, h] = BLOCKS[spec.block];
+    // The ring of tiles just outside the block, as corner points in pixels.
+    const x0 = x - 1, y0 = y - 1, x1 = x + w, y1 = y + h;
+    for (let i = x0; i <= x1; i++) { reserved.add(key(i, y0)); reserved.add(key(i, y1)); }
+    for (let j = y0; j <= y1; j++) { reserved.add(key(x0, j)); reserved.add(key(x1, j)); }
+    const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
+    const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
+    if (spec.reverse) path.reverse();
+    map.addBike(path, spec.start);
+  }
+
+  for (const c of map.cities) {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) reserved.add(key(c.x + i, c.y + j));
+  }
+
+  for (const [x, y, w, h] of ROADS) {
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) if (!map.solidAt(x + i, y + j)) map.set(x + i, y + j, O.ROAD);
+    }
+  }
+
+  // The belt, and a clear row on each side of it for the Orion to wait in.
+  // The line is kept clear too, so it can be reached from every column.
+  for (let x = 0; x < W; x++) {
+    for (let y = BELT_TOP; y < BELT_TOP + BELT_ROWS; y++) map.set(x, y, O.BURN);
+    for (const y of [BELT_TOP - 1, BELT_TOP + BELT_ROWS, LINE_Y, LINE_Y + 1]) reserved.add(key(x, y));
+  }
+
+  // Scattered rubble. A piece only goes where all eight tiles round it are
+  // open, so rubble can never close off a path.
+  for (let placed = 0, tries = 0; placed < RUBBLE_COUNT && tries < 4000; tries++) {
+    const x = Math.floor(rand() * W), y = Math.floor(rand() * H);
+    if (reserved.has(key(x, y)) || map.get(x, y) === O.ROAD || map.inBelt(y)) continue;
+    let open = true;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (SOLID.has(map.get(x + i, y + j))) open = false;
+    if (!open) continue;
+    map.set(x, y, O.RUBBLE);
+    placed++;
+  }
+
+}
+
+
+// Throme, as a spec for the Overworld class.
+export const THROME = {
+  width: W, height: H,
+  cities: CITIES,
+  start: START,
+  speed: ORION_SPEED,
+  solid: SOLID,
+  ground: O.SAND,
+  belt: { top: BELT_TOP, rows: BELT_ROWS },
+  lineY: LINE_Y,
+  lineUp: (map) => !map.cityFor('cisguard').cleared, // the line stops the Orion until Cisguard is cleared
+  build: buildThrome,
+  tileFor: (city) => city.hub ? O.VILLAGE : city.camp ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
+  // The belt's tiles show where each is in its cycle of fire.
+  animate(map, tx, ty, id) {
+    if (id !== O.BURN) return id;
+    const fire = map.fireAt(tx, ty);
+    if (fire === 'flare') return Math.floor(map.tick / 6 + tx + ty) % 2 ? O.FLARE_A : O.FLARE_B;
+    return fire === 'warning' ? O.EMBER : id;
+  },
+};
+
+// A world's map. `spec` is THROME or MOLUNIS; `sprites` has images for:
+// tiles, vehicle, and bike (if the world has bikes).
 export class Overworld {
-  // `sprites` has images for: tiles, orion, bike.
-  constructor(sprites) {
+  constructor(spec, sprites) {
+    this.spec = spec;
     this.sprites = sprites;
-    this.width = W;
-    this.height = H;
-    this.tiles = new Uint8Array(W * H);
+    this.width = spec.width;
+    this.height = spec.height;
+    this.tiles = new Uint8Array(this.width * this.height);
     // A city is not on the map, and cannot be entered, until the story reveals it.
-    this.cities = CITIES.map((c) => ({ ...c, cleared: false, revealed: false }));
+    this.cities = spec.cities.map((c) => ({ ...c, cleared: false, revealed: !!c.alwaysShown }));
     this.bikes = [];
     this.tick = 0;
-    this.orion = { x: 0, y: 0, w: ORION_SIZE, h: ORION_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
+    this.gateOpen = false; // the story has opened the gate between the worlds
+    this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
     this.wanted = 0; // index into DIRS of the direction pressed most recently
-    this.safe = null; // the last tile the Orion rested on outside the belt
-    this.build();
-    this.parkAt(START);
+    this.safe = null; // the last tile the vehicle rested on outside the belt
+    spec.build(this);
+    for (const c of this.cities) if (c.revealed) this.set(c.x, c.y, spec.tileFor(c));
+    this.parkAt(spec.start);
+  }
+
+  // A bike circling `path` (corner points in pixels), `start` ticks round it.
+  addBike(path, start) {
+    // state: patrol (on its loop) | chase (after the vehicle) | return (heading back)
+    const bike = { id: this.bikes.length, path, seg: 0, x: path[0].x, y: path[0].y, dir: 0, state: 'patrol', chase: 0, cool: 0, route: [] };
+    for (let t = 0; t < start; t++) this.moveBike(bike);
+    this.bikes.push(bike);
   }
 
   get(x, y) {
-    return x < 0 || x >= W || y < 0 || y >= H ? 0 : this.tiles[y * W + x];
+    return x < 0 || x >= this.width || y < 0 || y >= this.height ? 0 : this.tiles[y * this.width + x];
   }
 
   set(x, y, id) {
-    if (x >= 0 && x < W && y >= 0 && y < H) this.tiles[y * W + x] = id;
+    if (x >= 0 && x < this.width && y >= 0 && y < this.height) this.tiles[y * this.width + x] = id;
   }
 
   // The edge of the map is a wall.
   solidAt(tx, ty) {
-    if (tx < 0 || tx >= W || ty < 0 || ty >= H) return true;
-    return SOLID.has(this.get(tx, ty));
-  }
-
-  build() {
-    const rand = makeRng(1568);
-    for (let i = 0; i < W * H; i++) this.tiles[i] = rand() < 0.22 ? O.SAND_B : O.SAND;
-
-    // Tiles that must stay clear: bike loops and the cities.
-    const reserved = new Set();
-    const key = (x, y) => y * W + x;
-
-    for (const [x, y, w, h] of Object.values(BLOCKS)) {
-      for (let j = 0; j < h; j++) {
-        for (let i = 0; i < w; i++) this.set(x + i, y + j, rand() < 0.3 ? O.RUIN_B : O.RUIN);
-      }
-    }
-
-    for (const spec of BIKES) {
-      const [x, y, w, h] = BLOCKS[spec.block];
-      // The ring of tiles just outside the block, as corner points in pixels.
-      const x0 = x - 1, y0 = y - 1, x1 = x + w, y1 = y + h;
-      for (let i = x0; i <= x1; i++) { reserved.add(key(i, y0)); reserved.add(key(i, y1)); }
-      for (let j = y0; j <= y1; j++) { reserved.add(key(x0, j)); reserved.add(key(x1, j)); }
-      const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
-      const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
-      if (spec.reverse) path.reverse();
-      // state: patrol (on its loop) | chase (after the Orion) | return (heading back)
-      const bike = { id: this.bikes.length, path, seg: 0, x: path[0].x, y: path[0].y, dir: 0, state: 'patrol', chase: 0, cool: 0, route: [] };
-      for (let t = 0; t < spec.start; t++) this.moveBike(bike);
-      this.bikes.push(bike);
-    }
-
-    for (const c of this.cities) {
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) reserved.add(key(c.x + i, c.y + j));
-    }
-
-    for (const [x, y, w, h] of ROADS) {
-      for (let j = 0; j < h; j++) {
-        for (let i = 0; i < w; i++) if (!this.solidAt(x + i, y + j)) this.set(x + i, y + j, O.ROAD);
-      }
-    }
-
-    // The belt, and a clear row on each side of it for the Orion to wait in.
-    // The line is kept clear too, so it can be reached from every column.
-    for (let x = 0; x < W; x++) {
-      for (let y = BELT_TOP; y < BELT_TOP + BELT_ROWS; y++) this.set(x, y, O.BURN);
-      for (const y of [BELT_TOP - 1, BELT_TOP + BELT_ROWS, LINE_Y, LINE_Y + 1]) reserved.add(key(x, y));
-    }
-
-    // Scattered rubble. A piece only goes where all eight tiles round it are
-    // open, so rubble can never close off a path.
-    for (let placed = 0, tries = 0; placed < RUBBLE_COUNT && tries < 4000; tries++) {
-      const x = Math.floor(rand() * W), y = Math.floor(rand() * H);
-      if (reserved.has(key(x, y)) || this.get(x, y) === O.ROAD || this.inBelt(y)) continue;
-      let open = true;
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (SOLID.has(this.get(x + i, y + j))) open = false;
-      if (!open) continue;
-      this.set(x, y, O.RUBBLE);
-      placed++;
-    }
-
+    if (tx < 0 || tx >= this.width || ty < 0 || ty >= this.height) return true;
+    return this.spec.solid.has(this.get(tx, ty));
   }
 
   inBelt(ty) {
-    return ty >= BELT_TOP && ty < BELT_TOP + BELT_ROWS;
+    const belt = this.spec.belt;
+    return !!belt && ty >= belt.top && ty < belt.top + belt.rows;
   }
 
   // Where a belt tile is in its cycle: 'flare' (alight), 'warning' (about to
   // light), or null (quiet, or not a belt tile at all).
   fireAt(tx, ty) {
-    if (!this.inBelt(ty) || tx < 0 || tx >= W) return null;
+    if (!this.inBelt(ty) || tx < 0 || tx >= this.width) return null;
     const along = ty % 2 ? tx : -tx;
     const t = (((this.tick - along * FLARE_LAG + ty * FLARE_ROW_SHIFT) % FLARE_PERIOD) + FLARE_PERIOD) % FLARE_PERIOD;
     return t < FLARE_TICKS ? 'flare' : t >= FLARE_PERIOD - FLARE_WARNING ? 'warning' : null;
   }
 
-  // Whether the line is still stopping the Orion.
+  // Whether a shut-down line is stopping the vehicle (Throme only).
   lineUp() {
-    return !this.cityFor('cisguard').cleared;
+    return !!this.spec.lineUp && this.spec.lineUp(this);
   }
 
   // Put a city on the map.
@@ -243,27 +281,27 @@ export class Overworld {
   }
 
   tileFor(city) {
-    return city.hub ? O.VILLAGE : city.camp ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY;
+    return this.spec.tileFor(city);
   }
 
   // Move a place to another tile. Whatever was on the new tile is replaced.
   moveCity(area, x, y) {
     const city = this.cityFor(area);
-    if (city.revealed) this.set(city.x, city.y, O.SAND);
+    if (city.revealed) this.set(city.x, city.y, this.spec.ground);
     city.x = x;
     city.y = y;
     if (city.revealed) this.set(x, y, this.tileFor(city));
   }
 
-  // Put the Orion on a city's tile, at rest.
+  // Put the vehicle on a city's tile (or any { x, y } in tiles), at rest.
   parkAt(city) {
-    const o = this.orion;
+    const o = this.vehicle;
     o.x = city.x * TILE + (TILE - o.w) / 2;
     o.y = city.y * TILE + (TILE - o.h) / 2;
     o.moving = false;
     // If it is put down inside the belt (a saved game), a flashfire throws
     // it out to the south.
-    this.safe = this.inBelt(city.y) ? { x: city.x, y: BELT_TOP + BELT_ROWS } : { x: city.x, y: city.y };
+    this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows } : { x: city.x, y: city.y };
   }
 
   cityFor(area) {
@@ -276,8 +314,8 @@ export class Overworld {
   }
 
   // The tile under the middle of the Orion.
-  orionTile() {
-    const o = this.orion;
+  vehicleTile() {
+    const o = this.vehicle;
     return { x: Math.floor((o.x + o.w / 2) / TILE), y: Math.floor((o.y + o.h / 2) / TILE) };
   }
 
@@ -285,7 +323,7 @@ export class Overworld {
   // false, and does nothing, if the tile is solid.
   driveTo(tx, ty, speed) {
     if (this.solidAt(tx, ty)) return false;
-    const o = this.orion;
+    const o = this.vehicle;
     o.targetX = tx * TILE + (TILE - o.w) / 2;
     o.targetY = ty * TILE + (TILE - o.h) / 2;
     o.speed = speed;
@@ -299,8 +337,8 @@ export class Overworld {
   }
 
   // The city the Orion is sitting on, if any.
-  cityUnderOrion() {
-    const tile = this.orionTile();
+  cityUnderVehicle() {
+    const tile = this.vehicleTile();
     return this.cities.find((c) => c.revealed && c.x === tile.x && c.y === tile.y) || null;
   }
 
@@ -313,21 +351,21 @@ export class Overworld {
   //   { type: 'line' }           the Orion tried to cross the shut-down line
   update(input, pressed) {
     this.tick++;
-    const o = this.orion;
+    const o = this.vehicle;
 
     // The Orion moves on the grid, one tile at a time. At rest on a tile it
     // takes the direction most recently pressed that is still held.
     for (const [i, name] of DIR_NAMES.entries()) if (pressed[name]) this.wanted = i;
     let event = null;
     if (!o.moving) {
-      const tile = this.orionTile();
+      const tile = this.vehicleTile();
       if (!this.inBelt(tile.y)) this.safe = tile;
       let dir = input[DIR_NAMES[this.wanted]] ? this.wanted : DIR_NAMES.findIndex((name) => input[name]);
       if (dir >= 0) {
         o.dir = dir;
         const tx = tile.x + DIRS[dir][0], ty = tile.y + DIRS[dir][1];
-        if (ty === LINE_Y && tile.y > LINE_Y && this.lineUp()) event = { type: 'line' };
-        else this.driveTo(tx, ty, ORION_SPEED);
+        if (ty === this.spec.lineY && tile.y > ty && this.lineUp()) event = { type: 'line' };
+        else this.driveTo(tx, ty, this.spec.speed);
       }
     }
     if (o.moving) {
@@ -341,22 +379,22 @@ export class Overworld {
 
     // A flashfire under the Orion throws it back to where it last stood
     // outside the belt.
-    const under = this.orionTile();
+    const under = this.vehicleTile();
     if (this.fireAt(under.x, under.y) === 'flare') {
       this.parkAt(this.safe);
       o.invulnerable = BURN_INVULNERABLE;
       return { type: 'burned' };
     }
 
-    const orionTile = this.orionTile();
+    const vehicleTile = this.vehicleTile();
     for (const b of this.bikes) {
-      this.updateBike(b, orionTile, o.invulnerable === 0);
+      this.updateBike(b, vehicleTile, o.invulnerable === 0);
       if (o.invulnerable > 0) continue;
       const half = BIKE_SIZE / 2;
       if (b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
         // Knocked a tile along the bike's heading, if there is room.
         const [bx, by] = DIRS[b.dir];
-        const tile = this.orionTile();
+        const tile = this.vehicleTile();
         if (!this.driveTo(tile.x + bx, tile.y + by, BIKE_SHOVE)) this.driveTo(tile.x, tile.y, BIKE_SHOVE);
         o.invulnerable = HIT_INVULNERABLE;
         this.sendHome(b);
@@ -366,7 +404,8 @@ export class Overworld {
     if (event) return event;
 
     if (pressed.jump || pressed.attack) {
-      const city = this.cityUnderOrion();
+      const city = this.cityUnderVehicle();
+      if (city && city.gate && this.gateOpen) return { type: 'gate', city };
       if (city && !city.cleared) return { type: 'enter', city };
     }
     return null;
@@ -376,13 +415,13 @@ export class Overworld {
   // of it. Then it breaks off and goes after the Orion, tile by tile round
   // anything solid, for CHASE_TICKS. If it has not caught the Orion by then
   // it gives up and goes back to its loop.
-  updateBike(b, orionTile, canChase) {
+  updateBike(b, vehicleTile, canChase) {
     if (b.cool > 0) b.cool--;
     const tile = () => ({ x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) });
 
     if (b.state !== 'chase' && canChase && b.cool === 0) {
       const at = tile();
-      if (Math.abs(at.x - orionTile.x) <= CHASE_TRIGGER && Math.abs(at.y - orionTile.y) <= CHASE_TRIGGER) {
+      if (Math.abs(at.x - vehicleTile.x) <= CHASE_TRIGGER && Math.abs(at.y - vehicleTile.y) <= CHASE_TRIGGER) {
         b.state = 'chase';
         b.chase = CHASE_TICKS;
         b.route = [];
@@ -396,7 +435,7 @@ export class Overworld {
       if (b.route.length === 0) {
         if (b.state === 'return') { b.state = 'patrol'; return; }
         // Chasing: the Orion moves, so plan one tile at a time.
-        b.route = this.route(tile(), orionTile).slice(0, 1);
+        b.route = this.route(tile(), vehicleTile).slice(0, 1);
         if (b.route.length === 0) return; // on the Orion's tile already
       }
       const next = b.route[0];
@@ -437,8 +476,9 @@ export class Overworld {
   // Shortest way between two tiles that avoids everything solid, as a list
   // of tiles after the first. Empty if there is none or they are the same.
   route(from, to) {
+    const W = this.width;
     const key = (x, y) => y * W + x;
-    const parent = new Int32Array(W * H).fill(-1);
+    const parent = new Int32Array(W * this.height).fill(-1);
     const start = key(from.x, from.y), goal = key(to.x, to.y);
     const queue = [start];
     parent[start] = start;
@@ -481,11 +521,11 @@ export class Overworld {
   // ---- drawing ------------------------------------------------------------
 
   camera(viewW, viewH) {
-    const o = this.orion;
+    const o = this.vehicle;
     const clamp = (v, max) => Math.round(Math.max(0, Math.min(max, v)));
     return {
-      x: clamp(o.x + o.w / 2 - viewW / 2, W * TILE - viewW),
-      y: clamp(o.y + o.h / 2 - viewH / 2, H * TILE - viewH),
+      x: clamp(o.x + o.w / 2 - viewW / 2, this.width * TILE - viewW),
+      y: clamp(o.y + o.h / 2 - viewH / 2, this.height * TILE - viewH),
     };
   }
 
@@ -537,11 +577,7 @@ export class Overworld {
     for (let ty = ty0; ty <= ty0 + Math.ceil(viewH / TILE); ty++) {
       for (let tx = tx0; tx <= tx0 + Math.ceil(viewW / TILE); tx++) {
         let id = this.get(tx, ty);
-        if (id === O.BURN) {
-          const fire = this.fireAt(tx, ty);
-          if (fire === 'flare') id = Math.floor(this.tick / 6 + tx + ty) % 2 ? O.FLARE_A : O.FLARE_B;
-          else if (fire === 'warning') id = O.EMBER;
-        }
+        if (this.spec.animate) id = this.spec.animate(this, tx, ty, id);
         if (id) ctx.drawImage(this.sprites.tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - cam.x, ty * TILE - cam.y, TILE, TILE);
       }
     }
@@ -549,7 +585,7 @@ export class Overworld {
     for (const c of this.cities) {
       if (!c.revealed) continue;
       const x = c.x * TILE - cam.x, y = c.y * TILE - cam.y;
-      if (!c.cleared) {
+      if (!c.cleared || (c.gate && this.gateOpen)) {
         // A slow pulse round anywhere still to be explored.
         ctx.fillStyle = `rgba(150, 255, 170, ${0.35 + 0.3 * Math.sin(this.tick / 20)})`;
         ctx.fillRect(x - 2, y - 2, TILE + 4, 1);
@@ -557,7 +593,7 @@ export class Overworld {
         ctx.fillRect(x - 2, y - 1, 1, TILE + 2);
         ctx.fillRect(x + TILE + 1, y - 1, 1, TILE + 2);
       }
-      drawText(ctx, c.name, Math.floor(x + TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared ? '#5a8a70' : '#a6e8b8');
+      drawText(ctx, c.name, Math.floor(x + TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared && !(c.gate && this.gateOpen) ? '#5a8a70' : '#a6e8b8');
     }
 
     for (const b of this.bikes) {
@@ -571,15 +607,17 @@ export class Overworld {
       this.drawTurned(ctx, this.sprites.bike, x, y, b.dir);
     }
 
-    const o = this.orion;
+    const o = this.vehicle;
     const hidden = o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1;
-    if (!hidden) this.drawTurned(ctx, this.sprites.orion, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
+    if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
 
     if (goal && goal.revealed) this.drawGoalArrow(ctx, goal, cam, viewW, viewH);
 
-    const city = this.cityUnderOrion();
+    const city = this.cityUnderVehicle();
     if (city) {
-      const lines = [city.name, city.cleared ? (city.ruin ? 'PICKED CLEAN' : 'CLEARED') : city.hub ? 'PRESS JUMP TO VISIT' : 'PRESS JUMP TO ENTER'];
+      const prompt = city.gate && this.gateOpen ? MAP.gate
+        : city.cleared ? (city.ruin ? MAP.pickedClean : MAP.cleared) : city.hub ? MAP.visit : MAP.enter;
+      const lines = [city.name, prompt];
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, viewH - 30, viewW, 22);
       drawCentred(ctx, lines, viewW / 2, viewH - 26, city.cleared ? '#5a8a70' : '#d8ffe0');

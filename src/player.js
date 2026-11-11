@@ -1,4 +1,5 @@
 import { TILE } from './level.js';
+import { sfx } from './sfx.js';
 
 // The character on screen. One Player object persists; swapping characters
 // changes which character it is playing as.
@@ -16,7 +17,8 @@ import { TILE } from './level.js';
 //           with them heals him a point (the draining is in world.js).
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
 //   Michael a slow arrowhead that steers toward the mouse for as long as it
-//           flies, so it can be guided round cover. One in the air at a time.
+//           flies, so it can be guided round cover. One in the air at a time,
+//           and half a second's wait after one hits.
 //   Judas   rifle. Holding attack aims, the way a Protomac hunter does: a red
 //           glow, then a sight line, then one fast, heavy shot. He also
 //           sticks to any wall he jumps at, and can jump off it again.
@@ -71,6 +73,7 @@ const ARROW_SPEED = 1.9;      // slow: there is time to steer it
 const ARROW_TURN = 0.07;      // radians a tick it can turn toward the mouse
 const ARROW_LIFE = 260;
 const ARROW_DAMAGE = 8;
+const ARROW_HIT_COOLDOWN = 30; // after it hits something, so it cannot be spammed point blank
 
 // Judas's rifle
 const RIFLE_AIM = 24;         // ticks of holding attack before the shot
@@ -193,6 +196,7 @@ export class Player {
     if (c.attack !== 'needles' || this.dead) return;
     this.health[c.id] = Math.min(c.maxHealth, this.hp + amount);
     this.throb = THROB_TICKS;
+    sfx.play('throb');
   }
 
   // Take a hit. Returns false if it was ignored. `fromDir` is the direction
@@ -301,6 +305,12 @@ export class Player {
       this.ammo = SHOTGUN_MAG;
     }
 
+    // Michael's arrowhead hit something: he waits before the next.
+    if (world.arrowLanded) {
+      world.arrowLanded = false;
+      if (this.character.attack === 'arrow') this.cooldown = Math.max(this.cooldown, ARROW_HIT_COOLDOWN);
+    }
+
     switch (this.character.attack) {
       case 'telekinesis': this.updateTelekinesis(input, world); break;
       case 'needles': if (input.attack && this.cooldown === 0) this.fireNeedle(input, world); break;
@@ -325,6 +335,7 @@ export class Player {
     });
     this.cooldown = 20;
     this.aimTimer = 14;
+    sfx.play('launch');
   }
 
   // Hold to aim; the shot goes when the aim is complete. Letting go first
@@ -343,6 +354,7 @@ export class Player {
       life: Math.ceil(RIFLE_RANGE / RIFLE_SPEED), color: '#fff0b0', damage: RIFLE_DAMAGE,
     });
     this.rifleAim = 0;
+    sfx.play('rifle');
     this.cooldown = RIFLE_COOLDOWN;
     this.aimTimer = 10;
     this.flash = 4;
@@ -387,6 +399,7 @@ export class Player {
     if (!this.held) return;
 
     if (this.focusing) {
+      sfx.hum(); // for as long as he holds it
       // Float it up to a point just ahead of and above his outstretched hand.
       const tx = cx + this.facing * 15 - this.held.w / 2;
       const ty = this.y - 6 + Math.sin(this.tick / 9) * 1.5;
@@ -416,6 +429,7 @@ export class Player {
       d.vy = input.up ? -3.4 : input.down ? 2.4 : -1.2;
     }
     d.state = 'loose';
+    sfx.play('rush');
     this.aimTimer = 12;
     world.spark(d.x + d.w / 2, d.y + d.h / 2, '#a8b8ff', 5);
   }
@@ -434,6 +448,7 @@ export class Player {
     });
     this.cooldown = NEEDLE_INTERVAL;
     this.aimTimer = 14;
+    sfx.play('needle');
   }
 
   fireShotgun(input, world) {
@@ -458,6 +473,7 @@ export class Player {
       this.lifted = SHOTGUN_INTERVAL;
     }
     this.ammo--;
+    sfx.play('shotgun');
     this.cooldown = SHOTGUN_INTERVAL;
     this.aimTimer = 16;
     this.flash = 3;

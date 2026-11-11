@@ -1,4 +1,5 @@
 import { TILE } from './level.js';
+import { sfx } from './sfx.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
 // Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
@@ -447,6 +448,7 @@ export class World {
 
     for (const hunter of this.targets()) {
       if (!inside(hunter)) continue;
+      if (s.kind === 'arrow') this.arrowLanded = true; // Michael has to wait before the next
       this.damageHunter(hunter, s.damage, !!s.ignoresArmour, s.kind);
       s.life = 0;
       return;
@@ -686,6 +688,7 @@ export class World {
       this.strike(rx, g.y - 4, GOLEM_W + GOLEM_REACH, GOLEM_H + 4, g.facing * 3.5, -2.5, GOLEM_DAMAGE, new Set());
       g.swing = GOLEM_SWING;
       g.cooldown = GOLEM_COOLDOWN;
+      sfx.play('grunt');
     }
 
     if (g.y > this.level.pixelHeight + 40) g.state = 'gone'; // fell off: Burke calls him back
@@ -743,6 +746,7 @@ export class World {
       // will be if it keeps moving as it is. Changing direction dodges.
       const at = this.leadPoint(m, target, player);
       hunter.aimAt = at;
+      if (hunter.timer === HUNTER_SIGHT_TICKS) sfx.play('rack'); // the sight line goes on: a shot is coming
       if (--hunter.timer <= 0) {
         const dist = Math.hypot(at.x - m.x, at.y - m.y) || 1;
         this.addShot({
@@ -752,6 +756,7 @@ export class World {
           life: 70, color: '#ff8a5a',
         });
         hunter.flash = 4;
+        sfx.play('hunterShot');
         hunter.aimAt = null;
         hunter.state = 'cool';
         hunter.timer = HUNTER_COOLDOWN;

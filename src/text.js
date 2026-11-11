@@ -1,0 +1,294 @@
+// Every piece of text the game shows, in one place for editing. Code
+// elsewhere looks things up here; nothing on screen is written anywhere else.
+//
+// The font is upper case only, with letters, digits and . , - ' : ! ?
+// (no brackets, slashes or quotation marks other than the apostrophe). A
+// blank line, \n\n, splits paragraphs on a story page. Story pages wrap at
+// 52 letters a line; the help screen at 58.
+//
+// Entries written as `(name) => \`...${name}...\`` are filled in by the game
+// (a character's name, a count). Keep the ${...} parts; change the words round them.
+//
+// Where a line comes from the campaign it says so in the code that uses it,
+// or in docs/. The wording here is invented for the game unless noted.
+
+// ---- names ------------------------------------------------------------------
+
+// The party, by character id.
+export const NAMES = {
+  jasper: 'JASPER',
+  michael: 'MICHAEL',
+  atlas: 'ATLAS',
+  thomas: 'THOMAS',
+  malloc: 'MALLOC',
+  judas: 'JUDAS',
+  burke: 'BURKE',
+};
+
+// Places, by area id: the label on the map, and the banner when an area is cleared.
+export const PLACES = {
+  village: 'THE VILLAGE',
+  regan: 'THE REGAN CAMP',
+  saigon: 'SAIGON',
+  subway: 'SAIGON SUBWAY',
+  ruins: 'RUINS',
+  road: 'THE ROAD NORTH',
+  cisguard: 'CISGUARD',
+  ambush: 'AMBUSH',
+  concourse: 'THE CONCOURSE', // on Molunis, the far side of the gate
+};
+
+// ---- the story ----------------------------------------------------------------
+
+// Each beat of the story, by the id it has in story.js. `title` heads its
+// pages; `goal` is the objective shown on the map; `reminder` is what Ryman
+// says if the party visits him before the objective is done.
+export const BEATS = {
+  intro: {
+    title: "THE BOOK OF TOLOWAY",
+    pages: [
+      "THROME. A THOUSAND YEARS AGO ITS MASTERS SEALED THE SUN INSIDE THE NIGHTSTAR, THEN FLED THE WORLD AND LEFT THE REST BEHIND.\n\nTHE TRIBES WHO REMAIN LIVE BY STARLIGHT, AND CALL THE MACHINES THAT STILL WORK MAGIC.",
+      "THE TOLOWAYS WANDER IN A CONVOY OF GRAV VEHICLES CALLED THE VILLAGE.\n\nTHEIR ELDERS SEARCH A DAMAGED BOOK FOR WORD OF THE FORGE, WHICH IS SAID TO PROVIDE A LIFE OF PLENTY.",
+      "IN THE SODAM DESERT THE VILLAGE FINDS A TRIBE WILLING TO TRADE: THE REGANS. THE PARTY RIDES OUT TO THEIR CAMP IN AN OLD TRANSPORT.",
+      "THE TRADING IS HALF DONE WHEN PROTOMAC RIDERS SKIM THE CAMP.\n\nTHEY KNOW JASPER'S FACE. THEY HAVE BEEN HUNTING THE VILLAGE, AND NOW THEY HAVE FOUND IT.",
+    ],
+    goal: "DRIVE THE PROTOMAC FROM THE CAMP",
+    reminder: "THE REGANS ARE UNDER ATTACK, AND WE BROUGHT IT ON THEM.\n\nGO BACK AND HELP THEM.",
+  },
+  pages: {
+    title: "AN OLD REGAN WOMAN",
+    pages: [
+      "YOU. TOLOWAY. TAKE THESE BEFORE THE RIDERS COME BACK.\n\nPAGES OF YOUR BOOK. LOST A LONG TIME. I CAME BY THEM IN TRADE.",
+      "TAKE THEM TO YOUR ELDERS. IF THEY HELP YOU AGAINST THE PROTOMAC, THAT IS PAYMENT ENOUGH.",
+    ],
+    goal: "TAKE THE PAGES TO RYMAN",
+  },
+  toSaigon: {
+    title: "ELDER RYMAN",
+    pages: [
+      "THESE ARE FROM THE BOOK. WE THOUGHT THEM LOST.\n\nTHEY SPEAK OF A CITY NOT FAR FROM HERE: SAIGON.",
+      "THE PROTOMAC HAVE CHASED US ACROSS THE SODAM FOR OUR MAPS. IT MAY BE THAT SAIGON IS WHAT THEY ARE REALLY AFTER.\n\nGO AND SEE.",
+      "KEEP THE OLD TRANSPORT. ALAN TELLS ME IT HAS STARTED TALKING.\n\nIT CALLS ITSELF THE ORION. IT SAYS IT CAN DRIVE, AND NOTHING ELSE.",
+    ],
+    goal: "EXPLORE SAIGON",
+    reminder: "SAIGON IS CLOSE. FIND OUT WHAT THE PROTOMAC WANT WITH IT.\n\nAND COME BACK. ALL OF YOU.",
+  },
+  saigon: {
+    title: "SAIGON",
+    pages: [
+      "SAIGON IS A BATTLEFIELD. THE PROTOMAC CALL IT SACRED GROUND.\n\nTHE KLEIN, NEARLY WIPED OUT, HIDE IN THE SUBWAY WITH THEIR FAMILIES.",
+      "AT THE HEART OF THE CITY STANDS A CUBE OF GLASS THAT HEALS ITSELF, AND INSIDE IT A GATE.\n\nATLAS AND JASPER SMASH THEIR WAY IN. THE GLASS GROWS BACK BEHIND THEM.",
+      "THE PARTY STRIKES A DEAL WITH THE PROTOMAC SHAMAN, SARI ZAI: THE TOLOWAYS' TICKET, IN EXCHANGE FOR THE KLEIN GOING FREE.",
+      "THE TICKET IS NOT THE PARTY'S TO GIVE. THE ELDERS HOLD IT.\n\nTHE VILLAGE HAS MOVED ON TO THE RENDEZVOUS. RYMAN WILL WANT TO HEAR ALL OF THIS.",
+    ],
+    goal: "REPORT TO RYMAN AT THE VILLAGE",
+  },
+  toCisguard: {
+    title: "ELDER RYMAN",
+    pages: [
+      "SO THE CUBE HOLDS A JAUNT GATE, AND OUR TICKET WOULD OPEN IT.\n\nTHE ELDERS HAVE KEPT THAT TICKET FOR GENERATIONS WITHOUT KNOWING WHAT IT WAS FOR.",
+      "A GATE GOES SOMEWHERE. UNTIL WE KNOW WHERE, I CANNOT SAY WHAT WE WOULD BE HANDING THE PROTOMAC. NOT EVEN FOR THE KLEIN.",
+      "THE SCAPERS WILL KNOW. THEY DREAM IN A HIGHER PLACE, AND REMEMBER WHAT THE REST OF US HAVE LOST.\n\nTHE BOOK NAMES THEIR FORTRESS: CISGUARD, FAR TO THE NORTH. GO AND ASK THEM.",
+      "THE LAND BETWEEN IS BURNING. FLASHFIRES CROSS IT IN WAVES.\n\nWATCH THE GROUND. IT GLOWS BEFORE IT LIGHTS. WAIT FOR THE GAP, AND GO SLOWLY.",
+    ],
+    goal: "ASK THE SCAPERS AT CISGUARD",
+    reminder: "CISGUARD LIES FAR TO THE NORTH, PAST THE BURNING LAND. CROSS IT SLOWLY.\n\nTHE SCAPERS WILL NOT WELCOME YOU. ASK THEM ANYWAY.",
+  },
+  cisguard: {
+    title: "CISGUARD",
+    pages: [
+      "THE SCAPERS LIE DREAMING IN THEIR PODS WHILE SILVER MACHINES GUARD THE WALLS.\n\nINSIDE, JASPER REMEMBERS THE PLACE. HANS TOLOWAY CAME HERE ONCE, AND JASPER CARRIES HIS MEMORIES.",
+      "THE RESIDENT GIVES UP HER ANSWERS.\n\nTHE TICKET WORKS ON ANY GATE. THE SAIGON GATE LEADS TO ONE PLACE ONLY: MOLUNIS, A LOST CITY IMMEASURABLY FAR AWAY.",
+      "OUTSIDE, A MAN IN RED ROBES IS WAITING. HE CAN CURE THE SICKNESS THE PARTY CARRIES OUT OF CISGUARD.\n\nHIS PRICE IS A DAY'S HEAD START THROUGH THE GATE.",
+      "THE SCAPERS HAVE LET THE ORION GO. IT IS WAITING AT THE GATE.\n\nTHE VILLAGE IS AT THE NEXT RENDEZVOUS, BACK ACROSS THE BURNING LAND. RYMAN MUST HEAR THIS.",
+    ],
+    goal: "REPORT TO RYMAN AT THE VILLAGE",
+  },
+  toMolunis: {
+    title: "ELDER RYMAN",
+    pages: [
+      "MOLUNIS. THE BOOK SPEAKS OF IT.\n\nA MARVEL EVEN IN THE OLD ERA, THAT DREW THE BEST AND BRIGHTEST TO PROJECTS BEYOND IMAGINATION. NOW, LITTLE IS KNOWN OF ITS FATE.",
+      "THE ELDERS HAVE ARGUED IT THROUGH. JENKINS SAYS IT IS NOT WORTH THE RISK. FARRADAY DOES NOT TRUST THE GATES. YEOMAN WOULD SETTLE THE FAR SIDE.",
+      "BUT IT IS NONETHELESS DECIDED. THE PROTOMAC WILL HAVE THEIR TICKET, SO THE KLEIN MAY GO FREE. BUT YOU WILL SEE THE FAR SIDE OF THAT GATE BEFORE THEY DO.",
+      "TAKE THIS WITH YOU: A VIAL OF SCHEMATIC CRYSTAL, AS OLD AS THE BOOK.\n\nKEEP IT SAFE.",
+    ],
+    goal: "TAKE THE GATE IN SAIGON",
+    reminder: "THE GATE IS WAITING IN SAIGON. GO THROUGH IT BEFORE THE PROTOMAC DO.",
+  },
+  // Arriving on Molunis for the first time. The concourse, the window, the
+  // flashing sky, the greeting (quoted from the chapter 3 notes) and the
+  // haulers with one track empty are from the campaign.
+  molunis: {
+    title: "MOLUNIS",
+    pages: [
+      "THE GATE TAKES THE PARTY IN SAIGON AND SETS THEM DOWN IN A LONG, OPEN ROOM.\n\nA WINDOW AS LONG AS THE ROOM LOOKS OUT ON A VAST RED LAND, EMPTY OF LIFE, UNDER A CLOUDED SKY THAT FLASHES WITHOUT END.",
+      "A VOICE GREETS THEM: 'WELCOME TO THE MOLUNIS SAIGON CONCOURSE. UNAUTHORIZED ACCESS IS RESTRICTED TO DESIGNATED AREAS ONLY. SUPPORT PERSONNEL WILL BE ALONG SHORTLY TO ASSIST YOU.'\n\nNOBODY COMES.",
+      "LONG GRAV HAULERS WAIT ON PARKING TRACKS. THEY HAVE NO COCKPITS, ONLY MINDS OF THEIR OWN, AND MOST OF THOSE MINDS ARE LONG GONE. ONE TRACK IS EMPTY.\n\nONE HAULER STILL ANSWERS. IT IS SLOW, BUT IT WILL CARRY THEM.",
+      "THE ORION STAYS BEHIND IN SAIGON. THE GATE WILL TAKE THE PARTY BACK TO IT WHENEVER THEY RETURN TO THE CONCOURSE.",
+    ],
+    goal: "TO BE CONTINUED",
+    reminder: "YOU HAVE SEEN THE FAR SIDE OF THE GATE.\n\nTHAT PART OF THE STORY IS NOT BUILT YET.",
+  },
+};
+
+// Shown when the Orion reaches the shut-down line on the way to Cisguard.
+export const LINE_PAGES = [
+  "THE ORION SLOWS, SETTLES ONTO THE SAND, AND GOES DARK.\n\nSOMETHING AHEAD HAS REACHED OUT AND SWITCHED IT OFF. THE SCAPERS KNOW THE PARTY IS COMING.",
+  "CISGUARD IS STILL A LONG WAY NORTH, AND THERE IS ONLY AN OLD ROAD.\n\nTHE PARTY WALKS.",
+];
+
+// Going through the gate after the first time, each way.
+export const GATE = {
+  toMolunis: ["THE GATE OPENS, AND THE PARTY STEPS THROUGH INTO THE CONCOURSE.\n\nTHE HAULER IS WHERE THEY LEFT IT."],
+  toThrome: ["THE PARTY STEPS BACK THROUGH THE GATE INTO SAIGON, WHERE THE ORION IS WAITING."],
+};
+
+// Shown when someone is found in a ruin. The game adds one more page saying
+// whether they joined the party or went to wait at the Village (see VILLAGE).
+export const RESCUES = {
+  malloc: {
+    title: "MALLOC",
+    pages: [
+      "A MAN IS STUCK IN THE WALL. HALF OF HIM, ANYWAY. THE OTHER HALF IS INSIDE THE STONE, AND HIS SKIN RIPPLES WHERE THE TWO MEET.\n\nIT APPEARS HE HAS BEEN THERE SOME TIME AND IS MORE EMBARASSED THAN CONCERNED.",
+      "IT TAKES THE WHOLE PARTY, PULLING AND PRYING, BEFORE THE WALL LETS GO OF HIM AND HE SPILLS OUT ONTO THE STREET.\n\nTHERE IS A NUMBER ON HIS ARM: M-A110C.",
+      "'MALLOC. THE NAME ON THE ARM, NOT THE NAME I WAS BORN WITH. I DO NOT REMEMBER THAT ONE.\n\ARE THE RUMOURS TRUE, DO THE TOLOWAYS FIGHT FOR KNOWLEDGE? IF SO, I WOULD BE PLEASED YOU JOIN YOUR CAUSE.'",
+    ],
+  },
+  thomas: {
+    title: "THOMAS ZACKARY",
+    pages: [
+      "THE LAST OF THE PROTOMAC FALLS, AND THE SHOOTING STOPS.\n\nFROM BEHIND A CONTAINER IN THE WAREHOUSE A THIN MAN IN A LONG COAT STANDS UP, SHOTGUN FIRST.",
+      "'THOMAS ZACKARY. THEY HAD ME IN HERE TWO DAYS. ONE MORE AND THEY WOULD NOT HAVE NEEDED THEIR RIFLES.\n\nI OWE YOU MY LIFE. I DO NOT LIKE OWING. I WILL RIDE WITH YOU UNTIL THE DEBT IS PAID.'",
+    ],
+  },
+};
+
+// ---- the title, help and game over screens ------------------------------------
+
+export const TITLE = {
+  name: 'THROME',
+  continue: 'CONTINUE',
+  newGame: 'NEW GAME',
+  newGameWarning: 'THIS ERASES THE SAVED GAME',
+};
+
+// The help screen, opened with H. Headings start with a colon; a line with a
+// bar in it is a control and its keys. It must fit on one screen.
+export const HELP = [
+  ':CONTROLS',
+  'MOVE|ARROWS OR WASD',
+  'JUMP|Z, SPACE OR UP',
+  'AIM|MOUSE',
+  'ATTACK|CLICK, X OR SHIFT',
+  'SWAP CHARACTER|ENTER OR TAB',
+  'RELOAD|R',
+  'MUTE|M',
+  'STORY TEXT|CLICK OR JUMP TO GO ON, ESCAPE TO SKIP',
+  ':THE PARTY',
+  'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE.',
+  'JASPER FLIES ON A PIECE OF SCRAP. HOLD ATTACK TO LIFT DEBRIS, RELEASE TO THROW IT. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
+  'JUDAS: HOLD TO AIM. JUMP AT A WALL TO CLING, JUMP AGAIN TO SPRING OFF. BURKE: SQUISHY FOLLOWS THE MOUSE.',
+  ':AREAS',
+  'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE, OR FIND WHO IS INSIDE.',
+  ':THE MAP',
+  'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP',
+  ':',
+  'DEATH IS PERMANENT. LOSE EVERYONE AND IT IS OVER. THE GAME SAVES ON THE MAP.',
+];
+export const HELP_BACK = 'H OR ESCAPE TO GO BACK';
+
+export const GAME_OVER = {
+  title: 'GAME OVER',
+  caption: 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...',
+  prompt: 'PRESS JUMP',
+};
+
+// Under a story page while it is still being typed out.
+export const STORY_PROMPT = 'CLICK OR JUMP';
+
+// ---- in an area -----------------------------------------------------------------
+
+export const AREA = {
+  exit: 'EXIT',
+  down: 'DOWN',                     // over the way down into the next stage
+  help: 'HELP',                     // over someone waiting to be rescued
+  cleared: 'CLEARED',               // under the area's name when it is cleared
+  ruinsBanner: 'RUINS',
+  subwayBanner: 'THE SUBWAY',
+  protomacLeft: (n) => `PROTOMAC LEFT: ${n}`,
+};
+
+// The swap menu.
+export const SWAP = {
+  title: 'SWAP',
+  fallen: (name) => `${name} HAS FALLEN`,
+};
+
+// ---- on the map -------------------------------------------------------------------
+
+export const MAP = {
+  enter: 'PRESS JUMP TO ENTER',
+  visit: 'PRESS JUMP TO VISIT',     // the Village
+  gate: 'PRESS JUMP TO TAKE THE GATE',
+  cleared: 'CLEARED',
+  pickedClean: 'PICKED CLEAN',      // a finished ruin
+  // Lines shown briefly across the map.
+  onTheMap: (place) => `${place} IS ON THE MAP`,
+  villageMoved: 'THE VILLAGE HAS MOVED ON',
+  gateOpen: 'THE GATE IN SAIGON IS OPEN',
+  patrolBroken: 'PATROL BROKEN',
+  ruinPickedClean: 'THE RUIN IS PICKED CLEAN',
+  ruinEmptied: 'NOBODY ELSE IS LEFT IN THE RUIN',
+  flashfire: 'FLASHFIRE',
+  lineClosed: 'NOTHING ON THE MAP LIES THIS WAY YET',
+};
+
+// ---- the Village ------------------------------------------------------------------
+
+export const VILLAGE = {
+  title: 'VILLAGE OF TOLOWAY',
+  ryman: 'ELDER RYMAN',
+  // The menu, and why an entry cannot be used right now.
+  speak: 'SPEAK TO RYMAN',
+  roster: 'PARTY ROSTER',
+  rosterOff: 'NOBODY ELSE HAS JOINED',
+  identify: 'IDENTIFY CRYSTAL',
+  identifyOff: 'NO UNIDENTIFIED CRYSTAL',
+  heal: 'HEAL',
+  healNoCrystal: 'NO BIOMEDICAL CRYSTAL',
+  healNobody: 'NOBODY IS WOUNDED',
+  leave: 'LEAVE',
+  waiting: 'DEBRIEF WITH RYMAN',
+  // What the party holds.
+  unidentified: 'UNIDENTIFIED',
+  biomedical: 'BIOMEDICAL',
+  reanimation: 'REANIMATION',
+  // Ryman identifying crystal.
+  rymanIdentifies: 'LET ME SEE WHAT YOU HAVE BROUGHT.',
+  found: (kind, count) => `${kind}: ${count}`,
+  rymanOnReanimation: "REANIMATION CRYSTAL, RARE INDEED.\n\nIT CAN CALL THE FALLEN BACK INTO SERVICE, THOUGH THEY ARE NEVER QUITE THE SAME...",
+  // What just happened.
+  mended: (name) => `${name} IS MENDED`,
+  rises: (name) => `${name} RISES WITH A TERRIBLE START`,
+  partyLost: 'THE PARTY IS LOST. ANOTHER MUST GO.',
+  // Joining, from a rescue: the last page of it.
+  joinsAfterRescue: (name) => `${name} JOINS THE PARTY.`,
+  waitsAfterRescue: (name) => `${name} IS RECRUITED, AND YOU INSTRUCT THEM TO WAIT AT THE VILLAGE.`,
+};
+
+// The roster screen at the Village.
+export const ROSTER = {
+  partySize: (n, max) => `PARTY ${n} OF ${max}`,
+  inParty: 'IN THE PARTY',
+  atVillage: 'AT THE VILLAGE',
+  fallen: 'FALLEN',
+  hintRaise: 'RAISE WITH REANIMATION CRYSTAL',
+  hintLeave: 'LEAVE AT THE VILLAGE',
+  hintTake: 'TAKE ALONG',
+  back: 'ESC TO GO BACK',
+  cannotRaise: (name) => `${name} CANNOT BE RAISED BY ANY AVAILABLE MEANS.`,
+  lastOne: 'SOMEONE MUST VENTURE FORTH',
+  full: 'THE PARTY IS FULL',
+  stays: (name) => `${name} STAYS AT THE VILLAGE`,
+  joins: (name) => `${name} JOINS THE PARTY`,
+};
