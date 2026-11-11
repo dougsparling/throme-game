@@ -66,6 +66,10 @@ const BEAST_GRAVITY = 0.38;
 // dart at them. One sting each, then they pull back. They are what makes the
 // air unsafe for Jasper.
 const INSECT_W = 6, INSECT_H = 5, INSECT_SPRITE_W = 8, INSECT_SPRITE_H = 7;
+// What the party's attacks can hit reaches this far past the body on every
+// side, so a small weaving target is fair to aim at: 12 by 11. The sting and
+// the walls still use the body.
+const INSECT_HIT_PAD = 3;
 const INSECT_HP = 2;
 const INSECT_SPEED = 1.9, INSECT_DART = 3.6; // Jasper flies at 2.2: he can pull away, slowly
 const INSECT_NOTICE = 170;
@@ -171,12 +175,19 @@ export class World {
     if (r) {
       const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
       this.beasts.push({ ...common, x, y: y - r.h, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, speed, onGround: false, stride: 0 });
-    } else this.beasts.push({ ...common, x, y, w: INSECT_W, h: INSECT_H, hp: INSECT_HP, maxHp: INSECT_HP, phase: Math.random() * 6 });
+    } else this.beasts.push({ ...common, x, y, w: INSECT_W, h: INSECT_H, pad: INSECT_HIT_PAD, hp: INSECT_HP, maxHp: INSECT_HP, phase: Math.random() * 6 });
   }
 
   // Everything the party can hurt.
   targets() {
     return this.beasts.length ? [...this.hunters, ...this.beasts] : this.hunters;
+  }
+
+  // Whether a rectangle overlaps what can be hit of a target: its body, plus
+  // its `pad` if it has one (insects do).
+  hits(t, x, y, w, h) {
+    const p = t.pad || 0;
+    return t.x - p < x + w && t.x + t.w + p > x && t.y - p < y + h && t.y + t.h + p > y;
   }
 
   // ---- queries and effects used by the player's attacks --------------------
@@ -216,7 +227,7 @@ export class World {
       this.spark(d.x + d.w / 2, d.y + d.h / 2, '#ffffff', 4);
     }
     for (const hunter of this.targets()) {
-      if (already.has(hunter) || !overlaps(hunter)) continue;
+      if (already.has(hunter) || !this.hits(hunter, x, y, w, h)) continue;
       already.add(hunter);
       this.damageHunter(hunter, damage, false);
     }
@@ -447,7 +458,7 @@ export class World {
     }
 
     for (const hunter of this.targets()) {
-      if (!inside(hunter)) continue;
+      if (!this.hits(hunter, s.x, s.y, 0, 0)) continue;
       if (s.kind === 'arrow') this.arrowLanded = true; // Michael has to wait before the next
       this.damageHunter(hunter, s.damage, !!s.ignoresArmour, s.kind);
       s.life = 0;
@@ -462,7 +473,7 @@ export class World {
     // Anything thrown hard enough hurts the hunter it lands on.
     if (Math.hypot(d.vx, d.vy) > DEBRIS_HURT_SPEED) {
       for (const hunter of this.targets()) {
-        if (d.x < hunter.x + hunter.w && d.x + d.w > hunter.x && d.y < hunter.y + hunter.h && d.y + d.h > hunter.y) {
+        if (this.hits(hunter, d.x, d.y, d.w, d.h)) {
           this.damageHunter(hunter, d.cover ? COVER_DAMAGE : DEBRIS_DAMAGE, false);
           d.vx *= -0.3;
           d.vy = -2;

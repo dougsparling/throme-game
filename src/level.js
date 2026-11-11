@@ -439,7 +439,7 @@ export function buildSaigonSubway() {
 }
 
 // Generic ruins: optional places off the main path, with no story. A cache of
-// crystal sits near the far end, and animals live in between: bears on the
+// crystal sits toward the far end, well short of the way out, and animals live in between: bears on the
 // ground, insects in the air. Either end is a way out, so the party can turn
 // back. Invented for the game; see docs/progression.md.
 //
@@ -489,11 +489,11 @@ const RUIN_LAYOUTS = [
       k.insects(72, 6, 4);
       k.bear(85);
       k.insects(94, 4, 3);
-      k.cache(98);
+      k.cache(91); // eleven tiles short of the exit, so its crystal cannot be left behind by walking out
     },
   },
 
-  // Shorter: two pits, and the cache at the back of a gutted building with a
+  // Shorter: two pits, and the cache between the last two buildings with a
   // bear in front of it.
   {
     width: 64,
@@ -520,8 +520,8 @@ const RUIN_LAYOUTS = [
       k.insects(19, 6, 3);
       k.bear(30);
       k.insects(45, 6, 4);
-      k.bear(56);
-      k.cache(59);
+      k.bear(48);
+      k.cache(52); // ten tiles short of the exit
     },
   },
 ];

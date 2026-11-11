@@ -10,7 +10,8 @@ import { PLACES, MAP } from './text.js';
 //
 // Throme: blocks of ruin stand in the way, Protomac grav bikes circle them
 // on fixed loops (and break off to chase the Orion if it comes close).
-// The south of the map is the Sodam Desert and Saigon. Cisguard is far to the
+// The south of the map is the Sodam Desert, with the Village's first stop in
+// the west of it and Saigon in the east. Cisguard is far to the
 // north, past two things that lie right across the map:
 //   the burning belt     flashfires that sweep along each row. Crossing is a
 //                        matter of waiting for the gap.
@@ -54,12 +55,15 @@ const LINE_Y = 14;
 const CITIES = [
   { area: 'village', name: PLACES.village, x: 4, y: 67, hub: true },
   { area: 'regan', name: PLACES.regan, x: 10, y: 67, camp: true },
-  { area: 'saigon', name: PLACES.saigon, x: 6, y: 64, gate: true }, // the gate to Molunis, once the story opens it
+  // Saigon is across the desert from where the Village starts, so the way
+  // there passes the first ruins. It holds the gate to Molunis, once the story opens it.
+  { area: 'saigon', name: PLACES.saigon, x: 44, y: 57, gate: true },
   // Generic ruins: optional, and all called the same thing.
   { area: 'ruin1', name: PLACES.ruins, x: 24, y: 51, ruin: true },
-  { area: 'ruin2', name: PLACES.ruins, x: 2, y: 56, ruin: true },
-  { area: 'ruin3', name: PLACES.ruins, x: 33, y: 67, ruin: true },
-  { area: 'ruin4', name: PLACES.ruins, x: 36, y: 34, ruin: true },
+  { area: 'ruin2', name: PLACES.ruins, x: 33, y: 67, ruin: true },
+  { area: 'ruin3', name: PLACES.ruins, x: 2, y: 56, ruin: true },
+  // North of the belt and just short of the line, in sight of the road to Cisguard.
+  { area: 'ruin4', name: PLACES.ruins, x: 28, y: 17, ruin: true },
   // Two more, each with someone to rescue: Malloc, then Thomas.
   { area: 'ruin5', name: PLACES.ruins, x: 12, y: 52, ruin: true },
   { area: 'ruin6', name: PLACES.ruins, x: 40, y: 45, ruin: true },
@@ -112,7 +116,7 @@ const ROADS = [
   [24, 6, 1, 45], // the road north, through the belt to Cisguard
 ];
 
-const START = { x: 6, y: 67 }; // where the Orion begins: on the road south of Saigon
+const START = { x: 6, y: 67 }; // where the Orion begins: between the Village and the Regan camp
 
 const RUBBLE_COUNT = 90;
 
@@ -123,6 +127,10 @@ const CHASE_TICKS = 45;       // how long it keeps after the Orion before giving
 const CHASE_COOLDOWN = 90;    // ticks after giving up before it will chase again
 const BIKE_SIZE = 10;
 const BIKE_SHOVE = 2.6;
+// The light a bike throws ahead of it: a cone from LIGHT_NEAR to LIGHT_FAR
+// pixels in front of its middle, this many pixels to each side at each end.
+// Only for show: what a bike notices is CHASE_TRIGGER.
+const LIGHT_NEAR = 8, LIGHT_FAR = 30, LIGHT_NEAR_HALF = 1, LIGHT_FAR_HALF = 9;
 const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an ambush
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
@@ -603,8 +611,13 @@ export class Overworld {
       // The bio-light on the sand ahead of it.
       const [dx, dy] = DIRS[b.dir];
       ctx.fillStyle = b.state === 'chase' ? 'rgba(255, 110, 80, 0.3)' : 'rgba(232, 255, 208, 0.16)'; // red once it has seen the Orion
-      ctx.fillRect(Math.round(x + dx * 14) - 5, Math.round(y + dy * 14) - 5, 10, 10);
-      ctx.fillRect(Math.round(x + dx * 22) - 7, Math.round(y + dy * 22) - 7, 14, 14);
+      // A cone, narrow at the bike and widening away from it, in 2 pixel steps.
+      for (let d = LIGHT_NEAR; d < LIGHT_FAR; d += 2) {
+        const half = Math.round(LIGHT_NEAR_HALF + (LIGHT_FAR_HALF - LIGHT_NEAR_HALF) * (d - LIGHT_NEAR) / (LIGHT_FAR - LIGHT_NEAR));
+        const cx = Math.round(x + dx * (d + 1)), cy = Math.round(y + dy * (d + 1));
+        if (dx) ctx.fillRect(cx - 1, cy - half, 2, half * 2);
+        else ctx.fillRect(cx - half, cy - 1, half * 2, 2);
+      }
       this.drawTurned(ctx, this.sprites.bike, x, y, b.dir);
     }
 

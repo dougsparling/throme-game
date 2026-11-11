@@ -71,7 +71,7 @@ const NEEDLE_LIFE = 42;       // about a screen's width
 // Michael's arrowhead. It is in world.js once fired; these set its flight.
 const ARROW_SPEED = 1.9;      // slow: there is time to steer it
 const ARROW_TURN = 0.07;      // radians a tick it can turn toward the mouse
-const ARROW_LIFE = 260;
+const ARROW_LIFE = 300;       // ticks: five seconds, then it burns out
 const ARROW_DAMAGE = 8;
 const ARROW_HIT_COOLDOWN = 30; // after it hits something, so it cannot be spammed point blank
 

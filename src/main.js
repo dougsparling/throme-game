@@ -530,8 +530,16 @@ async function start() {
   let tick = 0;
   let cameraX = 0;
 
-  const cameraTarget = () =>
-    Math.max(0, Math.min(level.pixelWidth - VIEW_W, player.x + player.w / 2 - VIEW_W / 2 + player.facing * 16));
+  // The camera sits a little ahead of whoever is on screen, and leans toward
+  // the mouse: CAMERA_LEAN of the mouse's distance from the middle of the
+  // screen, so with the mouse at an edge there is that much more to see (and
+  // aim at) on that side. It goes by where the mouse is on the screen, not in
+  // the level, so the lean does not feed itself.
+  const CAMERA_LEAN = 0.5;
+  const cameraTarget = () => {
+    const lean = mouse.seen ? (Math.max(0, Math.min(VIEW_W, mouse.x)) - VIEW_W / 2) * CAMERA_LEAN : 0;
+    return Math.max(0, Math.min(level.pixelWidth - VIEW_W, player.x + player.w / 2 - VIEW_W / 2 + player.facing * 16 + lean));
+  };
 
   // Each mode has its theme. Off the levels it is the world's: Throme's
   // overworld theme, or Molunis's. A level plays its own `music` if it has
@@ -588,7 +596,7 @@ async function start() {
     for (const saved of data.cities) {
       const c = overworld.cityFor(saved.area);
       if (!c) continue;
-      overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves
+      if (c.hub) overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves; nothing else does
       if (saved.cleared) overworld.markCleared(c);
       if (saved.revealed) overworld.reveal(saved.area);
     }
@@ -692,7 +700,7 @@ async function start() {
       { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
       { label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw ? '' : VILLAGE.identifyOff },
       {
-        label: VILLAGE.heal, run: heal,
+        label: VILLAGE.heal, run: openHeal,
         off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
       },
     ];
@@ -718,6 +726,7 @@ async function start() {
     villageChoice = 0;
     villageNote = '';
     rosterOpen = false;
+    healOpen = false;
     setMode('village');
   }
 
@@ -771,9 +780,20 @@ async function start() {
     showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
   }
 
-  // One biomedical crystal, on whoever needs it most.
-  function heal() {
-    const c = mostWounded();
+  // Healing: a list of the living, in roster order. Picking someone spends
+  // one biomedical crystal on them. It opens on whoever is missing the most.
+  let healOpen = false, healChoice = 0;
+  const healList = () => rosterList().filter((c) => !fallen.has(c));
+
+  function openHeal() {
+    healOpen = true;
+    healChoice = Math.max(0, healList().indexOf(mostWounded()));
+    villageNote = '';
+  }
+
+  function heal(c) {
+    if (!crystal.biomedical) { villageNote = VILLAGE.healNoCrystal; return; }
+    if (healthOf(c) >= c.maxHealth) { villageNote = VILLAGE.healWhole(c.name); return; }
     crystal.biomedical--;
     player.health[c.id] = Math.min(c.maxHealth, healthOf(c) + BIOMEDICAL_HEAL);
     sfx.play('heal');
@@ -1025,6 +1045,16 @@ async function start() {
       return;
     }
 
+    if (mode === 'village' && healOpen) {
+      const list = healList(), n = list.length;
+      if (pressed.up) healChoice = (healChoice + n - 1) % n;
+      if (pressed.down) healChoice = (healChoice + 1) % n;
+      if (pressed.cancel) { healOpen = false; villageNote = ''; }
+      else if (pressed.jump || pressed.attack || pressed.menu) heal(list[healChoice]);
+      input.jumpPressed = false;
+      return;
+    }
+
     if (mode === 'village') {
       const items = villageMenu(), n = items.length;
       villageChoice = Math.min(villageChoice, n - 1);
@@ -1116,7 +1146,7 @@ async function start() {
       return;
     }
     input.jumpPressed = false;
-    // Ease toward a point slightly ahead of him; snap after a big jump in position.
+    // Ease toward the camera's target; snap after a big jump in position.
     const target = cameraTarget();
     cameraX = Math.abs(player.x - before) > 32 ? target : cameraX + (target - cameraX) * 0.12;
     tick++;
@@ -1432,6 +1462,7 @@ async function start() {
     if (atConcourse()) drawConcourse(); else drawConvoy();
 
     if (rosterOpen) { renderRoster(); return; }
+    if (healOpen) { renderHeal(); return; }
 
     if (atConcourse()) {
       drawPortrait(hauler, 20, 104);
@@ -1513,6 +1544,25 @@ async function start() {
       drawText(ctx, c.name, 40, y, '#d8ffe0');
       drawHealth(c, 76, y);
     }
+  }
+
+  // The living and their health, to pick who a biomedical crystal goes to.
+  // The one under the cursor is shown large on the left.
+  function renderHeal() {
+    const list = healList();
+    drawPortrait(sprites[list[healChoice].id], 20, 104);
+    drawCentred(ctx, `${VILLAGE.biomedical} ${crystal.biomedical}`, 44, 152, crystal.biomedical ? '#7ab890' : '#3a5a4c');
+    for (const [i, c] of list.entries()) {
+      const y = 104 + i * 10, chosen = i === healChoice;
+      drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : party.includes(c) ? '#d8ffe0' : '#7ab890');
+      drawHealth(c, 132, y);
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(84, y + 2, 3, 1);
+      }
+    }
+    drawCentred(ctx, villageNote || VILLAGE.healHint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
+    drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
   }
 
   function drawHealth(c, x, y) {

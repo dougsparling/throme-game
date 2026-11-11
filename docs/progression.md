@@ -40,19 +40,20 @@ After row 8 the plot doc has no more story, so neither does this.
 
 ## The Throme map
 
-Rough layout. Saigon is close to the start (the notes put it "ten clicks" from the Village). Cisguard is far to the north (a three-week trip in the log).
+Rough layout. Saigon is across the Sodam Desert from where the Village starts, on the east side of the map, so the drive there passes the first three ruins (Doug's call; the notes put Saigon "ten clicks" from the Village). Cisguard is far to the north (a three-week trip in the log). One ruin sits north of the belt and just short of the line, in sight of the road to Cisguard.
 
 ```
             CISGUARD
      - - Orion shut-down line - -
+                 ruins
      ~~~~~~ burning belt ~~~~~~~
 
-   ruins          Village (rows 3, 5)
-                                      ruins
-                          SAIGON
-     Village (start)
-               REGAN CAMP
-   ruins     Sodam Desert
+            Village (row 3)        ruins   Village (row 5)
+        ruins       ruins
+   ruins                                   SAIGON
+
+   Village (start)  REGAN CAMP      ruins
+               Sodam Desert
 ```
 
 What is on it:
@@ -135,12 +136,12 @@ Invented for the game: crystal as a countable pickup, the biomedical and reanima
 |---|---|
 | Chance a hunter carries a piece | 3 in 10 |
 | Chance a piece turns out to be reanimation | 12 in 100; the rest are biomedical |
-| Health one biomedical crystal restores | 6, to whoever is missing the most |
+| Health one biomedical crystal restores | 6, to whoever the player picks |
 | Health on being raised | Half, rounded up |
 
 - A dropped piece has to be touched to be picked up. One left behind when the party leaves the area is lost, and so is one that falls down a pit.
 - Ryman identifies everything the party holds at once.
-- Healing spends one crystal a press and picks the most wounded character itself. There is no choosing who.
+- Healing opens a list of everyone living, in the party or waiting at the Village, with their health. Picking someone spends one crystal on them. The list opens on whoever is missing the most, and stays open so several can be spent in a row.
 - All of the numbers are guesses to tune by playing.
 
 ### Settled
@@ -175,11 +176,11 @@ Optional places off the main path. No story, no name: a ruin to go into for crys
 
 ## Molunis
 
-**Built:** the map, 40 by 40, with the concourse, its parking tracks (two dead haulers and the empty track), the derelict lot, the rails and the rusted box, the building to the east, and invented domes, growth, scaffolds and wrecks. Fire along the north edge and storm along the south are the map's walls. The party's hauler crosses it at 16 ticks a tile. The gate goes both ways from the concourse and from Saigon; the hauler waits wherever it was left. Not built: any area on it, anything that moves on it, quarter gravity, and the heat. Its music is composed (below).
+**Built:** the map, 40 by 40, with the concourse, its parking tracks (two dead haulers and the empty track), the derelict lot, the rails and the rusted box, the building to the east, and invented domes, metal scaffolds and wrecks. Hauler tracks run out from the parking tracks to every dome, scaffold and building (invented; the map lays them itself, branching off a shared trunk). Nothing grows anywhere on it: the map is meant to be lifeless (Doug's call). Fire along the north edge and storm along the south are the map's walls. The party's hauler crosses it at 16 ticks a tile. The gate goes both ways from the concourse and from Saigon; the hauler waits wherever it was left. Not built: any area on it, anything that moves on it, quarter gravity, and the heat. Its music is composed (below).
 
 A second overworld, on another planet. The party arrives through the gate without the Orion and crosses the map in one of the grav haulers parked in the concourse. The chapter 3 notes describe them: long-distance haulers bearing the Dyson insignia, no cockpit, each with an intelligence that has long since malfunctioned.
 
-- **Look:** red sand under a sky of constant flashes, with fires to the north and endless storm to the south (chapter 4 notes).
+- **Look:** lifeless. Red sand, metal structures and domes, and nothing that hints at vegetation, under a sky of constant flashes, with fires to the north and endless storm to the south (chapter 4 notes).
 - **Places on it**, all from the notes: the concourse where the gate is, the Forge inside it, the hatch down to the maintenance tunnels, the wreck of the Returner ship burning in the distance, the rails running to the horizon.
 - **Rules that differ:** quarter gravity on the surface, so jumps go three times as far (chapter 4 notes). The air outside is too hot to breathe; the notes have it draining fatigue and burning slowly.
 - **What moves on it:** security drones before Genesis dies, Returner marines after.

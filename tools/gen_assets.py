@@ -1693,8 +1693,8 @@ def overworld_sheet():
 
 # --------------------------------------------------------------------------
 # Molunis from above. 16x16 tiles. Order is part of the contract with
-# src/molunis.js (tile id = column + 1). Red sand, white stone, rust; the
-# growth round the domes is a dull, hardy green. Never named as Mars.
+# src/molunis.js (tile id = column + 1). Red sand, white stone, metal and
+# rust, and nothing growing anywhere. Never named as Mars.
 # --------------------------------------------------------------------------
 
 def mo_sand(rng):
@@ -1723,16 +1723,6 @@ def mo_dust(rng):
     return t
 
 
-def mo_growth(rng):
-    """Red sand with tufts of something hardy growing in it."""
-    t = mo_sand(rng)
-    for _ in range(7):
-        x, y = rng.randrange(1, 14), rng.randrange(1, 14)
-        t.rect(x, y, 2, 2, rgb("4a5a2e"))
-        t.set(x, y, rgb("6a7a3a"))
-    return t
-
-
 def mo_rail(rng):
     """The pair of damaged rails running east, on their sleepers."""
     t = mo_sand(rng)
@@ -1745,16 +1735,50 @@ def mo_rail(rng):
     return t
 
 
-def mo_track(rng):
-    """A parking track: a pale slab with a guide channel down the middle."""
-    t = Image(16, 16, rgb("8a8478"))
-    t.rect(0, 0, 1, 16, rgb("b8b0a0"))
-    t.rect(15, 0, 1, 16, rgb("5a564e"))
-    t.rect(6, 0, 4, 16, rgb("4a463e"))
-    t.rect(7, 0, 2, 16, rgb("2a2622"))
-    for _ in range(5):
-        t.set(rng.randrange(1, 15), rng.randrange(16), rgb("9a5a3a"))  # blown sand
+def mo_track(rng, mask=5):
+    """A piece of hauler track: a pale slab with a guide channel down the
+    middle. `mask` says which sides it runs out to: 1 north, 2 east, 4 south,
+    8 west, added together (5 is a straight north-south run)."""
+    t = mo_sand(rng)
+    arms = {1: (0, -1), 2: (1, 0), 4: (0, 1), 8: (-1, 0)}
+
+    def cells(lo, hi):
+        """The centre square from lo to hi, and the same width out each arm."""
+        on = set((x, y) for x in range(lo, hi + 1) for y in range(lo, hi + 1))
+        for bit, (dx, dy) in arms.items():
+            if not mask & bit:
+                continue
+            for a in range(lo, hi + 1):
+                for d in range(16):
+                    x, y = (a, d) if dx == 0 else (d, a)
+                    if (dy < 0 and y < lo) or (dy > 0 and y > hi) or (dx < 0 and x < lo) or (dx > 0 and x > hi):
+                        on.add((x, y))
+        return on
+
+    slab = cells(3, 12)
+    # Off the tile counts as slab where an arm runs out, so edges only show at the sides.
+    def is_slab(x, y):
+        return (x, y) in slab or ((x < 0 or x > 15 or y < 0 or y > 15) and (min(max(x, 0), 15), min(max(y, 0), 15)) in slab)
+    for x, y in slab:
+        colour = rgb("8a8478")
+        if not is_slab(x - 1, y) or not is_slab(x, y - 1):
+            colour = rgb("b8b0a0")
+        elif not is_slab(x + 1, y) or not is_slab(x, y + 1):
+            colour = rgb("5a564e")
+        t.set(x, y, colour)
+    for x, y in cells(6, 9):
+        t.set(x, y, rgb("4a463e"))
+    for x, y in cells(7, 8):
+        t.set(x, y, rgb("2a2622"))
+    for _ in range(4):
+        x, y = rng.randrange(16), rng.randrange(16)
+        if (x, y) in slab:
+            t.set(x, y, rgb("9a5a3a"))  # blown sand
     return t
+
+
+def mo_track_piece(mask):
+    return lambda rng: mo_track(rng, mask)
 
 
 def mo_lot(rng):
@@ -1808,14 +1832,15 @@ def mo_dome_small(rng):
 
 
 def mo_scaffold(rng):
-    """Scaffolding from above: a lattice of rusted poles and planks."""
+    """Scaffolding from above: a lattice of rusted poles under steel decking.
+    All metal: nothing here is wood."""
     t = mo_sand(rng)
-    pole, plank = rgb("8a5a3a"), rgb("a8986a")
+    pole, plank = rgb("7a4a34"), rgb("8a8c92")
     for x in (1, 7, 13):
         t.rect(x, 0, 2, 16, pole)
     for y in (2, 9):
         t.rect(0, y, 16, 3, plank)
-        t.rect(0, y + 2, 16, 1, rgb("6a5a3a"))
+        t.rect(0, y + 2, 16, 1, rgb("54565e"))
     for i in range(16):
         t.set(i, i, rgb("5a3a26"))                     # bracing
     return t
@@ -1962,11 +1987,13 @@ def mo_storm_a(rng): return mo_storm(rng, 0)
 def mo_storm_b(rng): return mo_storm(rng, 1)
 
 
-MO_TILES = [mo_sand, mo_sand_b, mo_dust, mo_growth, mo_rail, mo_track, mo_lot,
+MO_TILES = [mo_sand, mo_sand_b, mo_dust, mo_rail, mo_lot,
             mo_dome_tl, mo_dome_tr, mo_dome_bl, mo_dome_br, mo_dome_small, mo_scaffold,
             mo_wreck_a, mo_wreck_b, mo_hauler_dead,
             mo_roof_n, mo_roof, mo_roof_s, mo_pillbox, mo_window, mo_door,
             mo_box, mo_hut, mo_rock, mo_fire_a, mo_fire_b, mo_storm_a, mo_storm_b]
+# Then the fifteen pieces of hauler track, by which sides each runs out to.
+MO_TILES += [mo_track_piece(mask) for mask in range(1, 16)]
 
 
 def molunis_sheet():

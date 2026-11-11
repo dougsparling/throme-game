@@ -4,9 +4,10 @@ import { PLACES } from './text.js';
 // Molunis: the second overworld, beyond the gate in Saigon. The party
 // crosses it in a hauler, slower than the Orion.
 //
-// Never said in the game, but it is a partially terraformed Mars: red sand,
-// patches of hardy growth round abandoned domes, scaffolds of building
-// work that stopped, derelict vehicles.
+// Never said in the game, but it is a Mars somebody started to settle and
+// gave up on: red sand, abandoned domes, metal scaffolds of building work
+// that stopped, derelict vehicles, and hauler tracks running out from the
+// concourse to all of it. Nothing grows here, and nothing hints that it could.
 //
 // From the campaign (chapters 3 and 4): the party arrives at the Molunis
 // Saigon Concourse, an elongated dome of white stone with a sweeping window
@@ -17,7 +18,8 @@ import { PLACES } from './text.js';
 // damaged rails running east as far as the eye can see with a large rusted
 // box at their base, a small building to the east, fires on the northern
 // horizon and an endless storm to the south. Invented: the rest of the map
-// (domes, scaffolds, growth, scattered wrecks) and where everything sits.
+// (domes, scaffolds, scattered wrecks, the tracks beyond the parking tracks)
+// and where everything sits.
 //
 // The concourse is the only place on the map so far. It is Molunis's hub
 // (as the Village is Throme's): its menu has the roster and the gate back
@@ -27,12 +29,19 @@ import { PLACES } from './text.js';
 // tools/gen_assets.py (id = column + 1).
 
 export const M = {
-  SAND: 1, SAND_B: 2, DUST: 3, GROWTH: 4, RAIL: 5, TRACK: 6, LOT: 7,
-  DOME_TL: 8, DOME_TR: 9, DOME_BL: 10, DOME_BR: 11, DOME_SMALL: 12, SCAFFOLD: 13,
-  WRECK_A: 14, WRECK_B: 15, HAULER_DEAD: 16,
-  ROOF_N: 17, ROOF: 18, ROOF_S: 19, PILLBOX: 20, WINDOW: 21, DOOR: 22,
-  BOX: 23, HUT: 24, ROCK: 25, FIRE_A: 26, FIRE_B: 27, STORM_A: 28, STORM_B: 29,
+  SAND: 1, SAND_B: 2, DUST: 3, RAIL: 4, LOT: 5,
+  DOME_TL: 6, DOME_TR: 7, DOME_BL: 8, DOME_BR: 9, DOME_SMALL: 10, SCAFFOLD: 11,
+  WRECK_A: 12, WRECK_B: 13, HAULER_DEAD: 14,
+  ROOF_N: 15, ROOF: 16, ROOF_S: 17, PILLBOX: 18, WINDOW: 19, DOOR: 20,
+  BOX: 21, HUT: 22, ROCK: 23, FIRE_A: 24, FIRE_B: 25, STORM_A: 26, STORM_B: 27,
+  // Hauler track: fifteen pieces, one for each set of sides a piece runs out
+  // to. The tile is TRACK + mask, where the mask adds up NORTH, EAST, SOUTH
+  // and WEST below.
+  TRACK: 27,
 };
+const NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8;
+const TRACK_DIRS = [[0, -1, NORTH, SOUTH], [1, 0, EAST, WEST], [0, 1, SOUTH, NORTH], [-1, 0, WEST, EAST]]; // dx, dy, the side, the side opposite
+const isTrack = (id) => id > M.TRACK && id <= M.TRACK + 15;
 
 const SOLID = new Set([
   M.DOME_TL, M.DOME_TR, M.DOME_BL, M.DOME_BR, M.DOME_SMALL, M.SCAFFOLD,
@@ -58,6 +67,13 @@ const CITIES = [
 const TRACKS = [3, 5, 7, 9];
 const DEAD_HAULERS = [3, 7];   // 5 is the empty track from the notes
 const TRACK_ROWS = [24, 28];   // first and last row
+// Past the parking tracks, track runs out to every dome, scaffold and
+// building on the map (invented). What steers a new stretch: a tile of sand
+// costs 10, a tile of track already laid costs TRACK_REUSE (so stretches
+// share a trunk and branch off it), a corner costs TRACK_TURN (so they run
+// straight where they can), and a tile beside other track costs
+// TRACK_BESIDE more (so two stretches do not run side by side).
+const TRACK_REUSE = 3, TRACK_TURN = 40, TRACK_BESIDE = 30;
 const START = { x: 9, y: 24 };
 
 // The derelict parking lot north of the concourse: [x, y, w, h], and its wrecks.
@@ -111,10 +127,23 @@ function buildMolunis(map) {
   keep(cx, cy, cw + 1, ch);
 
   // The parking tracks and the haulers on them.
+  // `links` is which sides each tile of track runs out to; the tiles are
+  // set from it once all of the track is laid.
+  const links = new Map();
+  const link = (x, y, side) => links.set(key(x, y), (links.get(key(x, y)) || 0) | side);
   for (const x of TRACKS) {
-    for (let y = TRACK_ROWS[0]; y <= TRACK_ROWS[1]; y++) map.set(x, y, M.TRACK);
-    if (DEAD_HAULERS.includes(x)) map.set(x, TRACK_ROWS[0] + 1, M.HAULER_DEAD);
+    for (let y = TRACK_ROWS[0]; y <= TRACK_ROWS[1]; y++) {
+      if (y > TRACK_ROWS[0]) link(x, y, NORTH);
+      link(x, y, SOUTH);
+    }
     keep(x, TRACK_ROWS[0], 1, TRACK_ROWS[1] - TRACK_ROWS[0] + 1);
+  }
+  // A cross track joins their south ends.
+  const crossY = TRACK_ROWS[1] + 1;
+  for (let x = TRACKS[0]; x <= TRACKS[TRACKS.length - 1]; x++) {
+    if (x > TRACKS[0]) link(x, crossY, WEST);
+    if (x < TRACKS[TRACKS.length - 1]) link(x, crossY, EAST);
+    if (TRACKS.includes(x)) link(x, crossY, NORTH);
   }
 
   // The derelict lot.
@@ -130,11 +159,7 @@ function buildMolunis(map) {
   keep(BOX.x, BOX.y);
   keep(HUT.x, HUT.y);
 
-  // Domes, with growth round them where somebody once tended it.
   for (const [x, y] of DOMES) {
-    for (let j = -2; j <= 3; j++) for (let i = -2; i <= 3; i++) {
-      if (rand() < 0.55 && map.get(x + i, y + j) !== M.RAIL && !SOLID.has(map.get(x + i, y + j))) map.set(x + i, y + j, M.GROWTH);
-    }
     map.set(x, y, M.DOME_TL); map.set(x + 1, y, M.DOME_TR);
     map.set(x, y + 1, M.DOME_BL); map.set(x + 1, y + 1, M.DOME_BR);
     keep(x, y, 2, 2);
@@ -150,16 +175,92 @@ function buildMolunis(map) {
   keep(START.x, START.y);
   keep(DOOR.x, DOOR.y);
 
+  // Track out to everything, nearest first, so that the far stretches branch
+  // off the near ones. Each is [x, y, w, h] of what it runs to.
+  const ends = [
+    ...DOMES.map(([x, y]) => [x, y, 2, 2]), ...SMALL_DOMES.map(([x, y]) => [x, y, 1, 1]),
+    ...SCAFFOLDS, [HUT.x, HUT.y, 1, 1],
+  ];
+  const far = ([x, y]) => Math.abs(x - START.x) + Math.abs(y - crossY);
+  ends.sort((a, b) => far(a) - far(b));
+  for (const end of ends) layTrack(map, links, end);
+  for (const [k, mask] of links) map.set(k % W, Math.floor(k / W), M.TRACK + mask);
+  for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.HAULER_DEAD);
+
   // Rocks. One only goes where all eight tiles round it are open, so rocks
   // can never close off a path.
   for (let placed = 0, tries = 0; placed < ROCK_COUNT && tries < 4000; tries++) {
     const x = Math.floor(rand() * W), y = Math.floor(rand() * H);
-    if (reserved.has(key(x, y))) continue;
+    if (reserved.has(key(x, y)) || isTrack(map.get(x, y))) continue;
     let open = true;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (SOLID.has(map.get(x + i, y + j)) || map.get(x + i, y + j) === 0) open = false;
     if (!open) continue;
     map.set(x, y, M.ROCK);
     placed++;
+  }
+}
+
+// Lay the cheapest stretch of track from the track already laid to the
+// structure at `end` ([x, y, w, h]), and run its last tile into the
+// structure. It goes over open ground only, never along the rails (it may
+// cross them, and the rails stay on top), and not through the lot or the
+// concourse door.
+function layTrack(map, links, [ex, ey, ew, eh]) {
+  const key = (x, y) => y * W + x;
+  const blocked = (x, y) => {
+    const id = map.get(x, y);
+    return id === 0 || SOLID.has(id) || id === M.LOT || (x === DOOR.x && y === DOOR.y);
+  };
+  // The side of the structure a tile is against, or 0.
+  const against = (x, y) => {
+    for (const [dx, dy, side] of TRACK_DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= ex && nx < ex + ew && ny >= ey && ny < ey + eh) return side;
+    }
+    return 0;
+  };
+
+  // The search is over a tile and the way the track is heading into it
+  // (0-3, or 4 where it starts from track already laid).
+  const state = (x, y, d) => key(x, y) * 5 + d;
+  const cost = new Map(), from = new Map(), open = [];
+  for (const k of links.keys()) { cost.set(k * 5 + 4, 0); open.push(k * 5 + 4); }
+  let found = null;
+  while (open.length) {
+    let best = 0;
+    for (let i = 1; i < open.length; i++) if (cost.get(open[i]) < cost.get(open[best])) best = i;
+    const s = open.splice(best, 1)[0];
+    const d = s % 5, k = (s - d) / 5, x = k % W, y = Math.floor(k / W);
+    if (against(x, y) && map.get(x, y) !== M.RAIL) { found = s; break; }
+    for (const [nd, [dx, dy]] of TRACK_DIRS.entries()) {
+      const nx = x + dx, ny = y + dy;
+      if (blocked(nx, ny)) continue;
+      const onRail = map.get(x, y) === M.RAIL;
+      if (onRail && nd !== d) continue;                       // straight across the rails
+      if (map.get(nx, ny) === M.RAIL && dx !== 0) continue;   // never along them
+      let step = (links.has(key(nx, ny)) ? TRACK_REUSE : 10) + (d !== 4 && nd !== d ? TRACK_TURN : 0);
+      // New track keeps off the side of track already there.
+      if (!links.has(key(nx, ny))) {
+        for (const [ax, ay] of TRACK_DIRS) {
+          if ((nx + ax !== x || ny + ay !== y) && links.has(key(nx + ax, ny + ay))) step += TRACK_BESIDE;
+        }
+      }
+      const ns = state(nx, ny, nd), c = cost.get(s) + step;
+      if (cost.has(ns) && cost.get(ns) <= c) continue;
+      if (!cost.has(ns)) open.push(ns);
+      cost.set(ns, c);
+      from.set(ns, s);
+    }
+  }
+  if (found === null) return; // walled in: it goes without
+
+  const link = (k, side) => { if (map.get(k % W, Math.floor(k / W)) !== M.RAIL) links.set(k, (links.get(k) || 0) | side); };
+  const tile = (s) => (s - s % 5) / 5;
+  link(tile(found), against(tile(found) % W, Math.floor(tile(found) / W)));
+  for (let s = found; from.has(s); s = from.get(s)) {
+    const [, , side, opposite] = TRACK_DIRS[s % 5];
+    link(tile(s), opposite);
+    link(tile(from.get(s)), side);
   }
 }
 
