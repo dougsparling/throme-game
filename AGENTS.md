@@ -8,11 +8,11 @@ A side-scrolling action game based on Throme, a tabletop campaign Doug ran in 20
 - **Structure:** side-scrolling areas tied together by a top-down overworld map. The party crosses the overworld in a grav vehicle and enters areas from it.
 - **The map:** 48 by 72 tiles. The south is the Sodam Desert and Saigon. Cisguard is far to the north, past the burning belt and the shut-down line, which both run the whole width of the map.
 - **The burning belt:** six rows of flashfire. Fire travels along each row, alternate rows in opposite directions, and a tile's cracks glow before it lights. A flashfire that catches the Orion throws it back to where it entered the belt and takes one health from every living character, but never the last point. Going one row at a time and waiting for the gap always gets across.
-- **The shut-down line:** a few tiles north of the belt the Scapers switch the Orion off. The party walks the road north (a level with bears and insects), which leads straight into Cisguard. Clearing Cisguard frees the Orion, which is then waiting there, and the line is gone. Before Cisguard is on the map the Orion will not cross the line at all.
+- **The shut-down line:** a few tiles north of the belt the Scapers switch the Orion off. The party walks the road north (a dirt road lit red by flashfires on the horizon, with bears, insects, and a crystal cache in an abandoned gas station), which leads straight into Cisguard. Clearing Cisguard frees the Orion, which is then waiting there, and the line is gone. Before Cisguard is on the map the Orion will not cross the line at all.
 - **Party:** four playable characters, swappable at any time, each with their own health bar. One is on screen at a time.
 - **Death is permanent.** A character who runs out of health or falls down a pit leaves the roster, and the player picks a survivor to carry on. When nobody is left the game ends. The one way back is a reanimation crystal at the Village.
 - **Crystal:** the loot and the healing. About three hunters in ten carry a piece and drop it when they die; touching it picks it up. It is unidentified until Ryman looks at it at the Village, where it turns out to be biomedical (heals 6 health) or, rarely, reanimation (raises a fallen character at half health). The party holds it in common and can only use it at the Village. Thomas sees who is carrying it: they glow faintly blue while he is on screen. Away from the Village the only healing is Malloc's, one health for each enemy his needles kill.
-- **Flow:** the game opens with pages of story text, then drops the party straight into the first area, the Regan camp. After that it plays from the overworld. A story track decides which places are on the map and where the party is sent next. An objective is either an area to clear or a report to Ryman at the Village; reaching it shows the next pages and reveals the next place. Walking past the far end of an area clears it, except the Regan camp, which is only cleared once every hunter in it is dead. The track currently runs the Regan camp, Ryman, Saigon, Ryman, Cisguard, Ryman, then stops.
+- **Flow:** the game opens with pages of story text, then drops the party straight into the first area, the Regan camp. After that it plays from the overworld. A story track decides which places are on the map and where the party is sent next. An objective is either an area to clear or a report to Ryman at the Village; reaching it shows the next pages and reveals the next place. Walking past the far end of an area clears it (Saigon's far end is the end of its second stage, the subway), except the Regan camp, which is only cleared once every hunter in it is dead. The track currently runs the Regan camp, Ryman, Saigon, Ryman, Cisguard, Ryman, then stops.
 - **The Village:** the hub. A place on the map that the story moves between chapters (it is a convoy). Visiting it opens a menu: speak to Ryman (he gives the briefings), have him identify crystal, heal, and raise the fallen.
 - **Saving:** automatic, one slot, in the browser's localStorage. The game saves whenever the party is on the map, when a story beat starts, and when a character dies. Loading always puts the party on the map; areas are not saved part-way. Losing all four characters erases the save. With a save present the game opens on a continue / new game screen. Bump `VERSION` in `src/save.js` when the shape of a save changes.
 - **Ruins:** optional places on the map with no story. Each holds a cache of three to five unidentified crystal near its far end, and animals in between: bears on the ground and insects in the air. Either end is a way out. Opening the cache and leaving finishes the ruin for good; leaving without it leaves the ruin open, and its animals come back.
@@ -29,7 +29,7 @@ A side-scrolling action game based on Throme, a tabletop campaign Doug ran in 20
 - The party belongs to the **Toloway** tribe, who live in a convoy of hovering grav vehicles called The Village.
 - Hazards include flashfires, radiation zones (Eddies), time distortions (Splits), and failing weather machines (Shapers).
 - Factions: Protomac (camouflaged riflemen and shamans), Epsilon (red-robed crystal users), Scapers (dreamers defended by silver crystal robots), Xanfir (hulking suited warriors), Returners (black-armored marines from off-world).
-- Creatures: spitbeasts (acid-spitting pack cats), seekshells (burrowing explosive drones), Lurkers (shadow forms in the Scape, the virtual world). The two in the game so far, a fast mutated bear and flying insects, are invented.
+- Creatures: spitbeasts (acid-spitting pack cats), seekshells (burrowing explosive drones), Lurkers (shadow forms in the Scape, the virtual world). The three in the game so far, a fast mutated bear, flying insects and giant rats in the Saigon subway, are invented.
 
 ## Source material
 
@@ -61,11 +61,11 @@ One `.gcs` file embeds a large base64 portrait. Parse the XML and skip the `port
 ES modules do not load from `file://`, so serve the folder:
 
 ```sh
-python3 -m http.server 8765 --bind 127.0.0.1
+python3 tools/serve.py
 # then open http://127.0.0.1:8765/
 ```
 
-That server sends no cache headers, so a browser can keep running old modules after a plain reload. Hard-reload after changing code.
+It tells the browser never to cache, so a plain reload always runs the current code. Do not use `python3 -m http.server` instead: it sends no cache headers, and the browser can then run a mix of new and old modules after a change (a new `level.js` with an old `world.js` once turned the subway rats into insects stuck in the floor).
 
 ### Layout
 
@@ -79,11 +79,12 @@ That server sends no cache headers, so a browser can keep running old modules af
 | `src/overworld.js` | The top-down map: ruin blocks, bike loops, cities, the Village, the Orion, the burning belt and the shut-down line. The layout tables and the flashfire timing are at the top. |
 | `src/characters.js` | The party of four: sprite sheet, movement numbers, and which attack each has |
 | `src/player.js` | Physics, animation and attacks for whoever is on screen, including swapping in place. Tuning constants are at the top. |
-| `src/world.js` | Everything else in a level: loose debris and barricades, Protomac hunters, the bear and the insects, shots in flight, sparks, dropped crystal, crystal caches. Enemy tuning constants are at the top. |
+| `src/world.js` | Everything else in a level: loose debris and barricades, Protomac hunters, the bear, the rats and the insects, shots in flight, sparks, dropped crystal, crystal caches. Enemy tuning constants are at the top. |
 | `src/menu.js` | The paused swap menu, a four-square of portraits cropped from the idle frames. Also the forced pick after a death. |
 | `src/music.js` | The synth, the scores for both themes, and the `Music` player. `renderTheme` renders a theme offline for checking levels. |
 | `src/font.js` | 3x5 pixel font. Use this for all in-game text; canvas text is anti-aliased and looks wrong. |
 | `tools/gen_assets.py` | Generates every PNG in `assets/` |
+| `tools/serve.py` | Local web server with caching turned off |
 | `assets/` | Generated sprite sheets and tilesets. Do not edit by hand. `tiles_saigon.png` holds every area's tiles, the Regan camp's included, despite the name. |
 | `docs/` | Design docs: [plot](docs/plot.md), [progression](docs/progression.md) (how the map carries the plot; the build plan), [roster](docs/roster.md), [areas](docs/areas.md) |
 
@@ -100,7 +101,7 @@ python3 tools/gen_assets.py --preview out.png   # also write an 8x contact sheet
 - Each character sheet has 12 frames: idle, four walk, airborne, then the same six with the attack arm out. Jasper has a 13th for riding the plate.
 - Characters share leg and arm animation. A new character is a palette, a head grid, and a torso grid passed to the `Character` class, plus optional extras drawn behind or in front (Atlas's sword, Thomas's coat tails).
 - People who are not playable have sheets too, built the same way: Ryman (`ryman.png`) and the old Regan woman (`woman.png`). The game crops the idle frame for a portrait, and draws it whole where they stand in a level.
-- The bear and the insect are drawn from shapes with an automatic outline, not from grids. Two frames each.
+- The bear, the rat and the insect are drawn from shapes with an automatic outline, not from grids. Two frames each.
 - Besides the character sheets there are small single sprites: the scrap plate, debris, the barricade, the prone hunter, and the Orion and a Protomac bike seen from above. The last two are drawn nose-up and rotated by the game.
 - The game only reads the PNGs. Hand-drawn art can replace a generated sheet later, as long as the frame layout matches.
 - Look at the preview after changing a sprite. A grid that reads fine as text can still look wrong as pixels.

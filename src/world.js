@@ -1,7 +1,7 @@
 import { TILE } from './level.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
-// Protomac hunters, the animals of the ruins, shots in flight, sparks, what
+// Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
 // Malloc drains, dropped crystal, and crystal caches.
 // Units are pixels and 60 Hz ticks.
 
@@ -26,19 +26,39 @@ const HUNTER_LEAD = 1;         // how much of the target's movement a hunter all
 
 const CRYSTAL_W = 6, CRYSTAL_H = 5;
 
-// Animals of the ruins. Invented for the game.
+// Animals. All invented for the game.
 //
-// The bear is fast on the ground: it charges whoever it notices, hops low
-// obstacles, will not run into a pit, and leaps at anyone hanging in the air
-// above it. After landing a hit it backs off for a moment.
-const BEAR_W = 26, BEAR_H = 16, BEAR_SPRITE_W = 30, BEAR_SPRITE_H = 20;
-const BEAR_HP = 28;
-const BEAR_SPEED = 3.1;        // faster than anyone walks, or than Jasper flies
-const BEAR_ACCEL = 0.22;
-const BEAR_NOTICE = 150;       // pixels, sideways
-const BEAR_DAMAGE = 4;
-const BEAR_RECOVER = 50;       // ticks it backs off after a hit
-const BEAR_HOP = -5.2, BEAR_LEAP = -6.8;
+// Two of them run along the ground: the bear of the ruins and the giant rat
+// of the Saigon subway. Each charges whoever it notices, hops low obstacles,
+// will not run into a pit, and leaps at anyone hanging in the air above it.
+// After landing a hit it backs off for a moment, then comes again.
+// The bear is one heavy brute. Rats come in packs: quick and weak, each a
+// little faster or slower than the next so a pack strings out.
+const RUNNERS = {
+  bear: {
+    w: 26, h: 16, spriteW: 30, spriteH: 20, hp: 28,
+    speed: 3.1,      // faster than anyone walks, or than Jasper flies
+    spread: 0,       // how much one animal's speed varies from the next, as a fraction
+    accel: 0.22,
+    notice: 150,     // pixels, sideways
+    damage: 4,
+    recover: 50,     // ticks it backs off after a hit
+    backOff: 0.5,    // how fast it backs off, as a fraction of its speed
+    hop: -5.2, leap: -6.8,
+    stride: 10,      // pixels run per frame of the run cycle
+  },
+  rat: {
+    w: 12, h: 7, spriteW: 16, spriteH: 10, hp: 3,
+    speed: 3.0, spread: 0.15,
+    accel: 0.35,
+    notice: 130,
+    damage: 1,
+    recover: 30,
+    backOff: 0.8,
+    hop: -4, leap: -4.6, // under a low roof
+    stride: 5,
+  },
+};
 const BEAST_GRAVITY = 0.38;
 
 // Insects fly. They drift toward whoever they notice and every so often
@@ -77,7 +97,7 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, insect.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, insect.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -91,7 +111,7 @@ export class World {
     this.crystalFound = 0; // pieces picked up and not yet counted; the game takes them from here
     this.detecting = false; // whoever is on screen can sense crystal (Thomas)
     this.tick = 0;
-    this.beasts = [];    // bears and insects
+    this.beasts = [];    // bears, rats and insects
     this.cache = null;   // a crystal cache, if the level has one: { x, y, pieces, open }
     for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y);
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
@@ -128,8 +148,11 @@ export class World {
   // `x`, `y` is where its feet are (a bear) or where it hovers (an insect).
   addBeast(kind, x, y) {
     const common = { kind, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
-    if (kind === 'bear') this.beasts.push({ ...common, x, y: y - BEAR_H, w: BEAR_W, h: BEAR_H, hp: BEAR_HP, maxHp: BEAR_HP, onGround: false, stride: 0 });
-    else this.beasts.push({ ...common, x, y, w: INSECT_W, h: INSECT_H, hp: INSECT_HP, maxHp: INSECT_HP, phase: Math.random() * 6 });
+    const r = RUNNERS[kind];
+    if (r) {
+      const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
+      this.beasts.push({ ...common, x, y: y - r.h, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, speed, onGround: false, stride: 0 });
+    } else this.beasts.push({ ...common, x, y, w: INSECT_W, h: INSECT_H, hp: INSECT_HP, maxHp: INSECT_HP, phase: Math.random() * 6 });
   }
 
   // Everything the party can hurt.
@@ -260,7 +283,7 @@ export class World {
 
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
-      if (b.kind === 'bear') this.updateBear(b, player); else this.updateInsect(b, player);
+      if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]); else this.updateInsect(b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
     }
     this.beasts = this.beasts.filter((b) => b.hp > 0);
@@ -472,21 +495,22 @@ export class World {
     return !player.dead && b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y;
   }
 
-  updateBear(b, player) {
+  // A bear or a rat; `r` is its entry in RUNNERS.
+  updateRunner(b, player, r) {
     const level = this.level;
     const px = player.x + player.w / 2, bx = b.x + b.w / 2;
     const dx = px - bx;
     const above = b.y - (player.y + player.h); // how far the target's feet are over its back
 
     if (b.state === 'idle') {
-      if (Math.abs(dx) < BEAR_NOTICE && Math.abs(player.y - b.y) < 90) b.state = 'charge';
+      if (Math.abs(dx) < r.notice && Math.abs(player.y - b.y) < 90) b.state = 'charge';
     } else if (b.state === 'recover') {
       if (--b.timer <= 0) b.state = 'charge';
     }
 
     let want = 0;
     if (b.state === 'charge') want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
-    else if (b.state === 'recover') want = -Math.sign(dx) * 0.5; // backing off
+    else if (b.state === 'recover') want = -Math.sign(dx) * r.backOff;
     if (want) b.facing = b.state === 'recover' ? -Math.sign(want) : Math.sign(want);
 
     // It will not run off an edge: no ground within two tiles under its front feet.
@@ -495,20 +519,20 @@ export class World {
       const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
       if (!level.solidAt(tx, ty) && !level.solidAt(tx, ty + 1)) want = 0;
     }
-    b.vx += Math.max(-BEAR_ACCEL, Math.min(BEAR_ACCEL, want * BEAR_SPEED - b.vx));
+    b.vx += Math.max(-r.accel, Math.min(r.accel, want * b.speed - b.vx));
 
     if (b.onGround && b.state === 'charge') {
       // Over low obstacles, and up at anyone hanging in the air overhead.
-      if (b.blocked) b.vy = BEAR_HOP;
-      else if (Math.abs(dx) < 34 && above > 6 && above < 80) b.vy = BEAR_LEAP;
+      if (b.blocked) b.vy = r.hop;
+      else if (Math.abs(dx) < 34 && above > 6 && above < 80) b.vy = r.leap;
     }
 
     this.moveBeast(b);
     if (b.onGround) b.stride += Math.abs(b.vx);
 
-    if (b.state === 'charge' && this.touches(b, player) && player.hurt(BEAR_DAMAGE, Math.sign(dx) || 1)) {
+    if (b.state === 'charge' && this.touches(b, player) && player.hurt(r.damage, Math.sign(dx) || 1)) {
       b.state = 'recover';
-      b.timer = BEAR_RECOVER;
+      b.timer = r.recover;
       this.spark(px, player.y + 12, '#ff7a5a', 6);
     }
   }
@@ -739,14 +763,15 @@ export class World {
     }
 
     for (const b of this.beasts) {
+      const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
-      const sw = bear ? BEAR_SPRITE_W : INSECT_SPRITE_W, sh = bear ? BEAR_SPRITE_H : INSECT_SPRITE_H;
+      const sw = r ? r.spriteW : INSECT_SPRITE_W, sh = r ? r.spriteH : INSECT_SPRITE_H;
       const x = Math.round(b.x - camX) - (sw - b.w) / 2, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > ctx.canvas.width + 40) continue;
-      const frame = bear ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / 10) % 2 : 0) : Math.floor(this.tick / 3) % 2;
+      const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
-      ctx.drawImage(bear ? this.sprites.bear : this.sprites.insect, frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
       if (b.hurtFlash > 0) {
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = '#ffffff';

@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). This is the design to build from. None of it is built yet except where noted.
 
-**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon's mall and subway are told in the text for now. Four ruins appear on the map as the story goes: two with Saigon, two with Cisguard.
+**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Four ruins appear on the map as the story goes: two with Saigon, two with Cisguard.
 
 ## Decisions
 
@@ -76,7 +76,7 @@ The map is 48 by 72 tiles: the old 48 by 36 map is its southern half.
 - A blind dash straight across never works. Stepping one row at a time, each time the tile ahead is dark, always does. The best crossing takes a little over two seconds.
 - **The line** is row 14. Driving north onto it with Cisguard on the map shows two pages (the Orion goes dark) and starts the road north on foot. Clearing the road leads straight into Cisguard without going back to the map. Clearing Cisguard puts the party on the map at Cisguard with the Orion working, and the line is gone, so the way back to the Village is across the belt again.
 - Before Cisguard is on the map the Orion simply will not cross the line. This is invented, to keep the main areas in order.
-- **The road north** is a street level with three bears and three swarms of insects, and the booth from log 2.1 half way along. The log names no enemies on the road; the animals are borrowed from the ruins. A party that has walked the road and then loads a saved game goes from the line straight into Cisguard.
+- **The road north** is a dirt road under a sky full of distant flashfires, with three bears, three swarms of insects, and an abandoned gas station half way along whose kiosk (the booth from log 2.1) holds a crystal cache. Clearing the road sends the party straight on to Cisguard, so crystal left lying there is lost, and the cache is gone once the road is cleared. The log names no enemies on the road; the animals are borrowed from the ruins. A party that has walked the road and then loads a saved game goes from the line straight into Cisguard.
 - Ryman warns about the belt when he sends the party to Cisguard. The Village's two later rendezvous points are both south of the belt.
 - All of the numbers are guesses to tune by playing.
 

@@ -255,6 +255,143 @@ function drawLights(level, camX, tick) {
   ctx.restore();
 }
 
+// The road north runs beside the burning belt. Flashfires travel along the
+// land in the distance in three bands, each going the other way from the
+// one behind it, the way the belt's rows alternate on the map. Their glow is the
+// only light, so the sky is red at the horizon and the foreground is tinted
+// red (drawFireCast).
+const FIRE_BANDS = [
+  // parallax, ground height at the horizon, hill size, colour, distance between
+  // fires, length of a fire, speed and direction, flame size
+  { parallax: 0.05, base: 58, amp: 6, colour: '#160605', period: 64, length: 22, speed: 0.12, flame: 0.4 },
+  { parallax: 0.12, base: 42, amp: 9, colour: '#1e0806', period: 96, length: 34, speed: -0.22, flame: 0.7 },
+  { parallax: 0.35, base: 20, amp: 7, colour: '#2a0b07', period: 150, length: 54, speed: 0.38, flame: 1.1 },
+];
+
+// A number in [0, 1) that changes with each of its arguments, for flicker.
+function noise(a, b) {
+  const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+function drawBurningBackdrop(backdrop, camX, tick) {
+  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
+  sky.addColorStop(0, '#040203');
+  sky.addColorStop(0.5, '#0e0406');
+  sky.addColorStop(0.85, '#2c0906');
+  sky.addColorStop(1, '#5c1608');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, VIEW_W, HORIZON);
+  ctx.fillStyle = '#080302';
+  ctx.fillRect(0, HORIZON, VIEW_W, VIEW_H - HORIZON);
+
+  // Smoke hides the stars low down.
+  for (const s of backdrop.stars) {
+    if (s.y > 70) continue;
+    const twinkle = s.bright && Math.floor((tick + s.phase) / 40) % 6 === 0;
+    ctx.fillStyle = twinkle ? '#f0d0c8' : s.bright ? '#a07870' : '#4a2a28';
+    ctx.fillRect(Math.floor(s.x), Math.floor(s.y), 1, 1);
+  }
+
+  const flick = Math.floor(tick / 4);
+  for (const band of FIRE_BANDS) {
+    const off = camX * band.parallax;
+    const ground = (x) => band.base + band.amp * Math.sin((x + off) / 53) + band.amp * 0.5 * Math.sin((x + off) / 21 + 2);
+
+    // Each fire's place along the band, on screen: it travels, and the
+    // pattern repeats every `period` pixels.
+    const span = band.period * Math.ceil((VIEW_W + band.length * 2) / band.period);
+    const fires = [];
+    for (let i = 0; i * band.period < span; i++) {
+      let x = (i * band.period + tick * band.speed - off) % span;
+      if (x < 0) x += span;
+      fires.push({ x: x - band.length, i });
+    }
+
+    // The glow over each fire, behind the hills.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of fires) {
+      const cx = f.x + band.length / 2, r = band.length * 1.4;
+      const pulse = 0.8 + 0.2 * noise(f.i, flick);
+      const glow = ctx.createRadialGradient(cx, HORIZON - band.base, 2, cx, HORIZON - band.base, r);
+      glow.addColorStop(0, `rgba(255, 110, 40, ${0.32 * band.flame * pulse})`);
+      glow.addColorStop(1, 'rgba(255, 60, 20, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - r, HORIZON - band.base - r, r * 2, r * 2);
+    }
+    ctx.restore();
+
+    ctx.fillStyle = band.colour;
+    for (let x = 0; x < VIEW_W; x += 2) {
+      const h = Math.round(ground(x));
+      ctx.fillRect(x, HORIZON - h, 2, h);
+    }
+
+    // The flames: tallest at the leading edge, dying back to embers behind.
+    const ahead = band.speed > 0 ? 1 : -1;
+    for (const f of fires) {
+      for (let c = 0; c < band.length; c += 2) {
+        const x = Math.round(f.x + c);
+        if (x < -2 || x > VIEW_W) continue;
+        const lead = ahead > 0 ? c / band.length : 1 - c / band.length; // 1 at the front
+        const n = noise(f.i * 97 + c, flick);
+        const h = Math.max(1, Math.round(band.flame * (1 + lead * 9 * (0.5 + n))));
+        const top = HORIZON - Math.round(ground(x)) - h;
+        ctx.fillStyle = lead < 0.25 ? '#7a1a0c' : '#e8501c';
+        ctx.fillRect(x, top, 2, h);
+        if (h > 3) {
+          ctx.fillStyle = n > 0.5 ? '#ffd060' : '#ff9a3a';
+          ctx.fillRect(x, top, 2, Math.max(1, Math.round(h / 3)));
+        }
+      }
+    }
+  }
+}
+
+// The foreground of the road north catches the firelight.
+function drawFireCast(tick) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  const a = 0.2 + 0.025 * Math.sin(tick / 7) * Math.sin(tick / 17);
+  const cast = ctx.createLinearGradient(0, 60, 0, VIEW_H);
+  cast.addColorStop(0, 'rgba(255, 80, 30, 0)');
+  cast.addColorStop(0.4, `rgba(255, 80, 30, ${a * 0.6})`);
+  cast.addColorStop(1, `rgba(255, 80, 30, ${a})`);
+  ctx.fillStyle = cast;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.restore();
+}
+
+// Under Saigon there is no sky: earth above, and dark behind the tunnel
+// wall. The only light is starlight where the roof has fallen in.
+function drawSubwayBackdrop() {
+  ctx.fillStyle = '#020403';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
+function drawBeams(level, camX, tick) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [i, b] of level.beams.entries()) {
+    const x = b.x - camX;
+    if (x + b.w < -20 || x > VIEW_W + 20) continue;
+    const a = 0.16 + 0.02 * Math.sin(tick / 37 + i);
+    const beam = ctx.createLinearGradient(0, 0, 0, HORIZON);
+    beam.addColorStop(0, `rgba(170, 230, 190, ${a * 0.4})`);
+    beam.addColorStop(1, `rgba(170, 230, 190, ${a})`);
+    ctx.fillStyle = beam;
+    ctx.fillRect(x, 0, b.w, HORIZON);
+    // A pool where it lands, spilling a little to either side.
+    const pool = ctx.createRadialGradient(x + b.w / 2, HORIZON, 2, x + b.w / 2, HORIZON, b.w);
+    pool.addColorStop(0, `rgba(170, 230, 190, ${a})`);
+    pool.addColorStop(1, 'rgba(170, 230, 190, 0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(x - b.w / 2, HORIZON - b.w, b.w * 2, b.w);
+  }
+  ctx.restore();
+}
+
 // Everything in the foreground picks up a little of the green from behind.
 function drawGlowCast() {
   ctx.save();
@@ -335,7 +472,7 @@ const HELP = [
   'JASPER FLIES ON HIS PLATE. HOLD ATTACK TO LIFT THE DEBRIS NEAREST THE MOUSE: THE PLATE DROPS. RELEASE TO THROW IT AT THE MOUSE.',
   'THOMAS AND MALLOC FIRE AT THE MOUSE, WHICHEVER WAY THEY ARE RUNNING. THOMAS HAS 12 SHELLS. FIRING AT THE GROUND LIFTS HIM.',
   ':AREAS',
-  'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. RUINS ARE OPTIONAL: GRAB THE CACHE AND GET OUT EITHER WAY.',
+  'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE AND GET OUT EITHER WAY.',
   ':THE MAP',
   'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. A BIKE THAT CATCHES YOU MEANS A FIGHT ON FOOT: GET OUT EITHER WAY. IN THE BURNING LAND, WAIT FOR THE GAP.',
   ':',
@@ -346,7 +483,7 @@ const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 const GAME_OVER_CAPTION = 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...';
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -359,6 +496,7 @@ async function start() {
     loadImage('assets/woman.png'),
     loadImage('assets/bear.png'),
     loadImage('assets/insect.png'),
+    loadImage('assets/rat.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -587,7 +725,7 @@ async function start() {
 
   function startLevel(built) {
     level = built;
-    world = new World(level, { debris, cover, hunter, bear, insect });
+    world = new World(level, { debris, cover, hunter, bear, rat, insect });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
@@ -820,7 +958,11 @@ async function start() {
     // An area that has to be fought clear has no way out until it is.
     const open = !level.mustKillAll || world.hunters.length === 0;
     const out = open && (centre >= level.exitX || (level.exitLeftX !== null && centre <= level.exitLeftX));
-    if (player.dead) characterDied();
+    // Dropping into the way down to the next stage, before it counts as a fall.
+    const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
+      && player.y + player.h >= level.pixelHeight - 4;
+    if (down) startLevel(AREAS[level.next]());
+    else if (player.dead) characterDied();
     else if (out && ambush) leaveAmbush();
     else if (out && level.kind === 'ruin') leaveRuin();
     else if (out) setMode('clear');
@@ -828,14 +970,17 @@ async function start() {
 
   function renderLevel() {
     const camX = Math.round(cameraX);
-    const desert = level.backdrop === 'desert';
+    const desert = level.backdrop === 'desert', subway = level.backdrop === 'subway', burning = level.backdrop === 'burning';
     if (desert) drawDesertBackdrop(backdrop, camX, tick);
+    else if (subway) drawSubwayBackdrop();
+    else if (burning) drawBurningBackdrop(backdrop, camX, tick);
     else drawBackdrop(backdrop, camX, tick);
     drawLayer(tiles, level, level.bg, camX);
     drawLayer(tiles, level, level.fg, camX);
     const exitOpen = !level.mustKillAll || world.hunters.length === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
-      drawText(ctx, 'EXIT', level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
+      if (level.exitX < level.pixelWidth) drawText(ctx, 'EXIT', level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
+      if (level.drop) drawText(ctx, 'DOWN', (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
       if (level.exitLeftX !== null) drawText(ctx, 'EXIT', level.exitLeftX - 12 - camX, 8 * TILE, '#d8ffe0');
     }
     // People standing about, facing the way the party comes from.
@@ -852,6 +997,8 @@ async function start() {
     if (!player.dead) player.draw(ctx, camX);
     world.drawShots(ctx, camX);
     if (desert) drawLights(level, camX, tick);
+    else if (subway) drawBeams(level, camX, tick);
+    else if (burning) drawFireCast(tick);
     else drawGlowCast();
     if (mouse.seen) {
       // Crosshair. The page hides the system cursor over the canvas.
@@ -862,7 +1009,7 @@ async function start() {
       ctx.fillRect(mx, my - 4, 1, 3);
       ctx.fillRect(mx, my + 2, 1, 3);
     }
-    const banner = ambush ? 'AMBUSH' : level.kind === 'ruin' ? 'RUINS' : null;
+    const banner = ambush ? 'AMBUSH' : level.kind === 'ruin' ? 'RUINS' : level.banner;
     if (banner && mode === 'level' && modeTicks < AMBUSH_BANNER_TICKS) {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 44, VIEW_W, 14);

@@ -26,9 +26,36 @@ export const T = {
   TENT_DARK: 18,
   LANTERN: 19,
   STALL: 20,
+  // The Saigon subway
+  TUNNEL: 21,
+  ROOF: 22,
+  ROOF_LAMP: 23,
+  EARTH: 24,
+  TRACK: 25,
+  STAIRS: 26,
+  SEATS: 27,
+  // The road north
+  DIRT: 28,
+  DIRT_DEEP: 29,
+  CRATER: 30,
+  ROCK: 31,
+  TREE_TRUNK: 32,
+  TREE_TOP: 33,
+  STATION_ROOF: 34,
+  PILLAR: 35,
+  PUMP: 36,
+  KIOSK: 37,
+  KIOSK_WINDOW: 38,
+  KIOSK_DOOR: 39,
+  SIGN: 40,
+  SIGN_POLE: 41,
 };
 
-const SOLID = new Set([T.STREET, T.GROUND, T.SLAB, T.CRATE, T.SAND, T.SAND_DEEP, T.CANOPY]);
+const SOLID = new Set([
+  T.STREET, T.GROUND, T.SLAB, T.CRATE, T.SAND, T.SAND_DEEP, T.CANOPY,
+  T.ROOF, T.ROOF_LAMP, T.EARTH, T.TRACK, T.SEATS,
+  T.DIRT, T.DIRT_DEEP, T.CRATER, T.ROCK, T.STATION_ROOF,
+]);
 
 // Small deterministic generator, so a level looks the same on every load.
 export function makeRng(seed) {
@@ -48,7 +75,7 @@ export class Level {
     this.debrisSpots = []; // where loose debris starts: { x, y, variant } in pixels
     this.hunterSpots = []; // Protomac hunters: { x, y, facing, cover } in pixels
     this.name = '';
-    this.backdrop = 'saigon'; // what is behind the level: 'saigon' or 'desert'
+    this.backdrop = 'saigon'; // what is behind the level: 'saigon', 'desert', 'subway' or 'burning'
     this.lights = [];         // lit lanterns, for their glow: { x, y } in pixels
     this.npcs = [];           // people standing about: { who, x, y } with y at their feet
     this.kind = 'area';       // 'area' (cleared by reaching the far end), 'ruin', or 'ambush'
@@ -57,6 +84,13 @@ export class Level {
     this.cacheSpot = null;    // a crystal cache: { x, y, pieces }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
     this.exitLeftX = null;           // if set, walking back past this does too
+    // A way down into the next stage of the same area: dropping into this
+    // stretch, { x0, x1 } in pixels, goes on to `next` (an id in AREAS)
+    // instead of falling to death. The area is cleared at the end of the last stage.
+    this.drop = null;
+    this.next = null;
+    this.banner = null;      // shown briefly on arrival
+    this.beams = [];         // starlight falling through a broken roof: { x, w } in pixels
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -104,8 +138,11 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     lv.set(lv.fg, x, FLOOR + 1, ground[1]);
   }
 
+  // The row of the first solid tile in a column, under the open air. Under
+  // a roof (the subway) the solid rows above the open air are skipped.
   const top = (tx) => {
     let ty = 0;
+    while (ty < H && lv.solidAt(tx, ty)) ty++;
     while (ty < H && !lv.solidAt(tx, ty)) ty++;
     return ty;
   };
@@ -171,6 +208,13 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     // A bear, on whatever is highest in the column.
     bear(tx) {
       lv.beastSpots.push({ kind: 'bear', x: tx * TILE, y: top(tx) * TILE });
+    },
+
+    // `count` giant rats on the street round tile `tx`, a little apart.
+    rats(tx, count) {
+      for (let i = 0; i < count; i++) {
+        lv.beastSpots.push({ kind: 'rat', x: tx * TILE + i * 14, y: FLOOR * TILE });
+      }
     },
 
     // `count` insects hanging in the air `up` tiles above the street, round tile `tx`.
@@ -299,8 +343,18 @@ export function buildSaigonStreet() {
   k.gap(75, 2);
   k.solid(T.CRATE, 79, 1);
   k.deadLamp(82);
-  k.ruin(85, 8, 8);
-  k.exitSteps();
+  k.ruin(84, 4, 8);
+
+  // The way into the subway: a roof on two posts over a stairwell that has
+  // lost its stairs. Dropping in goes on to the subway. Invented layout.
+  k.solid(T.SLAB, 88, 5, 7, 1);
+  for (const x of [88, 94]) for (let up = 1; up <= 4; up++) k.lv.set(k.lv.bg, x, k.FLOOR - up, T.POLE);
+  k.gap(90, 3);
+  k.lv.set(k.lv.bg, 90, k.FLOOR, T.STAIRS);
+  k.lv.set(k.lv.bg, 91, k.FLOOR + 1, T.STAIRS);
+  k.lv.drop = { x0: 90 * TILE, x1: 93 * TILE };
+  k.lv.next = 'subway';
+  k.lv.exitX = Infinity;
 
   k.debris([6, 9, 11, 15, 18, 26, 40, 45, 55, 61, 66, 78, 83]);
 
@@ -309,8 +363,68 @@ export function buildSaigonStreet() {
   k.hunter(51, true);
   k.hunter(60, false);   // on a high ledge
   k.hunter(71, true);
-  k.hunter(89, true);
+  k.hunter(86, true);    // guarding the way down
   return k.lv;
+}
+
+// Under Saigon: the subway, reached by dropping down the stairwell at the
+// end of the street. A tunnel of crumbling white stone with dead lights in
+// its roof and barricades of torn-out seating (chapter 5 notes). The roof is
+// low, three tiles over the track and four where it has sagged less, so
+// there is no jumping over trouble. Starlight comes down where it has
+// fallen in. The giant rats are invented for the game (Doug's call); the
+// notes have beetles swarming out of the walls instead. The layout is
+// invented too. Reaching the far end, where the roof is open, clears Saigon.
+export function buildSaigonSubway() {
+  const W = 84;
+  const k = streetKit('SAIGON SUBWAY', W, 4471, [T.TRACK, T.GROUND]);
+  const lv = k.lv;
+  lv.backdrop = 'subway';
+  lv.banner = 'THE SUBWAY';
+  const LOW = 9, HIGH = 8; // rows the roof hangs from
+
+  // The roof: earth from the top of the map down to it, then the tunnel wall.
+  // `lamps` puts a dead light in every few roof tiles.
+  const roof = (x0, x1, row) => {
+    for (let x = x0; x < x1; x++) {
+      for (let y = 0; y < row; y++) lv.set(lv.fg, x, y, T.EARTH);
+      lv.set(lv.fg, x, row, x % 7 === 3 ? T.ROOF_LAMP : T.ROOF);
+      for (let y = row + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.TUNNEL);
+    }
+  };
+  // A hole all the way up. With `light`, starlight falls through it.
+  const open = (x, w, light = true) => {
+    for (let i = x; i < x + w; i++) for (let y = 0; y <= HIGH + 1; y++) lv.set(lv.fg, i, y, T.EMPTY);
+    if (light) lv.beams.push({ x: x * TILE, w: w * TILE });
+  };
+
+  roof(0, W, LOW);
+  roof(24, 34, HIGH);
+  roof(50, 60, HIGH);
+  open(1, 2, false);   // the stairwell the party dropped down
+  open(20, 2);         // fallen in
+  open(44, 3);
+  open(66, 2);
+  open(W - 4, 4);      // the way back up to the street
+
+  // Barricades of seating, only where the roof is high enough to get over them.
+  k.solid(T.SEATS, 28, 1);
+  k.solid(T.SEATS, 55, 1, 2, 1);
+
+  k.debris([5, 12, 18, 23, 31, 38, 46, 52, 58, 64, 71, 77]);
+
+  // Packs of rats, bigger the deeper in.
+  k.rats(10, 3);
+  k.rats(19, 3);
+  k.rats(30, 4);
+  k.rats(40, 4);
+  k.rats(48, 3);
+  k.rats(58, 5);
+  k.rats(68, 4);
+  k.rats(75, 5);
+
+  lv.spawn = { x: 1 * TILE + 11, y: 0 };
+  return lv;
 }
 
 // Generic ruins: optional places off the main path, with no story. A cache of
@@ -413,48 +527,79 @@ export function buildRuin(layout, seed) {
 }
 
 // The road north: the last stretch to Cisguard, on foot, after the Scapers
-// switch the Orion off (session log 2.1). The log has a booth on this road
-// with a dead woman in a hazard suit inside; the booth here is the roofed
-// shell half way along. The log names no enemies on the road. The animals
-// are the ones from the generic ruins, and the layout is invented.
+// switch the Orion off (session log 2.1). Open dirt, cratered, with the
+// burning belt behind it: flashfires on the horizon light everything red.
+// Half way is an abandoned gas station. Its kiosk is the log's booth on this
+// road, where the party found a woman in a hazard suit and a spent crystal
+// container; here the container is a cache, and not spent. The craters are
+// shallow, a tile deep, so walking into one is not a fall. The log names no
+// enemies on the road; the animals are the ones from the generic ruins. The
+// look and the layout are invented (Doug's direction).
 export function buildRoadNorth() {
-  const k = streetKit('THE ROAD NORTH', 92, 6117);
+  const W = 92;
+  const k = streetKit('THE ROAD NORTH', W, 6117, [T.DIRT, T.DIRT_DEEP]);
+  const lv = k.lv;
+  lv.backdrop = 'burning';
 
-  k.deadLamp(4);
-  k.ruin(7, 5, 4);
-  k.solid(T.CRATE, 14, 1);
-  k.gap(18, 2);
-  k.deadLamp(22);
-  k.solid(T.SLAB, 27, 1, 3, 1);        // a slab heaved up out of the road
-  k.solid(T.SLAB, 28, 2, 2, 1);
-  k.ruin(33, 6, 6);
-  k.gap(41, 2);
+  // A dip in the road `w` tiles wide, one tile deep.
+  const crater = (x, w) => {
+    for (let i = x; i < x + w; i++) {
+      lv.set(lv.fg, i, k.FLOOR, T.EMPTY);
+      lv.set(lv.fg, i, k.FLOOR + 1, T.CRATER);
+    }
+  };
+  // A dead tree, `h` tiles of trunk under its branches.
+  const tree = (x, h) => {
+    for (let up = 1; up <= h; up++) lv.set(lv.bg, x, k.FLOOR - up, T.TREE_TRUNK);
+    lv.set(lv.bg, x, k.FLOOR - h - 1, T.TREE_TOP);
+  };
 
-  for (let x = 46; x < 50; x++) {      // the booth: whole walls, still roofed
-    for (let up = 1; up <= 3; up++) k.lv.set(k.lv.bg, x, k.FLOOR - up, up === 2 && x % 2 ? T.WINDOW : T.WALL);
+  tree(3, 2);
+  k.solid(T.ROCK, 13, 1);
+  crater(17, 3);
+  tree(23, 3);
+  k.solid(T.ROCK, 28, 1, 2, 1);
+  k.solid(T.ROCK, 29, 2);
+  crater(33, 2);
+
+  // The gas station: a sign on a tall pole, a canopy on two pillars over two
+  // pumps, and the kiosk behind with the cache inside. The canopy and the
+  // kiosk roof can be stood on.
+  for (let up = 1; up <= 5; up++) lv.set(lv.bg, 38, k.FLOOR - up, T.SIGN_POLE);
+  lv.set(lv.bg, 38, k.FLOOR - 6, T.SIGN);
+  k.solid(T.STATION_ROOF, 40, 4, 9, 1);
+  for (const x of [41, 47]) for (let up = 1; up <= 3; up++) lv.set(lv.bg, x, k.FLOOR - up, T.PILLAR);
+  lv.set(lv.bg, 43, k.FLOOR - 1, T.PUMP);
+  lv.set(lv.bg, 45, k.FLOOR - 1, T.PUMP);
+  for (let x = 49; x < 54; x++) {
+    for (let up = 1; up <= 3; up++) {
+      const id = x === 50 && up <= 2 ? T.KIOSK_DOOR : x === 52 && up === 2 ? T.KIOSK_WINDOW : T.KIOSK;
+      lv.set(lv.bg, x, k.FLOOR - up, id);
+    }
   }
-  k.solid(T.SLAB, 45, 4, 6, 1);
-  k.deadLamp(52);
+  k.solid(T.STATION_ROOF, 49, 4, 5, 1);
+  lv.cacheSpot = { x: 52 * TILE + 2, y: k.FLOOR * TILE - 10, pieces: 4 }; // on the floor inside, under the roof
 
-  k.gap(56, 3);
-  k.solid(T.CRATE, 61, 1, 2, 1);
-  k.solid(T.CRATE, 62, 2);
-  k.ruin(65, 7, 8);
-  k.solid(T.SLAB, 67, 4, 4, 1);
-  k.gap(74, 2);
-  k.deadLamp(78);
-  k.ruin(80, 6, 5);
-  k.exitSteps();
+  crater(57, 3);
+  tree(62, 2);
+  k.solid(T.ROCK, 66, 1);
+  crater(70, 2);
+  tree(75, 4);
+  crater(79, 3);
+  tree(85, 2);
+  // A heap of rocks to finish on, where the other areas have steps.
+  k.solid(T.ROCK, W - 4, 1, 2, 1);
+  k.solid(T.ROCK, W - 3, 2);
 
-  k.debris([6, 12, 16, 24, 31, 37, 44, 53, 60, 69, 77, 83]);
+  k.debris([6, 11, 16, 25, 31, 36, 44, 55, 61, 68, 77, 83]);
 
   k.insects(24, 5, 3);
-  k.bear(36);
-  k.insects(48, 7, 4);                 // over the booth
-  k.bear(63);
+  k.bear(35);
+  k.insects(45, 7, 4);                 // over the canopy
+  k.bear(56);                          // just past the kiosk, coming back for it
   k.insects(70, 6, 3);
   k.bear(82);
-  return k.lv;
+  return lv;
 }
 
 // Cisguard: a walled prison under a shattered dome. PLACEHOLDER: the layout is
@@ -592,6 +737,7 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
 export const AREAS = {
   regan: buildReganCamp,
   saigon: buildSaigonStreet,
+  subway: buildSaigonSubway, // the second stage of Saigon; no place on the map of its own
   ruin1: () => buildRuin(0, 7741),
   ruin2: () => buildRuin(1, 4410),
   ruin3: () => buildRuin(1, 1029),

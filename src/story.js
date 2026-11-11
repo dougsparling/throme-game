@@ -19,7 +19,7 @@
 //
 // What happens follows docs/plot.md. The wording, including everything Ryman
 // says, is invented for the game. Parts of the plot that are not playable
-// yet (Saigon's mall and subway) are told in text for now. The old woman
+// yet (Saigon's mall, the Klein and the gate) are told in text for now. The old woman
 // lying about where the pages came from is from the session log.
 //
 // The font is upper case only and has letters, digits, and . , - ' : ! ?

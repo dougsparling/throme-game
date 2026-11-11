@@ -706,6 +706,39 @@ def insect_sheet():
     return sheet
 
 
+def rat_frame(legs):
+    """A giant rat, facing right. 16x10. Lean and low, with a bare tail, red
+    eyes and yellow teeth. Invented for the game. `legs` is the x of each leg."""
+    fur, dark, pink = rgb("5a5048"), rgb("3a322c"), rgb("a07a74")
+    img = Image(16, 10)
+    for x in legs:
+        img.rect(x, 6, 2, 2, dark)
+        img.rect(x, 8, 2, 1, pink)           # feet
+    ellipse(img, 7, 4.4, 5, 2.4, fur)        # body, arched
+    ellipse(img, 6, 3.6, 3, 2, fur)          # haunch
+    ellipse(img, 11.6, 5, 2.5, 1.8, fur)     # head
+    img.set(14, 5, fur)                      # snout
+    img.set(14, 6, fur)
+    ellipse(img, 10.4, 2.6, 1.1, 1.1, dark)  # ear
+    img.set(10, 2, pink)
+    for x in range(3, 11):                   # belly in shadow
+        if img.get(x, 6) == fur:
+            img.set(x, 6, dark)
+    img.set(12, 4, rgb("ff4a3a"))            # eye
+    img = outlined(img, rgb("16121f"))
+    img.set(15, 6, rgb("e8d890"))            # teeth, outside the outline
+    for x, y in ((1, 5), (0, 6), (0, 7)):    # and the tail, which is thin
+        img.set(x, y, pink)
+    return img
+
+
+def rat_sheet():
+    sheet = Image(32, 10)
+    sheet.blit(rat_frame((4, 9)), 0, 0)
+    sheet.blit(rat_frame((2, 11)), 16, 0)
+    return sheet
+
+
 def debris_sheet():
     sheet = Image(8 * len(DEBRIS), 8)
     for i, grid in enumerate(DEBRIS):
@@ -961,11 +994,288 @@ def tile_stall(rng):
     return t
 
 
+# --------------------------------------------------------------------------
+# The Saigon subway: crumbling white stone tunnels with dead lights in the
+# roof and barricades of torn-out seating (chapter 5 notes). Underground
+# there is almost no light, so everything is dim.
+# --------------------------------------------------------------------------
+
+def tile_tunnel(rng):
+    """The tunnel wall: courses of white stone, gone grey in the dark."""
+    t = Image(16, 16, rgb("4a524c"))
+    mortar = rgb("2a302c")
+    for y in (0, 8):
+        t.rect(0, y, 16, 1, mortar)
+        t.rect(0, y + 1, 16, 1, rgb("5c6660"))
+    for x in (5, 13):
+        t.rect(x, 1, 1, 7, mortar)
+    for x in (1, 9):
+        t.rect(x, 9, 1, 7, mortar)
+    for _ in range(3):  # chips where the stone has crumbled
+        x, y = rng.randrange(1, 14), rng.randrange(2, 14)
+        t.rect(x, y, 2, 1, rgb("343a36"))
+    for _ in range(4):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("566058"))
+    return t
+
+
+def tile_roof(rng):
+    """The underside of the tunnel roof. Solid; its lower edge faces the party."""
+    t = Image(16, 16, rgb("3a423e"))
+    t.rect(0, 0, 16, 2, rgb("262c29"))
+    t.rect(0, 12, 16, 2, rgb("6e7a72"))     # the lip
+    t.rect(0, 14, 16, 1, rgb("4a544e"))
+    t.rect(0, 15, 16, 1, rgb("16121f"))
+    for x in (3, 11):
+        t.rect(x, 2, 1, 10, rgb("2e3532"))
+    for _ in range(3):
+        t.set(rng.randrange(16), rng.randrange(3, 11), rgb("4a544e"))
+    return t
+
+
+def tile_roof_lamp(rng):
+    """The roof with a dead light set into it: a long fixture, its glass black."""
+    t = tile_roof(rng)
+    t.rect(2, 10, 12, 5, rgb("262c29"))
+    t.rect(3, 11, 10, 3, rgb("08100c"))
+    for x, y in ((4, 11), (5, 11), (11, 13)):
+        t.set(x, y, rgb("3a5a4c"))
+    return t
+
+
+def tile_earth(rng):
+    """Packed earth and rubble above the tunnel."""
+    t = Image(16, 16, rgb("0e1210"))
+    for _ in range(16):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("161c19"))
+    for _ in range(3):
+        x, y = rng.randrange(14), rng.randrange(14)
+        t.rect(x, y, 2, 2, rgb("1c2420"))
+    return t
+
+
+def tile_track(rng):
+    """The tunnel floor: a rail on its sleepers, over ballast."""
+    t = Image(16, 16, rgb("252b28"))
+    for x in (1, 9):                        # sleepers
+        t.rect(x, 2, 6, 3, rgb("3a2a22"))
+        t.rect(x, 2, 6, 1, rgb("5a4232"))
+    t.rect(0, 0, 16, 2, rgb("6a7078"))      # the rail
+    t.rect(0, 0, 16, 1, rgb("a8b0b8"))
+    for _ in range(18):
+        t.set(rng.randrange(16), rng.randrange(5, 16), rgb("343c38"))
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(5, 16), rgb("1a1e1c"))
+    return t
+
+
+def tile_stairs(rng):
+    """Steps going down to the right, into the dark. Background."""
+    t = Image(16, 16)
+    for i in range(4):
+        x, y = i * 4, i * 4
+        t.rect(x, y, 16 - x, 1, rgb("8a968c"))
+        t.rect(x, y + 1, 16 - x, 3, rgb("4a524c"))
+        t.rect(x, y + 1, 1, 3, rgb("2a302c"))
+    return t
+
+
+def tile_seats(rng):
+    """Torn-out seating heaped into a barricade: frames, a bench, cushions."""
+    t = Image(16, 16)
+    frame, dark = rgb("6a7078"), rgb("2a2e34")
+    t.rect(0, 4, 16, 12, rgb("1c2024"))
+    t.rect(1, 3, 9, 5, rgb("6a3a34"))       # a cushion, faded red
+    t.rect(1, 3, 9, 1, rgb("8a524a"))
+    t.rect(7, 8, 8, 4, rgb("5a3430"))
+    t.rect(7, 8, 8, 1, rgb("7a4a42"))
+    for x in (2, 6, 12):
+        t.rect(x, 8, 1, 8, frame)
+    t.rect(0, 12, 16, 1, frame)
+    t.rect(11, 1, 1, 7, frame)              # a seat back stood on end
+    t.rect(11, 1, 4, 1, frame)
+    t.rect(0, 15, 16, 1, dark)
+    return t
+
+
+# --------------------------------------------------------------------------
+# The road north: open dirt between the burning belt and Cisguard, cratered,
+# with dead trees and an abandoned gas station half way. The game tints it
+# red with the light of the flashfires, so these are drawn in dull earth
+# colours and let the tint do the rest.
+# --------------------------------------------------------------------------
+
+def tile_dirt(rng):
+    """The road surface: packed dirt with ruts."""
+    t = Image(16, 16, rgb("4a382c"))
+    t.rect(0, 0, 16, 1, rgb("9a7a5a"))
+    t.rect(0, 1, 16, 1, rgb("6a5240"))
+    for y in (4, 9):                        # wheel ruts
+        t.rect(0, y, 16, 1, rgb("3a2c22"))
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(2, 16), rgb("5a4636"))
+    for _ in range(4):
+        t.set(rng.randrange(16), rng.randrange(2, 16), rgb("2e231b"))
+    return t
+
+
+def tile_dirt_deep(rng):
+    t = Image(16, 16, rgb("2a1f18"))
+    for _ in range(14):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("34271e"))
+    for _ in range(3):
+        x, y = rng.randrange(14), rng.randrange(14)
+        t.rect(x, y, 2, 2, rgb("40322a"))   # stones
+    return t
+
+
+def tile_crater(rng):
+    """The bottom of a crater: scorched dirt, ash, a few embers still in it."""
+    t = Image(16, 16, rgb("261a14"))
+    t.rect(0, 0, 16, 1, rgb("5a4a42"))
+    for _ in range(12):
+        t.set(rng.randrange(16), rng.randrange(1, 16), rgb("3a302c"))
+    for _ in range(5):
+        t.set(rng.randrange(16), rng.randrange(1, 5), rgb("6a625e"))  # ash
+    for _ in range(3):
+        t.set(rng.randrange(16), rng.randrange(1, 4), rgb("ff7a3a"))  # embers
+    return t
+
+
+def tile_rock(rng):
+    """A boulder on the road. Solid."""
+    t = Image(16, 16)
+    ellipse(t, 7.5, 9, 8, 7.5, rgb("5a4a40"))
+    ellipse(t, 6, 6, 4.5, 3.5, rgb("7a6656"))
+    t.rect(0, 15, 16, 1, rgb("2a1f18"))
+    for x, y in ((10, 5), (11, 6), (11, 7), (4, 11), (5, 12)):
+        t.set(x, y, rgb("3a2e26"))
+    return t
+
+
+def tile_tree_trunk(rng):
+    """A dead tree's trunk, burnt black."""
+    t = Image(16, 16)
+    t.rect(6, 0, 4, 16, rgb("2a1c16"))
+    t.rect(6, 0, 1, 16, rgb("3e2a20"))
+    t.rect(5, 13, 6, 3, rgb("2a1c16"))      # flaring at the root
+    t.rect(10, 5, 3, 1, rgb("2a1c16"))      # a snapped branch
+    return t
+
+
+def tile_tree_top(rng):
+    """The top of a dead tree: bare branches."""
+    t = Image(16, 16)
+    dark = rgb("2a1c16")
+    t.rect(7, 6, 2, 10, dark)
+    for x, y in ((6, 5), (5, 4), (4, 3), (3, 2), (2, 2), (9, 5), (10, 4), (11, 3),
+                 (12, 2), (12, 1), (7, 3), (7, 2), (8, 1), (4, 8), (3, 7), (11, 8), (12, 7), (13, 7)):
+        t.set(x, y, dark)
+    for x in (5, 6):
+        t.set(x, 9, dark)
+    for x in (9, 10):
+        t.set(x, 9, dark)
+    return t
+
+
+def tile_station_roof(rng):
+    """The gas station's canopy: a flat roof with a faded stripe. Solid."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 10, rgb("8a8478"))
+    t.rect(0, 0, 16, 1, rgb("b8b0a0"))
+    t.rect(0, 4, 16, 2, rgb("7a2a22"))      # the stripe
+    t.rect(0, 9, 16, 1, rgb("4a4640"))
+    t.rect(0, 10, 16, 1, rgb("16121f"))
+    t.rect(rng.randrange(2, 12), 1, 3, 1, rgb("6a645a"))  # a stain
+    return t
+
+
+def tile_pillar(rng):
+    t = Image(16, 16)
+    t.rect(5, 0, 6, 16, rgb("6a645a"))
+    t.rect(5, 0, 1, 16, rgb("8a8478"))
+    t.rect(10, 0, 1, 16, rgb("3e3a34"))
+    t.rect(6, rng.randrange(3, 12), 2, 1, rgb("4a4640"))  # a chip out of it
+    return t
+
+
+def tile_pump(rng):
+    """A fuel pump, long dry: a box with a dead display and a hose."""
+    t = Image(16, 16)
+    t.rect(3, 1, 9, 15, rgb("7a3a30"))
+    t.rect(3, 1, 9, 1, rgb("9a5a4a"))
+    t.rect(4, 3, 7, 4, rgb("16121f"))       # display
+    t.rect(5, 4, 2, 1, rgb("3a3438"))
+    t.rect(4, 9, 7, 2, rgb("b8b0a0"))       # label band
+    t.rect(12, 5, 2, 1, rgb("2a2628"))      # the hose
+    t.rect(13, 6, 1, 7, rgb("2a2628"))
+    t.rect(12, 12, 2, 2, rgb("4a4640"))
+    t.rect(2, 15, 11, 1, rgb("3e3a34"))
+    return t
+
+
+def kiosk_wall(rng):
+    t = Image(16, 16, rgb("5a4c40"))
+    t.rect(0, 0, 16, 1, rgb("6e5e50"))
+    t.rect(0, 15, 16, 1, rgb("3a3028"))
+    for _ in range(2):  # cracks in the render
+        x, y = rng.randrange(2, 13), rng.randrange(1, 8)
+        for i in range(rng.randrange(3, 7)):
+            t.set(x + (i % 2), y + i, rgb("3a3028"))
+    return t
+
+
+def tile_kiosk(rng):
+    return kiosk_wall(rng)
+
+
+def tile_kiosk_window(rng):
+    t = kiosk_wall(rng)
+    t.rect(1, 3, 14, 9, rgb("3a3028"))
+    t.rect(2, 4, 12, 7, rgb("0a0808"))
+    for x, y in ((2, 4), (3, 4), (2, 5), (12, 9), (13, 10), (13, 9), (9, 4)):
+        t.set(x, y, rgb("8a8478"))          # what is left of the glass
+    return t
+
+
+def tile_kiosk_door(rng):
+    """A doorway with no door. Stacks: the wall above it is the lintel."""
+    t = kiosk_wall(rng)
+    t.rect(3, 0, 10, 16, rgb("3a3028"))
+    t.rect(4, 0, 8, 16, rgb("0a0808"))
+    return t
+
+
+def tile_sign(rng):
+    """The station's sign: a board on a pole, its name long gone. A ring is
+    all that is left of the mark."""
+    t = Image(16, 16)
+    t.rect(1, 2, 14, 11, rgb("8a8478"))
+    t.rect(1, 2, 14, 1, rgb("b8b0a0"))
+    t.rect(1, 12, 14, 1, rgb("4a4640"))
+    ellipse(t, 7.5, 7, 3.5, 3.5, rgb("7a2a22"))
+    ellipse(t, 7.5, 7, 1.6, 1.6, rgb("8a8478"))
+    t.rect(7, 13, 2, 3, rgb("4a3a30"))
+    return t
+
+
+def tile_sign_pole(rng):
+    t = Image(16, 16)
+    t.rect(7, 0, 2, 16, rgb("4a3a30"))
+    t.rect(7, 0, 1, 16, rgb("6a5444"))
+    return t
+
+
 TILES = [tile_street, tile_ground, tile_slab, tile_wall, tile_window,
          tile_broken_a, tile_broken_b, tile_cracked, tile_girder,
          tile_crate, tile_pole, tile_lamp_dead,
          tile_sand, tile_sand_deep, tile_tent, tile_tent_door, tile_canopy,
-         tile_tent_dark, tile_lantern, tile_stall]
+         tile_tent_dark, tile_lantern, tile_stall,
+         tile_tunnel, tile_roof, tile_roof_lamp, tile_earth, tile_track,
+         tile_stairs, tile_seats,
+         tile_dirt, tile_dirt_deep, tile_crater, tile_rock, tile_tree_trunk, tile_tree_top,
+         tile_station_roof, tile_pillar, tile_pump, tile_kiosk, tile_kiosk_window,
+         tile_kiosk_door, tile_sign, tile_sign_pole]
 
 
 def tile_sheet():
@@ -1248,6 +1558,8 @@ def main():
     WOMAN.sheet().save(os.path.join(ROOT, "assets", "woman.png"))
     bear_sheet().save(os.path.join(ROOT, "assets", "bear.png"))
     insect_sheet().save(os.path.join(ROOT, "assets", "insect.png"))
+    rat = rat_sheet()
+    rat.save(os.path.join(ROOT, "assets", "rat.png"))
     sheets = {
         "jasper": jasper_sheet(),
         "thomas": THOMAS.sheet(),
@@ -1282,6 +1594,7 @@ def main():
         out.blit(debris.scaled(scale), 8 + (rows[0].w + 8) * scale, 8 + 40 * scale)
         out.blit(hunter.scaled(scale), 8 + (rows[0].w + 8) * scale, 8 + 60 * scale)
         out.blit(cover.scaled(scale), 8 + (rows[0].w + 40) * scale, 8 + 56 * scale)
+        out.blit(rat.scaled(scale), 8 + (rows[0].w + 8) * scale, 8 + 80 * scale)
         out.blit(tiles.scaled(scale), 8, y)
         y += (tiles.h + 2) * scale
         out.blit(ow_tiles.scaled(scale), 8, y)
