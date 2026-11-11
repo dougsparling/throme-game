@@ -19,8 +19,9 @@ import { PLACES } from './text.js';
 // horizon and an endless storm to the south. Invented: the rest of the map
 // (domes, scaffolds, growth, scattered wrecks) and where everything sits.
 //
-// The concourse is the only place on the map so far. Taking it back
-// through the gate returns the party to Saigon.
+// The concourse is the only place on the map so far. It is Molunis's hub
+// (as the Village is Throme's): its menu has the roster and the gate back
+// to Saigon.
 //
 // Tile ids match the column order of tiles_molunis.png in
 // tools/gen_assets.py (id = column + 1).
@@ -47,7 +48,8 @@ const CONCOURSE = [2, 16, 6, 6];
 const DOOR = { x: 8, y: 19 };
 
 const CITIES = [
-  { area: 'concourse', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, gate: true, alwaysShown: true },
+  // The hub of Molunis: the gate home is taken from its menu.
+  { area: 'concourse', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, hub: true, gate: true, alwaysShown: true },
 ];
 
 // The parking tracks south of the concourse, as x positions; the haulers

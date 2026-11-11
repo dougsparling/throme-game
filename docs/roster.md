@@ -143,23 +143,24 @@ Source: backstory text, the notes on guardians, and the session log. **Atlas has
 
 Optional, from the log and not yet agreed: Atlas enters the Scape (the virtual world) at one point, and the Orion vehicle answers to him. Either could tie him to bonus stages or the overworld.
 
+## Swapping
+
+Built (Doug's design). In an area a swap stops the action completely: the outgoing character hops and drops off the bottom of the screen, and the replacement hops up from below and lands where they stood. It takes a little under a second. Only someone on the ground can be swapped out; moving is fine, but not jumping, clinging or flying high (Jasper counts as grounded with his plate just over the floor). Trying in the air shows "LAND FIRST". After a death the replacement only hops in. On the map a swap is instant.
+
 ## Easter egg: the Jasper throw
 
 In the campaign, Jasper used Atlas as an unwilling weapon several times. Mechanically it works because Jasper's magnetism moves metal and Atlas is a man in a metal suit.
 
-- **Trigger:** hold the swap button when swapping from Atlas to Jasper. A plain tap swaps normally, so players find this by accident.
-- **Effect:** Jasper grabs the outgoing Atlas and hurls him across the screen. Atlas is a heavy piercing projectile that flattens enemies and smashes breakable walls.
-- **Cost:** Atlas takes a little damage and cannot be swapped in for a few seconds.
-- **Drill variant:** holding down while throwing drives Atlas through a cracked floor. The session log records him being "used to drill into the marble ground".
+**Built** (Doug's design): swapping Atlas out for Jasper replaces the usual hop with a scene. Atlas is caught in shrinking rings of blue light and strains against them, floats upward, and is flung tumbling off the right of the screen while Jasper hops in. Jasper's hum plays while Atlas is held, and his rush when Atlas is thrown. It is cosmetic: Atlas hits nothing and is not hurt. It takes about 1.3 seconds, with the action stopped like any swap.
 
-The trigger, cost, and drill input are invented for the game. The throwing is canon.
+An earlier proposal made the throw a weapon (a heavy piercing projectile, with a cost to Atlas, and a variant that drills him through cracked floors, after the log's "used to drill into the marble ground"). None of that is built.
 
 ## Michael Farraday
 
 A failed mage with built-in radar, in the campaign's first party with Jasper and Atlas. **No character sheet in the notes.**
 
 - **Main attack (built):** a slow arrowhead steered with the mouse (Doug's design). It is drawn fiery, after the log's "burning crazyman": in Saigon he shot a Protomac man "full of burning" and rained fire from a rooftop (session log 1.2).
-- **Radar (not built):** the log has the Protomac detecting his radar and waiting at the edge of its range (session log 1.1). A candidate passive: showing hidden hunters, or enemies off screen.
+- **Radar (set aside):** the log has the Protomac detecting his radar and waiting at the edge of its range (session log 1.1). Doug has set it aside for now.
 - **Look:** a grey Protomac battle suit, which he took from a prisoner (session log 1.2), and a burn scar from exposure (session log 1.1). His hair is invented.
 
 ## Judas Jenkins
@@ -177,13 +178,13 @@ A doctor from the campaign's second party, and Squishy's maker.
 
 - **Squishy (built):** an Ally on his sheet, which also gives him the delusion that Squishy is a work of art. The behaviour is Doug's design.
 - **Fragile (built):** 3 health.
-- **Not built, from his sheet:** a dart rifle with tranquilliser and poison darts (self-made ammo), Detect, Healer talent. Upgrading Squishy with harvested parts is a candidate.
+- **Not built, from his sheet:** a dart rifle with tranquilliser and poison darts (self-made ammo; set aside for now by Doug), Detect, Healer talent. Upgrading Squishy with harvested parts is a candidate.
 - **Look:** balding, white skin, blue eyes, short and skinny, nearsighted (so spectacles), from his sheet. The stained surgeon's coat is invented.
 
 ## Known gaps
 
 - Malloc's needle stream is now the party's only long-range attack. It needs armored enemies to have a purpose; against unarmored ones it should lose to everything else.
-- Nobody on the roster has a sleep or poison attack yet: Burke's darts are not built.
+- Nobody on the roster has a sleep or poison attack: Burke's darts are set aside.
 - Squishy cannot be hurt and Burke barely fights, so Burke's whole risk is Burke. Enemies only ever target whoever is on screen, never Squishy.
 - Atlas with no powers needs to feel good on toughness and sword alone. Worth testing early.
 - Jasper's free flight skips every jump and pit. Levels need reasons for him to land (things to grab, low ceilings, enemies that punish hovering), or the other three never get used for traversal.

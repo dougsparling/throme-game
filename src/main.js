@@ -668,9 +668,24 @@ async function start() {
   let villageChoice = 0;
   let villageNote = ''; // what the last thing done here did
 
-  // The menu depends on what the party holds and who has fallen. `off` is why
-  // an entry cannot be used right now, if it cannot.
+  // Each world has a hub: the place on its map marked `hub`. On Throme it is
+  // the Village, with Elder Ryman. On Molunis it is the concourse, where
+  // there is no Ryman: only the roster, and the gate home. A lost party
+  // starts again from the hub of the world it was lost on.
+  let hub = null; // the hub the party is at, or was last at
+  const hubOf = (m) => m.cities.find((c) => c.hub);
+  const atConcourse = () => hub && hub.area === 'concourse';
+
+  // The menu depends on the hub, what the party holds and who has fallen.
+  // `off` is why an entry cannot be used right now, if it cannot.
   function villageMenu() {
+    if (atConcourse()) {
+      return [
+        { label: VILLAGE.takeGate, run: takeGate },
+        { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
+        { label: VILLAGE.leave, run: () => setMode('overworld') },
+      ];
+    }
     const wounded = mostWounded();
     const items = [
       { label: VILLAGE.speak, run: speakToRyman },
@@ -697,7 +712,9 @@ async function start() {
     return worst;
   }
 
-  function enterVillage() {
+  // Visit a hub: the one given, or the hub of the map the party is on.
+  function enterVillage(city = hubOf(map)) {
+    hub = city;
     villageChoice = 0;
     villageNote = '';
     rosterOpen = false;
@@ -879,12 +896,11 @@ async function start() {
       save();
       menu.show(dead, true);
     } else if (benched().length) {
-      // The whole party is lost, but there are others at the Village. A new
-      // party goes out from there.
+      // The whole party is lost, but there are others on the roster. A new
+      // party goes out from this world's hub.
       party = benched().slice(0, PARTY_SIZE);
       player.revive(party[0], world);
-      map = overworld;
-      overworld.parkAt(overworld.cityFor('village'));
+      map.parkAt(hubOf(map));
       notice = null;
       enterVillage();
       villageNote = VILLAGE.partyLost;
@@ -897,25 +913,54 @@ async function start() {
 
   let helpOpen = false; // the help screen is up, and everything else is paused
 
+  // The help screen scrolls: up and down move it, and it stops at either end.
+  // `helpScroll` is how far down it is, in pixels; `helpHeight` how tall the
+  // whole of it is, worked out each time it is drawn.
+  let helpScroll = 0, helpHeight = 0;
+  const HELP_TOP = 8, HELP_BOTTOM = VIEW_H - 20; // the part of the screen the text scrolls in
+  const HELP_SCROLL_SPEED = 2;                   // pixels a tick while up or down is held
+
   function renderHelp() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    let y = 2;
-    for (const entry of HELP) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, HELP_TOP - 2, VIEW_W, HELP_BOTTOM - HELP_TOP + 2);
+    ctx.clip();
+    let y = HELP_TOP - helpScroll;
+    for (const [i, entry] of HELP.entries()) {
       if (entry.startsWith(':')) {
-        y += 3;
-        if (entry.length > 1) { drawText(ctx, entry.slice(1), 12, y, '#7ab890'); y += 8; }
+        if (i > 0) y += 10;                       // space before each section
+        if (entry.length > 1) {
+          drawText(ctx, entry.slice(1), 12, y, '#7ab890');
+          ctx.fillStyle = '#2a4a3c';
+          ctx.fillRect(12, y + 7, textWidth(entry.slice(1)), 1);
+          y += 12;
+        }
       } else if (entry.includes('|')) {
         const [what, keys] = entry.split('|');
         drawText(ctx, what, 12, y, '#5a8a70');
         drawText(ctx, keys, 76, y, '#d8ffe0');
-        y += 7;
+        y += 8;
       } else {
-        for (const line of wrapText(entry, HELP_WRAP)) { drawText(ctx, line, 12, y, '#d8ffe0'); y += 7; }
-        y += 2;
+        for (const line of wrapText(entry, HELP_WRAP)) { drawText(ctx, line, 12, y, '#d8ffe0'); y += 8; }
+        y += 5;                                   // space between paragraphs
       }
     }
-    drawCentred(ctx, HELP_BACK, VIEW_W / 2, VIEW_H - 10, '#5a8a70');
+    ctx.restore();
+    helpHeight = y + helpScroll - HELP_TOP;
+
+    // A scroll bar, when there is more than fits.
+    const view = HELP_BOTTOM - HELP_TOP;
+    if (helpHeight > view) {
+      const barH = Math.max(12, Math.round(view * view / helpHeight));
+      const barY = HELP_TOP + Math.round((view - barH) * helpScroll / (helpHeight - view));
+      ctx.fillStyle = '#1c3028';
+      ctx.fillRect(VIEW_W - 6, HELP_TOP, 2, view);
+      ctx.fillStyle = '#7ab890';
+      ctx.fillRect(VIEW_W - 6, barY, 2, barH);
+    }
+    drawCentred(ctx, HELP_BACK, VIEW_W / 2, VIEW_H - 12, '#5a8a70');
   }
 
   function update() {
@@ -925,10 +970,13 @@ async function start() {
     // H opens the help from anywhere, and the game waits while it is up.
     if (helpOpen) {
       if (pressed.help || pressed.cancel) helpOpen = false;
+      const most = Math.max(0, helpHeight - (HELP_BOTTOM - HELP_TOP));
+      if (input.up) helpScroll = Math.max(0, helpScroll - HELP_SCROLL_SPEED);
+      if (input.down) helpScroll = Math.min(most, helpScroll + HELP_SCROLL_SPEED);
       input.jumpPressed = false;
       return;
     }
-    if (pressed.help) { helpOpen = true; return; }
+    if (pressed.help) { helpOpen = true; helpScroll = 0; return; }
     modeTicks++;
 
     if (mode === 'gameover') {
@@ -993,23 +1041,28 @@ async function start() {
     }
 
     // The swap menu pauses the action while it is open.
+    // A swap in progress holds everything still until it is done.
+    if (swap) {
+      updateSwap();
+      input.jumpPressed = false;
+      return;
+    }
+
     if (menu.open) {
       const forced = menu.forced;
       const choice = menu.update(pressed);
-      if (choice && forced) {
-        player.revive(choice, world);
-        if (mode === 'level') cameraX = cameraTarget();
-      } else if (choice) {
-        player.setCharacter(choice, world);
-      }
+      if (choice && (forced || choice !== player.character)) startSwap(choice, forced);
       input.jumpPressed = false; // the confirm key must not also jump
       return;
     }
     if (pressed.menu && mode !== 'clear') {
-      menu.show(player.character);
+      // In an area, only someone standing on the ground can swap out.
+      if (mode === 'level' && !canSwap()) swapRefused = SWAP_REFUSED_TICKS;
+      else menu.show(player.character);
       input.jumpPressed = false;
       return;
     }
+    if (swapRefused > 0) swapRefused--;
 
     if (mode === 'overworld') {
       overworld.gateOpen = story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead);
@@ -1020,7 +1073,7 @@ async function start() {
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
       else if (event?.type === 'gate') takeGate();
-      else if (event?.type === 'enter' && event.city.hub) enterVillage();
+      else if (event?.type === 'enter' && event.city.hub) enterVillage(event.city);
       else if (event?.type === 'enter') enterCity(event.city);
       input.jumpPressed = false;
       tick++;
@@ -1071,7 +1124,7 @@ async function start() {
     const centre = player.x + player.w / 2;
     // An area that has to be fought clear has no way out until it is.
     const open = !level.mustKillAll || world.hunters.length === 0;
-    const out = open && (centre >= level.exitX || (level.exitLeftX !== null && centre <= level.exitLeftX));
+    const out = open && ((centre >= level.exitX && farExitOpen()) || (level.exitLeftX !== null && centre <= level.exitLeftX));
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
       && player.y + player.h >= level.pixelHeight - 4;
@@ -1080,6 +1133,166 @@ async function start() {
     else if (out && ambush) leaveAmbush();
     else if (out && level.kind === 'ruin') leaveRuin();
     else if (out) setMode('clear');
+  }
+
+  // A ruin's far end only lets the party out once they have what they came
+  // for: the cache opened, or the person in it rescued. Its near end is
+  // always open, so they can still turn back. (Being knocked out of the far
+  // end just short of the cache is no fun.)
+  function farExitOpen() {
+    if (level.kind !== 'ruin') return true;
+    if (world.rescue) return world.rescue.done;
+    return !world.cache || world.cache.open;
+  }
+
+  // ---- swapping ----
+  // In an area a swap is a little scene, with the action stopped: whoever
+  // is going hops and drops off the bottom of the screen, and whoever is
+  // coming hops up from below and lands in the same place. After a death
+  // there is nobody to go, so the replacement only hops in. On the map a
+  // swap is instant. Only someone on the ground can be swapped out (moving
+  // is fine); Jasper counts if his plate is just over the ground.
+  //
+  // The easter egg: swapping Atlas out for Jasper. In the campaign Jasper
+  // threw Atlas as a weapon more than once: his magnetism moves metal, and
+  // Atlas is a man in a metal suit. So Atlas is caught in blue waves, floats
+  // up, and is flung off to the right as Jasper hops in. The throwing is
+  // canon; this scene is Doug's design.
+  const SWAP_GRAVITY = 0.4;
+  const SWAP_HOP = -3.6;        // the outgoing hop
+  const SWAP_PEAK = 10;         // how far over their feet the incoming one rises
+  const SWAP_REFUSED_TICKS = 45;
+  const SPRITE_W = 16, SPRITE_H = 32, BODY_H = 28, IDLE_FRAME = 0, AIR_FRAME = 5;
+  let swap = null;              // { phase: 'out' | 'grab' | 'float' | 'in', who (drawn now), to, feetY, oy, vy }
+  // The throw's timing: ticks held still in the waves, then rising, and how high.
+  const GRAB_TICKS = 22, FLOAT_TICKS = 30, FLOAT_HEIGHT = 30;
+  let swapRefused = 0;          // ticks left of the "land first" note
+
+  function canSwap() {
+    if (player.onGround) return true;
+    return player.mode === 'hover' && level.rectHitsSolid(player.x, player.y + player.h, player.w, 8);
+  }
+
+  function startSwap(to, forced) {
+    if (mode !== 'level') {
+      if (forced) player.revive(to, world); else player.setCharacter(to, world);
+      return;
+    }
+    if (forced) {
+      player.revive(to, world); // in place, or back from the edge of a pit
+      cameraX = cameraTarget();
+      swap = { phase: 'in', who: to, feetY: player.y + BODY_H };
+      swapIn();
+    } else if (player.character.id === 'atlas' && to.id === 'jasper') {
+      swap = { phase: 'grab', who: player.character, to, feetY: player.y + BODY_H, oy: 0, vy: 0, t: 0 };
+    } else {
+      swap = { phase: 'out', who: player.character, to, feetY: player.y + BODY_H, oy: 0, vy: SWAP_HOP };
+    }
+  }
+
+  // Start the incoming hop: from just below the screen, up to SWAP_PEAK over
+  // the feet, and down onto them.
+  function swapIn() {
+    swap.phase = 'in';
+    swap.oy = VIEW_H - (swap.feetY - SPRITE_H) + 2;
+    swap.vy = -Math.sqrt(2 * SWAP_GRAVITY * (swap.oy + SWAP_PEAK));
+  }
+
+  function updateSwap() {
+    const s = swap;
+    if (s.phase === 'grab' || s.phase === 'float') {
+      // Atlas held by Jasper's magnetism, then lifted.
+      s.t++;
+      sfx.hum();
+      if (s.phase === 'float') {
+        const k = (s.t - GRAB_TICKS) / FLOAT_TICKS;
+        s.oy = -FLOAT_HEIGHT * (k * k * (3 - 2 * k)); // eased
+      }
+      if (s.phase === 'grab' && s.t >= GRAB_TICKS) s.phase = 'float';
+      else if (s.phase === 'float' && s.t >= GRAB_TICKS + FLOAT_TICKS) {
+        // Cast off to the right, tumbling, as Jasper hops in.
+        s.thrown = { who: s.who, ox: 0, oy: s.oy, vx: 1.5, vy: -0.7, angle: 0 };
+        sfx.play('rush');
+        player.setCharacter(s.to, world);
+        player.vx = 0;
+        s.who = s.to;
+        swapIn();
+      }
+      return;
+    }
+    if (s.thrown) {
+      const a = s.thrown;
+      a.vx = Math.min(9, a.vx + 0.5);
+      a.ox += a.vx;
+      a.oy += a.vy;
+      a.angle += 0.3;
+      if (Math.round(player.x - cameraX) + a.ox > VIEW_W + 24) s.thrown = null;
+    }
+    if (s.landed) { if (!s.thrown) swap = null; return; }
+    s.vy += SWAP_GRAVITY;
+    s.oy += s.vy;
+    if (s.phase === 'out' && s.feetY + s.oy - SPRITE_H > VIEW_H) {
+      // Gone. The new one takes over the body where it stood, still.
+      player.setCharacter(s.to, world);
+      player.vx = 0;
+      s.who = s.to;
+      swapIn();
+    } else if (s.phase === 'in' && s.vy > 0 && s.oy >= 0) {
+      // Landed. Done, unless Atlas is still on his way off the screen.
+      s.oy = 0;
+      s.landed = true;
+      if (!s.thrown) swap = null;
+    }
+  }
+
+  function drawSwap(camX) {
+    const s = swap;
+    const x = Math.round(player.x + player.w / 2 - camX - SPRITE_W / 2);
+    const y = Math.round(s.feetY + s.oy) - SPRITE_H;
+    const held = s.phase === 'grab' || s.phase === 'float';
+    const shake = held ? Math.round(Math.sin(s.t * 2.3)) : 0; // straining against the grip
+    ctx.save();
+    if (player.facing < 0) { ctx.translate(x + SPRITE_W + shake, y); ctx.scale(-1, 1); } else ctx.translate(x + shake, y);
+    ctx.drawImage(sprites[s.who.id], (held ? IDLE_FRAME : AIR_FRAME) * SPRITE_W, 0, SPRITE_W, SPRITE_H, 0, 0, SPRITE_W, SPRITE_H);
+    ctx.restore();
+    if (held) drawWaves(x + SPRITE_W / 2, y + SPRITE_H / 2, s.t);
+
+    if (s.thrown) {
+      // Atlas tumbling away, with the last of the waves trailing him.
+      const a = s.thrown;
+      const cx = x + SPRITE_W / 2 + a.ox, cy = Math.round(s.feetY + a.oy) - SPRITE_H / 2;
+      ctx.save();
+      ctx.translate(Math.round(cx), Math.round(cy));
+      ctx.rotate(a.angle);
+      ctx.drawImage(sprites[a.who.id], AIR_FRAME * SPRITE_W, 0, SPRITE_W, SPRITE_H, -SPRITE_W / 2, -SPRITE_H / 2, SPRITE_W, SPRITE_H);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(150, 170, 255, 0.8)';
+      for (let i = 1; i <= 4; i++) ctx.fillRect(Math.round(cx - a.vx * i * 1.5), Math.round(cy + (i % 2 ? 3 : -3)), 2, 1);
+    }
+  }
+
+  // Jasper's magnetism closing on Atlas: rings of blue pixels shrinking in
+  // on him, a new one every few ticks.
+  function drawWaves(cx, cy, t) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // A glow round him, breathing.
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
+    glow.addColorStop(0, `rgba(90, 120, 255, ${0.3 + 0.1 * Math.sin(t / 3)})`);
+    glow.addColorStop(1, 'rgba(90, 120, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 22, cy - 22, 44, 44);
+    for (let k = 0; k < 3; k++) {
+      const r = 26 - ((t * 1.3 + k * 9) % 26);
+      if (r < 4) continue;
+      ctx.fillStyle = `rgba(170, 195, 255, ${0.55 + 0.45 * (1 - r / 26)})`;
+      const dots = Math.round(r * 2.2);
+      for (let i = 0; i < dots; i++) {
+        const angle = (i / dots) * Math.PI * 2 + t * 0.05;
+        ctx.fillRect(Math.round(cx + Math.cos(angle) * r * 0.7), Math.round(cy + Math.sin(angle) * r), 1, 1);
+      }
+    }
+    ctx.restore();
   }
 
   function renderLevel() {
@@ -1093,7 +1306,7 @@ async function start() {
     drawLayer(tiles, level, level.fg, camX);
     const exitOpen = !level.mustKillAll || world.hunters.length === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
-      if (level.exitX < level.pixelWidth) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
+      if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
       if (level.drop) drawText(ctx, AREA.down, (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
       if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, 8 * TILE, '#d8ffe0');
     }
@@ -1110,7 +1323,12 @@ async function start() {
     world.drawBeasts(ctx, camX);
     world.drawGolem(ctx, camX);
     world.drawDebris(ctx, camX);
-    if (!player.dead) player.draw(ctx, camX);
+    if (swap) drawSwap(camX);
+    else if (!player.dead) player.draw(ctx, camX);
+    if (swapRefused > 0 && !swap) {
+      const label = AREA.landFirst;
+      drawText(ctx, label, Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2), Math.round(player.y) - 12, '#ffd866');
+    }
     world.drawShots(ctx, camX);
     if (desert) drawLights(level, camX, tick);
     else if (subway) drawBeams(level, camX, tick);
@@ -1210,10 +1428,45 @@ async function start() {
   function renderVillage() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    drawCentred(ctx, VILLAGE.title, VIEW_W / 2, 20, '#d8ffe0');
+    drawCentred(ctx, hub.name, VIEW_W / 2, 20, '#d8ffe0');
+    if (atConcourse()) drawConcourse(); else drawConvoy();
 
-    // The convoy at rest, side on: hulls off the ground, a lantern on each,
-    // runes glowing underneath. The tall one is the Exernev.
+    if (rosterOpen) { renderRoster(); return; }
+
+    if (atConcourse()) {
+      drawPortrait(hauler, 20, 104);
+      drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
+    } else {
+      drawPortrait(ryman, 20, 104);
+      drawCentred(ctx, VILLAGE.ryman, 44, 152, '#7ab890');
+    }
+    drawHubMenu();
+  }
+
+  // The concourse's long window, from inside: red land under a clouded sky
+  // that flashes, and two dead haulers on their tracks in front.
+  function drawConcourse() {
+    const top = 32, bottom = 92;
+    const flash = Math.floor(modeTicks / 7) % 23 === 0 || Math.floor(modeTicks / 5) % 41 === 0;
+    ctx.fillStyle = flash ? '#4a2a3a' : '#1a0c12';
+    ctx.fillRect(8, top, VIEW_W - 16, bottom - top);
+    ctx.fillStyle = '#3a1810';
+    for (let x = 8; x < VIEW_W - 8; x += 2) {
+      const h = 10 + Math.round(4 * Math.sin(x / 23) + 2 * Math.sin(x / 7));
+      ctx.fillRect(x, bottom - h, 2, h);
+    }
+    ctx.fillStyle = '#6a2e22';
+    ctx.fillRect(8, bottom - 4, VIEW_W - 16, 4);
+    ctx.fillStyle = '#d8d4c8'; // the window's white stone frame
+    ctx.fillRect(4, top - 4, VIEW_W - 8, 4);
+    ctx.fillRect(4, bottom, VIEW_W - 8, 4);
+    for (const x of [4, 68, 132, 196, VIEW_W - 8]) ctx.fillRect(x, top, 4, bottom - top);
+    for (const x of [40, 180]) ctx.drawImage(hauler, x, bottom - 12, 16, 16);
+  }
+
+  // The Village: the convoy at rest, side on: hulls off the ground, a
+  // lantern on each, runes glowing underneath. The tall one is the Exernev.
+  function drawConvoy() {
     const hulls = [[14, 22, 12], [44, 30, 16], [82, 26, 12], [116, 44, 30], [168, 28, 14], [204, 20, 10], [230, 16, 12]];
     const ground = 92;
     ctx.fillStyle = '#0c1a16';
@@ -1230,12 +1483,9 @@ async function start() {
       ctx.fillStyle = Math.floor(modeTicks / 12 + i) % 3 ? '#5a9aff' : '#2a4a8a';
       ctx.fillRect(x + 2, y + h, w - 4, 1);
     }
+  }
 
-    if (rosterOpen) { renderRoster(); return; }
-
-    drawPortrait(ryman, 20, 104);
-    drawCentred(ctx, VILLAGE.ryman, 44, 152, '#7ab890');
-
+  function drawHubMenu() {
     for (const [i, item] of villageMenu().entries()) {
       const chosen = i === villageChoice;
       const colour = item.off ? (chosen ? '#6a7a72' : '#2f4a3c') : chosen ? '#d8ffe0' : '#5a8a70';
@@ -1255,7 +1505,7 @@ async function start() {
 
     // One line: what was just done, or that Ryman is waiting.
     if (villageNote) drawCentred(ctx, villageNote, VIEW_W / 2, 180, '#d8ffe0');
-    else if (story.beat.at === 'village') drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
+    else if (story.beat.at === 'village' && !atConcourse()) drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
 
     // The party.
     for (const [i, c] of party.entries()) {

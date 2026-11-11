@@ -405,6 +405,7 @@ export class Overworld {
 
     if (pressed.jump || pressed.attack) {
       const city = this.cityUnderVehicle();
+      if (city && city.hub) return { type: 'enter', city };
       if (city && city.gate && this.gateOpen) return { type: 'gate', city };
       if (city && !city.cleared) return { type: 'enter', city };
     }
@@ -615,7 +616,7 @@ export class Overworld {
 
     const city = this.cityUnderVehicle();
     if (city) {
-      const prompt = city.gate && this.gateOpen ? MAP.gate
+      const prompt = city.hub ? MAP.visit : city.gate && this.gateOpen ? MAP.gate
         : city.cleared ? (city.ruin ? MAP.pickedClean : MAP.cleared) : city.hub ? MAP.visit : MAP.enter;
       const lines = [city.name, prompt];
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
