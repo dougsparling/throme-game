@@ -1,10 +1,23 @@
 # Roster
 
-The four playable characters and their kits. This is a proposal to build from, not a spec. Numbers and controls come later.
+The playable characters and their kits. This is a proposal to build from, not a spec. Numbers and controls come later.
+
+## The roster and the party
+
+Doug's design: a party of up to four is chosen from a roster at the Village, and recruits can be swapped in and out there. The Village also keeps the fallen ("a place to pile the bodies"), who can be raised from the roster with a reanimation crystal.
+
+| Character | How they join |
+|---|---|
+| Jasper, Michael, Atlas | The starting party. This is the campaign's first party, less Herald Toloway. |
+| Malloc | Optional. Found half phased into a wall in a ruin (revealed with Saigon); the party pulls him free. |
+| Thomas | Optional. Pinned down in a warehouse by Protomac in another ruin (revealed with Cisguard); once they are dead he joins until his debt is repaid. |
+| Judas, Burke | At a story beat on Molunis (the campaign's second party joined there). Molunis is not built, so they cannot be reached in play yet. A beat's `recruits` field is ready for it. |
+
+The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the Village. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
 
 ## What is built
 
-One attack each, on a single attack button, and one enemy to use them on. There is no fatigue yet.
+One attack each, on a single attack button. There is no fatigue yet.
 
 | Character | Built | Behaviour |
 |---|---|---|
@@ -12,12 +25,15 @@ One attack each, on a single attack button, and one enemy to use them on. There 
 | Thomas | Auto shotgun | Hold to fire a short-range spread of six pellets at the mouse, six blasts a second. The recoil shoves him away from the shot, and firing at the ground lifts him: a full magazine carries him up a few tiles. Twelve shells, then a 2.5 second reload (automatic when empty, or R). Pellets knock debris around. The lift and the magazine are invented for the game. |
 | Malloc | Toxic needles | Hold for a fast stream at the mouse that crosses the screen. Shots are flagged as ignoring armour; they pass through debris and stop at walls. A kill with them heals him one point: the body withers, red motes stream back to him, and he pulses red when they arrive. If he has been swapped out by then, the heal is lost. |
 | Atlas | Greatsword | A slow overhead swing with a wide arc. He cannot walk, turn, or jump until it finishes. Knocks debris flying. |
+| Michael | Steered arrowhead | Click to loose a slow, fiery arrowhead toward the mouse. It keeps turning toward the mouse for as long as it flies (about four seconds), so it can be steered round cover and onto targets. One in the air at a time. Doug's design. |
+| Judas | Rifle, clinging | Hold to aim, the way a Protomac hunter does: the muzzle glows, then a sight line runs to the mouse (or the first wall), then one fast shot that kills a hunter outright. Letting go early wastes the aim. Jumping at a wall sticks him to it; jumping again kicks him off it up and away, and steering back sticks him higher, about a tile a kick. Down or away lets go. Clinging is on his sheet; the controls are Doug's design. |
+| Burke | Squishy | Burke has no attack and only 3 health. Squishy, his flesh golem, comes with him: he cannot be hurt, shambles toward the mouse (or after Burke, with no mouse), hops anything a tile high, and clubs whatever is within reach for medium damage, knocking barricades over. If he falls off the map he reassembles beside Burke out of red motes. He leaves when Burke is swapped out and is summoned back when Burke returns. Doug's design. |
 
 ### Health and damage
 
-- Each character has their own health: Jasper 8, Thomas 10, Malloc 12, Atlas 20. Atlas also takes half damage.
+- Each character has their own health: Burke 3, Jasper 8, Judas 9, Thomas 10, Michael 10, Malloc 12, Atlas 20. Atlas also takes half damage. Michael's and Judas's numbers are invented; Burke's is Doug's ("super fragile").
 - A hit knocks the character back and makes them invulnerable for three quarters of a second.
-- Running out of health is a placeholder: that character is refilled and restarts the level. A knocked-out character forcing a swap is the intended design and is not built.
+- Running out of health, or falling down a pit, kills the character for good (see above).
 - Enemies have armour, a number subtracted from every hit unless the hit ignores armour.
 
 | Attack | Damage | Against a hunter (armour 2, health 12) |
@@ -27,6 +43,9 @@ One attack each, on a single attack button, and one enemy to use them on. There 
 | Atlas's sword | 10 | 8 |
 | Jasper, thrown debris | 8 | 6 |
 | Jasper, thrown barricade | 14 | Kills outright |
+| Michael's arrowhead | 8 | 6 |
+| Judas's rifle | 14 | Kills outright |
+| Squishy's blow | 8 | 6 |
 
 Aiming is with the mouse (Doug's call, NES fidelity be damned). Guns fire at the cursor from any angle, and whoever is attacking turns to face it, so a character can run one way and shoot the other. Atlas turns toward the cursor before a swing and otherwise just swings. Without a mouse, shots go the way the character faces and holding down angles them 25 degrees toward the ground.
 
@@ -135,17 +154,36 @@ In the campaign, Jasper used Atlas as an unwilling weapon several times. Mechani
 
 The trigger, cost, and drill input are invented for the game. The throwing is canon.
 
-## Bench
+## Michael Farraday
 
-Not in the starting four. Candidates for unlockables or NPCs.
+A failed mage with built-in radar, in the campaign's first party with Jasper and Atlas. **No character sheet in the notes.**
 
-- **Judas Jenkins:** stealth sniper. Battle rifle, wall-clinging, camouflage, sees through walls, sinks through stone. Left out because the stone-sinking overlaps Malloc's phasing.
-- **Burke Saterlee:** doctor with a dart rifle (tranquilizer and poison darts) and a flesh golem companion named Squishy that he upgrades with harvested parts.
-- **Michael Farraday:** a failed mage with built-in radar. No character sheet in the notes.
+- **Main attack (built):** a slow arrowhead steered with the mouse (Doug's design). It is drawn fiery, after the log's "burning crazyman": in Saigon he shot a Protomac man "full of burning" and rained fire from a rooftop (session log 1.2).
+- **Radar (not built):** the log has the Protomac detecting his radar and waiting at the edge of its range (session log 1.1). A candidate passive: showing hidden hunters, or enemies off screen.
+- **Look:** a grey Protomac battle suit, which he took from a prisoner (session log 1.2), and a burn scar from exposure (session log 1.1). His hair is invented.
+
+## Judas Jenkins
+
+A stealth sniper from the campaign's second party.
+
+- **Main attack (built):** his signature rifle, aimed like a Protomac hunter's.
+- **Clinging (built):** on his sheet. Jump at a wall to stick, jump again to spring off.
+- **Not built, from his sheet:** Chameleon (camouflage), Penetrating Vision (sees through walls), Permeation (sinks through stone, which overlaps Malloc's phasing), Night Vision, Danger Sense.
+- **Look:** long wavy red hair, light brown skin, brown eyes, skinny, a flak jacket (all from his sheet).
+
+## Burke Saterlee
+
+A doctor from the campaign's second party, and Squishy's maker.
+
+- **Squishy (built):** an Ally on his sheet, which also gives him the delusion that Squishy is a work of art. The behaviour is Doug's design.
+- **Fragile (built):** 3 health.
+- **Not built, from his sheet:** a dart rifle with tranquilliser and poison darts (self-made ammo), Detect, Healer talent. Upgrading Squishy with harvested parts is a candidate.
+- **Look:** balding, white skin, blue eyes, short and skinny, nearsighted (so spectacles), from his sheet. The stained surgeon's coat is invented.
 
 ## Known gaps
 
 - Malloc's needle stream is now the party's only long-range attack. It needs armored enemies to have a purpose; against unarmored ones it should lose to everything else.
-- Nobody on the roster has a sleep or poison attack now that Burke is benched.
+- Nobody on the roster has a sleep or poison attack yet: Burke's darts are not built.
+- Squishy cannot be hurt and Burke barely fights, so Burke's whole risk is Burke. Enemies only ever target whoever is on screen, never Squishy.
 - Atlas with no powers needs to feel good on toughness and sword alone. Worth testing early.
 - Jasper's free flight skips every jump and pit. Levels need reasons for him to land (things to grab, low ceilings, enemies that punish hovering), or the other three never get used for traversal.

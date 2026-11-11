@@ -1,8 +1,10 @@
 import { drawText, textWidth } from './font.js';
 
-// The character swap menu: a paused four-square of portraits. Characters who
-// have died leave an empty square. When someone dies the same menu comes up
-// `forced`: it cannot be dismissed without picking a survivor.
+// The character swap menu: a paused four-square of portraits, one for each
+// member of the party (up to four; a smaller party leaves empty squares).
+// Whoever dies leaves the party, so only the living are shown. When someone
+// dies the same menu comes up `forced`: it cannot be dismissed without
+// picking a survivor.
 // Portraits are the head-and-shoulders of each character's idle frame, drawn
 // at 3x, so they need no art of their own.
 
@@ -12,31 +14,23 @@ const PANEL_H = PAD * 2 + HEADER + CELL_H * 2 + GAP;
 const PORTRAIT_SRC_W = 16, PORTRAIT_SRC_H = 14, PORTRAIT_SCALE = 3;
 
 export class SwapMenu {
-  // `fallen` is the Set of characters who have died; the game adds to it.
-  constructor(characters, fallen) {
-    this.characters = characters;
-    this.fallen = fallen;
+  // `party` returns the party as it stands: an array of up to four characters.
+  constructor(party) {
+    this.party = party;
     this.forced = false;
     this.open = false;
     this.cursor = 0;
     this.tick = 0;
   }
 
-  show(currentIndex, forced = false) {
+  get characters() { return this.party(); }
+
+  // `current` is who is on screen; the cursor starts on them if they are in the party.
+  show(current, forced = false) {
     this.open = true;
     this.forced = forced;
-    this.cursor = currentIndex;
-    if (this.fallen.has(this.characters[this.cursor])) this.step(1);
+    this.cursor = Math.max(0, this.characters.indexOf(current));
     this.tick = 0;
-  }
-
-  // Move the cursor to the next survivor in menu order, forward or back.
-  step(by) {
-    const n = this.characters.length;
-    for (let i = 0; i < n; i++) {
-      this.cursor = (this.cursor + by + n) % n;
-      if (!this.fallen.has(this.characters[this.cursor])) return;
-    }
   }
 
   // Returns the chosen character when the player confirms, otherwise null.
@@ -46,11 +40,8 @@ export class SwapMenu {
     let target = this.cursor;
     if (pressed.left || pressed.right) target = row * 2 + (1 - col);
     if (pressed.up || pressed.down) target = (1 - row) * 2 + col;
-    if (target !== this.cursor) {
-      // An empty square is skipped: go on to the next survivor instead.
-      if (this.fallen.has(this.characters[target])) this.step(pressed.right || pressed.down ? 1 : -1);
-      else this.cursor = target;
-    }
+    // An empty square cannot be chosen.
+    if (target !== this.cursor && target < this.characters.length) this.cursor = target;
     if (!this.forced && (pressed.cancel || pressed.attack)) { this.open = false; return null; }
     if (pressed.menu || pressed.jump) { this.open = false; return this.characters[this.cursor]; }
     return null;
@@ -68,12 +59,13 @@ export class SwapMenu {
     const title = this.forced ? `${current.name} HAS FALLEN` : 'SWAP';
     drawText(ctx, title, px + Math.floor((PANEL_W - textWidth(title)) / 2), py + PAD, this.forced ? '#ff8a6a' : '#7ab890');
 
-    for (const [i, c] of this.characters.entries()) {
+    for (let i = 0; i < 4; i++) {
+      const c = this.characters[i];
       const cx = px + PAD + (i % 2) * (CELL_W + GAP);
       const cy = py + PAD + HEADER + Math.floor(i / 2) * (CELL_H + GAP);
       const selected = i === this.cursor;
       const isCurrent = c === current && !this.forced;
-      if (this.fallen.has(c)) {
+      if (!c) {
         ctx.fillStyle = '#0a1210';
         ctx.fillRect(cx, cy, CELL_W, CELL_H);
         continue;

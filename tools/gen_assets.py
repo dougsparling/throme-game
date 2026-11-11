@@ -461,6 +461,214 @@ ATLAS = Character(ATLAS_PAL, ATLAS_HEAD, ATLAS_TORSO, behind=atlas_sword, behind
 
 
 # --------------------------------------------------------------------------
+# Michael Farraday. No character sheet. The log has him burned by exposure
+# early on (session 1.1) and wearing a Protomac battle suit he took from a
+# prisoner (session 1.2), so he is drawn in a grey battle suit with a burn
+# scar. Dark hair is invented.
+# --------------------------------------------------------------------------
+
+MICHAEL_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("2e2420"), "h": rgb("4e3c32"),
+    "S": rgb("d8b090"), "s": rgb("a88466"),
+    "E": rgb("8ac8a0"),
+    "R": rgb("b8605a"),  # burn scar
+    "U": rgb("6a7268"),  # battle suit
+    "u": rgb("8a948a"),  # suit plates
+    "t": rgb("4e564e"),
+    "B": rgb("2a2e2a"),
+    "P": rgb("5a625a"), "p": rgb("3e443e"),
+    "O": rgb("2e2a28"), "o": rgb("201e1c"),
+}
+
+MICHAEL_HEAD = [
+    ".....KKKKK......",
+    "...KKHHHHHKK....",
+    "..KHHhHHHHHHK...",
+    "..KHHHHHHHHHK...",
+    "..KHHHSSSSSSK...",
+    "..KHHSSRSESSK...",
+    "...KHSRRSSSSK...",
+    "...KKsSRSSSK....",
+    "....KKsSSSK.....",
+    ".....KKSSK......",
+]
+
+MICHAEL_TORSO = [
+    "...KKUUUUUKK....",
+    "..KuUUUUUUUuK...",
+    "..KuUUuuUUUuK...",
+    "...KUUuuUUUUK...",
+    "...KUUUUUUUUK...",
+    "...KUUuuUUUK....",
+    "...KBBBBBBBK....",
+    "...KUUUUUUUK....",
+    "...KUuUUUuUK....",
+    "...KUUUUUUUK....",
+]
+
+MICHAEL = Character(MICHAEL_PAL, MICHAEL_HEAD, MICHAEL_TORSO)
+
+
+# --------------------------------------------------------------------------
+# Judas Jenkins. From his character sheet: long wavy red hair, light brown
+# skin, brown eyes, skinny, a flak jacket and his signature rifle.
+# --------------------------------------------------------------------------
+
+JUDAS_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("a83a1c"), "h": rgb("e0642c"),
+    "S": rgb("b88660"), "s": rgb("8a6244"),
+    "E": rgb("3a2014"),
+    "F": rgb("5a5a3a"),  # flak jacket
+    "f": rgb("7a7a52"),
+    "t": rgb("44442c"),
+    "B": rgb("2a2418"),
+    "P": rgb("4a4232"), "p": rgb("322c22"),
+    "O": rgb("2e2a24"), "o": rgb("201c18"),
+    "G": rgb("6a6e78"),  # rifle barrel
+    "g": rgb("4a3020"),  # rifle stock
+}
+
+JUDAS_HEAD = [
+    "....KKKKKK......",
+    "..KKHHhHHHKK....",
+    ".KHHhHHHhHHHK...",
+    ".KHHHHHHHHHHK...",
+    ".KHHHHSSSSSSK...",
+    ".KHHHSSSSESSK...",
+    ".KHhHSSSSSSSK...",
+    ".KHHHHsSSSSK....",
+    ".KHhHHKsSSK.....",
+    "..KHHKKKSSK.....",
+]
+
+JUDAS_TORSO = [
+    ".KHHHKFFFFKK....",
+    "..KHKFFfFFFFK...",
+    "..KHKFFfFFFFK...",
+    "...KKFFfFFFFK...",
+    "...KFFFfFFFFK...",
+    "...KFFFFFFFK....",
+    "...KBBBBBBBK....",
+    "...KFFFFFFFK....",
+    "...KFFFFFFFK....",
+    "...KFFFFFFFK....",
+]
+
+# The rifle, shouldered and levelled: longer than Thomas's shotgun.
+ARM_RIFLE = [(7, 11, "t"), (8, 12, "t"),
+             (6, 11, "K"), (7, 10, "K"), (8, 11, "K"), (9, 11, "K"), (10, 11, "K"), (11, 11, "K"), (12, 11, "K"), (13, 11, "K"), (14, 11, "K"), (15, 11, "K"),
+             (6, 12, "g"), (7, 12, "g"), (9, 12, "G"), (10, 12, "G"), (11, 12, "G"), (12, 12, "G"), (13, 12, "G"), (14, 12, "G"), (15, 12, "G"),
+             (6, 13, "K"), (7, 13, "g"), (8, 13, "g"), (9, 13, "S"), (10, 13, "K"), (11, 13, "K"),
+             (12, 13, "K"), (13, 13, "K"), (14, 13, "K"), (15, 13, "K")]
+
+
+def judas_rifle_slung(frame, pal):
+    """The rifle across his back when he is not using it."""
+    for i in range(12):
+        frame.set(2 + i // 3, 22 - i, pal["K"])
+        frame.set(3 + i // 3, 22 - i, pal["G"] if i > 4 else pal["g"])
+
+
+JUDAS = Character(JUDAS_PAL, JUDAS_HEAD, JUDAS_TORSO, behind=judas_rifle_slung,
+                  attack_arm=ARM_RIFLE, behind_when_attacking=False)
+
+
+# --------------------------------------------------------------------------
+# Dr. Burke Saterlee. From his character sheet: balding, white skin, blue
+# eyes, short and skinny, nearsighted (so: spectacles). The stained surgeon's
+# coat is invented.
+# --------------------------------------------------------------------------
+
+BURKE_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("8a7a6a"), "h": rgb("b0a090"),
+    "S": rgb("f0d8c8"), "s": rgb("c8a898"),
+    "E": rgb("4ab4ff"),
+    "L": rgb("c8d0d8"),  # spectacles
+    "W": rgb("d8d8cc"),  # coat
+    "w": rgb("a8a89c"),
+    "X": rgb("8a3a30"),  # stains
+    "t": rgb("b8b8ac"),
+    "B": rgb("3a3430"),
+    "P": rgb("3a3a44"), "p": rgb("2a2a32"),
+    "O": rgb("2e2420"), "o": rgb("201a16"),
+}
+
+BURKE_HEAD = [
+    "................",
+    ".....KKKKK......",
+    "...KKSSSSSKK....",
+    "..KHSSSSSSSSK...",
+    "..KHHSSSSSSSK...",
+    "..KHSSKLLKLLK...",
+    "..KHSSSLELLEK...",
+    "...KsSSSSSSK....",
+    "....KKsSSSK.....",
+    ".....KKSSK......",
+]
+
+BURKE_TORSO = [
+    "....KKWWWWKK....",
+    "...KWWWwWWWWK...",
+    "...KWWWwWWXWK...",
+    "...KWWWwWWWWK...",
+    "...KWXWwWWWWK...",
+    "...KWWWwWWWK....",
+    "...KWWWwWWWK....",
+    "...KWWWwWWXK....",
+    "...KWWWwWWWK....",
+    "...KWWWwWWWK....",
+]
+
+BURKE = Character(BURKE_PAL, BURKE_HEAD, BURKE_TORSO)
+
+
+# --------------------------------------------------------------------------
+# Squishy, Burke's flesh golem (an Ally on Burke's sheet, which also gives
+# him the delusion that Squishy is a work of art). Drawn from shapes like the
+# animals: a hunched mass of grey-pink flesh, stitched together, long arms,
+# a small head sunk into the shoulders. 20x24, facing right. Frames: two
+# shambling steps, then a swing with the arm out.
+# --------------------------------------------------------------------------
+
+def squishy_frame(step, swing=False):
+    flesh, dark, stitch, eye = rgb("b08a84"), rgb("7a5a58"), rgb("3a1e22"), rgb("ffe27a")
+    img = Image(20, 24)
+    lx = (5, 11) if step == 0 else (7, 9)
+    for x in lx:                                   # legs
+        img.rect(x, 17, 3, 6, dark)
+    ellipse(img, 9, 11, 7, 7, flesh)               # body
+    ellipse(img, 12, 5, 3.5, 3, flesh)             # head, sunk in
+    if swing:
+        img.rect(13, 9, 6, 3, flesh)               # arm thrown forward
+        img.rect(17, 8, 3, 5, dark)                # fist
+    else:
+        img.rect(13, 9, 3, 9, flesh)               # arm hanging
+        img.rect(13, 17, 4, 3, dark)
+    img.rect(2, 10, 3, 8, dark)                    # far arm
+    for y in range(13, 17):                        # belly in shadow
+        for x in range(3, 16):
+            if img.get(x, y) == flesh:
+                img.set(x, y, dark)
+    for x, y in ((6, 6), (6, 7), (6, 8), (6, 9), (5, 8), (7, 8),     # stitches
+                 (9, 12), (10, 13), (11, 14), (8, 13), (12, 13)):
+        img.set(x, y, stitch)
+    img.set(13, 4, eye)
+    img.set(11, 4, eye)
+    return outlined(img, rgb("16121f"))
+
+
+def squishy_sheet():
+    sheet = Image(60, 24)
+    sheet.blit(squishy_frame(0), 0, 0)
+    sheet.blit(squishy_frame(1), 20, 0)
+    sheet.blit(squishy_frame(0, swing=True), 40, 0)
+    return sheet
+
+
+# --------------------------------------------------------------------------
 # Elder Ryman Toloway. Not playable; the game uses his idle frame as a
 # portrait. Ceremonial garb from his notes: fine brown fabric open over a
 # white undershirt, with a flap of black fabric reaching the belt line. He is
@@ -1565,7 +1773,11 @@ def main():
         "thomas": THOMAS.sheet(),
         "malloc": MALLOC.sheet(),
         "atlas": ATLAS.sheet(),
+        "michael": MICHAEL.sheet(),
+        "judas": JUDAS.sheet(),
+        "burke": BURKE.sheet(),
     }
+    squishy_sheet().save(os.path.join(ROOT, "assets", "squishy.png"))
     scrap = scrap_sprite()
     tiles = tile_sheet()
     for name, sheet in sheets.items():

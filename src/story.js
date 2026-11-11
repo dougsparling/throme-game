@@ -12,6 +12,9 @@
 //             (it is a convoy, and meets the party at a new place each time)
 //   startsIn  an area the party is dropped straight into when the pages end,
 //             instead of onto the map
+//   recruits  characters (by id) who join when the pages end: into the party
+//             if it has room, otherwise to wait at the Village. Judas and
+//             Burke will join this way at Molunis, which is not built yet.
 //   at        the objective: an area to clear, 'village' to report to Ryman,
 //             or null when there is nothing further
 //   goal      the objective as shown on the map
@@ -58,7 +61,7 @@ export const BEATS = [
       "THE PROTOMAC HAVE CHASED US ACROSS THE SODAM FOR OUR MAPS. IT MAY BE THAT SAIGON IS WHAT THEY ARE REALLY AFTER.\n\nGO AND SEE.",
       "KEEP THE OLD TRANSPORT. ALAN TELLS ME IT HAS STARTED TALKING.\n\nIT CALLS ITSELF THE ORION. IT SAYS IT CAN DRIVE, AND NOTHING ELSE.",
     ],
-    reveals: ['saigon', 'ruin1', 'ruin2'],
+    reveals: ['saigon', 'ruin1', 'ruin2', 'ruin5'],
     at: 'saigon',
     goal: 'EXPLORE SAIGON',
     reminder: "SAIGON IS CLOSE. FIND OUT WHAT THE PROTOMAC WANT WITH IT.\n\nAND COME BACK. ALL OF YOU.",
@@ -85,7 +88,7 @@ export const BEATS = [
       "THE SCAPERS WILL KNOW. THEY DREAM IN A HIGHER PLACE, AND REMEMBER WHAT THE REST OF US HAVE LOST.\n\nTHE BOOK NAMES THEIR FORTRESS: CISGUARD, FAR TO THE NORTH. GO AND ASK THEM.",
       "THE LAND BETWEEN IS BURNING. FLASHFIRES CROSS IT IN WAVES.\n\nWATCH THE GROUND. IT GLOWS BEFORE IT LIGHTS. WAIT FOR THE GAP, AND GO SLOWLY.",
     ],
-    reveals: ['cisguard', 'ruin3', 'ruin4'],
+    reveals: ['cisguard', 'ruin3', 'ruin4', 'ruin6'],
     at: 'cisguard',
     goal: 'ASK THE SCAPERS AT CISGUARD',
     reminder: "CISGUARD LIES FAR TO THE NORTH, PAST THE BURNING LAND. CROSS IT SLOWLY.\n\nTHE SCAPERS WILL NOT WELCOME YOU. ASK THEM ANYWAY.",
@@ -118,6 +121,28 @@ export const BEATS = [
     reminder: "THE GATE IS WAITING IN SAIGON.\n\nTHAT PART OF THE STORY IS NOT BUILT YET.",
   },
 ];
+
+// Found in ruins: optional characters who join when rescued. Shown when the
+// party reaches them. The situations are Doug's; the words are invented.
+// Malloc's backstory (waking on an operating table with a serial number and
+// no memory, the protoplasm, the rhyming) is from his backstory document.
+export const RESCUES = {
+  malloc: {
+    title: 'MALLOC',
+    pages: [
+      "A MAN IS STUCK IN THE WALL. HALF OF HIM, ANYWAY. THE OTHER HALF IS INSIDE THE STONE, AND HIS SKIN RIPPLES WHERE THE TWO MEET.\n\nHE HAS BEEN THERE SOME TIME. HE IS NOT HAPPY ABOUT IT.",
+      "IT TAKES THE WHOLE PARTY, PULLING AND PRYING, BEFORE THE WALL LETS GO OF HIM AND HE SPILLS OUT ONTO THE STREET.\n\nTHERE IS A NUMBER ON HIS ARM: M-A110C.",
+      "'MALLOC. THE NAME ON THE ARM, NOT THE NAME I WAS BORN WITH. I DO NOT REMEMBER THAT ONE.\n\nYOU PULLED ME OUT OF A HOLE IN THE STONE. I WILL WALK WITH YOU A WHILE, IF YOU WILL HAVE ME ALONG.'",
+    ],
+  },
+  thomas: {
+    title: 'THOMAS ZACKARY',
+    pages: [
+      "THE LAST OF THE PROTOMAC FALLS, AND THE SHOOTING STOPS.\n\nFROM BEHIND A CONTAINER IN THE WAREHOUSE A THIN MAN IN A LONG COAT STANDS UP, SHOTGUN FIRST.",
+      "'THOMAS ZACKARY. THEY HAD ME IN HERE TWO DAYS. ONE MORE AND THEY WOULD NOT HAVE NEEDED THEIR RIFLES.\n\nI OWE YOU MY LIFE. I DO NOT LIKE OWING. I WILL RIDE WITH YOU UNTIL THE DEBT IS PAID.'",
+    ],
+  },
+};
 
 // Shown when the Orion reaches the shut-down line on the way to Cisguard.
 // The Scapers sensing the Orion and disabling it is from session log 2.1.

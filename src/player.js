@@ -15,6 +15,13 @@ import { TILE } from './level.js';
 //   Malloc  toxic needles. A long, fast stream that ignores armour. A kill
 //           with them heals him a point (the draining is in world.js).
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
+//   Michael a slow arrowhead that steers toward the mouse for as long as it
+//           flies, so it can be guided round cover. One in the air at a time.
+//   Judas   rifle. Holding attack aims, the way a Protomac hunter does: a red
+//           glow, then a sight line, then one fast, heavy shot. He also
+//           sticks to any wall he jumps at, and can jump off it again.
+//   Burke   no attack of his own. Squishy, his golem, fights for him
+//           (world.js).
 //
 // Aiming is with the mouse: `input.aim` is the point under the cursor in
 // level pixels. Guns fire at it from any angle, and whoever is attacking
@@ -58,6 +65,24 @@ const THROW_SPEED = 7.5;
 const NEEDLE_INTERVAL = 4;
 const NEEDLE_SPEED = 6;
 const NEEDLE_LIFE = 42;       // about a screen's width
+
+// Michael's arrowhead. It is in world.js once fired; these set its flight.
+const ARROW_SPEED = 1.9;      // slow: there is time to steer it
+const ARROW_TURN = 0.07;      // radians a tick it can turn toward the mouse
+const ARROW_LIFE = 260;
+const ARROW_DAMAGE = 8;
+
+// Judas's rifle
+const RIFLE_AIM = 24;         // ticks of holding attack before the shot
+const RIFLE_SIGHT = 14;       // the sight line shows for this much of the aim
+const RIFLE_COOLDOWN = 36;
+const RIFLE_SPEED = 9;
+const RIFLE_DAMAGE = 14;      // kills a hunter outright, through their armour
+const RIFLE_RANGE = 260;
+
+// Judas on a wall
+const WALL_KICK = 2.2;        // sideways speed when he jumps off a wall
+const WALL_KICK_LOCK = 8;     // ticks after a kick before left and right steer him again
 
 // Shotgun
 const SHOTGUN_INTERVAL = 10;  // fully automatic
@@ -135,6 +160,8 @@ export class Player {
     this.jumpBuffer = 0;
     this.walkDistance = 0;
     this.lastSafe = { x: this.x, y: this.y }; // last place he stood on solid ground
+    this.cling = 0;         // Judas on a wall: -1 on one to his left, 1 to his right
+    this.kickLock = 0;
     this.resetAttack();
     const riding = !!this.character.ridesPlate;
     this.mode = riding ? 'hover' : 'foot';
@@ -203,6 +230,7 @@ export class Player {
     this.aimTimer = 0;      // ticks left holding the attack pose
     this.flash = 0;         // ticks of muzzle flash left
     this.swing = null;      // Atlas's swing in progress: { t, hit }
+    this.rifleAim = 0;      // ticks Judas has been aiming
   }
 
   // Swap to another character in place, keeping position and momentum.
@@ -213,6 +241,7 @@ export class Player {
     this.mode = 'foot';
     this.h = BODY_H; // if he was riding, the hitbox bottom moves up to his feet
     this.walkDistance = 0;
+    this.cling = 0;
     if (character.ridesPlate) {
       // The plate flies in from below the screen and picks him up.
       this.plate = {
@@ -227,6 +256,8 @@ export class Player {
   update(input, world) {
     const level = world.level;
     const c = this.character;
+    this.aimPoint = input.aim; // Squishy and the arrowhead go where the mouse is
+    this.level = level;
     const telekinetic = c.attack === 'telekinesis';
     this.focusing = telekinetic && input.attack;
 
@@ -275,7 +306,57 @@ export class Player {
       case 'needles': if (input.attack && this.cooldown === 0) this.fireNeedle(input, world); break;
       case 'shotgun': if (input.attack && this.cooldown === 0 && this.reload === 0 && this.ammo > 0) this.fireShotgun(input, world); break;
       case 'sword': this.updateSwing(input, world); break;
+      case 'arrow': if (input.attack && this.cooldown === 0) this.fireArrow(input, world); break;
+      case 'rifle': this.updateRifle(input, world); break;
     }
+  }
+
+  // One arrowhead in the air at a time: steering it is the point.
+  fireArrow(input, world) {
+    if (world.shots.some((s) => s.kind === 'arrow')) return;
+    const m = this.muzzle();
+    const angle = this.shotAngle(input, m);
+    world.addShot({
+      kind: 'arrow', guided: true,
+      x: m.x, y: m.y,
+      vx: Math.cos(angle) * ARROW_SPEED, vy: Math.sin(angle) * ARROW_SPEED,
+      speed: ARROW_SPEED, turn: ARROW_TURN,
+      life: ARROW_LIFE, color: '#ffb040', damage: ARROW_DAMAGE,
+    });
+    this.cooldown = 20;
+    this.aimTimer = 14;
+  }
+
+  // Hold to aim; the shot goes when the aim is complete. Letting go first
+  // wastes the aim. Holding on aims again once the bolt is worked.
+  updateRifle(input, world) {
+    if (!input.attack || this.cooldown > 0) { this.rifleAim = 0; return; }
+    this.rifleAim++;
+    this.aimTimer = 2;
+    if (this.rifleAim < RIFLE_AIM) return;
+    const m = this.muzzle();
+    const angle = this.shotAngle(input, m);
+    world.addShot({
+      kind: 'bullet',
+      x: m.x, y: m.y,
+      vx: Math.cos(angle) * RIFLE_SPEED, vy: Math.sin(angle) * RIFLE_SPEED,
+      life: Math.ceil(RIFLE_RANGE / RIFLE_SPEED), color: '#fff0b0', damage: RIFLE_DAMAGE,
+    });
+    this.rifleAim = 0;
+    this.cooldown = RIFLE_COOLDOWN;
+    this.aimTimer = 10;
+    this.flash = 4;
+  }
+
+  // Where Judas's sight line would end: at the mouse, or the first wall on the way.
+  sightEnd(m, aim) {
+    const dx = aim.x - m.x, dy = aim.y - m.y, dist = Math.min(RIFLE_RANGE, Math.hypot(dx, dy)) || 1;
+    const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+    for (let i = 4; i < dist; i += 3) {
+      const x = m.x + ux * i, y = m.y + uy * i;
+      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE))) return { x, y };
+    }
+    return { x: m.x + ux * dist, y: m.y + uy * dist };
   }
 
   // Where a shot leaves the sprite: the end of the outstretched arm or barrel.
@@ -518,11 +599,13 @@ export class Player {
 
   updateFoot(input, dir, level) {
     const c = this.character;
+    if (c.clings && this.updateCling(input, dir, level)) return;
+    if (this.kickLock > 0) { this.kickLock--; dir = 0; }
     if (dir) {
       const turning = this.vx !== 0 && Math.sign(this.vx) !== dir;
-      const accel = !this.onGround ? AIR_ACCEL : turning ? c.turnDecel : c.walkAccel;
+      const accel = !this.onGround ? (c.airAccel ?? AIR_ACCEL) : turning ? c.turnDecel : c.walkAccel;
       this.vx = approach(this.vx, dir * c.walkSpeed, accel);
-    } else {
+    } else if (this.kickLock === 0) {
       this.vx = approach(this.vx, 0, this.onGround ? c.walkFriction : AIR_FRICTION);
     }
 
@@ -550,6 +633,37 @@ export class Player {
       this.walkDistance += Math.abs(this.vx);
       this.lastSafe = { x: this.x, y: this.y };
     }
+  }
+
+  // Judas and walls. In the air, moving into a wall sticks him to it. On the
+  // wall he hangs still; jump kicks him off it, up and away, and down or
+  // away lets go. Kicking off and steering back sticks him higher up, so a
+  // wall can be climbed a jump at a time. Returns true while he is on the
+  // wall (and nothing else about his movement applies).
+  updateCling(input, dir, level) {
+    const touching = (side) => level.rectHitsSolid(this.x + side, this.y + 2, this.w, this.h - 4);
+    if (!this.cling) {
+      if (this.onGround || this.kickLock > 0 || !dir || this.vy < -3 || !touching(dir)) return false;
+      this.cling = dir;
+      this.vx = this.vy = 0;
+    }
+    const wall = this.cling;
+    this.facing = -wall; // back to the wall, looking out
+    if (input.jumpPressed) {
+      this.cling = 0;
+      this.vx = -wall * WALL_KICK;
+      this.vy = this.character.jumpVelocity;
+      this.kickLock = WALL_KICK_LOCK;
+      this.facing = -wall;
+      return true;
+    }
+    if (input.down || dir === -wall || !touching(wall)) {
+      this.cling = 0; // let go, or the wall ran out
+      return false;
+    }
+    this.vx = this.vy = 0;
+    this.onGround = false;
+    return true;
   }
 
   // ---- collision ----------------------------------------------------------
@@ -665,6 +779,21 @@ export class Player {
     ctx.restore();
 
     if (this.swing) this.drawBlade(ctx, camX);
+
+    if (this.rifleAim > 0 && this.level) {
+      // Judas aiming: the muzzle glows, then the sight line shows.
+      const m = this.muzzle();
+      ctx.fillStyle = Math.floor(this.tick / 4) % 2 ? '#ff5a3c' : '#a02a20';
+      ctx.fillRect(Math.round(m.x - camX) - 1, Math.round(m.y) - 1, 2, 2);
+      if (this.rifleAim >= RIFLE_AIM - RIFLE_SIGHT && this.aimPoint) {
+        const end = this.sightEnd(m, this.aimPoint);
+        const dx = end.x - m.x, dy = end.y - m.y, dist = Math.hypot(dx, dy) || 1;
+        ctx.fillStyle = 'rgba(255, 90, 60, 0.7)';
+        for (let i = 6; i < dist; i += 5) {
+          ctx.fillRect(Math.round(m.x + (dx / dist) * i - camX), Math.round(m.y + (dy / dist) * i), 1, 1);
+        }
+      }
+    }
   }
 
   drawBlade(ctx, camX) {

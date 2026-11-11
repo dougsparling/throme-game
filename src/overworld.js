@@ -55,6 +55,9 @@ const CITIES = [
   { area: 'ruin2', name: 'RUINS', x: 2, y: 56, ruin: true },
   { area: 'ruin3', name: 'RUINS', x: 33, y: 67, ruin: true },
   { area: 'ruin4', name: 'RUINS', x: 36, y: 34, ruin: true },
+  // Two more, each with someone to rescue: Malloc, then Thomas.
+  { area: 'ruin5', name: 'RUINS', x: 12, y: 52, ruin: true },
+  { area: 'ruin6', name: 'RUINS', x: 40, y: 45, ruin: true },
   { area: 'cisguard', name: 'CISGUARD', x: 24, y: 5 },
   // The road the party walks from the shut-down line to Cisguard. It is
   // never shown on the map; it is here so that having walked it is saved.

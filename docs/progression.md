@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). This is the design to build from. None of it is built yet except where noted.
 
-**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Four ruins appear on the map as the story goes: two with Saigon, two with Cisguard.
+**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, then "to be continued". The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Thomas) instead of a cache.
 
 ## Decisions
 
@@ -165,6 +165,7 @@ Optional places off the main path. No story, no name: a ruin to go into for crys
 ### As built
 
 - Four ruins on the map, in two layouts: a long street broken by four pits (the old Crossroads placeholder), and a shorter one with the cache at the back of a gutted building.
+- Two more ruins hold a person in place of a cache: Malloc (revealed with Saigon) and Thomas (revealed with Cisguard). Rescuing them recruits them; see [the roster](roster.md).
 - The cache holds three to five pieces. Touching it spills them; they still have to be picked up.
 - Either end of a ruin is a way out. Opening the cache and leaving finishes the ruin: it cannot be entered again. Leaving without opening it leaves the ruin open, and the animals are back next time.
 - **The bear:** 28 health, faster than anyone walks and faster than Jasper flies. It charges whoever it notices, hops low obstacles, will not run into a pit, and leaps about four tiles at anyone in the air above it. 4 damage, then it backs off for most of a second.

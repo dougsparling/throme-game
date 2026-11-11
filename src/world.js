@@ -71,6 +71,21 @@ const INSECT_NOTICE = 170;
 const INSECT_DART_EVERY = 95, INSECT_DART_TICKS = 16;
 const INSECT_DAMAGE = 1;
 
+// Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
+// mouse (or after Burke, with no mouse) and clubs anything in reach. If he
+// falls off the map, Burke calls him back: he reassembles beside Burke out
+// of a swirl of red motes. He is only here while Burke is on screen.
+const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
+const GOLEM_SPEED = 1.3;       // a shamble
+const GOLEM_ACCEL = 0.15;
+const GOLEM_HOP = -5.4;        // over anything a tile high
+const GOLEM_REACH = 16;        // in front of him
+const GOLEM_DAMAGE = 8;        // medium: between a thrown scrap and Atlas's sword
+const GOLEM_SWING = 14;        // ticks the swing is drawn for
+const GOLEM_COOLDOWN = 40;
+const GOLEM_SUMMON = 36;       // ticks to reassemble
+const GOLEM_FOLLOW = 22;       // with no mouse, how far behind Burke he walks
+
 // A cache: the reason to go into a ruin. Touching it spills its crystal.
 const CACHE_W = 12, CACHE_H = 10;
 
@@ -97,7 +112,7 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, insect.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, insect, squishy.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -113,6 +128,9 @@ export class World {
     this.tick = 0;
     this.beasts = [];    // bears, rats and insects
     this.cache = null;   // a crystal cache, if the level has one: { x, y, pieces, open }
+    this.golem = null;   // Squishy, while Burke is on screen
+    this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
+    this.rescued = null; // set to who was just found; the game takes it from here
     for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y);
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
@@ -329,6 +347,19 @@ export class World {
     }
     this.crystals = this.crystals.filter((c) => !c.taken && c.y < level.pixelHeight + 40);
 
+    this.updateGolem(player);
+
+    // Reaching someone who needs rescuing: touching them, or hopping over
+    // their head. Where Protomac have them pinned down, the Protomac have to
+    // be dealt with first.
+    const r = this.rescue;
+    if (r && !r.done && !player.dead && (!r.needsClear || this.hunters.length === 0)
+      && player.x < r.x + 18 && player.x + player.w > r.x - 2 && player.y < r.y && player.y + player.h > r.y - 56) {
+      r.done = true;
+      this.rescued = r.who;
+      this.spark(r.x + 8, r.y - 16, '#e8f4ff', 12);
+    }
+
     for (const s of this.shots) this.updateShot(s, player);
     this.shots = this.shots.filter((s) => s.life > 0);
 
@@ -363,6 +394,19 @@ export class World {
   }
 
   updateShot(s, player) {
+    if (s.guided && player.aimPoint) {
+      // Michael's arrowhead turns toward the mouse, a little at a time.
+      const want = Math.atan2(player.aimPoint.y - s.y, player.aimPoint.x - s.x);
+      const now = Math.atan2(s.vy, s.vx);
+      let turn = want - now;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // the short way round
+      const angle = now + Math.max(-s.turn, Math.min(s.turn, turn));
+      s.vx = Math.cos(angle) * s.speed;
+      s.vy = Math.sin(angle) * s.speed;
+    }
+    if (s.kind === 'arrow' && this.tick % 2 === 0) {
+      this.sparks.push({ x: s.x - s.vx * 2, y: s.y - s.vy * 2, vx: (Math.random() - 0.5) * 0.4, vy: -0.2, life: 10, color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd060' });
+    }
     s.x += s.vx;
     s.y += s.vy;
     s.life--;
@@ -582,6 +626,83 @@ export class World {
     }
   }
 
+  // ---- Squishy -------------------------------------------------------------
+
+  updateGolem(player) {
+    const wanted = player.character.golem && !player.dead;
+    if (!wanted) {
+      if (this.golem && this.golem.state !== 'gone') {
+        this.spark(this.golem.x + GOLEM_W / 2, this.golem.y + GOLEM_H / 2, '#b08a84', 10); // off he goes
+      }
+      this.golem = null;
+      return;
+    }
+    if (!this.golem) this.golem = { x: 0, y: 0, vx: 0, vy: 0, w: GOLEM_W, h: GOLEM_H, facing: player.facing, onGround: false, stride: 0, swing: 0, cooldown: 0, state: 'gone', timer: 0 };
+    const g = this.golem;
+
+    if (g.state === 'gone') {
+      // Reassemble beside Burke, on the side he is facing if there is room.
+      for (const side of [player.facing, -player.facing, 0]) {
+        const x = player.x + player.w / 2 - GOLEM_W / 2 + side * 18;
+        const y = player.y + player.h - GOLEM_H;
+        if (!this.level.rectHitsSolid(x, y, GOLEM_W, GOLEM_H)) { g.x = x; g.y = y; break; }
+      }
+      g.vx = g.vy = 0;
+      g.facing = player.facing;
+      g.state = 'summon';
+      g.timer = GOLEM_SUMMON;
+    }
+    if (g.state === 'summon') {
+      // Red motes swirl in to where he will stand.
+      const cx = g.x + GOLEM_W / 2, cy = g.y + GOLEM_H / 2;
+      const a = this.tick * 0.5, r = 6 + g.timer * 0.6;
+      this.sparks.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, vx: -Math.cos(a) * 0.8, vy: -Math.sin(a) * 0.8, life: 8, color: '#ff4a4a' });
+      if (--g.timer <= 0) { g.state = 'active'; this.spark(cx, cy, '#b08a84', 8); }
+      return;
+    }
+
+    // Walk toward the mouse, or after Burke.
+    const gx = g.x + GOLEM_W / 2;
+    const px = player.x + player.w / 2;
+    const goal = player.aimPoint ? player.aimPoint.x : px - player.facing * GOLEM_FOLLOW;
+    const dx = goal - gx;
+    const want = Math.abs(dx) > 4 ? Math.sign(dx) : 0;
+    if (want && !g.swing) g.facing = want;
+    g.vx += Math.max(-GOLEM_ACCEL, Math.min(GOLEM_ACCEL, want * GOLEM_SPEED - g.vx));
+    if (g.onGround && g.blocked && want) g.vy = GOLEM_HOP;
+    this.moveBeast(g);
+    if (g.onGround) g.stride += Math.abs(g.vx);
+
+    // Club anything in reach: under him, or in front. He turns to face
+    // whatever is nearest before he swings.
+    if (g.cooldown > 0) g.cooldown--;
+    if (g.swing > 0) g.swing--;
+    const near = this.targets().filter((t) => t.x < g.x + GOLEM_W + GOLEM_REACH && t.x + t.w > g.x - GOLEM_REACH
+      && t.y < g.y + GOLEM_H && t.y + t.h > g.y - 4);
+    if (near.length && g.cooldown === 0) {
+      const t = near.reduce((a, b) => (Math.abs(a.x + a.w / 2 - gx) < Math.abs(b.x + b.w / 2 - gx) ? a : b));
+      g.facing = t.x + t.w / 2 >= gx ? 1 : -1;
+      const rx = g.facing > 0 ? g.x : g.x - GOLEM_REACH;
+      this.strike(rx, g.y - 4, GOLEM_W + GOLEM_REACH, GOLEM_H + 4, g.facing * 3.5, -2.5, GOLEM_DAMAGE, new Set());
+      g.swing = GOLEM_SWING;
+      g.cooldown = GOLEM_COOLDOWN;
+    }
+
+    if (g.y > this.level.pixelHeight + 40) g.state = 'gone'; // fell off: Burke calls him back
+  }
+
+  drawGolem(ctx, camX) {
+    const g = this.golem;
+    if (!g || g.state === 'gone') return;
+    const x = Math.round(g.x - camX) - (GOLEM_SPRITE_W - GOLEM_W) / 2, y = Math.round(g.y) - (GOLEM_SPRITE_H - GOLEM_H);
+    const frame = g.swing > 0 ? 2 : Math.abs(g.vx) > 0.2 ? Math.floor(g.stride / 8) % 2 : 0;
+    ctx.save();
+    if (g.state === 'summon') ctx.globalAlpha = 1 - g.timer / GOLEM_SUMMON;
+    if (g.facing < 0) { ctx.translate(x + GOLEM_SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+    ctx.drawImage(this.sprites.squishy, frame * GOLEM_SPRITE_W, 0, GOLEM_SPRITE_W, GOLEM_SPRITE_H, 0, 0, GOLEM_SPRITE_W, GOLEM_SPRITE_H);
+    ctx.restore();
+  }
+
   hunterMuzzle(hunter) {
     return {
       x: hunter.facing > 0 ? hunter.x + HUNTER_SPRITE_W : hunter.x - (HUNTER_SPRITE_W - HUNTER_W),
@@ -791,6 +912,18 @@ export class World {
   drawShots(ctx, camX) {
     for (const s of this.shots) {
       const x = Math.round(s.x - camX), y = Math.round(s.y);
+      if (s.kind === 'arrow') {
+        // An arrowhead pointing the way it flies: a filled triangle.
+        const len = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / len, uy = s.vy / len;
+        for (let i = 0; i <= 5; i++) {
+          const half = Math.round(i * 0.55);
+          for (let j = -half; j <= half; j++) {
+            ctx.fillStyle = i < 2 ? '#fff0b0' : Math.abs(j) === half && i > 2 ? '#a83a10' : s.color;
+            ctx.fillRect(Math.round(x - ux * i - uy * j), Math.round(y - uy * i + ux * j), 1, 1);
+          }
+        }
+        continue;
+      }
       if (s.kind === 'needle') {
         ctx.fillStyle = '#5ec07a';
         ctx.fillRect(Math.round(x - s.vx * 0.6) - 1, Math.round(y - s.vy * 0.6), 2, 1);

@@ -1,5 +1,7 @@
-// The party. Order is the layout of the swap menu: top-left, top-right,
-// bottom-left, bottom-right.
+// Everyone who can be in the party. Up to four go out at a time, chosen at
+// the Village; the rest wait there (main.js keeps track of who has joined
+// and who is in the party). The game starts with Jasper, Michael and Atlas.
+// Thomas and Malloc are rescued from ruins; Judas and Burke join at Molunis.
 //
 // Movement numbers are pixels and 60 Hz ticks. Each character has one attack
 // so far, on the attack button; player.js implements them. See docs/roster.md.
@@ -23,6 +25,28 @@ export const CHARACTERS = [
     ...STANDARD,
   },
   {
+    id: 'michael',
+    name: 'MICHAEL',
+    sheet: 'assets/michael.png',
+    attack: 'arrow',       // a slow arrowhead that steers toward the mouse
+    maxHealth: 10,
+    ...STANDARD,
+  },
+  {
+    // Full plate: slowest walk, shortest jump, slow to get moving and to stop.
+    id: 'atlas',
+    name: 'ATLAS',
+    sheet: 'assets/atlas.png',
+    attack: 'sword',       // slow, wide swing; he plants his feet for it
+    maxHealth: 20,
+    armoured: true,        // takes half damage
+    walkSpeed: 1.8,
+    walkAccel: 0.09,
+    walkFriction: 0.14,
+    turnDecel: 0.22,
+    jumpVelocity: -5.1,  // about 2 tiles high
+  },
+  {
     id: 'thomas',
     name: 'THOMAS',
     sheet: 'assets/thomas.png',
@@ -40,17 +64,24 @@ export const CHARACTERS = [
     ...STANDARD,
   },
   {
-    // Full plate: slowest walk, shortest jump, slow to get moving and to stop.
-    id: 'atlas',
-    name: 'ATLAS',
-    sheet: 'assets/atlas.png',
-    attack: 'sword',       // slow, wide swing; he plants his feet for it
-    maxHealth: 20,
-    armoured: true,        // takes half damage
-    walkSpeed: 1.8,
-    walkAccel: 0.09,
-    walkFriction: 0.14,
-    turnDecel: 0.22,
-    jumpVelocity: -5.1,  // about 2 tiles high
+    id: 'judas',
+    name: 'JUDAS',
+    sheet: 'assets/judas.png',
+    attack: 'rifle',       // aims like a Protomac hunter, then one heavy shot
+    clings: true,          // sticks to a wall he jumps at, and jumps off it again
+    maxHealth: 9,
+    ...STANDARD,
+    airAccel: 0.3,         // quick in the air, so he can kick off a wall and come back to it
+  },
+  {
+    id: 'burke',
+    name: 'BURKE',
+    sheet: 'assets/burke.png',
+    attack: null,          // he does not fight; Squishy does (world.js)
+    golem: true,           // Squishy is with him while he is on screen
+    maxHealth: 3,          // very fragile
+    ...STANDARD,
   },
 ];
+
+export const STARTING_PARTY = ['jasper', 'michael', 'atlas'];

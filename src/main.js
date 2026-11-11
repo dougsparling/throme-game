@@ -1,11 +1,11 @@
 import { TILE, T, AREAS, buildAmbush, makeRng } from './level.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
-import { CHARACTERS } from './characters.js';
+import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
 import { World, drawCrystal } from './world.js';
 import { Overworld } from './overworld.js';
 import { Music } from './music.js';
-import { Story, LINE_PAGES } from './story.js';
+import { Story, LINE_PAGES, RESCUES } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 
@@ -469,21 +469,22 @@ const HELP = [
   'MUTE|M',
   'STORY TEXT|CLICK OR JUMP TO GO ON, ESCAPE TO SKIP',
   ':THE PARTY',
-  'JASPER FLIES ON HIS PLATE. HOLD ATTACK TO LIFT THE DEBRIS NEAREST THE MOUSE: THE PLATE DROPS. RELEASE TO THROW IT AT THE MOUSE.',
-  'THOMAS AND MALLOC FIRE AT THE MOUSE, WHICHEVER WAY THEY ARE RUNNING. THOMAS HAS 12 SHELLS. FIRING AT THE GROUND LIFTS HIM.',
+  'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE.',
+  'JASPER FLIES ON HIS PLATE. HOLD ATTACK TO LIFT DEBRIS, RELEASE TO THROW IT. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
+  'JUDAS: HOLD TO AIM. JUMP AT A WALL TO CLING, JUMP AGAIN TO SPRING OFF. BURKE: SQUISHY FOLLOWS THE MOUSE.',
   ':AREAS',
-  'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE AND GET OUT EITHER WAY.',
+  'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE, OR FIND WHO IS INSIDE.',
   ':THE MAP',
   'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. A BIKE THAT CATCHES YOU MEANS A FIGHT ON FOOT: GET OUT EITHER WAY. IN THE BURNING LAND, WAIT FOR THE GAP.',
   ':',
-  'DEATH IS PERMANENT. LOSE ALL FOUR AND IT IS OVER. THE GAME SAVES ITSELF WHENEVER YOU ARE ON THE MAP.',
+  'DEATH IS PERMANENT. LOSE EVERYONE AND IT IS OVER. THE GAME SAVES ON THE MAP.',
 ];
 const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 const GAME_OVER_CAPTION = 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...';
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -497,6 +498,7 @@ async function start() {
     loadImage('assets/bear.png'),
     loadImage('assets/insect.png'),
     loadImage('assets/rat.png'),
+    loadImage('assets/squishy.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -516,9 +518,29 @@ async function start() {
   const story = new Story();
   let city = null;                // the city the party is in, or was last in
   let level, world;
-  const fallen = new Set();       // characters who have died; they do not come back
-  const player = new Player(CHARACTERS[0], sprites, scrap, { x: 0, y: 0 });
-  const menu = new SwapMenu(CHARACTERS, fallen);
+  // The roster. Everyone who has joined is `recruited`, alive or dead, and
+  // stays on the Village's books. Up to four of the living go out as the
+  // `party`; the rest wait at the Village, where the party is chosen. The
+  // dead stay recruited (and in `fallen`) until a reanimation crystal raises
+  // them, and leave the party when they die.
+  const byId = (id) => CHARACTERS.find((c) => c.id === id);
+  const PARTY_SIZE = 4;
+  const recruited = new Set(STARTING_PARTY.map(byId));
+  let party = STARTING_PARTY.map(byId);
+  const fallen = new Set();       // characters who have died
+  const player = new Player(party[0], sprites, scrap, { x: 0, y: 0 });
+  const menu = new SwapMenu(() => party);
+  const living = () => [...recruited].filter((c) => !fallen.has(c));
+  const benched = () => living().filter((c) => !party.includes(c));
+
+  // Someone joins: into the party if there is room, otherwise to wait at the
+  // Village. Returns true if they went into the party.
+  function recruit(c) {
+    recruited.add(c);
+    if (party.includes(c)) return true;
+    if (party.length < PARTY_SIZE && !fallen.has(c)) { party.push(c); return true; }
+    return false;
+  }
   const backdrop = makeBackdrop();
   let tick = 0;
   let cameraX = 0;
@@ -558,6 +580,8 @@ async function start() {
       bikesGone,
       orion: { x: tile.x, y: tile.y, dir: overworld.orion.dir },
       fallen: [...fallen].map((c) => c.id),
+      recruited: [...recruited].map((c) => c.id),
+      party: party.map((c) => c.id),
       health: player.health,
       character: player.character.id,
       ammo: player.ammo,
@@ -583,11 +607,14 @@ async function start() {
     overworld.parkAt(data.orion);
     overworld.orion.dir = data.orion.dir;
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);
+    recruited.clear();
+    for (const id of data.recruited) recruited.add(byId(id));
+    party = data.party.map(byId);
     player.health = { ...data.health };
     player.ammo = data.ammo;
     Object.assign(crystal, data.crystal); // absent in saves from before crystal
     // A save made at the moment of a death names the one who died.
-    const who = CHARACTERS.find((c) => c.id === data.character && !fallen.has(c)) || CHARACTERS.find((c) => !fallen.has(c));
+    const who = party.find((c) => c.id === data.character) || party[0];
     player.setCharacter(who, world);
   }
 
@@ -623,6 +650,7 @@ async function start() {
     pagesRead = false;
     showPages(beat, beat.pages, () => {
       const fresh = beat.reveals.map((area) => overworld.reveal(area));
+      for (const id of beat.recruits || []) recruit(byId(id));
       if (beat.village) overworld.moveCity('village', ...beat.village);
       const goal = beat.at && overworld.cityFor(beat.at);
       pagesRead = true;
@@ -649,15 +677,13 @@ async function start() {
     const wounded = mostWounded();
     const items = [
       { label: 'SPEAK TO RYMAN', run: speakToRyman },
+      { label: 'THE ROSTER', run: openRoster, off: recruited.size > 1 ? '' : 'NOBODY ELSE HAS JOINED' },
       { label: 'IDENTIFY CRYSTAL', run: identifyCrystal, off: crystal.raw ? '' : 'NO UNIDENTIFIED CRYSTAL' },
       {
         label: 'HEAL', run: heal,
         off: !crystal.biomedical ? 'NO BIOMEDICAL CRYSTAL' : !wounded ? 'NOBODY IS WOUNDED' : '',
       },
     ];
-    for (const c of CHARACTERS) {
-      if (fallen.has(c)) items.push({ label: `RAISE ${c.name}`, run: () => raise(c), off: crystal.reanimation ? '' : 'NO REANIMATION CRYSTAL' });
-    }
     items.push({ label: 'LEAVE', run: () => setMode('overworld') });
     return items;
   }
@@ -667,8 +693,8 @@ async function start() {
   // The living character missing the most health, or null if all are whole.
   function mostWounded() {
     let worst = null;
-    for (const c of CHARACTERS) {
-      if (fallen.has(c) || healthOf(c) >= c.maxHealth) continue;
+    for (const c of living()) {
+      if (healthOf(c) >= c.maxHealth) continue;
       if (!worst || c.maxHealth - healthOf(c) > worst.maxHealth - healthOf(worst)) worst = c;
     }
     return worst;
@@ -677,7 +703,40 @@ async function start() {
   function enterVillage() {
     villageChoice = 0;
     villageNote = '';
+    rosterOpen = false;
     setMode('village');
+  }
+
+  // The roster: everyone who has joined, in roster order. Picking someone
+  // moves them between the party and the Village. The fallen are listed too
+  // (the Village keeps them); picking one spends a reanimation crystal on
+  // them if the party has one.
+  let rosterOpen = false, rosterChoice = 0;
+  const rosterList = () => CHARACTERS.filter((c) => recruited.has(c));
+
+  function openRoster() {
+    rosterOpen = true;
+    rosterChoice = 0;
+    villageNote = '';
+  }
+
+  function toggleMember(c) {
+    if (fallen.has(c)) {
+      if (crystal.reanimation) raise(c);
+      else villageNote = `${c.name} HAS FALLEN. NO CRYSTAL CAN RAISE THEM.`;
+      return;
+    }
+    if (party.includes(c)) {
+      if (party.length === 1) { villageNote = 'SOMEONE HAS TO GO'; return; }
+      party = party.filter((m) => m !== c);
+      villageNote = `${c.name} STAYS AT THE VILLAGE`;
+    } else {
+      if (party.length >= PARTY_SIZE) { villageNote = 'THE PARTY IS FULL'; return; }
+      party.push(c);
+      villageNote = `${c.name} JOINS THE PARTY`;
+    }
+    if (!party.includes(player.character)) player.setCharacter(party[0]);
+    save();
   }
 
   // Ryman tells the party what each unidentified piece is.
@@ -711,9 +770,9 @@ async function start() {
   function raise(c) {
     crystal.reanimation--;
     fallen.delete(c);
+    recruit(c); // back into the party if there is room
     player.health[c.id] = Math.ceil(c.maxHealth / 2);
     villageNote = `${c.name} RISES`;
-    villageChoice = 0;
     save();
   }
 
@@ -725,7 +784,7 @@ async function start() {
 
   function startLevel(built) {
     level = built;
-    world = new World(level, { debris, cover, hunter, bear, rat, insect });
+    world = new World(level, { debris, cover, hunter, bear, rat, insect, squishy });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
@@ -762,8 +821,12 @@ async function start() {
 
   // Out of a ruin, by either end. If the cache was opened the ruin is done:
   // it cannot be entered again. Crystal left lying inside is lost.
+  // A ruin with someone in it is done once they have been rescued.
   function leaveRuin() {
-    if (world.cache && world.cache.open) {
+    if (world.rescue && world.rescue.done) {
+      overworld.markCleared(city);
+      notice = { text: 'NOBODY ELSE IS LEFT IN THE RUIN', ticks: NOTICE_TICKS };
+    } else if (world.cache && world.cache.open) {
       overworld.markCleared(city);
       notice = { text: 'THE RUIN IS PICKED CLEAN', ticks: NOTICE_TICKS };
     }
@@ -774,8 +837,8 @@ async function start() {
   // A flashfire caught the Orion in the burning belt. Everyone aboard loses
   // a point of health, but it never kills: nobody dies on the map.
   function flashfire() {
-    for (const c of CHARACTERS) {
-      if (!fallen.has(c)) player.health[c.id] = Math.max(1, healthOf(c) - FLASHFIRE_DAMAGE);
+    for (const c of party) {
+      player.health[c.id] = Math.max(1, healthOf(c) - FLASHFIRE_DAMAGE);
     }
     notice = { text: 'FLASHFIRE', ticks: NOTICE_TICKS };
   }
@@ -794,13 +857,25 @@ async function start() {
   // Whoever was on screen is gone for good. The player picks who carries on,
   // or the game ends if nobody is left.
   function characterDied() {
-    fallen.add(player.character);
-    if (fallen.size === CHARACTERS.length) {
+    const dead = player.character;
+    fallen.add(dead);
+    party = party.filter((c) => c !== dead);
+    if (party.length) {
+      save();
+      menu.show(dead, true);
+    } else if (benched().length) {
+      // The whole party is lost, but there are others at the Village. A new
+      // party goes out from there.
+      party = benched().slice(0, PARTY_SIZE);
+      player.revive(party[0], world);
+      overworld.parkAt(overworld.cityFor('village'));
+      notice = null;
+      enterVillage();
+      villageNote = 'THE PARTY IS LOST. ANOTHER MUST GO.';
+      save();
+    } else {
       clearGame(); // the Toloways have failed; there is nothing to go back to
       setMode('gameover');
-    } else {
-      save();
-      menu.show(CHARACTERS.indexOf(player.character), true);
     }
   }
 
@@ -876,6 +951,16 @@ async function start() {
       return;
     }
 
+    if (mode === 'village' && rosterOpen) {
+      const list = rosterList(), n = list.length;
+      if (pressed.up) rosterChoice = (rosterChoice + n - 1) % n;
+      if (pressed.down) rosterChoice = (rosterChoice + 1) % n;
+      if (pressed.cancel) { rosterOpen = false; villageNote = ''; }
+      else if (pressed.jump || pressed.attack || pressed.menu) toggleMember(list[rosterChoice]);
+      input.jumpPressed = false;
+      return;
+    }
+
     if (mode === 'village') {
       const items = villageMenu(), n = items.length;
       villageChoice = Math.min(villageChoice, n - 1);
@@ -905,7 +990,7 @@ async function start() {
       return;
     }
     if (pressed.menu && mode !== 'clear') {
-      menu.show(CHARACTERS.indexOf(player.character));
+      menu.show(player.character);
       input.jumpPressed = false;
       return;
     }
@@ -948,6 +1033,17 @@ async function start() {
     world.update(player);
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     world.crystalFound = 0;
+    if (world.rescued) {
+      // Someone found in a ruin joins. Their pages, then back to the level.
+      const c = byId(world.rescued);
+      world.rescued = null;
+      const joined = recruit(c);
+      const rescue = RESCUES[c.id];
+      const last = joined ? `${c.name} JOINS THE PARTY.` : `THE PARTY IS FULL. ${c.name} WILL WAIT AT THE VILLAGE.`;
+      input.jumpPressed = false;
+      showPages({ title: rescue.title }, [...rescue.pages, last], () => setMode('level'));
+      return;
+    }
     input.jumpPressed = false;
     // Ease toward a point slightly ahead of him; snap after a big jump in position.
     const target = cameraTarget();
@@ -991,8 +1087,10 @@ async function start() {
       ctx.drawImage(portraits[npc.who], 0, 0, 16, 32, 0, 0, 16, 32);
       ctx.restore();
     }
+    drawRescue(camX);
     world.drawHunters(ctx, camX);
     world.drawBeasts(ctx, camX);
+    world.drawGolem(ctx, camX);
     world.drawDebris(ctx, camX);
     if (!player.dead) player.draw(ctx, camX);
     world.drawShots(ctx, camX);
@@ -1015,7 +1113,7 @@ async function start() {
       ctx.fillRect(0, 44, VIEW_W, 14);
       drawCentred(ctx, banner, VIEW_W / 2, 48, '#ff8a6a');
     }
-    if (level.mustKillAll && mode === 'level' && world.hunters.length > 0) {
+    if ((level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done)) && mode === 'level' && world.hunters.length > 0) {
       // How many are left to drive off.
       const text = `PROTOMAC LEFT: ${world.hunters.length}`;
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#ff8a6a');
@@ -1024,6 +1122,34 @@ async function start() {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 100, VIEW_W, 28);
       drawCentred(ctx, [level.name, 'CLEARED'], VIEW_W / 2, 106, '#d8ffe0');
+    }
+  }
+
+  // Whoever is waiting to be rescued, facing the way the party comes from.
+  // Someone phased into a wall shows through the wall's near half.
+  function drawRescue(camX) {
+    const r = world.rescue;
+    if (!r || r.done) return;
+    const x = Math.round(r.x - camX), y = r.y - 32;
+    ctx.save();
+    ctx.translate(x + 16, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(sprites[r.who], 0, 0, 16, 32, 0, 0, 16, 32);
+    ctx.restore();
+    if (r.phased) {
+      // The wall over the half of him that is inside it, not quite solid.
+      ctx.save();
+      ctx.globalAlpha = 0.8;
+      const tx = Math.floor((r.x + 8) / TILE);
+      for (let ty = Math.floor(y / TILE); ty <= Math.floor((r.y - 1) / TILE); ty++) {
+        const id = level.get(level.fg, tx, ty);
+        if (id) ctx.drawImage(tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - camX, ty * TILE, TILE, TILE);
+      }
+      ctx.restore();
+      ctx.fillStyle = Math.floor(tick / 6) % 2 ? '#c8f0ff' : '#6a8aa0'; // where he meets the stone
+      for (let i = 0; i < 4; i++) ctx.fillRect(tx * TILE - camX, y + 6 + ((i * 7 + tick) % 24), 1, 2);
+    } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.hunters.length === 0)) {
+      drawText(ctx, 'HELP', x + 1, y - 9, '#d8ffe0');
     }
   }
 
@@ -1087,6 +1213,8 @@ async function start() {
       ctx.fillRect(x + 2, y + h, w - 4, 1);
     }
 
+    if (rosterOpen) { renderRoster(); return; }
+
     drawPortrait(ryman, 20, 104);
     drawCentred(ctx, 'ELDER RYMAN', 44, 152, '#7ab890');
 
@@ -1112,16 +1240,43 @@ async function start() {
     else if (story.beat.at === 'village') drawCentred(ctx, 'RYMAN IS WAITING FOR YOUR REPORT', VIEW_W / 2, 180, '#ffd866');
 
     // The party.
-    for (const [i, c] of CHARACTERS.entries()) {
+    for (const [i, c] of party.entries()) {
       const y = 194 + i * 10;
-      const dead = fallen.has(c);
-      drawText(ctx, c.name, 40, y, dead ? '#5a3030' : '#d8ffe0');
-      if (dead) { drawText(ctx, 'FALLEN', 76, y, '#a04038'); continue; }
-      for (let k = 0; k < c.maxHealth; k++) {
-        ctx.fillStyle = k < healthOf(c) ? '#ff5a3c' : '#2a2030';
-        ctx.fillRect(76 + k * 4, y, 3, 5);
+      drawText(ctx, c.name, 40, y, '#d8ffe0');
+      drawHealth(c, 76, y);
+    }
+  }
+
+  function drawHealth(c, x, y) {
+    for (let k = 0; k < c.maxHealth; k++) {
+      ctx.fillStyle = k < healthOf(c) ? '#ff5a3c' : '#2a2030';
+      ctx.fillRect(x + k * 4, y, 3, 5);
+    }
+  }
+
+  // Everyone who has joined, where they are, and how they are. The one under
+  // the cursor is shown large on the left.
+  function renderRoster() {
+    const list = rosterList();
+    const pick = list[rosterChoice];
+    drawPortrait(sprites[pick.id], 20, 104);
+    drawCentred(ctx, `PARTY ${party.length} OF ${PARTY_SIZE}`, 44, 152, '#7ab890');
+    for (const [i, c] of list.entries()) {
+      const y = 104 + i * 10, chosen = i === rosterChoice;
+      const where = fallen.has(c) ? 'FALLEN' : party.includes(c) ? 'IN THE PARTY' : 'AT THE VILLAGE';
+      const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
+      drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
+      drawText(ctx, where, 132, y, colour);
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(84, y + 2, 3, 1);
       }
     }
+    if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
+    const hint = fallen.has(pick) ? (crystal.reanimation ? 'JUMP TO RAISE WITH REANIMATION CRYSTAL' : '')
+      : party.includes(pick) ? 'JUMP TO LEAVE AT THE VILLAGE' : 'JUMP TO TAKE ALONG';
+    drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
+    drawCentred(ctx, 'ESCAPE TO GO BACK', VIEW_W / 2, 210, '#5a8a70');
   }
 
   function renderStory() {
@@ -1188,7 +1343,9 @@ async function start() {
 
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, fallen, music, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, fallen, recruited, music, story, crystal, save, clearGame, characters: CHARACTERS,
+    get party() { return party; },
+    recruit: (id) => recruit(byId(id)),
     get level() { return level; },
     get world() { return world; },
     get mode() { return mode; },

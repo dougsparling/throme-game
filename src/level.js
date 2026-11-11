@@ -91,6 +91,11 @@ export class Level {
     this.next = null;
     this.banner = null;      // shown briefly on arrival
     this.beams = [];         // starlight falling through a broken roof: { x, w } in pixels
+    // Someone to find, who joins the party: { who, x, y, needsClear, phased }
+    // with x the left of their sprite and y their feet. `needsClear`: every
+    // Protomac here has to be dead first. `phased`: they are half inside the
+    // wall to their right.
+    this.rescue = null;
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -526,6 +531,78 @@ export function buildRuin(layout, seed) {
   return k.lv;
 }
 
+// Two ruins that each hold someone who can join the party. They are found
+// like any ruin, and leaving one after the rescue finishes it. Both are
+// invented for the game (Doug's direction); the characters are from the
+// campaign's second party.
+
+// Malloc, found half phased into a wall and stuck there. Animals in the
+// ruin, as in the others.
+export function buildMallocRuin() {
+  const k = streetKit('RUINS', 64, 8821);
+  k.lv.kind = 'ruin';
+  k.ruin(3, 7, 6);
+  k.solid(T.CRATE, 11, 1);
+  k.gap(15, 2);
+  k.deadLamp(19);
+  k.ruin(21, 8, 8);
+  k.solid(T.SLAB, 23, 3, 4, 1);
+  k.gap(33, 2);
+  k.ruin(37, 7, 6);
+  k.solid(T.CRATE, 40, 1, 2, 1);
+  k.solid(T.CRATE, 41, 2);
+  k.ruin(50, 10, 9);
+  k.solid(T.SLAB, 55, 2, 1, 2);        // what is left of a wall, with Malloc in it
+  k.debris([7, 13, 20, 28, 31, 39, 46, 52]);
+  k.insects(18, 6, 3);
+  k.bear(28);
+  k.insects(44, 5, 4);
+  k.bear(48);
+  k.lv.rescue = { who: 'malloc', x: 55 * TILE - 8, y: k.FLOOR * TILE, phased: true };
+  k.lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
+  k.lv.exitLeftX = 2 * TILE;
+  return k.lv;
+}
+
+// Thomas, pinned down inside a warehouse by Protomac dug in around it. He
+// can only be got out once they are all dead.
+export function buildThomasRuin() {
+  const k = streetKit('RUINS', 64, 9902);
+  const lv = k.lv;
+  lv.kind = 'ruin';
+  k.ruin(2, 6, 5);
+  k.deadLamp(10);
+  k.solid(T.CRATE, 14, 1, 2, 1);
+  k.ruin(18, 7, 7);
+  k.solid(T.SLAB, 20, 4, 4, 1);
+  k.gap(28, 2);
+  k.solid(T.CRATE, 33, 1);
+  k.deadLamp(36);
+
+  // The warehouse: whole walls with slit windows, a doorway on the near
+  // side, and a roof that can be stood on.
+  for (let x = 40; x < 52; x++) {
+    for (let up = 1; up <= 5; up++) {
+      const door = x === 41 && up <= 2;
+      if (!door) lv.set(lv.bg, x, k.FLOOR - up, up === 4 && x % 3 === 0 ? T.WINDOW : T.WALL);
+    }
+  }
+  k.solid(T.SLAB, 40, 6, 12, 1);
+  k.solid(T.CRATE, 47, 1);             // his cover
+  k.ruin(55, 7, 6);
+
+  k.debris([6, 12, 17, 25, 32, 38, 44, 57]);
+  k.hunter(22, false, 1);              // up on the hanging floor, covering the door
+  k.hunter(31, true, 1);
+  k.hunter(37, true, 1);
+  k.hunter(45, false, -1);             // on the warehouse roof
+  k.hunter(57, true, -1);              // round the back
+  lv.rescue = { who: 'thomas', x: 49 * TILE, y: k.FLOOR * TILE, needsClear: true };
+  lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;
+  return lv;
+}
+
 // The road north: the last stretch to Cisguard, on foot, after the Scapers
 // switch the Orion off (session log 2.1). Open dirt, cratered, with the
 // burning belt behind it: flashfires on the horizon light everything red.
@@ -742,6 +819,8 @@ export const AREAS = {
   ruin2: () => buildRuin(1, 4410),
   ruin3: () => buildRuin(1, 1029),
   ruin4: () => buildRuin(0, 6203),
+  ruin5: buildMallocRuin,
+  ruin6: buildThomasRuin,
   road: buildRoadNorth,
   cisguard: buildCisguard,
 };
