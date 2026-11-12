@@ -114,6 +114,47 @@ const DRONE_FIRE_EVERY = 190, DRONE_TELL = 26;
 const DRONE_RANGE = 150;                      // it will not fire from further off than this
 const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 
+// The machines of Cisguard: what is left of the Scapers' facility, still
+// walking its halls (Doug's brief). They run on the ground like the animals
+// but each has its own way of going about it.
+//   toaster  A box. It primes itself by bouncing about, then crosses to its
+//            target in one wild bound and slams down, as often past them as
+//            short of them. After that it has to cool, and sits there: that
+//            is the time to hit it. It starts priming as soon as it is on
+//            screen, and again as soon as it has cooled.
+//   roller   Small, wheeled, with a crackling probe. It comes on at a steady
+//            clip and rolls straight up the side of anything in its way. It
+//            does not need to touch: the probe arcs across a short gap.
+//   robot    A shambling humanoid. Very slow, armoured, and it takes a great
+//            deal of killing. In reach it raises an arm, then brings it down.
+const MACHINES = {
+  toaster: {
+    w: 14, h: 14, spriteW: 16, spriteH: 16, hp: 10, armour: 1,
+    // It starts priming the moment it is on screen: no creeping up on it.
+    bounces: 3, bounce: -3.2,      // how it primes
+    jitter: 0.7,                   // it skitters this fast to one side or the other on each bounce
+    leap: -7.2, leapSpread: 0.25,  // the bound: up, and how much higher or lower one bound is than the next
+    maxLeap: 5.5,                  // the most it can go sideways a tick
+    wild: 46,                      // it comes down within this many pixels of its target, short or long: either side of them
+    slamReach: 20, damage: 4,      // the slam catches anyone on the ground this close to where it lands
+    cool: 110,                     // ticks it sits cooling afterward
+  },
+  roller: {
+    w: 10, h: 10, spriteW: 12, spriteH: 14, hp: 4, armour: 0,
+    notice: 150,
+    speed: 1.4,                    // slower than anyone walks but Atlas
+    arc: 20, damage: 1, every: 50, // the probe: how far it reaches, and how often
+  },
+  robot: {
+    w: 14, h: 28, spriteW: 20, spriteH: 30, hp: 40, armour: 2,
+    notice: 130,
+    speed: 0.55, accel: 0.05,
+    hop: -4.6,                     // over anything a tile high, no more
+    reach: 20, windup: 36,         // in reach it raises its arm for this long, then
+    damage: 5, recover: 55,        // brings it down, and takes this long to straighten up
+  },
+};
+
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
 // mouse (or after Burke, with no mouse) and clubs anything in reach. Shots
 // fired at the party stop in him: sending him in first is what Burke does
@@ -130,7 +171,12 @@ const GOLEM_SWING = 14;        // ticks the swing is drawn for
 const GOLEM_COOLDOWN = 40;
 const GOLEM_SUMMON = 36;       // ticks to reassemble
 const GOLEM_SOAK_FLASH = 6;    // ticks he flashes after soaking up a shot
+const GOLEM_GRAZE = 1;         // what an animal takes for pushing past him
+const GOLEM_GRAZE_EVERY = 20;  // ticks before the same animal takes it again
 const GOLEM_FOLLOW = 22;       // with no mouse, how far behind Burke he walks
+
+// A terminal: touching it is how some areas are cleared (Cisguard).
+const TERMINAL_W = 16, TERMINAL_H = 32;
 
 // A cache: the reason to go into a ruin. Touching it spills its crystal.
 const CACHE_W = 12, CACHE_H = 10;
@@ -158,7 +204,7 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -178,6 +224,7 @@ export class World {
     this.golem = null;   // Squishy, while Burke is on screen
     this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
     this.rescued = null; // set to who was just found; the game takes it from here
+    this.terminalUsed = false; // the level's terminal was touched; the game takes it from here
     for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack);
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
@@ -218,6 +265,9 @@ export class World {
     if (r) {
       const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
       this.beasts.push({ ...common, x, y: y - r.h, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, speed, onGround: false, stride: 0 });
+    } else if (MACHINES[kind]) {
+      const m = MACHINES[kind];
+      this.beasts.push({ ...common, x, y: y - m.h, w: m.w, h: m.h, hp: m.hp, maxHp: m.hp, armour: m.armour, onGround: false, stride: 0, timer: 0 });
     } else if (kind === 'drone') {
       const slot = this.beasts.filter((b) => b.kind === 'drone' && b.pack === pack).length; // its place in the swarm
       this.beasts.push({ ...common, x, y, w: DRONE_W, h: DRONE_H, pad: DRONE_HIT_PAD, hp: DRONE_HP, maxHp: DRONE_HP, slot, timer: Math.floor(Math.random() * DRONE_FIRE_EVERY) });
@@ -347,6 +397,7 @@ export class World {
   // `view` is the stretch of the level on screen, { x, w }.
   update(player, view = null) {
     this.tick++;
+    this.view = view; // the stretch of the level on screen, { x, w }, if the game said
     const level = this.level;
 
     for (const d of this.debris) if (d.state === 'loose') this.updateDebris(d);
@@ -365,11 +416,14 @@ export class World {
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
       if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
+      else if (b.kind === 'toaster') this.updateToaster(b, player);
+      else if (b.kind === 'roller') this.updateRoller(b, player);
+      else if (b.kind === 'robot') this.updateRobot(b, player);
       else if (b.kind === 'drone') this.updateDrone(b, player);
       else this.updateInsect(b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
-      if (b.hp <= 0 && b.kind === 'drone') {
-        // A drone that is destroyed blows up. Only for show.
+      if (b.hp <= 0 && (b.kind === 'drone' || MACHINES[b.kind])) {
+        // A drone or a machine that is destroyed blows up. Only for show.
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         this.spark(cx, cy, '#ffffff', 8);
         this.spark(cx, cy, '#ffb040', 14);
@@ -421,6 +475,13 @@ export class World {
     this.crystals = this.crystals.filter((c) => !c.taken && c.y < level.pixelHeight + 40);
 
     this.updateGolem(player);
+
+    // Touching the level's terminal.
+    const term = level.terminal;
+    if (term && !this.terminalUsed && !player.dead
+      && player.x < term.x + TERMINAL_W && player.x + player.w > term.x && player.y < term.y && player.y + player.h > term.y - TERMINAL_H) {
+      this.terminalUsed = true;
+    }
 
     // Reaching someone who needs rescuing: touching them, or hopping over
     // their head. Where Protomac have them pinned down, the Protomac have to
@@ -638,6 +699,7 @@ export class World {
   // Set an animal or a drone that was waiting onto the party.
   rouse(b) {
     if (RUNNERS[b.kind]) b.state = 'charge';
+    else if (b.kind === 'toaster') { b.state = 'prime'; b.bounced = 0; }
     else {
       b.state = 'chase';
       if (b.kind === 'insect') b.timer = Math.floor(Math.random() * INSECT_DART_EVERY);
@@ -691,6 +753,137 @@ export class World {
       b.timer = r.recover;
       this.spark(px, player.y + 12, '#ff7a5a', 6);
     }
+  }
+
+  // ---- the machines of Cisguard ---------------------------------------------
+
+  // How far the middle of whoever is on screen is from the middle of `b`.
+  offset(b, player) {
+    return { dx: player.x + player.w / 2 - (b.x + b.w / 2), dy: player.y + player.h / 2 - (b.y + b.h / 2) };
+  }
+
+  updateToaster(b, player) {
+    const m = MACHINES.toaster;
+    const { dx, dy } = this.offset(b, player);
+    if (b.state !== 'leap' && b.state !== 'cool' && dx) b.facing = Math.sign(dx);
+
+    if (b.state === 'idle') {
+      const v = this.view;
+      if (v && b.x + b.w > v.x && b.x < v.x + v.w && !player.dead) this.rouse(b);
+    } else if (b.state === 'prime' && b.onGround) {
+      if (b.bounced < m.bounces) {
+        b.vy = m.bounce * (0.8 + Math.random() * 0.5);
+        b.vx = (Math.random() < 0.5 ? -1 : 1) * m.jitter;
+        b.bounced++;
+      } else {
+        // The bound: one arc aimed somewhere round its target, short of
+        // them or past them, and never quite the same height twice.
+        const up = m.leap * (1 + (Math.random() * 2 - 1) * m.leapSpread);
+        const ticks = (2 * -up) / BEAST_GRAVITY;
+        const aim = dx + (Math.random() * 2 - 1) * m.wild;
+        b.vy = up;
+        b.leapVx = Math.max(-m.maxLeap, Math.min(m.maxLeap, aim / ticks));
+        b.state = 'leap';
+        b.flown = false;
+        sfx.play('charge');
+      }
+    } else if (b.state === 'cool') {
+      if (this.tick % 9 === 0) this.sparks.push({ x: b.x + 3 + Math.random() * 8, y: b.y, vx: 0, vy: -0.5, life: 16, color: '#8a9098' }); // steam
+      if (--b.timer <= 0) b.state = 'idle';
+    }
+
+    // Clipping the corner of something on the way up does not stop the bound.
+    if (b.state === 'leap') b.vx = b.leapVx;
+    this.moveBeast(b);
+
+    if (b.state === 'leap') {
+      if (!b.onGround) b.flown = true;
+      // Landing on someone is the slam too.
+      const landed = b.onGround && b.flown;
+      const onTop = this.touches(b, player);
+      if (landed || onTop) {
+        const cx = b.x + b.w / 2, feet = b.y + b.h;
+        const caught = onTop || (Math.abs(dx) < m.slamReach && Math.abs(player.y + player.h - feet) < 10);
+        if (caught) player.hurt(m.damage, Math.sign(dx) || 1);
+        if (landed) {
+          this.spark(cx - 8, feet, '#c2c8d6', 5);
+          this.spark(cx + 8, feet, '#c2c8d6', 5);
+          sfx.play('pop');
+          b.vx = 0;
+          b.state = 'cool';
+          b.timer = m.cool;
+        }
+      }
+    }
+  }
+
+  updateRoller(b, player) {
+    const m = MACHINES.roller, level = this.level;
+    const { dx, dy } = this.offset(b, player);
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < m.notice && Math.abs(dy) < 100 && !player.dead) this.rouse(b);
+    }
+    const want = b.state === 'chase' && Math.abs(dx) > 4 ? Math.sign(dx) : 0;
+    if (want) b.facing = want;
+
+    // Along the ground at a steady clip. Where something is in the way it
+    // rolls straight up the side of it, and over the top.
+    b.vx = want * m.speed;
+    if (want && level.rectHitsSolid(b.x + b.vx, b.y, b.w, b.h)) {
+      b.vx = 0;
+      b.vy = 0;
+      if (!level.rectHitsSolid(b.x, b.y - m.speed, b.w, b.h)) b.y -= m.speed;
+      b.onGround = false;
+      b.stride += m.speed;
+    } else {
+      this.moveBeast(b);
+      b.stride += Math.abs(b.vx);
+    }
+
+    // The probe arcs to anyone close enough.
+    if (b.timer > 0) b.timer--;
+    if (b.state === 'chase' && b.timer <= 0 && Math.hypot(dx, dy) < m.arc && player.hurt(m.damage, Math.sign(dx) || 1)) {
+      b.timer = m.every;
+      const px = player.x + player.w / 2, py = player.y + player.h / 2;
+      for (let i = 1; i <= 4; i++) this.spark(b.x + b.w / 2 + (dx * i) / 4, b.y + (dy * i) / 4, '#7ae8ff', 1);
+      this.spark(px, py, '#e8fbff', 5);
+      sfx.play('zap');
+    }
+  }
+
+  updateRobot(b, player) {
+    const m = MACHINES.robot;
+    const { dx, dy } = this.offset(b, player);
+    let want = 0;
+
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < m.notice && Math.abs(dy) < 90 && !player.dead) this.rouse(b);
+    } else if (b.state === 'chase') {
+      b.facing = Math.sign(dx) || b.facing;
+      if (Math.abs(dx) < m.reach && Math.abs(dy) < 40 && !player.dead) {
+        b.state = 'windup';
+        b.timer = m.windup;
+      } else want = Math.sign(dx);
+    } else if (b.state === 'windup') {
+      if (--b.timer <= 0) {
+        // The arm comes down on whatever is in front of it.
+        const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 6;
+        const hit = !player.dead && player.x < x + m.reach + 6 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 6;
+        if (hit) player.hurt(m.damage, b.facing);
+        this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h, '#c2c8d6', 8);
+        sfx.play('pop');
+        b.state = 'recover';
+        b.timer = m.recover;
+      }
+    } else if (b.state === 'recover') {
+      if (--b.timer <= 0) b.state = 'chase';
+    }
+
+    b.vx += Math.max(-m.accel, Math.min(m.accel, want * m.speed - b.vx));
+    if (!want) b.vx *= 0.8;
+    if (want && b.onGround && b.blocked) b.vy = m.hop;
+    this.moveBeast(b);
+    if (b.onGround) b.stride += Math.abs(b.vx);
   }
 
   updateDrone(b, player) {
@@ -850,6 +1043,17 @@ export class World {
       g.swing = GOLEM_SWING;
       g.cooldown = GOLEM_COOLDOWN;
       sfx.play('grunt');
+    }
+
+    // Animals do not stop for him: they are after Burke. But pushing past
+    // him costs them a little, and more the longer they take over it.
+    // Drones never touch him; they shoot.
+    for (const b of this.beasts) {
+      if (b.kind === 'drone' || b.hp <= 0 || this.tick < (b.grazedUntil || 0)) continue;
+      if (b.x < g.x + GOLEM_W && b.x + b.w > g.x && b.y < g.y + GOLEM_H && b.y + b.h > g.y) {
+        this.damageHunter(b, GOLEM_GRAZE, true);
+        b.grazedUntil = this.tick + GOLEM_GRAZE_EVERY;
+      }
     }
 
     if (g.y > this.level.pixelHeight + 40) g.state = 'gone'; // fell off: Burke calls him back
@@ -1060,10 +1264,14 @@ export class World {
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
-      const sw = r ? r.spriteW : drone ? DRONE_SPRITE_W : INSECT_SPRITE_W, sh = r ? r.spriteH : drone ? DRONE_SPRITE_H : INSECT_SPRITE_H;
+      const m = MACHINES[b.kind];
+      const sw = r || m ? (r || m).spriteW : drone ? DRONE_SPRITE_W : INSECT_SPRITE_W, sh = r || m ? (r || m).spriteH : drone ? DRONE_SPRITE_H : INSECT_SPRITE_H;
       const x = Math.round(b.x - camX) - (sw - b.w) / 2, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > ctx.canvas.width + 40) continue;
       const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
+        : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
+        : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
+        : b.kind === 'robot' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 5) % 2)
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
@@ -1074,8 +1282,8 @@ export class World {
         ctx.fillRect(2, sh - b.h, sw - 4, b.h - 4);
       }
       ctx.restore();
-      if (bear && b.hp < b.maxHp) {
-        const hx = Math.round(b.x - camX);
+      if ((bear || b.kind === 'robot') && b.hp < b.maxHp) {
+        const hx = Math.round(b.x - camX + (b.w - 26) / 2); // the bar is 18 wide, centred over it
         ctx.fillStyle = '#16121f';
         ctx.fillRect(hx + 4, Math.round(b.y) - 9, 18, 3);
         ctx.fillStyle = '#ff5a3c';

@@ -86,6 +86,22 @@ export const T = {
   VAT_BROKEN_BOTTOM: 71,
   LAB_TABLE: 72,
   LAB_SHELF: 73,
+  // Cisguard, the Scapers' facility
+  FAC_WALL: 74,
+  FAC_FLOOR: 75,
+  FAC_BASE: 76,
+  FAC_CEILING: 77,
+  FAC_BLOCK: 78,
+  SCREEN_ON: 79,      // the game flickers this to SCREEN_STATIC now and then (main.js, drawLayer)
+  SCREEN_STATIC: 80,
+  SCREEN_DEAD: 81,
+  GLASS_BROKEN: 82,
+  SHARDS: 83,
+  CABLE_HANG: 84,
+  CABLE_FLOOR: 85,
+  POD_TOP: 86,
+  POD_BOTTOM: 87,
+  TERMINAL: 88,
 };
 
 const SOLID = new Set([
@@ -95,6 +111,7 @@ const SOLID = new Set([
   T.HALL_FLOOR, T.HALL_BASE, T.HALL_CEILING, T.HALL_LIGHT, T.HALL_BLOCK, T.GLASS_LEDGE, T.BENCH,
   T.RED_SAND, T.RED_SAND_DEEP, T.RED_ROCK,
   T.LAB_TABLE,
+  T.FAC_FLOOR, T.FAC_BASE, T.FAC_CEILING, T.FAC_BLOCK,
 ]);
 
 // Small deterministic generator, so a level looks the same on every load.
@@ -144,6 +161,9 @@ export class Level {
     // wall to their right.
     // `companion: 'squishy'` stands Squishy beside them.
     this.rescue = null;
+    // A terminal, { x, y } with x its left and y the floor under it. Touching
+    // it shows its pages (text.js, TERMINALS, by area) and clears the area.
+    this.terminal = null;
     this.emptied = null;     // a ruin with someone in it: the line shown on the map once they are out (default: the ruin's)
   }
 
@@ -860,55 +880,114 @@ export function buildRoadNorth() {
   return lv;
 }
 
-// Cisguard: a walled prison under a shattered dome. PLACEHOLDER: the layout is
-// invented and it borrows Saigon's tiles and enemies. In the campaign it was
-// guarded by silver crystal robots (chapter 2 notes).
+// Cisguard: the Scapers' facility, at the end of the road north. A dark,
+// ruined, high-tech place: screens that still flicker, windows with the
+// glass gone, cables hanging from the ceiling and heaped on the floor. Its
+// machines still walk the halls (world.js: toasters, rollers and robots).
+// The last room is the Scapers themselves, thin as sticks, in tanks stacked
+// up the walls; the one working terminal there is the only way to speak to
+// them, and touching it is what clears the area. There is no way out at the
+// far end.
+//
+// Doug's brief: the look, the three machines, the room of tanks and the
+// terminal. From the chapter 2 notes: the Scapers dreaming in pods. The
+// notes' Cisguard is a walled prison under a shattered dome guarded by
+// silver crystal robots; this replaces that. The layout is invented. No
+// pits: none of the machines looks where it is going.
 export function buildCisguard() {
-  const k = streetKit(PLACES.cisguard, 112, 9103);
+  const W = 150;
+  const k = streetKit(PLACES.cisguard, W, 9103, [T.FAC_FLOOR, T.FAC_BASE]);
+  const lv = k.lv;
+  lv.backdrop = 'subway';           // nothing behind it: the walls cover everything
+  const rand = makeRng(5521);
+  const CEILING = 1;
+  const PODS = W - 26;              // the tile the last room starts at
 
-  k.ruin(2, 10, 11);
-  k.deadLamp(13);
-  k.solid(T.SLAB, 15, 2, 2, 2);        // a stub of the outer wall
-  k.ruin(18, 6, 8);
+  for (let x = 0; x < W; x++) {
+    lv.set(lv.fg, x, 0, T.FAC_BASE);
+    lv.set(lv.fg, x, CEILING, T.FAC_CEILING);
+    for (let y = CEILING + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.FAC_WALL);
+  }
 
-  k.gap(25, 2);
-  k.solid(T.SLAB, 28, 1, 4, 1);        // stairs up to a walkway
-  k.solid(T.SLAB, 29, 2, 3, 1);
-  k.solid(T.SLAB, 30, 3, 2, 1);
-  k.solid(T.SLAB, 33, 3, 5, 1);
-  k.deadLamp(40);
-  k.solid(T.CRATE, 42, 1, 3, 1);
-  k.solid(T.CRATE, 43, 2);
+  // The halls: banks of screens (some lit, some static, most dead), windows
+  // with the glass gone, cables from the ceiling, cables and glass underfoot.
+  for (let x = 2; x < PODS - 1; x++) {
+    const bank = Math.floor(x / 7);
+    if (bank % 3 === 0 && x % 7 >= 1 && x % 7 <= 4) {
+      for (const y of [6, 7]) {
+        const roll = rand();
+        lv.set(lv.bg, x, y, roll < 0.3 ? T.SCREEN_ON : roll < 0.45 ? T.SCREEN_STATIC : T.SCREEN_DEAD);
+      }
+    } else if (bank % 3 === 1 && x % 7 >= 2 && x % 7 <= 4) {
+      for (const y of [8, 9]) lv.set(lv.bg, x, y, T.GLASS_BROKEN);
+      if (rand() < 0.7) lv.set(lv.bg, x, k.FLOOR - 1, T.SHARDS);
+    }
+    if (rand() < 0.3) {
+      lv.set(lv.bg, x, CEILING + 1, T.CABLE_HANG);
+      if (rand() < 0.4) lv.set(lv.bg, x, CEILING + 2, T.CABLE_HANG);
+    }
+    if (rand() < 0.22 && lv.get(lv.bg, x, k.FLOOR - 1) === T.FAC_WALL) lv.set(lv.bg, x, k.FLOOR - 1, T.CABLE_FLOOR);
+  }
 
-  k.ruin(47, 12, 12);
-  k.solid(T.SLAB, 49, 4, 3, 1);
-  k.solid(T.SLAB, 54, 6, 3, 1);
-  k.gap(60, 2);
-  k.solid(T.SLAB, 63, 2, 2, 2);
-  k.deadLamp(66);
-  k.ruin(68, 8, 9);
+  // Dead machines to climb on and get behind. Nothing over two tiles high.
+  k.solid(T.FAC_BLOCK, 12, 1, 2, 1);
+  k.solid(T.FAC_BLOCK, 22, 2, 1, 2);
+  k.solid(T.FAC_BLOCK, 23, 1);
+  k.solid(T.FAC_BLOCK, 33, 1, 3, 1);
+  k.solid(T.FAC_BLOCK, 34, 2);
+  k.solid(T.FAC_BLOCK, 38, 4, 4, 1);  // a gantry
+  k.solid(T.FAC_BLOCK, 47, 2, 2, 2);
+  k.solid(T.FAC_BLOCK, 58, 1, 2, 1);
+  k.solid(T.FAC_BLOCK, 62, 4, 5, 1);
+  k.solid(T.FAC_BLOCK, 71, 1);
+  k.solid(T.FAC_BLOCK, 72, 2, 1, 2);
+  k.solid(T.FAC_BLOCK, 82, 2, 2, 2);
+  k.solid(T.FAC_BLOCK, 88, 4, 4, 1);
+  k.solid(T.FAC_BLOCK, 96, 1, 3, 1);
+  k.solid(T.FAC_BLOCK, 105, 2, 1, 2);
+  k.solid(T.FAC_BLOCK, 106, 1);
+  k.solid(T.FAC_BLOCK, 114, 1, 2, 1);
 
-  k.gap(77, 2);
-  k.solid(T.CRATE, 80, 1);
-  k.solid(T.SLAB, 83, 3, 4, 1);
-  k.gap(88, 2);
-  k.ruin(91, 10, 11);
-  k.solid(T.SLAB, 93, 5, 4, 1);
-  k.solid(T.CRATE, 98, 1, 2, 1);
-  k.deadLamp(102);
-  k.exitSteps();
+  k.debris([5, 10, 17, 26, 31, 41, 45, 52, 60, 67, 75, 80, 91, 99, 103, 110, 118]);
 
-  k.debris([4, 9, 14, 20, 31, 39, 46, 51, 58, 67, 74, 82, 90, 101]);
+  // The machines. Rollers first, then toasters among them, then the robots.
+  const machine = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE, y: k.FLOOR * TILE });
+  machine('roller', 16);
+  machine('roller', 19);
+  machine('toaster', 28);
+  machine('roller', 37);
+  machine('robot', 43);
+  machine('toaster', 51);
+  machine('roller', 55);
+  machine('roller', 57);
+  machine('toaster', 66);
+  machine('robot', 69);
+  machine('roller', 76);
+  machine('toaster', 79);
+  machine('toaster', 86);
+  machine('roller', 92);
+  machine('roller', 94);
+  machine('robot', 100);
+  machine('toaster', 108);
+  machine('roller', 111);
+  machine('robot', 117);
+  machine('robot', 120);
 
-  k.hunter(21, true);
-  k.hunter(35, false);
-  k.hunter(52, true);
-  k.hunter(55, false);
-  k.hunter(71, true);
-  k.hunter(85, false);
-  k.hunter(95, false);
-  k.hunter(105, true);
-  return k.lv;
+  // The last room: tanks from floor to ceiling, in pairs with a strip of
+  // wall between, and the terminal in the middle of the floor.
+  for (let x = PODS; x < W - 1; x++) {
+    if ((x - PODS) % 3 === 2) continue;
+    for (let y = CEILING + 1; y + 1 < k.FLOOR; y += 2) {
+      lv.set(lv.bg, x, y, T.POD_TOP);
+      lv.set(lv.bg, x, y + 1, T.POD_BOTTOM);
+    }
+  }
+  const TERMINAL = PODS + 13;
+  lv.set(lv.bg, TERMINAL, k.FLOOR - 1, T.TERMINAL);
+  lv.terminal = { x: TERMINAL * TILE, y: k.FLOOR * TILE };
+  lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end: the terminal is the way
+
+  return lv;
 }
 
 // Caught on the overworld: the party is on foot in the middle of a short
@@ -971,6 +1050,16 @@ const AMBUSH_STREETS = [
   },
 ];
 
+// Where the party starts in an ambush: the middle of the stretch, on the
+// ground, or on top of whatever stands there (one site has rock in the
+// middle). Never inside it. A floor overhead is left overhead.
+function ambushSpawn(lv) {
+  const x = 16 * TILE - 5;
+  let ty = lv.height - 4; // feet on the ground: two rows of ground, two of character
+  while (ty > 0 && (lv.solidAt(15, ty) || lv.solidAt(16, ty) || lv.solidAt(15, ty + 1) || lv.solidAt(16, ty + 1))) ty--;
+  return { x, y: ty * TILE };
+}
+
 // `rand` returns numbers in [0, 1). `street` forces one of the three.
 export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMBUSH_STREETS.length)) {
   const W = 32;
@@ -986,7 +1075,7 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
   const count = Math.min(spots.length, 3 + Math.floor(rand() * 4));
   for (const [tx, cover, facing] of spots.slice(0, count)) k.hunter(tx, cover, facing);
 
-  k.lv.spawn = { x: 16 * TILE - 5, y: (k.FLOOR - 2) * TILE };
+  k.lv.spawn = ambushSpawn(k.lv);
   k.lv.exitLeftX = 2 * TILE;
   return k.lv;
 }
@@ -1053,7 +1142,7 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
   const clusters = 2 + Math.floor(rand() * 2);
   for (const [tx, up] of spots.slice(0, clusters)) k.drones(tx, up, 2 + Math.floor(rand() * 2));
 
-  k.lv.spawn = { x: 16 * TILE - 5, y: (k.FLOOR - 2) * TILE };
+  k.lv.spawn = ambushSpawn(k.lv);
   k.lv.exitLeftX = 2 * TILE;
   return k.lv;
 }

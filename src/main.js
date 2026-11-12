@@ -7,7 +7,7 @@ import { Overworld, THROME } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
 import { Music } from './music.js';
 import { sfx } from './sfx.js';
-import { Story, BEATS, LINE_PAGES, RESCUES } from './story.js';
+import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { HELP, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, GATE, PLACES } from './text.js';
@@ -678,13 +678,18 @@ function drawGlowCast() {
 
 // ---- world ---------------------------------------------------------------
 
-function drawLayer(tiles, level, layer, camX) {
+// A lit screen in Cisguard drops into static every so often, each in its
+// own time.
+const flickers = (tx, ty, tick) => ((tick >> 2) * 7 + tx * 13 + ty * 29) % 31 < 4;
+
+function drawLayer(tiles, level, layer, camX, tick = 0) {
   const first = Math.floor(camX / TILE);
   const last = Math.min(level.width - 1, first + Math.ceil(VIEW_W / TILE));
   for (let ty = 0; ty < level.height; ty++) {
     for (let tx = Math.max(0, first); tx <= last; tx++) {
-      const id = level.get(layer, tx, ty);
+      let id = level.get(layer, tx, ty);
       if (id === T.EMPTY) continue;
+      if (id === T.SCREEN_ON && flickers(tx, ty, tick)) id = T.SCREEN_STATIC;
       ctx.drawImage(tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - camX, ty * TILE, TILE, TILE);
     }
   }
@@ -729,7 +734,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -749,6 +754,9 @@ async function start() {
     loadImage('assets/drone.png'),
     loadImage('assets/drone_patrol.png'),
     loadImage('assets/shambler.png'),
+    loadImage('assets/toaster.png'),
+    loadImage('assets/roller.png'),
+    loadImage('assets/robot.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -1161,7 +1169,7 @@ async function start() {
 
   function startLevel(built) {
     level = built;
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
@@ -1483,6 +1491,15 @@ async function start() {
     world.update(player, { x: cameraX, w: VIEW_W });
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     world.crystalFound = 0;
+    if (world.terminalUsed && mode === 'level' && !player.dead) {
+      // The terminal: its pages, then the area is cleared.
+      const words = TERMINALS[city.area];
+      input.jumpPressed = false;
+      world.terminalUsed = false;
+      level.terminal = null; // used: it does not ask again
+      showPages({ title: words.title }, words.pages, () => setMode('clear'));
+      return;
+    }
     if (world.rescued) {
       // Someone found in a ruin joins. Their pages, then back to the level.
       const c = byId(world.rescued);
@@ -1694,11 +1711,12 @@ async function start() {
     else if (level.backdrop === 'molunis') drawMolunisSurface(camX, tick);
     else if (burning) drawBurningBackdrop(backdrop, camX, tick);
     else drawBackdrop(backdrop, camX, tick, cubeOnScreen(camX));
-    drawLayer(tiles, level, level.bg, camX);
+    drawLayer(tiles, level, level.bg, camX, tick);
     drawLayer(tiles, level, level.fg, camX);
     const exitOpen = !level.mustKillAll || world.hunters.length === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
       if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
+      if (level.terminal) drawText(ctx, AREA.terminal, level.terminal.x + 8 - textWidth(AREA.terminal) / 2 - camX, level.terminal.y - 3 * TILE, '#d8ffe0');
       if (level.drop) drawText(ctx, AREA.down, (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
       if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, 8 * TILE, '#d8ffe0');
     }

@@ -29,7 +29,7 @@
 // yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
 // The old woman lying about where the pages came from is from the session log.
 
-import { BEATS as WORDS, LINE_PAGES, RESCUES } from './text.js';
+import { BEATS as WORDS, LINE_PAGES, RESCUES, TERMINALS } from './text.js';
 
 const TRACK = [
   { id: 'intro', reveals: ['village', 'regan'], startsIn: 'regan', at: 'regan' },
@@ -52,7 +52,7 @@ export const BEATS = TRACK.map((beat) => ({ ...beat, ...WORDS[beat.id] }));
 // session log 2.1. Malloc's backstory in his rescue pages (waking on an
 // operating table with a serial number and no memory) is from his backstory
 // document; the rescue situations are Doug's.
-export { LINE_PAGES, RESCUES };
+export { LINE_PAGES, RESCUES, TERMINALS };
 
 export class Story {
   constructor() {

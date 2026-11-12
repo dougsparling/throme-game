@@ -734,6 +734,105 @@ def shambler_sheet():
 
 
 # --------------------------------------------------------------------------
+# The machines of Cisguard (Doug's brief). Drawn from shapes, facing right.
+#   toaster  16x16, two frames: at rest, and primed with its slots glowing.
+#   roller   12x14, two frames: the probe on top crackling two ways.
+#   robot    20x30, three frames: two shambling steps, and the arm raised.
+# --------------------------------------------------------------------------
+
+STEEL, STEEL_LIT, STEEL_DARK, RUST = rgb("7a8088"), rgb("b4bac2"), rgb("454a52"), rgb("7a4a34")
+
+
+def toaster_frame(primed):
+    img = Image(16, 16)
+    img.rect(2, 3, 12, 10, STEEL)                  # the box
+    img.rect(2, 3, 12, 1, STEEL_LIT)
+    img.rect(2, 3, 1, 10, STEEL_LIT)
+    img.rect(13, 4, 1, 9, STEEL_DARK)
+    img.rect(2, 12, 12, 1, STEEL_DARK)
+    slot = rgb("ffb040") if primed else rgb("1a1c22")
+    img.rect(4, 4, 3, 2, slot)                     # two slots in the top
+    img.rect(9, 4, 3, 2, slot)
+    if primed:
+        img.rect(4, 2, 3, 1, rgb("ff5a3c"))        # heat coming off them
+        img.rect(9, 2, 3, 1, rgb("ff5a3c"))
+    img.rect(11, 8, 2, 3, rgb("ff5a3c") if primed else rgb("5a2a22"))  # its lever
+    img.rect(4, 8, 5, 1, STEEL_DARK)               # a dent
+    img.set(6, 10, RUST)
+    img.set(7, 10, RUST)
+    for x in (3, 11):                              # feet
+        img.rect(x, 13, 2, 2, STEEL_DARK)
+    return outlined(img, rgb("16121f"))
+
+
+def toaster_sheet():
+    sheet = Image(32, 16)
+    sheet.blit(toaster_frame(False), 0, 0)
+    sheet.blit(toaster_frame(True), 16, 0)
+    return sheet
+
+
+def roller_frame(alt):
+    img = Image(12, 14)
+    img.rect(2, 7, 8, 4, STEEL)                    # the body
+    img.rect(2, 7, 8, 1, STEEL_LIT)
+    img.set(8, 9, rgb("ff5a3c"))                   # its eye
+    for x in (2, 7):                               # wheels
+        img.rect(x, 10, 3, 3, STEEL_DARK)
+        img.set(x + 1, 11, STEEL_LIT if alt else STEEL)
+    img.rect(5, 3, 1, 4, STEEL_DARK)               # the probe
+    spark, hot = rgb("7ae8ff"), rgb("e8fbff")
+    img.set(5, 2, hot)
+    for x, y in (((4, 1), (6, 2), (7, 0)) if alt else ((6, 1), (4, 2), (3, 0))):
+        img.set(x, y, spark)
+    return outlined(img, rgb("16121f"))
+
+
+def roller_sheet():
+    sheet = Image(24, 14)
+    sheet.blit(roller_frame(False), 0, 0)
+    sheet.blit(roller_frame(True), 12, 0)
+    return sheet
+
+
+def robot_frame(step, raised=False):
+    img = Image(20, 30)
+    lx = (5, 11) if step == 0 else (7, 9)
+    for x in lx:                                   # legs
+        img.rect(x, 20, 3, 9, STEEL_DARK)
+        img.rect(x, 27, 4, 2, STEEL)
+    img.rect(3, 13, 3, 9, STEEL_DARK)              # far arm, hanging
+    img.rect(5, 8, 10, 13, STEEL)                  # the chest, hunched forward
+    img.rect(5, 8, 10, 1, STEEL_LIT)
+    img.rect(5, 8, 1, 13, STEEL_LIT)
+    img.rect(14, 9, 1, 12, STEEL_DARK)
+    img.rect(7, 12, 6, 5, STEEL_DARK)              # a plate missing
+    img.rect(8, 13, 2, 2, rgb("7ae8ff"))           # what is behind it
+    img.set(11, 15, RUST)
+    img.set(12, 16, RUST)
+    img.rect(9, 3, 6, 5, STEEL)                    # the head
+    img.rect(9, 3, 6, 1, STEEL_LIT)
+    img.rect(12, 5, 2, 1, rgb("ff5a3c"))           # one eye
+    if raised:
+        img.rect(13, 1, 3, 9, STEEL)               # arm up over its head
+        img.rect(12, 0, 5, 3, STEEL_DARK)          # the fist
+    else:
+        img.rect(13, 10, 3, 9, STEEL)              # arm hanging in front
+        img.rect(13, 18, 4, 4, STEEL_DARK)
+    img.set(6, 19, RUST)
+    img.set(7, 20, RUST)
+    return outlined(img, rgb("16121f"))
+
+
+def robot_sheet():
+    sheet = Image(60, 30)
+    sheet.blit(robot_frame(0), 0, 0)
+    sheet.blit(robot_frame(1), 20, 0)
+    sheet.blit(robot_frame(0, raised=True), 40, 0)
+    return sheet
+
+
+# --------------------------------------------------------------------------
 # Elder Ryman Toloway. Not playable; the game uses his idle frame as a
 # portrait. Ceremonial garb from his notes: fine brown fabric open over a
 # white undershirt, with a flap of black fabric reaching the belt line. He is
@@ -1991,6 +2090,198 @@ TILES += [tile_hall_floor, tile_hall_base, tile_hall_ceiling, tile_hall_light,
           tile_lab_table, tile_lab_shelf]
 
 
+# --------------------------------------------------------------------------
+# Cisguard: the Scapers' facility. Dark, ruined and high-tech (Doug's
+# brief): screens that flicker, broken glass, cables everywhere, and at the
+# end a room of people in tanks stacked up the walls.
+# --------------------------------------------------------------------------
+
+FAC_WALL, FAC_SEAM, FAC_EDGE = rgb("14181e"), rgb("0a0c10"), rgb("222a32")
+FAC_METAL, FAC_METAL_LIT, FAC_METAL_DARK = rgb("3a424c"), rgb("5a6470"), rgb("20262c")
+CABLE_A, CABLE_B, CABLE_C = rgb("0a0a0c"), rgb("5a2a22"), rgb("2a4a5a")
+
+
+def tile_fac_wall(rng):
+    t = Image(16, 16, FAC_WALL)
+    t.rect(0, 0, 16, 1, FAC_EDGE)
+    t.rect(0, 15, 16, 1, FAC_SEAM)
+    t.rect(0, 0, 1, 16, FAC_SEAM)
+    t.rect(4, 7, 8, 1, FAC_SEAM)
+    return t
+
+
+def tile_fac_floor(rng):
+    t = Image(16, 16, FAC_METAL)
+    t.rect(0, 0, 16, 1, FAC_METAL_LIT)
+    t.rect(0, 15, 16, 1, FAC_METAL_DARK)
+    t.rect(15, 1, 1, 15, FAC_METAL_DARK)
+    for x in range(2, 14, 4):                                 # grating
+        t.rect(x, 4, 2, 8, FAC_METAL_DARK)
+    return t
+
+
+def tile_fac_base(rng):
+    t = Image(16, 16, FAC_METAL_DARK)
+    t.rect(0, 0, 16, 1, FAC_SEAM)
+    t.rect(7, 1, 1, 15, FAC_SEAM)
+    return t
+
+
+def tile_fac_ceiling(rng):
+    t = Image(16, 16, FAC_METAL_DARK)
+    t.rect(0, 13, 16, 2, FAC_METAL)
+    t.rect(0, 15, 16, 1, FAC_SEAM)
+    t.rect(0, 0, 1, 13, FAC_SEAM)
+    return t
+
+
+def tile_fac_block(rng):
+    """The casing of a dead machine. Solid: cover, and a step up."""
+    t = Image(16, 16, FAC_METAL)
+    t.rect(0, 0, 16, 1, FAC_METAL_LIT)
+    t.rect(0, 0, 1, 16, FAC_METAL_LIT)
+    t.rect(15, 0, 1, 16, FAC_METAL_DARK)
+    t.rect(0, 15, 16, 1, FAC_METAL_DARK)
+    t.rect(3, 3, 10, 5, FAC_SEAM)                             # a vent
+    for y in (4, 6):
+        t.rect(4, y, 8, 1, FAC_METAL_DARK)
+    t.set(12, 11, rgb("ff5a3c"))
+    t.set(4, 11, FAC_METAL_DARK)
+    return t
+
+
+def screen(rng, kind):
+    """A screen on the wall: lit with rows of text, full of static, or dead
+    and cracked."""
+    t = tile_fac_wall(rng)
+    t.rect(1, 2, 14, 11, FAC_METAL_DARK)
+    if kind == "on":
+        t.rect(2, 3, 12, 9, rgb("0c2a2a"))
+        for y, n in ((4, 8), (6, 5), (8, 9), (10, 3)):
+            t.rect(3, y, n, 1, rgb("4ad8c8"))
+        t.set(12, 10, rgb("e8fbff"))
+    elif kind == "static":
+        t.rect(2, 3, 12, 9, rgb("1a2226"))
+        for _ in range(34):
+            t.set(rng.randrange(2, 14), rng.randrange(3, 12), rng.choice((rgb("8a9aa0"), rgb("4a5a60"), rgb("d8e8ea"))))
+        t.rect(2, 7, 12, 1, rgb("4ad8c8"))
+    else:
+        t.rect(2, 3, 12, 9, rgb("06080a"))
+        for x, y in ((5, 4), (6, 5), (7, 6), (8, 7), (7, 8), (9, 8), (10, 9), (6, 7), (5, 8)):  # the crack
+            t.set(x, y, rgb("3a4a52"))
+    return t
+
+
+def tile_screen_on(rng): return screen(rng, "on")
+def tile_screen_static(rng): return screen(rng, "static")
+def tile_screen_dead(rng): return screen(rng, "dead")
+
+
+def tile_glass_broken(rng):
+    """A window in the wall with most of its glass gone."""
+    t = tile_fac_wall(rng)
+    t.rect(1, 1, 14, 14, rgb("05070a"))
+    glass, edge = rgb("3a6a72"), rgb("7ab8c0")
+    for x, h in ((1, 7), (2, 5), (3, 2), (11, 3), (12, 6), (13, 9), (14, 10)):
+        t.rect(x, 15 - h, 1, h, glass)
+        t.set(x, 15 - h, edge)
+    for x, h in ((1, 4), (2, 2), (13, 3), (14, 5)):
+        t.rect(x, 1, 1, h, glass)
+    t.rect(0, 0, 16, 1, FAC_METAL)
+    t.rect(0, 15, 16, 1, FAC_METAL)
+    return t
+
+
+def tile_shards(rng):
+    """Broken glass on the floor."""
+    t = Image(16, 16)
+    for x, y in ((2, 15), (3, 14), (3, 15), (7, 15), (8, 15), (8, 14), (9, 13), (12, 15), (13, 15), (13, 14), (5, 15)):
+        t.set(x, y, rgb("7ab8c0") if (x + y) % 3 else rgb("d8f4f8"))
+    return t
+
+
+def cables(rng, floor):
+    """Cables: hanging in loops from above, or lying in a heap below."""
+    t = Image(16, 16)
+    if floor:
+        for x in range(16):
+            t.set(x, 15 - (1 if x % 5 in (1, 2) else 0), CABLE_A)
+            t.set(x, 14 - (x * 7 % 3), CABLE_B if x % 2 else CABLE_C)
+        t.rect(5, 12, 3, 1, CABLE_A)
+        t.rect(10, 11, 4, 1, CABLE_C)
+        t.set(13, 10, rgb("7ae8ff"))                          # a live end
+    else:
+        for x0, drop, c in ((1, 9, CABLE_A), (5, 14, CABLE_B), (9, 6, CABLE_C), (12, 11, CABLE_A)):
+            t.rect(x0, 0, 1, drop, c)
+            t.set(x0 + 1, drop - 1, c)
+            t.set(x0 + 2, drop - 2, c)
+            t.rect(x0 + 3, 0, 1, drop - 2, c)
+        t.set(6, 14, rgb("7ae8ff"))
+    return t
+
+
+def tile_cable_hang(rng): return cables(rng, False)
+def tile_cable_floor(rng): return cables(rng, True)
+
+
+def pod(rng, bottom):
+    """Half of a tank with someone in it: thin, grey, cabled at the head.
+    They stack up the walls of the last room."""
+    t = Image(16, 16, FAC_SEAM)
+    fluid, lit, skin, shade = rgb("12303a"), rgb("2a6a7a"), rgb("8a9088"), rgb("5a625c")
+    t.rect(2, 0, 12, 16, fluid)
+    t.rect(3, 0, 1, 16, lit)
+    if bottom:
+        t.rect(7, 0, 3, 5, skin)                              # hips
+        t.rect(7, 5, 1, 8, skin)                              # legs, like sticks
+        t.rect(9, 5, 1, 8, skin)
+        t.rect(8, 1, 1, 3, shade)
+        t.rect(1, 13, 14, 3, FAC_METAL)
+        t.rect(1, 13, 14, 1, FAC_METAL_LIT)
+        t.set(4, 14, rgb("4ad8c8"))
+    else:
+        t.rect(1, 0, 14, 3, FAC_METAL)
+        t.rect(1, 2, 14, 1, FAC_METAL_DARK)
+        t.rect(7, 5, 3, 3, skin)                              # head
+        t.set(8, 6, shade)
+        t.rect(8, 3, 1, 2, CABLE_A)                           # the cable into it
+        t.rect(8, 8, 1, 1, skin)
+        t.rect(6, 9, 5, 7, skin)                              # ribs
+        for y in (10, 12, 14):
+            t.rect(7, y, 3, 1, shade)
+        t.rect(5, 9, 1, 7, skin)                              # arms
+        t.rect(11, 9, 1, 7, skin)
+    t.rect(1, 0, 1, 16, FAC_METAL_DARK)
+    t.rect(14, 0, 1, 16, FAC_METAL_DARK)
+    return t
+
+
+def tile_pod_top(rng): return pod(rng, False)
+def tile_pod_bottom(rng): return pod(rng, True)
+
+
+def tile_terminal(rng):
+    """The one working terminal: a desk with a lit screen."""
+    t = Image(16, 16)
+    t.rect(2, 1, 12, 9, FAC_METAL)
+    t.rect(2, 1, 12, 1, FAC_METAL_LIT)
+    t.rect(3, 2, 10, 7, rgb("0c2a2a"))
+    for y, n in ((3, 6), (5, 8), (7, 2)):
+        t.rect(4, y, n, 1, rgb("7af0e0"))
+    t.rect(6, 7, 1, 1, rgb("e8fbff"))                         # the cursor
+    t.rect(6, 10, 4, 2, FAC_METAL_DARK)
+    t.rect(1, 12, 14, 2, FAC_METAL)                           # the keys
+    t.rect(1, 12, 14, 1, FAC_METAL_LIT)
+    t.rect(3, 14, 2, 2, FAC_METAL_DARK)
+    t.rect(11, 14, 2, 2, FAC_METAL_DARK)
+    return t
+
+
+TILES += [tile_fac_wall, tile_fac_floor, tile_fac_base, tile_fac_ceiling, tile_fac_block,
+          tile_screen_on, tile_screen_static, tile_screen_dead, tile_glass_broken, tile_shards,
+          tile_cable_hang, tile_cable_floor, tile_pod_top, tile_pod_bottom, tile_terminal]
+
+
 def tile_sheet():
     rng = random.Random(2346)  # fixed seed so regenerated art is stable
     sheet = Image(16 * len(TILES), 16)
@@ -2625,6 +2916,9 @@ def main():
     }
     squishy_sheet().save(os.path.join(ROOT, "assets", "squishy.png"))
     shambler_sheet().save(os.path.join(ROOT, "assets", "shambler.png"))
+    toaster_sheet().save(os.path.join(ROOT, "assets", "toaster.png"))
+    roller_sheet().save(os.path.join(ROOT, "assets", "roller.png"))
+    robot_sheet().save(os.path.join(ROOT, "assets", "robot.png"))
     scrap = scrap_sprite()
     tiles = tile_sheet()
     for name, sheet in sheets.items():
