@@ -61,6 +61,23 @@ const RUNNERS = {
     hop: -4, leap: -4.6, // under a low roof
     stride: 5,
   },
+  // The shamblers of the laboratory on Molunis: things made the way Squishy
+  // was, and not finished. Slow, hard to kill, and many. They do not come
+  // as a pack: each one notices the party for itself, and grunts when it
+  // does. They cannot get over anything two tiles high, but they lunge up
+  // at anyone hanging over them.
+  shambler: {
+    w: 14, h: 22, spriteW: 20, spriteH: 24, hp: 14,
+    speed: 0.9, spread: 0.25,
+    accel: 0.08,
+    notice: 120,
+    damage: 2,
+    recover: 45,
+    backOff: 0.3,
+    hop: -4.6, leap: -6.6,
+    stride: 6,
+    grunts: true,
+  },
 };
 const BEAST_GRAVITY = 0.38;
 
@@ -98,7 +115,9 @@ const DRONE_RANGE = 150;                      // it will not fire from further o
 const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
-// mouse (or after Burke, with no mouse) and clubs anything in reach. If he
+// mouse (or after Burke, with no mouse) and clubs anything in reach. Shots
+// fired at the party stop in him: sending him in first is what Burke does
+// (Doug, from the table). If he
 // falls off the map, Burke calls him back: he reassembles beside Burke out
 // of a swirl of red motes. He is only here while Burke is on screen.
 const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
@@ -110,6 +129,7 @@ const GOLEM_DAMAGE = 8;        // medium: between a thrown scrap and Atlas's swo
 const GOLEM_SWING = 14;        // ticks the swing is drawn for
 const GOLEM_COOLDOWN = 40;
 const GOLEM_SUMMON = 36;       // ticks to reassemble
+const GOLEM_SOAK_FLASH = 6;    // ticks he flashes after soaking up a shot
 const GOLEM_FOLLOW = 22;       // with no mouse, how far behind Burke he walks
 
 // A cache: the reason to go into a ruin. Touching it spills its crystal.
@@ -138,7 +158,7 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, insect, drone, squishy.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -472,6 +492,15 @@ export class World {
     }
 
     if (s.hostile) {
+      // Squishy soaks up whatever is fired at the party that reaches him
+      // first. It does nothing to him. Not while he is still reassembling.
+      const g = this.golem;
+      if (g && g.state !== 'gone' && g.state !== 'summon' && inside(g)) {
+        this.spark(s.x, s.y, '#b08a84', 4);
+        g.soak = GOLEM_SOAK_FLASH;
+        s.life = 0;
+        return;
+      }
       if (inside(player) && player.hurt(s.damage, Math.sign(s.vx))) {
         this.spark(s.x, s.y, '#ff7a5a', 4);
         s.life = 0;
@@ -627,7 +656,10 @@ export class World {
     const above = b.y - (player.y + player.h); // how far the target's feet are over its back
 
     if (b.state === 'idle') {
-      if (Math.abs(dx) < r.notice && Math.abs(player.y - b.y) < 90) b.state = 'charge';
+      if (Math.abs(dx) < r.notice && Math.abs(player.y - b.y) < 90) {
+        b.state = 'charge';
+        if (r.grunts) sfx.play('grunt');
+      }
     } else if (b.state === 'recover') {
       if (--b.timer <= 0) b.state = 'charge';
     }
@@ -832,6 +864,13 @@ export class World {
     if (g.state === 'summon') ctx.globalAlpha = 1 - g.timer / GOLEM_SUMMON;
     if (g.facing < 0) { ctx.translate(x + GOLEM_SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
     ctx.drawImage(this.sprites.squishy, frame * GOLEM_SPRITE_W, 0, GOLEM_SPRITE_W, GOLEM_SPRITE_H, 0, 0, GOLEM_SPRITE_W, GOLEM_SPRITE_H);
+    if (g.soak > 0) {
+      // A shot just went into him.
+      g.soak--;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 3, GOLEM_SPRITE_W - 8, GOLEM_SPRITE_H - 8);
+    }
     ctx.restore();
   }
 

@@ -1,7 +1,7 @@
 // Tile maps. Two layers: `bg` is decoration, `fg` is what the player collides with.
 // Tile ids match the column order in tools/gen_assets.py (id = column + 1).
 
-import { PLACES, AREA } from './text.js';
+import { PLACES, AREA, MAP } from './text.js';
 
 export const TILE = 16;
 
@@ -78,6 +78,14 @@ export const T = {
   RED_SAND_DEEP: 64,
   RED_ROCK: 65,
   STRUT: 66,
+  // The laboratory on Molunis
+  LAB_WALL: 67,
+  VAT_TOP: 68,
+  VAT_BOTTOM: 69,
+  VAT_BROKEN_TOP: 70,
+  VAT_BROKEN_BOTTOM: 71,
+  LAB_TABLE: 72,
+  LAB_SHELF: 73,
 };
 
 const SOLID = new Set([
@@ -86,6 +94,7 @@ const SOLID = new Set([
   T.DIRT, T.DIRT_DEEP, T.CRATER, T.ROCK, T.STATION_ROOF,
   T.HALL_FLOOR, T.HALL_BASE, T.HALL_CEILING, T.HALL_LIGHT, T.HALL_BLOCK, T.GLASS_LEDGE, T.BENCH,
   T.RED_SAND, T.RED_SAND_DEEP, T.RED_ROCK,
+  T.LAB_TABLE,
 ]);
 
 // Small deterministic generator, so a level looks the same on every load.
@@ -133,7 +142,9 @@ export class Level {
     // with x the left of their sprite and y their feet. `needsClear`: every
     // Protomac here has to be dead first. `phased`: they are half inside the
     // wall to their right.
+    // `companion: 'squishy'` stands Squishy beside them.
     this.rescue = null;
+    this.emptied = null;     // a ruin with someone in it: the line shown on the map once they are out (default: the ruin's)
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -259,6 +270,14 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       const pack = `rats${tx}`;
       for (let i = 0; i < count; i++) {
         lv.beastSpots.push({ kind: 'rat', x: tx * TILE + i * 14, y: FLOOR * TILE, pack });
+      }
+    },
+
+    // `count` shamblers standing about on the floor round tile `tx`. Each
+    // notices the party for itself; they are not a pack.
+    shamblers(tx, count) {
+      for (let i = 0; i < count; i++) {
+        lv.beastSpots.push({ kind: 'shambler', x: tx * TILE + i * 22, y: FLOOR * TILE });
       }
     },
 
@@ -1039,6 +1058,83 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
   return k.lv;
 }
 
+// The laboratory, out on Molunis: optional, and where Burke is. One long low
+// room behind a dome's airlock: dark panelled walls, rows of growing vats,
+// steel tables. Some of the vats have burst from inside, and what was in
+// them is shambling about the floor: things made the way Squishy was, and
+// not finished. They are slow and take a lot of killing, and there are a
+// lot of them. Burke is at the far end with Squishy, behind a barricade two
+// tiles high, which the shamblers cannot get over and the party can.
+//
+// It works as a ruin with someone in it: either end is a way out, the far
+// one only once Burke is found, and leaving after that finishes it.
+//
+// Invented for the game (Doug's brief: Burke in an indoor laboratory full
+// of shambling zombie-like creatures like Squishy). Burke, Squishy, and
+// Burke's belief that Squishy is a work of art are from his sheet; that the
+// shamblers are his earlier attempts is invented.
+export function buildBurkeLab() {
+  const W = 84;
+  const k = streetKit(PLACES.lab, W, 3391, [T.HALL_FLOOR, T.HALL_BASE]);
+  const lv = k.lv;
+  lv.kind = 'ruin';
+  lv.backdrop = 'subway';           // nothing behind it: the walls cover everything
+  lv.music = 'molunisArea';
+  lv.banner = AREA.labBanner;
+  lv.emptied = MAP.labEmptied;
+  const CEILING = 5;                // a low room, so nobody can fly out of reach
+
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < CEILING; y++) lv.set(lv.fg, x, y, T.HALL_BASE);
+    lv.set(lv.fg, x, CEILING, x % 5 === 2 ? T.HALL_LIGHT : T.HALL_CEILING);
+    for (let y = CEILING + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.LAB_WALL);
+  }
+
+  // A vat against the wall, standing on the floor.
+  const vat = (x, broken = false) => {
+    lv.set(lv.bg, x, k.FLOOR - 2, broken ? T.VAT_BROKEN_TOP : T.VAT_TOP);
+    lv.set(lv.bg, x, k.FLOOR - 1, broken ? T.VAT_BROKEN_BOTTOM : T.VAT_BOTTOM);
+  };
+  const shelf = (x) => lv.set(lv.bg, x, k.FLOOR - 4, T.LAB_SHELF);
+
+  // Rows of vats. More of them are broken the further in.
+  const VATS = [
+    [7, 0], [9, 0], [11, 1], [13, 0],
+    [20, 0], [22, 1], [24, 1], [26, 0],
+    [33, 1], [35, 0], [37, 1], [39, 1],
+    [46, 1], [48, 1], [50, 0], [52, 1],
+    [58, 1], [60, 1], [62, 1], [64, 1],
+    [76, 0], [78, 0],                 // Burke's own, still whole
+  ];
+  for (const [x, broken] of VATS) vat(x, !!broken);
+  for (const x of [4, 16, 17, 29, 30, 42, 55, 67, 73, 74]) shelf(x);
+
+  // Tables to get up on, out of reach for a moment.
+  k.solid(T.LAB_TABLE, 15, 1, 2, 1);
+  k.solid(T.LAB_TABLE, 28, 1, 3, 1);
+  k.solid(T.HALL_BLOCK, 31, 2, 1, 2);
+  k.solid(T.LAB_TABLE, 41, 1, 2, 1);
+  k.solid(T.LAB_TABLE, 54, 1, 3, 1);
+  k.solid(T.HALL_BLOCK, 53, 2, 1, 2);
+  // Burke's barricade: cabinets pushed together, two high.
+  k.solid(T.HALL_BLOCK, 69, 2, 2, 2);
+  k.solid(T.LAB_TABLE, 75, 1, 2, 1); // his workbench
+
+  k.debris([6, 12, 19, 25, 32, 38, 44, 49, 57, 63, 66]);
+
+  k.shamblers(14, 2);
+  k.shamblers(22, 3);
+  k.shamblers(34, 2);
+  k.shamblers(43, 4);
+  k.shamblers(56, 3);
+  k.shamblers(61, 3);
+
+  lv.rescue = { who: 'burke', x: 73 * TILE, y: k.FLOOR * TILE, companion: 'squishy' };
+  lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;
+  return lv;
+}
+
 // Area id to builder. The overworld's cities refer to these ids.
 export const AREAS = {
   regan: buildReganCamp,
@@ -1053,4 +1149,5 @@ export const AREAS = {
   road: buildRoadNorth,
   cisguard: buildCisguard,
   hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own
+  lab: buildBurkeLab,       // on Molunis: optional, with Burke in it
 };

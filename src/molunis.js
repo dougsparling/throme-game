@@ -57,6 +57,8 @@ const HAULER_SPEED = 1;        // sixteen ticks a tile; the Orion takes ten
 const CONCOURSE = [2, 16, 6, 6];
 const DOOR = { x: 8, y: 19 };
 
+const LAB_DOOR = { x: 33, y: 6 }; // under the dome at [33, 4]
+
 const CITIES = [
   // The hub of Molunis: the gate home is taken from its menu.
   { area: 'concourse', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, hub: true, gate: true, alwaysShown: true },
@@ -64,6 +66,9 @@ const CITIES = [
   // not a place on the map. It is never shown; the party is dropped into it
   // on arriving, and goes back in from the concourse's menu.
   { area: 'hall', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, inside: true },
+  // The laboratory: the airlock of the dome in the north-east. Optional;
+  // Burke is inside (level.js, buildBurkeLab). Invented.
+  { area: 'lab', name: PLACES.lab, x: LAB_DOOR.x, y: LAB_DOOR.y, alwaysShown: true },
 ];
 
 // The parking tracks south of the concourse, as x positions; the haulers
@@ -197,6 +202,7 @@ function buildMolunis(map) {
   // The hauler's start and the concourse door stay clear.
   keep(START.x, START.y);
   keep(DOOR.x, DOOR.y);
+  keep(LAB_DOOR.x, LAB_DOOR.y);
 
   // Track out to everything, nearest first, so that the far stretches branch
   // off the near ones. Each is [x, y, w, h] of what it runs to.
@@ -242,7 +248,7 @@ function layTrack(map, links, [ex, ey, ew, eh]) {
   const key = (x, y) => y * W + x;
   const blocked = (x, y) => {
     const id = map.get(x, y);
-    return id === 0 || SOLID.has(id) || id === M.LOT || (x === DOOR.x && y === DOOR.y);
+    return id === 0 || SOLID.has(id) || id === M.LOT || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y);
   };
   // The side of the structure a tile is against, or 0.
   const against = (x, y) => {

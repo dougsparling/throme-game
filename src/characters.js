@@ -3,7 +3,7 @@ import { NAMES } from './text.js';
 // Everyone who can be in the party. Up to four go out at a time, chosen at
 // the Village; the rest wait there (main.js keeps track of who has joined
 // and who is in the party). The game starts with Jasper, Michael and Atlas.
-// Thomas and Malloc are rescued from ruins; Judas and Burke join at Molunis.
+// Thomas and Malloc are rescued from ruins; Burke is found in the laboratory on Molunis; Judas will be found on Molunis too.
 //
 // Movement numbers are pixels and 60 Hz ticks. Each character has one attack
 // so far, on the attack button; player.js implements them. See docs/roster.md.

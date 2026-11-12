@@ -696,6 +696,44 @@ def squishy_sheet():
 
 
 # --------------------------------------------------------------------------
+# A shambler: one of the things loose in the laboratory on Molunis. Made the
+# way Squishy was, and it shows, but nobody finished it: grey-green flesh,
+# one eye, a raw patch where the stitching gave, both arms held out in
+# front. 20x24, facing right. Two shambling steps. Invented for the game.
+# --------------------------------------------------------------------------
+
+def shambler_frame(step):
+    flesh, dark, stitch, eye, raw = rgb("8f9c86"), rgb("5a6658"), rgb("2a2420"), rgb("d8ffb0"), rgb("8a3a3a")
+    img = Image(20, 24)
+    lx = (5, 10) if step == 0 else (7, 9)
+    for x in lx:                                   # legs
+        img.rect(x, 17, 3, 6, dark)
+    img.rect(11, 12 - step, 6, 2, dark)            # far arm, reaching
+    ellipse(img, 8, 12, 6, 6.5, flesh)             # body
+    ellipse(img, 11, 5, 3, 3, flesh)               # head, lolling forward
+    img.rect(12, 9 + step, 6, 2, flesh)            # near arm, reaching
+    img.rect(17, 9 + step, 2, 3, dark)             # hand
+    for y in range(14, 18):                        # belly in shadow
+        for x in range(2, 15):
+            if img.get(x, y) == flesh:
+                img.set(x, y, dark)
+    for x, y in ((5, 7), (5, 8), (5, 9), (5, 10), (4, 9), (6, 9),    # stitches
+                 (8, 13), (9, 14), (10, 15), (7, 14)):
+        img.set(x, y, stitch)
+    for x, y in ((8, 9), (9, 9), (9, 10), (10, 10)):                 # where they gave
+        img.set(x, y, raw)
+    img.set(12, 4, eye)
+    return outlined(img, rgb("16121f"))
+
+
+def shambler_sheet():
+    sheet = Image(40, 24)
+    sheet.blit(shambler_frame(0), 0, 0)
+    sheet.blit(shambler_frame(1), 20, 0)
+    return sheet
+
+
+# --------------------------------------------------------------------------
 # Elder Ryman Toloway. Not playable; the game uses his idle frame as a
 # portrait. Ceremonial garb from his notes: fine brown fabric open over a
 # white undershirt, with a flap of black fabric reaching the belt line. He is
@@ -1848,12 +1886,109 @@ def tile_strut(rng):
     return t
 
 
+# The laboratory on Molunis: a dark panelled room of growing vats, some of
+# them burst from the inside. Invented for the game (Doug's brief: an indoor
+# laboratory full of shambling things like Squishy).
+
+LAB_BASE, LAB_SEAM, LAB_EDGE = rgb("2a3238"), rgb("1c2226"), rgb("38444c")
+VAT_FRAME, VAT_FRAME_LIT, VAT_FRAME_DARK = rgb("6a707a"), rgb("9aa0aa"), rgb("3a4048")
+
+
+def tile_lab_wall(rng):
+    t = Image(16, 16, LAB_BASE)
+    t.rect(0, 0, 16, 1, LAB_EDGE)
+    t.rect(0, 15, 16, 1, LAB_SEAM)
+    t.rect(15, 0, 1, 16, LAB_SEAM)
+    for x in (3, 11):                                         # rivets
+        t.set(x, 3, LAB_EDGE)
+        t.set(x, 12, LAB_SEAM)
+    return t
+
+
+def vat(rng, bottom, broken):
+    """Half of a growing vat against the wall: a glass tube two tiles tall
+    with a metal cap and base. Whole ones are full of green fluid with
+    something dim hanging in it. Broken ones are dark and jagged."""
+    t = tile_lab_wall(rng)
+    fluid, fluid_lit, shape = rgb("2e6a4a"), rgb("4a9a6a"), rgb("183a2a")
+    t.rect(3, 0, 10, 16, rgb("0c1210") if broken else fluid)
+    if not broken:
+        t.rect(4, 0, 1, 16, fluid_lit)                        # the glass catching light
+        if bottom:
+            t.rect(6, 0, 4, 9, shape)                         # a body
+            t.rect(5, 1, 1, 6, shape)
+            t.rect(10, 1, 1, 6, shape)
+            t.rect(6, 9, 1, 3, shape)
+            t.rect(9, 9, 1, 3, shape)
+        else:
+            t.rect(6, 9, 4, 4, shape)                         # its head
+            t.rect(7, 13, 2, 3, shape)
+            for x, y in ((11, 6), (10, 3), (11, 11)):         # bubbles
+                t.set(x, y, fluid_lit)
+    else:
+        glass = rgb("7ab89a")
+        if bottom:
+            for x, h in ((3, 6), (4, 3), (5, 1), (10, 2), (11, 4), (12, 7)):   # what is left of the glass
+                t.rect(x, 13 - h, 1, h, glass)
+            t.rect(5, 11, 6, 2, fluid)                        # the dregs
+        else:
+            for x, h in ((3, 5), (4, 2), (11, 1), (12, 4)):
+                t.rect(x, 3, 1, h, glass)
+    t.rect(2, 0, 1, 16, VAT_FRAME_DARK)
+    t.rect(13, 0, 1, 16, VAT_FRAME_DARK)
+    if bottom:
+        t.rect(1, 13, 14, 3, VAT_FRAME)
+        t.rect(1, 13, 14, 1, VAT_FRAME_LIT)
+        t.set(4, 14, rgb("ff5a3c") if broken else rgb("7ae8ff"))  # its light
+    else:
+        t.rect(1, 0, 14, 3, VAT_FRAME)
+        t.rect(1, 0, 14, 1, VAT_FRAME_LIT)
+        t.rect(1, 2, 14, 1, VAT_FRAME_DARK)
+    return t
+
+
+def tile_vat_top(rng): return vat(rng, False, False)
+def tile_vat_bottom(rng): return vat(rng, True, False)
+def tile_vat_broken_top(rng): return vat(rng, False, True)
+def tile_vat_broken_bottom(rng): return vat(rng, True, True)
+
+
+def tile_lab_table(rng):
+    """A steel table, stained. Solid: it can be stood on."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 4, VAT_FRAME)
+    t.rect(0, 0, 16, 1, VAT_FRAME_LIT)
+    t.rect(0, 3, 16, 1, VAT_FRAME_DARK)
+    t.rect(5, 1, 5, 2, rgb("6a2a2a"))                         # the stain
+    t.rect(9, 2, 3, 1, rgb("6a2a2a"))
+    for x in (1, 13):
+        t.rect(x, 4, 2, 12, VAT_FRAME_DARK)
+    t.rect(3, 9, 10, 1, VAT_FRAME_DARK)
+    return t
+
+
+def tile_lab_shelf(rng):
+    """Shelves of jars on the wall."""
+    t = tile_lab_wall(rng)
+    for y in (6, 13):
+        t.rect(1, y, 14, 1, VAT_FRAME)
+    jars = ((2, rgb("4a9a6a")), (6, rgb("c8a040")), (10, rgb("8a3a3a")), (13, rgb("4a9a6a")))
+    for i, (x, c) in enumerate(jars):
+        y = 6 if i % 2 == 0 else 13
+        t.rect(x, y - 4, 2, 4, c)
+        t.rect(x, y - 5, 2, 1, VAT_FRAME_LIT)
+    t.rect(4, 10, 3, 3, rgb("c8c4b8"))                        # something in a dish
+    return t
+
+
 TILES += [tile_hall_floor, tile_hall_base, tile_hall_ceiling, tile_hall_light,
           tile_glass, tile_mullion, tile_transom, tile_hall_wall,
           tile_poster_ascent_top, tile_poster_ascent_bottom, tile_poster_fleet_top, tile_poster_fleet_bottom,
           tile_banner_top, tile_banner_bottom, tile_hall_sign_left, tile_hall_sign_right,
           tile_hall_block, tile_glass_ledge, tile_hall_bench, tile_shutter, tile_panel,
-          tile_red_sand, tile_red_sand_deep, tile_red_rock, tile_strut]
+          tile_red_sand, tile_red_sand_deep, tile_red_rock, tile_strut,
+          tile_lab_wall, tile_vat_top, tile_vat_bottom, tile_vat_broken_top, tile_vat_broken_bottom,
+          tile_lab_table, tile_lab_shelf]
 
 
 def tile_sheet():
@@ -2489,6 +2624,7 @@ def main():
         "burke": BURKE.sheet(),
     }
     squishy_sheet().save(os.path.join(ROOT, "assets", "squishy.png"))
+    shambler_sheet().save(os.path.join(ROOT, "assets", "shambler.png"))
     scrap = scrap_sprite()
     tiles = tile_sheet()
     for name, sheet in sheets.items():

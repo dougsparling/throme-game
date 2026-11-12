@@ -729,7 +729,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -748,6 +748,7 @@ async function start() {
     loadImage('assets/hauler.png'),
     loadImage('assets/drone.png'),
     loadImage('assets/drone_patrol.png'),
+    loadImage('assets/shambler.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -896,6 +897,7 @@ async function start() {
       beat: story.index,
       pagesRead,
       cities: overworld.cities.map((c) => ({ area: c.area, x: c.x, y: c.y, revealed: c.revealed, cleared: c.cleared })),
+      molunisCleared: molunis.cities.filter((c) => c.cleared).map((c) => c.area),
       bikesGone,
       dronesGone,
       orion: { x: tile.x, y: tile.y, dir: overworld.vehicle.dir },
@@ -920,6 +922,10 @@ async function start() {
       if (c.hub) overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves; nothing else does
       if (saved.cleared) overworld.markCleared(c);
       if (saved.revealed) overworld.reveal(saved.area);
+    }
+    for (const area of data.molunisCleared || []) { // absent in saves from before Molunis had places
+      const c = molunis.cityFor(area);
+      if (c) molunis.markCleared(c);
     }
     for (const id of data.dronesGone || []) { // absent in saves from before the drone patrols
       const b = molunis.bikes.find((group) => group.id === id);
@@ -1009,6 +1015,9 @@ async function start() {
   let hub = null; // the hub the party is at, or was last at
   const hubOf = (m) => m.cities.find((c) => c.hub);
   const atConcourse = () => hub && hub.area === 'concourse';
+  // On Molunis with the Forge still to reach: the party is kept in the
+  // concourse, however it got there (driven out of the hall, a saved game).
+  const forgePending = () => map === molunis && story.beat.at === 'hall';
 
   // The menu depends on the hub, what the party holds and who has fallen.
   // `off` is why an entry cannot be used right now, if it cannot.
@@ -1022,7 +1031,8 @@ async function start() {
         ...hall,
         { label: VILLAGE.takeGate, run: takeGate },
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
-        { label: VILLAGE.leave, run: () => setMode('overworld') },
+        // Nobody gets out onto the sand until the hall has been fought through.
+        { label: VILLAGE.leave, run: () => setMode('overworld'), off: forgePending() ? VILLAGE.leaveOff : '' },
       ];
     }
     const wounded = mostWounded();
@@ -1151,7 +1161,7 @@ async function start() {
 
   function startLevel(built) {
     level = built;
-    world = new World(level, { debris, cover, hunter, bear, rat, insect, drone, squishy });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
@@ -1194,13 +1204,13 @@ async function start() {
   // A ruin with someone in it is done once they have been rescued.
   function leaveRuin() {
     if (world.rescue && world.rescue.done) {
-      overworld.markCleared(city);
-      notice = { text: MAP.ruinEmptied, ticks: NOTICE_TICKS };
+      map.markCleared(city);
+      notice = { text: level.emptied || MAP.ruinEmptied, ticks: NOTICE_TICKS };
     } else if (world.cache && world.cache.open) {
-      overworld.markCleared(city);
+      map.markCleared(city);
       notice = { text: MAP.ruinPickedClean, ticks: NOTICE_TICKS };
     }
-    overworld.parkAt(city);
+    map.parkAt(city);
     setMode('overworld');
   }
 
@@ -1429,6 +1439,7 @@ async function start() {
     }
     if (swapRefused > 0) swapRefused--;
 
+    if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
       overworld.gateOpen = story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead);
       const event = map.update(input, pressed);
@@ -1478,7 +1489,7 @@ async function start() {
       world.rescued = null;
       const joined = recruit(c);
       const rescue = RESCUES[c.id];
-      const last = joined ? VILLAGE.joinsAfterRescue(c.name) : VILLAGE.waitsAfterRescue(c.name);
+      const last = joined ? VILLAGE.joinsAfterRescue(c.name) : VILLAGE.waitsAfterRescue(c.name, map === molunis ? PLACES.concourse : undefined);
       input.jumpPressed = false;
       showPages({ title: rescue.title }, [...rescue.pages, last], () => setMode('level'));
       return;
@@ -1724,7 +1735,7 @@ async function start() {
       ctx.fillRect(mx, my - 4, 1, 3);
       ctx.fillRect(mx, my + 2, 1, 3);
     }
-    const banner = ambush ? level.name : level.kind === 'ruin' ? AREA.ruinsBanner : level.banner;
+    const banner = ambush ? level.name : level.kind === 'ruin' ? level.banner || AREA.ruinsBanner : level.banner;
     if (banner && mode === 'level' && modeTicks < AMBUSH_BANNER_TICKS) {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 44, VIEW_W, 14);
@@ -1753,6 +1764,14 @@ async function start() {
     ctx.scale(-1, 1);
     ctx.drawImage(sprites[r.who], 0, 0, 16, 32, 0, 0, 16, 32);
     ctx.restore();
+    if (r.companion === 'squishy') {
+      // Squishy, standing behind Burke and facing the same way.
+      ctx.save();
+      ctx.translate(x + 38, r.y - 24);
+      ctx.scale(-1, 1);
+      ctx.drawImage(squishy, 0, 0, 20, 24, 0, 0, 20, 24);
+      ctx.restore();
+    }
     if (r.phased) {
       // The wall over the half of him that is inside it, not quite solid.
       ctx.save();

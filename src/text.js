@@ -36,6 +36,7 @@ export const PLACES = {
   cisguard: 'CISGUARD',
   ambush: 'AMBUSH',
   concourse: 'THE CONCOURSE', // on Molunis, the far side of the gate
+  lab: 'LABORATORY',          // on Molunis: optional, with Burke in it
 };
 
 // ---- the story ----------------------------------------------------------------
@@ -59,7 +60,7 @@ export const BEATS = {
     title: "AN OLD REGAN WOMAN",
     pages: [
       "YOU. TOLOWAY. TAKE THESE BEFORE THE RIDERS COME BACK.\n\nPAGES OF YOUR BOOK. LOST A LONG TIME. I CAME BY THEM IN... TRADE, YES.",
-      "TAKE THEM TO YOUR ELDERS. IF THEY HELP YOU AGAINST THE PROTOMAC, THAT IS PAYMENT ENOUGH.",
+      "TAKE THEM TO YOUR TRIBE. IF THEY HELP YOU AGAINST THE PROTOMAC, THAT IS PAYMENT ENOUGH FOR US.",
     ],
     goal: "TAKE THE PAGES TO RYMAN",
   },
@@ -177,6 +178,14 @@ export const RESCUES = {
       "'THOMAS ZACKARY. THEY HAD ME IN HERE TWO DAYS. ONE MORE AND THEY WOULD NOT HAVE NEEDED THEIR RIFLES.\n\nI OWE YOU MY LIFE. I DO NOT LIKE OWING. I WILL RIDE WITH YOU UNTIL THE DEBT IS PAID.'",
     ],
   },
+  burke: {
+    title: "DR. BURKE SATERLEE",
+    pages: [
+      "BEHIND THE BARRICADE A SMALL, BALDING MAN IN A STAINED SURGEON'S COAT LOOKS UP FROM A WORKBENCH AND SQUINTS THROUGH THICK SPECTACLES.\n\nBESIDE HIM STANDS ANOTHER OF THE CREATURES. THIS ONE IS BIGGER, AND IT IS NOT ATTACKING.",
+      "'OH, DO NOT MIND THE OTHERS. EARLY DRAFTS. THE VATS HERE ARE MARVELLOUS, BUT I RUSHED THE STITCHING.\n\nTHIS IS SQUISHY. HE IS THE FINISHED PIECE. PLEASE DO NOT TOUCH HIM.'",
+      "'DR. BURKE SATERLEE. I CAME FOR THE EQUIPMENT AND STAYED RATHER LONGER THAN I MEANT TO, THE WAY OUT BEING FULL OF DRAFTS.\n\nYOU HAVE A VEHICLE? SPLENDID. COME ALONG, SQUISHY.'",
+    ],
+  },
 };
 
 // ---- the title, help and game over screens ------------------------------------
@@ -204,9 +213,10 @@ export const HELP = [
   ':THE PARTY',
   'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE.',
   'JASPER FLIES ON A PIECE OF SCRAP. HOLD ATTACK TO LIFT DEBRIS, RELEASE TO THROW IT. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
-  'JUDAS: HOLD TO AIM. JUMP AT A WALL TO CLING, JUMP AGAIN TO SPRING OFF. BURKE: SQUISHY FOLLOWS THE MOUSE.',
+  'JUDAS: HOLD TO AIM. JUMP AT A WALL TO CLING, JUMP AGAIN TO SPRING OFF. BURKE: SQUISHY FOLLOWS THE MOUSE, AND STOPS ANY SHOT THAT HITS HIM. SEND HIM IN FIRST.',
   ':AREAS',
   'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE, OR FIND WHO IS INSIDE.',
+  'OUT ON THE RED SAND, THE LABORATORY IS OPTIONAL TOO: SOMEONE IS INSIDE, PAST A GREAT MANY SLOW THINGS THAT TAKE A LOT OF KILLING.',
   'DRONES HANG BACK AND SHOOT. THEIR EMITTERS LIGHT UP JUST BEFORE THEY FIRE: MOVE.',
   ':THE MAP',
   'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP',
@@ -232,6 +242,7 @@ export const AREA = {
   help: 'HELP',                     // over someone waiting to be rescued
   cleared: 'CLEARED',               // under the area's name when it is cleared
   ruinsBanner: 'RUINS',
+  labBanner: 'THE LABORATORY',
   subwayBanner: 'THE SUBWAY',
   protomacLeft: (n) => `PROTOMAC LEFT: ${n}`,
   landFirst: 'LAND FIRST',          // over someone who tried to swap in the air
@@ -258,6 +269,7 @@ export const MAP = {
   patrolBroken: 'PATROL BROKEN',
   ruinPickedClean: 'THE RUIN IS PICKED CLEAN',
   ruinEmptied: 'NOBODY ELSE IS LEFT IN THE RUIN',
+  labEmptied: 'THE LABORATORY IS EMPTY OF THE LIVING',
   flashfire: 'FLASHFIRE',
   lineClosed: 'NOTHING ON THE MAP LIES THIS WAY YET',
 };
@@ -279,6 +291,7 @@ export const VILLAGE = {
   healHint: 'CHOOSE WHO TO HEAL',     // under the list of who can be healed
   healWhole: (name) => `${name} IS NOT WOUNDED`,
   leave: 'LEAVE',
+  leaveOff: 'THE DRONES HOLD THE DOORS',  // at the concourse, until the Forge is reached
   toForge: 'ON TO THE FORGE',         // at the concourse, while the hall has still to be got through
   takeGate: 'THE GATE TO SAIGON',     // at the concourse, Molunis's hub. 18 letters at most, or it runs into the crystal list
   hauler: 'THE HAULER',               // under its picture at the concourse
@@ -293,11 +306,11 @@ export const VILLAGE = {
   rymanOnReanimation: "REANIMATION CRYSTAL, RARE INDEED.\n\nIT CAN CALL THE FALLEN BACK INTO SERVICE, THOUGH THEY ARE NEVER QUITE THE SAME...",
   // What just happened.
   mended: (name) => `${name} IS MENDED`,
-  rises: (name) => `${name} RISES WITH A TERRIBLE START`,
+  rises: (name) => `${name} RISES WITH A SUDDEN SPASM AND GASP`,
   partyLost: 'THE PARTY IS LOST. ANOTHER MUST GO.',
   // Joining, from a rescue: the last page of it.
   joinsAfterRescue: (name) => `${name} JOINS THE PARTY.`,
-  waitsAfterRescue: (name) => `${name} IS RECRUITED, AND YOU INSTRUCT THEM TO WAIT AT THE VILLAGE.`,
+  waitsAfterRescue: (name, place = 'THE VILLAGE') => `${name} IS RECRUITED, AND YOU INSTRUCT THEM TO WAIT AT ${place}.`, // `place` is the hub of the world they were found on
 };
 
 // The roster screen at the Village.

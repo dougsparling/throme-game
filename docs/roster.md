@@ -11,7 +11,8 @@ Doug's design: a party of up to four is chosen from a roster at the Village, and
 | Jasper, Michael, Atlas | The starting party. This is the campaign's first party, less Herald Toloway. |
 | Malloc | Optional. Found half phased into a wall in a ruin (revealed with Saigon); the party pulls him free. |
 | Thomas | Optional. Pinned down in a warehouse by Protomac in another ruin (revealed with Cisguard); once they are dead he joins until his debt is repaid. |
-| Judas, Burke | At a story beat on Molunis (the campaign's second party joined there). Molunis is not built, so they cannot be reached in play yet. A beat's `recruits` field is ready for it. |
+| Burke | Optional. Found in a laboratory on the Molunis map, behind a barricade at the far end of a room full of shamblers, with Squishy beside him. If the party is full he waits at the concourse. |
+| Judas | Optional, to be found from an encounter on the Molunis map (Doug, 2026-11-11). Not built, so he cannot be reached in play yet. |
 
 The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the Village. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
 
@@ -27,7 +28,7 @@ One attack each, on a single attack button. There is no fatigue yet.
 | Atlas | Greatsword | A slow overhead swing with a wide arc. He cannot walk, turn, or jump until it finishes. Knocks debris flying. |
 | Michael | Steered arrowhead | Click to loose a slow, fiery arrowhead toward the mouse. It keeps turning toward the mouse for as long as it flies (five seconds), so it can be steered round cover and onto targets. One in the air at a time. Doug's design. |
 | Judas | Rifle, clinging | Hold to aim, the way a Protomac hunter does: the muzzle glows, then a sight line runs to the mouse (or the first wall), then one fast shot that kills a hunter outright. Letting go early wastes the aim. Jumping at a wall sticks him to it; jumping again kicks him off it up and away, and steering back sticks him higher, about a tile a kick. Down or away lets go. Clinging is on his sheet; the controls are Doug's design. |
-| Burke | Squishy | Burke has no attack and only 3 health. Squishy, his flesh golem, comes with him: he cannot be hurt, shambles toward the mouse (or after Burke, with no mouse), hops anything a tile high, and clubs whatever is within reach for medium damage, knocking barricades over. If he falls off the map he reassembles beside Burke out of red motes. He leaves when Burke is swapped out and is summoned back when Burke returns. Doug's design. |
+| Burke | Squishy | Burke has no attack and only 3 health. Squishy, his flesh golem, comes with him: he cannot be hurt, shambles toward the mouse (or after Burke, with no mouse), hops anything a tile high, and clubs whatever is within reach for medium damage, knocking barricades over. Shots fired at the party (Protomac bullets, drone bolts) stop in him and do nothing to him: sending him in first is Burke's whole way of fighting (Doug, from the table). If he falls off the map he reassembles beside Burke out of red motes. He leaves when Burke is swapped out and is summoned back when Burke returns. Doug's design. |
 
 ### Health and damage
 
