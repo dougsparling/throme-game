@@ -945,9 +945,9 @@ async function start() {
       if (b) overworld.removeBike(b);
       bikesGone.push(id);
     }
-    overworld.parkAt(data.orion);
+    overworld.parkAt(overworld.nearestOpen(data.orion)); // the map may have been rebuilt since the save
     overworld.vehicle.dir = data.orion.dir;
-    molunis.parkAt(data.hauler);
+    molunis.parkAt(molunis.nearestOpen(data.hauler));
     molunis.vehicle.dir = data.hauler.dir;
     map = data.world === 'molunis' ? molunis : overworld;
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);

@@ -2324,33 +2324,58 @@ def ow_road(rng):
     return t
 
 
-def ow_ruin(rng, gaps=(), litter=0):
-    """The shell of a building from above: standing walls round a dark floor.
-    `gaps` are (x, y, w, h) bites out of the wall."""
-    t = Image(16, 16, rgb("0c1211"))
-    wall, lit, shade = rgb("4a5c56"), rgb("8fb8a0"), rgb("2c3a36")
-    t.rect(0, 0, 16, 3, wall)
-    t.rect(0, 13, 16, 3, wall)
-    t.rect(0, 0, 3, 16, wall)
-    t.rect(13, 0, 3, 16, wall)
-    t.rect(0, 0, 16, 1, lit)
-    t.rect(0, 0, 1, 16, lit)
-    t.rect(0, 15, 16, 1, shade)
-    t.rect(15, 0, 1, 16, shade)
-    t.rect(3, 3, 10, 1, rgb("060a0a"))  # shadow the wall throws inside
-    for x, y, w, h in gaps:
-        t.rect(x, y, w, h, rgb("141c1a"))
-    for _ in range(litter):
-        t.set(rng.randrange(3, 13), rng.randrange(4, 13), rgb("5c6e66"))
+def ow_ruin(rng, kind):
+    """One low building of a ruined block, seen from above and a little in
+    front: its roof, then its front wall underneath, then the shadow it
+    throws. A block of these reads as a row of low ruins.
+      'roof'    the roof is still on, cracked, with a hole in it
+      'caved'   the roof has gone in: walls round a dark floor full of rubble
+      'stub'    half the building is down, and what is left is lower"""
+    roof, lit, shade, wall, dark, floor = rgb("52665e"), rgb("8fb8a0"), rgb("2c3a36"), rgb("3a4a46"), rgb("0c1211"), rgb("141c1a")
+    t = Image(16, 16, floor)
+    top = 4 if kind == "stub" else 0
+    t.rect(0, top, 15, 11 - top, roof)                 # the roof
+    t.rect(0, top, 15, 1, lit)                         # its parapet, catching the light
+    t.rect(0, top, 1, 11 - top, lit)
+    t.rect(14, top + 1, 1, 10 - top, shade)
+    t.rect(1, 10, 14, 1, shade)
+    if kind == "roof":
+        for x, y in ((4, 3), (5, 4), (6, 4), (7, 5), (10, 7), (11, 7), (11, 8)):   # cracks
+            t.set(x, y, shade)
+        t.rect(9, 2, 3, 3, dark)                       # a hole
+        t.set(9, 2, shade)
+    elif kind == "caved":
+        t.rect(2, 2, 11, 8, dark)                      # open to the sky
+        t.rect(2, 2, 11, 1, rgb("060a0a"))
+        for x, y in ((3, 4), (5, 7), (6, 5), (8, 8), (9, 4), (11, 6), (4, 8), (10, 8)):
+            t.set(x, y, rgb("5c6e66"))                 # what fell in
+        t.rect(6, 6, 3, 2, wall)
+        t.rect(6, 0, 4, 2, dark)                       # a bite out of the back wall
+    else:
+        for x, h in ((1, 2), (2, 3), (5, 1), (6, 2), (9, 3), (10, 1), (13, 2)):    # the stumps of what stood behind
+            t.rect(x, 4 - h, 1, h, wall)
+        for x, y in ((3, 6), (4, 7), (8, 6), (11, 8), (12, 8)):
+            t.set(x, y, shade)
+    t.rect(0, 11, 15, 4, wall)                         # the front wall
+    t.rect(0, 11, 1, 4, roof)
+    for x in (3, 8, 12):                               # dead windows
+        t.rect(x, 12, 2, 2, dark)
+    if kind == "caved":
+        t.rect(6, 11, 4, 4, floor)                     # and a gap where the door was
+        t.set(6, 14, wall)
     return t
 
 
 def ow_ruin_a(rng):
-    return ow_ruin(rng, litter=3)
+    return ow_ruin(rng, "roof")
 
 
 def ow_ruin_b(rng):
-    return ow_ruin(rng, gaps=((5, 0, 5, 3), (13, 8, 3, 5), (0, 10, 3, 3)), litter=12)
+    return ow_ruin(rng, "caved")
+
+
+def ow_ruin_c(rng):
+    return ow_ruin(rng, "stub")
 
 
 def ow_rubble(rng):
@@ -2476,7 +2501,7 @@ def ow_flare_b(rng):
 
 
 OW_TILES = [ow_sand, ow_sand_b, ow_road, ow_ruin_a, ow_ruin_b, ow_rubble, ow_city, ow_city_clear, ow_village, ow_camp, ow_ruins,
-            ow_burn, ow_ember, ow_flare_a, ow_flare_b]
+            ow_burn, ow_ember, ow_flare_a, ow_flare_b, ow_ruin_c]
 
 
 def overworld_sheet():

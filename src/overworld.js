@@ -8,10 +8,12 @@ import { PLACES, MAP } from './text.js';
 // (molunis.js), crossed in a hauler. The `Overworld` class at the bottom is
 // shared; a world is a spec of its size, tiles, places, vehicle and layout.
 //
-// Throme: blocks of ruin stand in the way, Protomac grav bikes circle them
-// on fixed loops (and break off to chase the Orion if it comes close).
-// The south of the map is the Sodam Desert, with the Village's first stop in
-// the west of it and Saigon in the east. Cisguard is far to the
+// Throme: the south of the map is a ruined city, a grid of small blocks of
+// low buildings with streets and alleys between them, and Protomac grav
+// bikes circling groups of blocks along the streets (they break off to
+// chase the Orion if it comes close). Rubble narrows the wider streets. The
+// Sodam Desert is the city's south-west corner, with the Village's first
+// stop in it; Saigon is on the east side. Cisguard is far to the
 // north, past two things that lie right across the map:
 //   the burning belt     flashfires that sweep along each row. Crossing is a
 //                        matter of waiting for the gap.
@@ -28,8 +30,8 @@ import { PLACES, MAP } from './text.js';
 // Units are pixels and 60 Hz ticks. Tile ids match the column order of
 // tiles_overworld.png in tools/gen_assets.py (id = column + 1).
 
-export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15 };
-const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUBBLE]);
+export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16 };
+const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE]);
 
 const W = 48, H = 72;
 const ORION_SPEED = 1.6;      // ten ticks a tile
@@ -73,52 +75,59 @@ const CITIES = [
   { area: 'road', name: PLACES.road, x: 24, y: LINE_Y, leadsTo: 'cisguard' },
 ];
 
-// Blocks of ruin as [x, y, w, h] in tiles. Keep at least three clear tiles
-// between blocks: the bikes use the ring of tiles round a block, and the
-// Orion needs room to get out of their way.
-const BLOCKS = {
-  // The Sodam Desert and round Saigon
-  a: [10, 58, 6, 5],
-  b: [4, 46, 5, 7],
-  c: [14, 42, 8, 4],
-  d: [20, 54, 9, 4],
-  e: [28, 44, 5, 6],
-  f: [34, 50, 6, 8],
-  g: [36, 38, 3, 3],
-  h: [22, 63, 10, 4],
-  i: [36, 62, 7, 5],
-  // Up toward the belt
-  j: [8, 32, 6, 3],
-  k: [27, 30, 6, 4],
-  l: [41, 30, 4, 3],
-  // Past the shut-down line. Nobody patrols here.
-  m: [6, 3, 6, 4],
-  n: [35, 6, 7, 4],
-};
+// The ruined city: everything south of the belt except the desert in the
+// south-west corner. It is a grid of small blocks of low ruined buildings
+// with streets between them. Each entry below is a run of blocks' tiles as
+// [first, last]; what lies between two runs is the street, one tile wide
+// (an alley) or two. Column 24-25 is the road north.
+const CITY_COLS = [[1, 3], [6, 9], [11, 14], [17, 19], [21, 23], [26, 29], [31, 34], [37, 39], [41, 43]];
+const CITY_ROWS = [[29, 31], [34, 36], [38, 41], [44, 46], [49, 50], [53, 55], [58, 60], [62, 65], [68, 70]];
+const CITY_TOP = 28, CITY_BOTTOM = 71;        // streets are paved between these rows
+// The Sodam Desert: no blocks here, where the Village and the Regan camp are.
+const inDesert = (x, y) => x <= 15 && y >= 58;
+const EMPTY_LOTS = 0.16;      // of blocks that are simply gone: an open lot
+const ALLEYS = 0.35;          // of blocks four or more wide that an alley cuts in two
+const NOTCHES = 0.4;          // of blocks with a corner fallen away
 
-// Each bike circles one block. `start` is how many ticks round the loop it
-// begins; `reverse` sends it anticlockwise.
+// Blocks of ruin outside the city, as [x, y, w, h] in tiles: past the
+// shut-down line, where nobody patrols.
+const BLOCKS = [[6, 3, 6, 4], [35, 6, 7, 4]];
+
+// Protomac bikes circle groups of blocks, along the streets just outside
+// them. Each is [first column, last column, first row, last row] of the
+// blocks it goes round (indexes into CITY_COLS and CITY_ROWS). `start` is
+// how many ticks round the loop it begins; `reverse` sends it anticlockwise.
+// Their loops are kept clear of rubble, so where rubble narrows a street it
+// is the patrol's side that stays open.
+// Keep every loop two tiles or more from any place and from the Village's
+// stops: a bike chases from a tile away, and nobody should be caught on the
+// way out of a ruin.
 const BIKES = [
-  { block: 'a', start: 0 },
-  { block: 'd', start: 40, reverse: true },
-  { block: 'e', start: 90 },
-  { block: 'f', start: 0, reverse: true },
-  { block: 'f', start: 100, reverse: true },
-  { block: 'i', start: 60 },
-  { block: 'j', start: 20 },
+  { round: [1, 2, 2, 3], start: 0 },
+  { round: [4, 5, 6, 6], start: 40, reverse: true },
+  { round: [6, 7, 4, 5], start: 90 },
+  { round: [7, 7, 5, 7], start: 0, reverse: true },
+  { round: [5, 6, 7, 8], start: 100 },
+  { round: [3, 3, 6, 7], start: 60, reverse: true },
+  { round: [0, 0, 2, 4], start: 20 },
+  { round: [4, 6, 0, 1], start: 150, reverse: true },
+  { round: [8, 8, 1, 2], start: 70 },
+  { round: [2, 3, 0, 2], start: 200 },
 ];
 
-// Stretches of old road as [x, y, w, h]. Decoration only; laid where nothing
-// else is.
+// Stretches of old road outside the city, as [x, y, w, h].
 const ROADS = [
-  [6, 65, 1, 5], [6, 69, 39, 1], [44, 41, 1, 29],
-  [18, 50, 1, 20], [18, 50, 7, 1],
-  [24, 6, 1, 45], // the road north, through the belt to Cisguard
+  [24, 6, 2, 22],  // the road north, through the belt to Cisguard
+  [4, 66, 12, 2],  // out of the desert, from the Village's first stop into the city
 ];
+
+// Where the Village stops later in the story (story.js). Kept clear.
+const VILLAGE_STOPS = [[17, 48], [45, 48]];
 
 const START = { x: 6, y: 67 }; // where the Orion begins: between the Village and the Regan camp
 
-const RUBBLE_COUNT = 90;
+const STREET_RUBBLE = 70;     // pieces of rubble dropped in the city's streets, to narrow them
+const RUBBLE_COUNT = 60;      // and scattered over open ground everywhere else
 
 const VEHICLE_SIZE = 12;      // hitbox; the sprite is 16x16
 const BIKE_SPEED = 2.3;       // faster than the Orion: wait for a gap, do not race them
@@ -141,31 +150,129 @@ function buildThrome(map) {
   const W = map.width, H = map.height;
   for (let i = 0; i < W * H; i++) map.tiles[i] = rand() < 0.22 ? O.SAND_B : O.SAND;
 
-  // Tiles that must stay clear: bike loops and the cities.
+  // Tiles that must stay clear of rubble: bike loops, the cities, the
+  // Village's later stops, and the rows each side of the belt and the line.
   const reserved = new Set();
+  const loops = new Set();   // the tiles the bikes' loops run along
   const key = (x, y) => y * W + x;
+  const ruin = () => { const r = rand(); return r < 0.45 ? O.RUIN : r < 0.75 ? O.RUIN_B : O.RUIN_C; };
+  const inCol = (x) => CITY_COLS.some(([a, b]) => x >= a && x <= b);
+  const inRow = (y) => CITY_ROWS.some(([a, b]) => y >= a && y <= b);
 
-  for (const [x, y, w, h] of Object.values(BLOCKS)) {
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) map.set(x + i, y + j, rand() < 0.3 ? O.RUIN_B : O.RUIN);
+  // The city's streets are paved, alleys and all.
+  for (let y = CITY_TOP; y <= CITY_BOTTOM; y++) {
+    for (let x = 0; x < W; x++) if (!inDesert(x, y) && !(inCol(x) && inRow(y))) map.set(x, y, O.ROAD);
+  }
+  // Its blocks. Some are gone altogether, some are cut by an alley, and
+  // some have lost a corner.
+  for (const [x0, x1] of CITY_COLS) {
+    for (const [y0, y1] of CITY_ROWS) {
+      if (inDesert(x0, y0) || inDesert(x1, y1) || rand() < EMPTY_LOTS) continue;
+      const w = x1 - x0 + 1;
+      const alley = w >= 4 && rand() < ALLEYS ? x0 + 1 + Math.floor(rand() * (w - 2)) : -1;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) map.set(x, y, x === alley ? O.ROAD : ruin());
+      if (rand() < NOTCHES) map.set(rand() < 0.5 ? x0 : x1, rand() < 0.5 ? y0 : y1, O.SAND);
     }
+  }
+  for (const [x, y, w, h] of BLOCKS) {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) map.set(x + i, y + j, ruin());
   }
 
   for (const spec of BIKES) {
-    const [x, y, w, h] = BLOCKS[spec.block];
-    // The ring of tiles just outside the block, as corner points in pixels.
-    const x0 = x - 1, y0 = y - 1, x1 = x + w, y1 = y + h;
-    for (let i = x0; i <= x1; i++) { reserved.add(key(i, y0)); reserved.add(key(i, y1)); }
-    for (let j = y0; j <= y1; j++) { reserved.add(key(x0, j)); reserved.add(key(x1, j)); }
+    const [c0, c1, r0, r1] = spec.round;
+    // The ring of street just outside those blocks, as corner points in pixels.
+    const x0 = CITY_COLS[c0][0] - 1, x1 = CITY_COLS[c1][1] + 1, y0 = CITY_ROWS[r0][0] - 1, y1 = CITY_ROWS[r1][1] + 1;
+    for (let i = x0; i <= x1; i++) { loops.add(key(i, y0)); loops.add(key(i, y1)); }
+    for (let j = y0; j <= y1; j++) { loops.add(key(x0, j)); loops.add(key(x1, j)); }
     const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
     const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
     if (spec.reverse) path.reverse();
     map.addBike(path, spec.start);
   }
+  for (const k of loops) reserved.add(k);
 
+  // Whether everything open can be reached from everything else.
+  const openCount = () => { let n = 0; for (let i = 0; i < W * H; i++) if (!SOLID.has(map.tiles[i])) n++; return n; };
+  const reachable = () => {
+    const seen = new Uint8Array(W * H), queue = [key(START.x, START.y)];
+    seen[queue[0]] = 1;
+    let n = 0;
+    while (queue.length) {
+      const k = queue.pop(), x = k % W, y = Math.floor(k / W);
+      n++;
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (map.solidAt(nx, ny) || seen[key(nx, ny)]) continue;
+        seen[key(nx, ny)] = 1;
+        queue.push(key(nx, ny));
+      }
+    }
+    return n;
+  };
+  const connected = () => reachable() === openCount();
+
+  // The ruins and Saigon are each the way into something bigger: a building
+  // three tiles by three, with the place as the door in the middle of one
+  // side. So that the building is part of a block and not a plug in a
+  // street, the place may shift up to SITE_SHIFT tiles from where CITIES
+  // puts it: of everywhere it could go, it takes the spot that swallows the
+  // least street, then the nearest, with a door facing south preferred (the
+  // tiles are drawn from the south). The street outside the door stays open,
+  // no bike's loop comes within two tiles of the door, and everything can
+  // still be reached. Ruins are shells with the roof gone; Saigon still has
+  // its roof.
+  const SITE_SHIFT = 4;
+  const nearLoop = (x, y) => {
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (loops.has(key(x + i, y + j))) return true;
+    return false;
+  };
+  const sites = new Set();
   for (const c of map.cities) {
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) reserved.add(key(c.x + i, c.y + j));
+    if (!c.ruin && c.area !== 'saigon') continue;
+    const options = [];
+    for (let oy = -SITE_SHIFT; oy <= SITE_SHIFT; oy++) {
+      for (let ox = -SITE_SHIFT; ox <= SITE_SHIFT; ox++) {
+        const x = c.x + ox, y = c.y + oy; // the door
+        if (nearLoop(x, y)) continue;
+        for (const [n, [dx, dy]] of [[0, -1], [0, 1], [-1, 0], [1, 0]].entries()) { // which way the building lies from its door
+          const ax = x - dx, ay = y - dy; // the tile outside the door
+          if (!map.get(ax, ay) || map.solidAt(ax, ay) || map.inBelt(ay)) continue;
+          const tiles = [];
+          for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) tiles.push([x + dx + i, y + dy + j]);
+          if (tiles.some(([tx, ty]) => !map.get(tx, ty) || loops.has(key(tx, ty)) || map.inBelt(ty) || ty <= LINE_Y + 1 && ty >= LINE_Y)) continue;
+          const street = tiles.filter(([tx, ty]) => !map.solidAt(tx, ty)).length;
+          options.push({ x, y, ax, ay, tiles, cost: street * 10 + Math.abs(ox) + Math.abs(oy) + (n ? 3 : 0) });
+        }
+      }
+    }
+    options.sort((a, b) => a.cost - b.cost);
+    for (const o of options) {
+      const before = o.tiles.map(([x, y]) => map.get(x, y));
+      for (const [x, y] of o.tiles) map.set(x, y, c.ruin ? O.RUIN_B : O.RUIN);
+      map.set(o.x, o.y, O.SAND);
+      if (connected()) {
+        c.x = o.x;
+        c.y = o.y;
+        sites.add(c);
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) reserved.add(key(o.ax + i, o.ay + j));
+        break;
+      }
+      for (const [n, [x, y]] of o.tiles.entries()) map.set(x, y, before[n]); // no good: put it back and try the next
+    }
   }
+
+  // Every other place stands in a little square of bare ground, three tiles
+  // by three, so that it shows up among the buildings.
+  const places = [...map.cities.filter((c) => !sites.has(c)).map((c) => [c.x, c.y]), ...VILLAGE_STOPS, [START.x, START.y]];
+  for (const [x, y] of places) {
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        if (map.get(x + i, y + j) && !map.inBelt(y + j)) map.set(x + i, y + j, O.SAND);
+        reserved.add(key(x + i, y + j));
+      }
+    }
+  }
+  for (const c of sites) reserved.add(key(c.x, c.y));
 
   for (const [x, y, w, h] of ROADS) {
     for (let j = 0; j < h; j++) {
@@ -180,18 +287,38 @@ function buildThrome(map) {
     for (const y of [BELT_TOP - 1, BELT_TOP + BELT_ROWS, LINE_Y, LINE_Y + 1]) reserved.add(key(x, y));
   }
 
-  // Scattered rubble. A piece only goes where all eight tiles round it are
-  // open, so rubble can never close off a path.
-  for (let placed = 0, tries = 0; placed < RUBBLE_COUNT && tries < 4000; tries++) {
-    const x = Math.floor(rand() * W), y = Math.floor(rand() * H);
-    if (reserved.has(key(x, y)) || map.get(x, y) === O.ROAD || map.inBelt(y)) continue;
-    let open = true;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (SOLID.has(map.get(x + i, y + j))) open = false;
-    if (!open) continue;
-    map.set(x, y, O.RUBBLE);
-    placed++;
-  }
-
+  // Rubble. In the city it is dropped in the streets: it turns a street two
+  // tiles wide into one, on the side the patrols do not use, so the way past
+  // is the way they come. Elsewhere it is scattered over open ground. A
+  // piece is only left where everything open can still be reached from
+  // everything else, so rubble can never close off a path.
+  const drop = (count, wanted) => {
+    for (let placed = 0, tries = 0; placed < count && tries < 6000; tries++) {
+      const x = Math.floor(rand() * W), y = Math.floor(rand() * H);
+      const was = map.get(x, y);
+      if (SOLID.has(was) || reserved.has(key(x, y)) || map.inBelt(y) || !wanted(x, y, was)) continue;
+      map.set(x, y, O.RUBBLE);
+      if (!connected()) { map.set(x, y, was); continue; }
+      placed++;
+    }
+  };
+  // In a street, and not next to another piece: chokepoints, not walls.
+  const alone = (x, y) => {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (map.get(x + i, y + j) === O.RUBBLE) return false;
+    return true;
+  };
+  // Only where the street is two wide (the piece is in a two-by-two square
+  // of open street), so there is always a way round it. Never in an alley.
+  const wide = (x, y) => [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([ox, oy]) => {
+    for (let j = 0; j <= 1; j++) for (let i = 0; i <= 1; i++) if (map.solidAt(x + ox + i, y + oy + j)) return false;
+    return true;
+  });
+  drop(STREET_RUBBLE, (x, y, was) => was === O.ROAD && y >= CITY_TOP && alone(x, y) && wide(x, y));
+  drop(RUBBLE_COUNT, (x, y, was) => {
+    if (was === O.ROAD) return false;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (SOLID.has(map.get(x + i, y + j))) return false;
+    return true;
+  });
 }
 
 
@@ -313,6 +440,20 @@ export class Overworld {
     // If it is put down inside the belt (a saved game), a flashfire throws
     // it out to the south.
     this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows } : { x: city.x, y: city.y };
+  }
+
+  // The open tile nearest to `tile` ({ x, y }): itself, if it is open. For
+  // putting the vehicle down where a saved game left it, in case the map has
+  // been rebuilt since and there is now a building there.
+  nearestOpen(tile) {
+    for (let r = 0; r < Math.max(this.width, this.height); r++) {
+      for (let y = tile.y - r; y <= tile.y + r; y++) {
+        for (let x = tile.x - r; x <= tile.x + r; x++) {
+          if (Math.max(Math.abs(x - tile.x), Math.abs(y - tile.y)) === r && !this.solidAt(x, y)) return { x, y };
+        }
+      }
+    }
+    return tile;
   }
 
   cityFor(area) {
@@ -599,11 +740,12 @@ export class Overworld {
       const x = c.x * TILE - cam.x, y = c.y * TILE - cam.y;
       if (!c.cleared || (c.gate && this.gateOpen)) {
         // A slow pulse round anywhere still to be explored.
-        ctx.fillStyle = `rgba(150, 255, 170, ${0.35 + 0.3 * Math.sin(this.tick / 20)})`;
-        ctx.fillRect(x - 2, y - 2, TILE + 4, 1);
-        ctx.fillRect(x - 2, y + TILE + 1, TILE + 4, 1);
-        ctx.fillRect(x - 2, y - 1, 1, TILE + 2);
-        ctx.fillRect(x + TILE + 1, y - 1, 1, TILE + 2);
+        // Two pixels thick and bright, to stand out among the city's buildings.
+        ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
+        ctx.fillRect(x - 3, y - 3, TILE + 6, 2);
+        ctx.fillRect(x - 3, y + TILE + 1, TILE + 6, 2);
+        ctx.fillRect(x - 3, y - 1, 2, TILE + 2);
+        ctx.fillRect(x + TILE + 1, y - 1, 2, TILE + 2);
       }
       drawText(ctx, c.name, Math.floor(x + TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared && !(c.gate && this.gateOpen) ? '#5a8a70' : '#a6e8b8');
     }
