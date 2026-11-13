@@ -309,6 +309,21 @@ export function drawCrystal(ctx, x, y, tick = 0) {
   }
 }
 
+// What each kind of enemy does each tick when it is its own master (not
+// thrown, and not in Jasper's grip). A new kind needs an entry here.
+const BEHAVIOUR = {
+  hunter: (w, b, p) => w.updateHunter(b, p),
+  ...Object.fromEntries(Object.entries(RUNNERS).map(([kind, r]) => [kind, (w, b, p) => w.updateRunner(b, p, r)])),
+  insect: (w, b, p) => w.updateInsect(b, p),
+  drone: (w, b, p) => w.updateDrone(b, p),
+  toaster: (w, b, p) => w.updateToaster(b, p),
+  roller: (w, b, p) => w.updateRoller(b, p),
+  robot: (w, b, p) => w.updateRobot(b, p),
+  soldier: (w, b, p) => w.updateSoldier(b, p),
+  turret: (w, b, p) => w.updateTurret(b, p),
+  buggy: (w, b, p) => w.updateBuggy(b, p),
+};
+
 export class World {
   // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy.
   constructor(level, sprites) {
@@ -589,16 +604,7 @@ export class World {
       if (b.fieldFlash > 0) b.fieldFlash--;
       if (b.thrown) this.updateThrown(b);
       else if (b.grip) this.updateGripped(b);
-      else if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
-      else if (b.kind === 'toaster') this.updateToaster(b, player);
-      else if (b.kind === 'roller') this.updateRoller(b, player);
-      else if (b.kind === 'robot') this.updateRobot(b, player);
-      else if (b.kind === 'drone') this.updateDrone(b, player);
-      else if (b.kind === 'soldier') this.updateSoldier(b, player);
-      else if (b.kind === 'turret') this.updateTurret(b, player);
-      else if (b.kind === 'buggy') this.updateBuggy(b, player);
-      else if (b.kind === 'hunter') this.updateHunter(b, player);
-      else this.updateInsect(b, player);
+      else BEHAVIOUR[b.kind](this, b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
       // The dead drop whatever crystal they carried.
       if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
@@ -871,6 +877,28 @@ export class World {
     }
   }
 
+  // Whether `b`, on the ground and wanting to go `want` (-1 or 1, or a
+  // fraction), would step off an edge: no ground within two tiles under its
+  // front feet. Nothing that walks will.
+  atEdge(b, want) {
+    if (!want || !b.onGround) return false;
+    const front = want > 0 ? b.x + b.w + 4 : b.x - 4;
+    const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
+    return !this.level.solidAt(tx, ty) && !this.level.solidAt(tx, ty + 1);
+  }
+
+  // Walk `b` toward `want` (-1, 0 or 1, or a fraction): speed up or slow
+  // down by `accel` a tick toward `want * speed`, hop by `hop` over whatever
+  // it walks into, then move it. With `brake` it slows faster when it wants
+  // to stop.
+  walk(b, want, speed, accel, { hop = 0, brake = true } = {}) {
+    b.vx += Math.max(-accel, Math.min(accel, want * speed - b.vx));
+    if (!want && brake) b.vx *= 0.8;
+    if (want && hop && b.onGround && b.blocked) b.vy = hop;
+    this.moveBeast(b);
+    if (b.onGround) b.stride += Math.abs(b.vx);
+  }
+
   // An enemy Jasper's magnetism has hold of. It does nothing of its own
   // while he has it.
   updateGripped(b) {
@@ -950,7 +978,6 @@ export class World {
 
   // A bear or a rat; `r` is its entry in RUNNERS.
   updateRunner(b, player, r) {
-    const level = this.level;
     const px = player.x + player.w / 2, bx = b.x + b.w / 2;
     const dx = px - bx;
     const above = b.y - (player.y + player.h); // how far the target's feet are over its back
@@ -969,22 +996,13 @@ export class World {
     else if (b.state === 'recover') want = -Math.sign(dx) * r.backOff;
     if (want) b.facing = b.state === 'recover' ? -Math.sign(want) : Math.sign(want);
 
-    // It will not run off an edge: no ground within two tiles under its front feet.
-    if (want && b.onGround) {
-      const front = want > 0 ? b.x + b.w + 4 : b.x - 4;
-      const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
-      if (!level.solidAt(tx, ty) && !level.solidAt(tx, ty + 1)) want = 0;
-    }
-    b.vx += Math.max(-r.accel, Math.min(r.accel, want * b.speed - b.vx));
-
+    if (this.atEdge(b, want)) want = 0;
     if (b.onGround && b.state === 'charge') {
       // Over low obstacles, and up at anyone hanging in the air overhead.
       if (b.blocked) b.vy = r.hop;
       else if (Math.abs(dx) < 34 && above > 6 && above < 80) b.vy = r.leap;
     }
-
-    this.moveBeast(b);
-    if (b.onGround) b.stride += Math.abs(b.vx);
+    this.walk(b, want, b.speed, r.accel, { brake: false });
 
     if (b.state === 'charge' && this.touches(b, player) && player.hurt(r.damage, Math.sign(dx) || 1)) {
       b.state = 'recover';
@@ -1117,11 +1135,7 @@ export class World {
       if (--b.timer <= 0) b.state = 'chase';
     }
 
-    b.vx += Math.max(-m.accel, Math.min(m.accel, want * m.speed - b.vx));
-    if (!want) b.vx *= 0.8;
-    if (want && b.onGround && b.blocked) b.vy = m.hop;
-    this.moveBeast(b);
-    if (b.onGround) b.stride += Math.abs(b.vx);
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }
 
   // Where a level has drones that keep coming (`level.stream`): one more
@@ -1211,17 +1225,9 @@ export class World {
     // backing off must not lead whoever is after them out of the fight.
     const pen = level.pen;
     if (pen && ((want < 0 && b.x <= pen.x0) || (want > 0 && b.x + b.w >= pen.x1))) want = 0;
-    // They will not walk off an edge, forwards or backwards.
-    if (want && b.onGround) {
-      const front = want > 0 ? b.x + b.w + 4 : b.x - 4;
-      const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
-      if (!level.solidAt(tx, ty) && !level.solidAt(tx, ty + 1)) want = 0;
-    }
-    b.vx += Math.max(-m.accel, Math.min(m.accel, want * m.speed - b.vx));
-    if (!want) b.vx *= 0.8;
-    if (want && b.onGround && b.blocked) b.vy = m.hop;
-    this.moveBeast(b);
-    if (b.onGround) b.stride += Math.abs(b.vx);
+    // Nor off an edge, forwards or backwards.
+    if (this.atEdge(b, want)) want = 0;
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }
 
   // A soldier on his jet (see RETURNERS). He flies as the drones do: no
