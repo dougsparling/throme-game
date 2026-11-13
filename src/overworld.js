@@ -704,7 +704,7 @@ export class Overworld {
     const raided = this.raid && this.updateRaid();
     if (raided) return raided;
 
-    if (pressed.jump || pressed.attack) {
+    if (pressed.attack) {
       const city = this.cityUnderVehicle();
       if (city && city.hub) return { type: 'enter', city };
       if (city && city.gate && this.gateOpen) return { type: 'gate', city };

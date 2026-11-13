@@ -43,8 +43,9 @@ export class SwapMenu {
     if (pressed.up || pressed.down) target = (1 - row) * 2 + col;
     // An empty square cannot be chosen.
     if (target !== this.cursor && target < this.characters.length) this.cursor = target;
-    if (!this.forced && (pressed.cancel || pressed.attack)) { this.open = false; return null; }
-    if (pressed.menu || pressed.jump) { this.open = false; return this.characters[this.cursor]; }
+    // The primary button (or start) picks; the secondary (or Escape) closes it.
+    if (pressed.menu || pressed.attack) { this.open = false; return this.characters[this.cursor]; }
+    if (!this.forced && (pressed.cancel || pressed.jump)) { this.open = false; return null; }
     return null;
   }
 

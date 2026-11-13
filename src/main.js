@@ -11,9 +11,14 @@ import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
-import { HELP, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, GATE, PLACES } from './text.js';
+import { drawLogo, LOGO_W } from './title.js';
+import { HELP, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, GATE, PLACES, PAUSE } from './text.js';
 
-// NES resolution. The canvas is scaled up by whole numbers in CSS.
+// NES resolution. With a keyboard the canvas is scaled up by whole numbers
+// in CSS. On a touch screen it fills the height of the page (or the width,
+// if that runs out first), whole number or not: a phone's pixels are small
+// enough that the uneven ones do not show, and the height is too scarce to
+// leave any of it unused.
 const VIEW_W = 256, VIEW_H = 240;
 const STEP = 1000 / 60;
 const HORIZON = 13 * TILE;
@@ -22,8 +27,10 @@ const canvas = document.getElementById('screen');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
+const touch = { used: false }; // the page is being played by touch: see "touch"
 function fitCanvas() {
-  const scale = Math.max(1, Math.floor(Math.min(window.innerWidth / VIEW_W, (window.innerHeight - 40) / VIEW_H)));
+  const fit = Math.min(window.innerWidth / VIEW_W, (window.innerHeight - (touch.used ? 0 : 40)) / VIEW_H);
+  const scale = touch.used ? fit : Math.max(1, Math.floor(fit));
   canvas.style.width = `${VIEW_W * scale}px`;
   canvas.style.height = `${VIEW_H * scale}px`;
 }
@@ -54,6 +61,20 @@ const KEYS = {
   KeyH: 'help',
   KeyP: 'squad',
 };
+// The game is played with the directions and three buttons, the way a pad
+// would have them (Doug's direction, 2026-11-12):
+//   attack  the primary button. In an area it attacks; everywhere else it
+//           chooses, confirms, turns the page, and on the map enters a place.
+//   jump    the secondary button. In an area it jumps; everywhere else it
+//           goes back, skips the rest of the story pages, and on the map
+//           during a raid changes to the other party.
+//   menu    start. In an area it is the swap menu and nothing else; on the
+//           map it opens a menu with the swap, the help, mute and full screen.
+// The rest are extras the keyboard has and a pad does not: Escape goes back
+// as jump does, Enter and Tab (start) also choose in a menu, H is the help
+// from anywhere, M mutes, P changes party, and R reloads Thomas's shotgun
+// early (it reloads by itself when it is empty).
+//
 // Held state per action, plus `pressed`: actions that went down since the
 // last update tick. `jumpPressed` is the same idea for jumping (jump or up).
 // `aim` is the point under the mouse in level pixels, or null until the
@@ -72,6 +93,13 @@ function releaseAllKeys() {
   input.jumpPressed = false;
 }
 
+// An action goes down. Up is also jump, on the keyboard and on the touch pad.
+function press(action) {
+  input.pressed[action] = true;
+  if (action === 'jump' || action === 'up') input.jumpPressed = true;
+  input[action] = true;
+}
+
 window.addEventListener('keydown', (e) => {
   music.unlock(); sfx.attach(music); // browsers only allow sound once a key has been pressed
   // Leave the browser's own shortcuts alone. Cmd+R is "reload the page", not
@@ -84,9 +112,7 @@ window.addEventListener('keydown', (e) => {
   if (!action) return;
   e.preventDefault();
   if (e.repeat) return;
-  input.pressed[action] = true;
-  if (action === 'jump' || action === 'up') input.jumpPressed = true;
-  input[action] = true;
+  press(action);
 });
 window.addEventListener('keyup', (e) => {
   // Key-ups can go missing while Cmd is down, so letting go of it lets go of everything.
@@ -102,20 +128,215 @@ function trackMouse(e) {
   mouse.y = (e.clientY - box.top) * VIEW_H / box.height;
   mouse.seen = true;
 }
-canvas.addEventListener('mousemove', trackMouse);
-canvas.addEventListener('mousedown', (e) => {
+// Pointer events, and only the mouse's: a finger on the canvas does nothing.
+canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') trackMouse(e); });
+canvas.addEventListener('pointerdown', (e) => {
   music.unlock(); sfx.attach(music);
-  if (e.button !== 0) return;
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
   e.preventDefault();
   trackMouse(e);
   input.attack = true;
   input.pressed.attack = true;
 });
-window.addEventListener('mouseup', (e) => { if (e.button === 0) input.attack = false; });
+window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && e.button === 0) input.attack = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---- touch -----------------------------------------------------------------
+//
+// On a touch screen the page shows controls over its edges (index.html):
+// a direction pad on the left; on the right a jump button and the stick,
+// which is the attack button and the aim in one; and start in the corner. Each control follows the finger that went down on it,
+// so any number can be held at once. Doug's brief (2026-11-12).
+//
+// The stick: a finger down on it is the attack button held, and where the
+// finger is from where it went down is the aim, the way the mouse is. The
+// further it is dragged (up to STICK_FULL), the further off the aim point
+// is: from AIM_NEAR pixels from whoever is on screen to the edge of the
+// screen that way, so that anything in view can be aimed at. So that
+// the first shot is not wasted, the attack does not start until the finger
+// has moved STICK_DEAD or STICK_WAIT milliseconds have gone by. A finger
+// that never moves, a tap included, aims at the nearest enemy in view (one
+// with a clear line to it, if there is one), or straight ahead. The aim
+// stays put for AIM_LINGER ticks after the finger lifts: Jasper throws on
+// letting go, and the thumb has to leave the stick to jump.
+const STICK_DEAD = 10, STICK_FULL = 52; // CSS pixels
+const STICK_WAIT = 90, TAP_HOLD = 70;   // milliseconds; a tap holds the attack this long
+const AIM_NEAR = 36, AIM_FAR = 120, AIM_LINGER = 24;
+const PAD_DEAD = 14;                    // CSS pixels from the middle of the pad before it reads a direction
+const stick = { held: false, dragged: false, firing: false, dx: 0, dy: 0, ax: 0, ay: 0, linger: 0, timer: 0 };
+
+function useTouch() {
+  if (touch.used) return;
+  touch.used = true;
+  document.body.classList.add('touch');
+  mouse.seen = false;
+  fitCanvas();
+}
+if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) useTouch();
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  music.unlock(); sfx.attach(music);
+  useTouch();
+}, true);
+// A browser lets sound start only in answer to something the player did,
+// and what counts differs: a key going down does, but a finger only counts
+// as it lifts, not as it lands. So every kind of press tries, both ends.
+for (const type of ['pointerup', 'touchend', 'click', 'keyup']) {
+  window.addEventListener(type, () => { music.unlock(); sfx.attach(music); }, true);
+}
+
+// Have `el` follow the finger that goes down on it: `down` and `move` get
+// the event, `up` is called when it lifts or the browser takes it away.
+function followFinger(el, down, move, up) {
+  let id = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (id !== null) return;
+    id = e.pointerId;
+    try { el.setPointerCapture(id); } catch { /* not every browser will for every pointer */ }
+    e.preventDefault();
+    el.classList.add('on');
+    down(e);
+  });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id && move) move(e); });
+  const end = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    el.classList.remove('on');
+    up();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+const touchRoot = document.getElementById('touch');
+// Safari would otherwise zoom on a double tap or a pinch, and scroll on a drag.
+touchRoot.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+for (const el of touchRoot.querySelectorAll('[data-action]')) {
+  const action = el.dataset.action;
+  followFinger(el, () => press(action), null, () => { input[action] = false; });
+}
+
+// Full screen, and back (the map's menu). Not every browser can: Safari on
+// a phone cannot. A browser only allows it in answer to a press, and to a
+// finger only as it lifts, so if it is refused it is tried once more as
+// the next finger comes up.
+const canFullscreen = !!document.documentElement.requestFullscreen;
+let fullscreenWanted = false;
+function toggleFullscreen(again = true) {
+  const done = document.fullscreenElement ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      const o = screen.orientation;
+      if (o && o.lock) o.lock('landscape').catch(() => {});
+    });
+  done.catch(() => { fullscreenWanted = again; });
+}
+window.addEventListener('pointerup', () => {
+  if (!fullscreenWanted) return;
+  fullscreenWanted = false;
+  toggleFullscreen(false);
+}, true);
+document.addEventListener('fullscreenchange', fitCanvas);
+
+{
+  // The pad: eight ways, by where the finger is from its middle.
+  const pad = document.getElementById('dpad');
+  const arms = Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, pad.querySelector(`.${d}`)]));
+  const set = (want) => {
+    for (const d of Object.keys(arms)) {
+      if (want[d] && !input[d]) press(d);
+      else if (!want[d] && input[d]) input[d] = false;
+      arms[d].classList.toggle('on', !!want[d]);
+    }
+  };
+  const read = (e) => {
+    const box = pad.getBoundingClientRect();
+    const dx = e.clientX - (box.left + box.width / 2), dy = e.clientY - (box.top + box.height / 2);
+    if (Math.hypot(dx, dy) < PAD_DEAD) { set({}); return; }
+    const slice = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); // 0 is right, 2 is down, -2 is up, 4 and -4 are left
+    set({ right: Math.abs(slice) <= 1, left: Math.abs(slice) >= 3, down: slice >= 1 && slice <= 3, up: slice <= -1 && slice >= -3 });
+  };
+  followFinger(pad, read, read, () => set({}));
+}
+
+{
+  const el = document.getElementById('stick'), knob = document.getElementById('knob');
+  let ox = 0, oy = 0;
+  const fire = () => {
+    clearTimeout(stick.timer);
+    if (stick.firing) return;
+    stick.firing = true;
+    input.attack = true;
+    input.pressed.attack = true;
+  };
+  const cease = () => { stick.firing = false; input.attack = false; };
+  followFinger(el, (e) => {
+    ox = e.clientX;
+    oy = e.clientY;
+    Object.assign(stick, { held: true, dragged: false, dx: 0, dy: 0 });
+    clearTimeout(stick.timer);
+    stick.timer = setTimeout(fire, STICK_WAIT);
+  }, (e) => {
+    stick.dx = e.clientX - ox;
+    stick.dy = e.clientY - oy;
+    const far = Math.hypot(stick.dx, stick.dy);
+    if (far >= STICK_DEAD) { stick.dragged = true; fire(); }
+    const k = Math.min(1, STICK_FULL / (far || 1));
+    knob.style.transform = `translate(${stick.dx * k}px, ${stick.dy * k}px)`;
+  }, () => {
+    stick.held = false;
+    knob.style.transform = '';
+    if (stick.firing) cease();
+    else { fire(); stick.timer = setTimeout(cease, TAP_HOLD); } // a tap
+  });
+}
+
+// Where the stick is aiming, put where the mouse would be: `mouse` is in
+// screen pixels, so the camera's lean and the crosshair follow it too.
+// Called each tick of a level, before the aim is read.
+function aimFromStick(player, world, cameraX) {
+  if (!touch.used) return;
+  if (stick.held || stick.firing) stick.linger = AIM_LINGER;
+  else if (stick.linger > 0) stick.linger--;
+  if (stick.linger === 0) { mouse.seen = false; return; }
+  const cx = player.x + player.w / 2, cy = player.y + 12;
+  if (stick.dragged) {
+    if (stick.held) {
+      const far = Math.hypot(stick.dx, stick.dy) || 1;
+      const ux = stick.dx / far, uy = stick.dy / far;
+      // How far it is to the edge of the screen that way.
+      const sx = cx - cameraX;
+      const edge = Math.max(AIM_NEAR, Math.min(
+        ux > 0 ? (VIEW_W - 1 - sx) / ux : ux < 0 ? -sx / ux : Infinity,
+        uy > 0 ? (VIEW_H - 1 - cy) / uy : uy < 0 ? -cy / uy : Infinity,
+      ));
+      const reach = AIM_NEAR + (edge - AIM_NEAR) * Math.min(1, (far - STICK_DEAD) / (STICK_FULL - STICK_DEAD));
+      stick.ax = ux * reach;
+      stick.ay = uy * reach;
+    }
+  } else if (stick.held || stick.firing) {
+    // Not dragged: the nearest enemy in view, one in plain sight for choice.
+    let best = null, bestScore = Infinity;
+    for (const t of world.targets()) {
+      const tx = t.x + t.w / 2, ty = t.y + t.h / 2;
+      if (tx < cameraX || tx > cameraX + VIEW_W || ty < 0 || ty > VIEW_H) continue;
+      const score = Math.hypot(tx - cx, ty - cy) + (world.lineOfSight(cx, cy, tx, ty) ? 0 : 1000);
+      if (score < bestScore) { best = { x: tx, y: ty }; bestScore = score; }
+    }
+    stick.ax = best ? best.x - cx : player.facing * AIM_FAR * 0.6;
+    stick.ay = best ? best.y - cy : 0;
+  }
+  mouse.x = cx - cameraX + stick.ax;
+  mouse.y = cy + stick.ay;
+  mouse.seen = true;
+}
 
 window.addEventListener('blur', () => {
   releaseAllKeys();
+  clearTimeout(stick.timer);
+  stick.held = stick.firing = false;
   input.attack = false;
   input.pressed = {};
 });
@@ -839,6 +1060,7 @@ async function start() {
   // banner. The game over screen is silent.
   const themeFor = (m) => {
     if (m === 'gameover') return null;
+    if (m === 'title') return 'title';
     if (m === 'level' || m === 'clear') return level.music || 'area';
     return map === molunis ? 'molunis' : 'overworld';
   };
@@ -1385,6 +1607,39 @@ async function start() {
   }
 
   let helpOpen = false; // the help screen is up, and everything else is paused
+  const STORY_SKIP_HOLD = 30; // ticks into a set of story pages before the secondary button skips them
+
+  // The menu start opens on the map.
+  let pauseOpen = false, pauseChoice = 0;
+  function pauseMenu() {
+    const items = [
+      { label: PAUSE.swap, run: () => { pauseOpen = false; menu.show(player.character); } },
+      { label: PAUSE.help, run: () => { pauseOpen = false; helpOpen = true; helpScroll = 0; } },
+      { label: music.muted ? PAUSE.unmute : PAUSE.mute, run: () => music.toggleMute() },
+    ];
+    if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
+    return items;
+  }
+  function drawPause() {
+    const items = pauseMenu();
+    const w = 124, h = 30 + items.length * 11, x = Math.floor((VIEW_W - w) / 2), y = Math.floor((VIEW_H - h) / 2);
+    ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = '#2a4a3c';
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = '#07100d';
+    ctx.fillRect(x, y, w, h);
+    drawCentred(ctx, PAUSE.title, VIEW_W / 2, y + 6, '#7ab890');
+    for (const [i, item] of items.entries()) {
+      const chosen = i === pauseChoice;
+      drawText(ctx, item.label, x + 18, y + 19 + i * 11, chosen ? '#d8ffe0' : '#5a8a70');
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(x + 10, y + 21 + i * 11, 3, 1);
+      }
+    }
+    drawCentred(ctx, PAUSE.hint, VIEW_W / 2, y + h + 6, '#5a8a70');
+  }
 
   // The help screen scrolls: up and down move it, and it stops at either end.
   // `helpScroll` is how far down it is, in pixels; `helpHeight` how tall the
@@ -1440,10 +1695,13 @@ async function start() {
     if (fade) { updateFade(); return; }
     const pressed = input.pressed;
     input.pressed = {};
+    // Outside an area: the primary button chooses and the secondary goes back (see "input").
+    const ok = pressed.attack || pressed.menu;
+    const back = pressed.jump || pressed.cancel;
 
     // H opens the help from anywhere, and the game waits while it is up.
     if (helpOpen) {
-      if (pressed.help || pressed.cancel) helpOpen = false;
+      if (pressed.help || back) helpOpen = false;
       const most = Math.max(0, helpHeight - (HELP_BOTTOM - HELP_TOP));
       if (input.up) helpScroll = Math.max(0, helpScroll - HELP_SCROLL_SPEED);
       if (input.down) helpScroll = Math.min(most, helpScroll + HELP_SCROLL_SPEED);
@@ -1454,33 +1712,29 @@ async function start() {
     modeTicks++;
 
     if (mode === 'gameover') {
-      if (modeTicks > GAME_OVER_HOLD && (pressed.jump || pressed.attack || pressed.menu)) window.location.reload();
+      if (modeTicks > GAME_OVER_HOLD && (ok || back)) window.location.reload();
       return;
     }
 
     if (mode === 'title') {
-      if (pressed.up || pressed.down) titleChoice = 1 - titleChoice;
-      if (pressed.jump || pressed.attack || pressed.menu) {
-        if (titleChoice === 0) {
-          restore(savedGame);
-          resume();
-        } else {
-          clearGame();
-          beginBeat(story.beat);
-        }
-      }
+      const items = titleMenu(), n = items.length;
+      if (pressed.up) titleChoice = (titleChoice + n - 1) % n;
+      if (pressed.down) titleChoice = (titleChoice + 1) % n;
+      if (back && titleOptions) closeTitleOptions();
+      else if (ok) items[titleChoice].run();
       input.jumpPressed = false;
       return;
     }
 
     if (mode === 'story') {
       // Text appears a few letters a tick. A press finishes the page, the
-      // next press turns it, and cancel skips the lot.
+      // next press turns it, and going back skips the lot: but not in the
+      // first moments, when it may be a jump meant for the area just left.
       pageTicks++;
       const length = pages[pageIndex].join('').length;
       const shown = pageTicks * STORY_LETTERS_PER_TICK >= length;
-      if (pressed.cancel) pagesDone();
-      else if (pressed.jump || pressed.attack || pressed.menu) {
+      if (back && (modeTicks > STORY_SKIP_HOLD || pressed.cancel)) pagesDone();
+      else if (ok) {
         if (!shown) pageTicks = Math.ceil(length / STORY_LETTERS_PER_TICK);
         else if (pageIndex < pages.length - 1) { pageIndex++; pageTicks = 0; }
         else pagesDone();
@@ -1493,8 +1747,8 @@ async function start() {
       const list = rosterList(), n = list.length;
       if (pressed.up) rosterChoice = (rosterChoice + n - 1) % n;
       if (pressed.down) rosterChoice = (rosterChoice + 1) % n;
-      if (pressed.cancel) { rosterOpen = false; villageNote = ''; }
-      else if (pressed.jump || pressed.attack || pressed.menu) toggleMember(list[rosterChoice]);
+      if (back) { rosterOpen = false; villageNote = ''; }
+      else if (ok) toggleMember(list[rosterChoice]);
       input.jumpPressed = false;
       return;
     }
@@ -1503,8 +1757,8 @@ async function start() {
       const list = healList(), n = list.length;
       if (pressed.up) healChoice = (healChoice + n - 1) % n;
       if (pressed.down) healChoice = (healChoice + 1) % n;
-      if (pressed.cancel) { healOpen = false; villageNote = ''; }
-      else if (pressed.jump || pressed.attack || pressed.menu) heal(list[healChoice]);
+      if (back) { healOpen = false; villageNote = ''; }
+      else if (ok) heal(list[healChoice]);
       input.jumpPressed = false;
       return;
     }
@@ -1514,8 +1768,8 @@ async function start() {
       villageChoice = Math.min(villageChoice, n - 1);
       if (pressed.up) villageChoice = (villageChoice + n - 1) % n;
       if (pressed.down) villageChoice = (villageChoice + 1) % n;
-      if (pressed.cancel) setMode('overworld');
-      else if (pressed.jump || pressed.attack || pressed.menu) {
+      if (back) setMode('overworld');
+      else if (ok) {
         const item = items[villageChoice];
         if (item.off) villageNote = item.off;
         else item.run();
@@ -1539,9 +1793,25 @@ async function start() {
       input.jumpPressed = false; // the confirm key must not also jump
       return;
     }
-    if (pressed.menu && mode !== 'clear') {
-      // In an area, only someone standing on the ground can swap out.
-      if (mode === 'level' && !canSwap()) swapRefused = SWAP_REFUSED_TICKS;
+    // Start on the map: a small menu, with the game waiting behind it.
+    if (pauseOpen) {
+      const items = pauseMenu(), n = items.length;
+      if (pressed.up) pauseChoice = (pauseChoice + n - 1) % n;
+      if (pressed.down) pauseChoice = (pauseChoice + 1) % n;
+      if (back || pressed.menu) pauseOpen = false;
+      else if (pressed.attack) items[pauseChoice].run();
+      input.jumpPressed = false;
+      return;
+    }
+    if (pressed.menu && mode === 'overworld') {
+      pauseOpen = true;
+      pauseChoice = 0;
+      input.jumpPressed = false;
+      return;
+    }
+    // Start in an area: the swap, and only for someone standing on the ground.
+    if (pressed.menu && mode === 'level') {
+      if (!canSwap()) swapRefused = SWAP_REFUSED_TICKS;
       else menu.show(player.character);
       input.jumpPressed = false;
       return;
@@ -1551,7 +1821,7 @@ async function start() {
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
       overworld.gateOpen = story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead);
-      if (pressed.squad && canDispatch() && !molunis.vehicle.moving && !molunis.watching) {
+      if ((pressed.jump || pressed.squad) && canDispatch() && !molunis.vehicle.moving && !molunis.watching) {
         switchSquad();
         input.jumpPressed = false;
         return;
@@ -1609,6 +1879,7 @@ async function start() {
     }
 
     const before = player.x;
+    aimFromStick(player, world, Math.round(cameraX));
     input.aim = mouse.seen ? { x: mouse.x + Math.round(cameraX), y: mouse.y } : null;
     player.update(input, world);
     world.update(player, { x: cameraX, w: VIEW_W });
@@ -1944,21 +2215,39 @@ async function start() {
     }
   }
 
+  // The title screen: the logo over a sky of stars and the green glow on the
+  // horizon, and under it a menu. Options has what the map's menu has, for
+  // setting up before going in.
+  const TITLE_STARS = Array.from({ length: 70 }, (_, i) => ({
+    x: Math.floor(Math.abs(Math.sin(i * 12.9898) * 43758.5453) % VIEW_W),
+    y: Math.floor(Math.abs(Math.sin(i * 78.233) * 12543.531) % 200),
+    phase: i * 1.7, bright: i % 5 === 0,
+  }));
   function renderTitle() {
-    ctx.fillStyle = '#020504';
+    ctx.fillStyle = '#020308';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    drawCentred(ctx, TITLE.name, VIEW_W / 2, 70, '#d8ffe0');
-    ctx.fillStyle = '#2a4a3c';
-    ctx.fillRect(VIEW_W / 2 - 40, 80, 80, 1);
-    for (const [i, label] of [TITLE.continue, TITLE.newGame].entries()) {
-      const chosen = i === titleChoice;
-      drawCentred(ctx, label, VIEW_W / 2, 112 + i * 14, chosen ? '#d8ffe0' : '#5a8a70');
-      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
-        ctx.fillStyle = '#d8ffe0';
-        ctx.fillRect(VIEW_W / 2 - textWidth(label) / 2 - 8, 114 + i * 14, 3, 1);
-      }
+    for (const star of TITLE_STARS) {
+      const lit = Math.sin(modeTicks * 0.03 + star.phase);
+      if (lit < -0.6) continue;
+      ctx.fillStyle = star.bright && lit > 0.3 ? '#ffffff' : lit > 0 ? '#8a9ad8' : '#3a4270';
+      ctx.fillRect(star.x, star.y, 1, 1);
     }
-    if (titleChoice === 1) drawCentred(ctx, TITLE.newGameWarning, VIEW_W / 2, 160, '#ff8a6a');
+    for (let i = 0; i < 36; i++) {
+      ctx.fillStyle = `rgba(60, 200, 90, ${(0.006 * i * (1 + 0.15 * Math.sin(modeTicks * 0.02))).toFixed(3)})`;
+      ctx.fillRect(0, VIEW_H - 36 + i, VIEW_W, 1);
+    }
+    drawLogo(ctx, Math.floor((VIEW_W - LOGO_W) / 2), 44, modeTicks);
+
+    const items = titleMenu();
+    const top = titleOptions ? 136 : 132;
+    if (titleOptions) drawCentred(ctx, TITLE.options, VIEW_W / 2, 118, '#7ab890');
+    for (const [i, item] of items.entries()) {
+      const chosen = i === titleChoice, y = top + i * 14;
+      drawCentred(ctx, item.label, VIEW_W / 2, y, chosen ? '#d8ffe0' : '#5a8a70');
+      if (chosen) drawCrystal(ctx, Math.round(VIEW_W / 2 - textWidth(item.label) / 2) - 11, y, modeTicks);
+    }
+    if (items[titleChoice].warn) drawCentred(ctx, TITLE.newGameWarning, VIEW_W / 2, top + items.length * 14 + 6, '#ff8a6a');
+    drawCentred(ctx, titleOptions ? TITLE.optionsHint : TITLE.hint, VIEW_W / 2, VIEW_H - 14, '#5a8a70');
   }
 
   // Head and shoulders from the idle frame of a character sheet, at 3x, in a frame.
@@ -2187,13 +2476,32 @@ async function start() {
       drawCrystal(ctx, VIEW_W - 8 - textWidth(text) - 9, 17, tick);
     }
     if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character);
+    if (pauseOpen) drawPause();
   }
 
-  // With a saved game, ask whether to carry on. Without, start the story.
+  // The game opens on the title screen: carry on (with a saved game), start
+  // again, or options.
   const savedGame = loadGame();
-  let titleChoice = 0; // 0 continue, 1 new game
-  if (savedGame) setMode('title');
-  else beginBeat(story.beat);
+  let titleChoice = 0, titleOptions = false;
+  function titleMenu() {
+    if (titleOptions) {
+      const items = [{ label: music.muted ? PAUSE.unmute : PAUSE.mute, run: () => music.toggleMute() }];
+      if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
+      items.push({ label: PAUSE.help, run: () => { helpOpen = true; helpScroll = 0; } });
+      items.push({ label: TITLE.back, run: closeTitleOptions });
+      return items;
+    }
+    const items = [];
+    if (savedGame) items.push({ label: TITLE.continue, run: () => { restore(savedGame); resume(); } });
+    items.push({ label: TITLE.newGame, warn: !!savedGame, run: () => { if (savedGame) clearGame(); beginBeat(story.beat); } });
+    items.push({ label: TITLE.options, run: () => { titleOptions = true; titleChoice = 0; } });
+    return items;
+  }
+  function closeTitleOptions() {
+    titleOptions = false;
+    titleChoice = titleMenu().length - 1; // back on OPTIONS
+  }
+  setMode('title');
 
   // ---- dev tools ----
   // For testing, not for players: the panel in devtools.js (the backquote
@@ -2234,6 +2542,7 @@ async function start() {
     fade = null;
     swap = null;
     helpOpen = false;
+    pauseOpen = false;
     notice = null;
     ambush = false;
     ambushBike = null;

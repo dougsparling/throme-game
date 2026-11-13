@@ -23,6 +23,13 @@
 //               hook; in the second half the bent ruin motif plays at full
 //               length over the same machine bass, and comes home on D.
 //
+//   title       75 bpm. The crystal theme, after the Prelude of the Final
+//               Fantasy games: a harp runs each chord up through four octaves
+//               and back in sixteenths, alone for the first half of the loop.
+//               Then the ruin motif comes in over it, grows, and thins out.
+//               The chords are the overworld's, each with its second added,
+//               which is what gives the runs their shimmer.
+//
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
 
@@ -317,7 +324,59 @@ function molunisAreaTheme() {
   return { bpm: 112, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
 }
 
-const THEMES = { overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme };
+function titleTheme() {
+  const s = new Score();
+  const LENGTH = 32;
+  const FIRST = [0], TUNE = [1], FULL = [2], LAST = [3];
+  const WITH_CHORDS = [1, 2, 3];
+  const ENTRY = 16; // the beat of the first pass at which the tune comes in
+
+  // Dm | Gm, A | Bb | C, Dm, as on the overworld. Each entry: when, how
+  // long, the harp's lowest note, the steps of its run above that (root,
+  // second, third, fifth; the A has a fourth for a third, as it has no
+  // third on the overworld), the bass note, and the pad's chord.
+  const chords = [
+    [0, 8, 'D2', [0, 2, 3, 7], 'D2', ['D3', 'A3', 'D4', 'F4']],
+    [8, 4, 'G3', [0, 2, 3, 7], 'G2', ['G3', 'Bb3', 'D4']],
+    [12, 4, 'A3', [0, 2, 5, 7], 'A2', ['A2', 'E3', 'A3', 'E4']],
+    [16, 8, 'Bb2', [0, 2, 4, 7], 'Bb1', ['Bb2', 'F3', 'Bb3', 'D4']],
+    [24, 4, 'C4', [0, 2, 4, 7], 'C2', ['C3', 'G3', 'C4', 'E4']],
+    [28, 4, 'D3', [0, 2, 3, 7], 'D2', ['D3', 'A3', 'D4']],
+  ];
+  for (const [t, dur, low, steps, root, notes] of chords) {
+    // The run: up for half the chord's length, then from the top back down
+    // to the second note, so that the next chord's first note follows on.
+    const half = dur * 2; // sixteenths in half of it
+    const step = (i) => midi(low) + 12 * Math.floor(i / 4) + steps[i % 4];
+    for (let i = 0; i < half * 2; i++) {
+      const k = i < half ? i : half * 2 - i;
+      // A little louder toward the top of the run, where it thins.
+      s.add(t + i / 4, 0.22, step(k), 'crystal', 0.16 + 0.06 * (k / half));
+    }
+    if (t >= ENTRY) s.chord(t, dur, notes, 'pad', 0.02, FIRST);
+    s.chord(t, dur, notes, 'pad', 0.03, TUNE);
+    s.chord(t, dur, notes, 'pad', 0.045, FULL);
+    s.chord(t, dur, notes, 'pad', 0.025, LAST);
+    s.add(t, dur * 0.98, root, 'bass', 0.2, WITH_CHORDS);
+  }
+
+  // The ruin motif. The first time round the harp has only half the loop
+  // to itself: the tune comes in quietly at its third phrase, which is the
+  // motif again. Then all of it on a soft voice, then sung out with a
+  // second voice under it, then an octave down as it goes.
+  PHRASES.forEach((phrase, i) => {
+    if (i * 8 >= ENTRY) s.line(i * 8, phrase, 'soft', 0.15, { passes: FIRST });
+    s.line(i * 8, phrase, 'soft', 0.2, { passes: TUNE });
+    s.line(i * 8, phrase, 'lead', 0.085, { passes: FULL });
+    s.line(i * 8, phrase, 'soft', 0.17, { passes: FULL, shift: -12 });
+    s.line(i * 8, PHRASES_BELOW[i], 'soft', 0.1, { passes: FULL });
+    s.line(i * 8, phrase, 'soft', 0.17, { passes: LAST, shift: -12 });
+  });
+
+  return { bpm: 75, length: LENGTH, cycle: 4, echo: 0.75, events: s.sorted() };
+}
+
+const THEMES = { overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -496,6 +555,25 @@ const VOICES = {
 
   // A tiny mechanical tick.
   tick(ctx, bus, t, dur, f, level) { burst(ctx, bus.dry, t, level, 'highpass', 6000, 0.022); },
+
+  // The title's harp: a plucked crystal. A sine with a bright edge at the
+  // start that is gone in a quarter of a second, ringing on after it.
+  // Lower notes are played a little harder, so the foot of a run is heard.
+  crystal(ctx, bus, t, dur, f, level) {
+    const ring = dur + 0.9;
+    const peak = level * Math.max(0.6, Math.min(1.5, Math.sqrt(330 / f)));
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
+    const carrier = osc(ctx, 'sine', f, t, t + ring);
+    const mod = osc(ctx, 'sine', f * 2, t, t + ring);
+    const index = ctx.createGain();
+    index.gain.setValueAtTime(f * 0.7, t);
+    index.gain.exponentialRampToValueAtTime(f * 0.02, t + 0.25);
+    mod.connect(index).connect(carrier.frequency);
+    carrier.connect(g).connect(bus.wet);
+  },
 
   // Glass bell: frequency modulation whose brightness dies away first.
   bell(ctx, bus, t, dur, f, level) {

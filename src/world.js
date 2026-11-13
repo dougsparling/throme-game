@@ -234,6 +234,12 @@ const MAGNETIC = {
 };
 const FIELD_FLASH = 10;       // ticks a force field flares as it goes down
 const THROWN_IMPACT = 3;
+
+// Being knocked off its feet by a melee hit (see knock). The hit's own speed
+// is scaled by these: sideways, upward, what is left of the sideways speed on
+// landing, and how much of it a heavy machine takes.
+const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_LANDING = 0.4, KNOCK_HEAVY = 0.5;
+const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Jasper lets go of what he holds: `thrown`, with the speed he has just
@@ -453,8 +459,40 @@ export class World {
     for (const hunter of this.targets()) {
       if (already.has(hunter) || !this.hits(hunter, x, y, w, h)) continue;
       already.add(hunter);
-      this.damageHunter(hunter, damage, false);
+      if (this.damageHunter(hunter, damage, false) > 0) this.knock(hunter, vx, vy);
     }
+  }
+
+  // A melee hit that got through throws what it hit: off its feet and away,
+  // with no say in the matter until it lands (see updateKnocked). Hit again
+  // in the air, it is thrown again, so a well-timed blade keeps a bear off.
+  // Invented for the game. Not everything goes: hunters stand their ground,
+  // fliers are not on the ground to begin with, a tower's gun and the buggy
+  // are too much to move, and so is anything Jasper has hold of. The big
+  // robot is only shoved back a little, and carries on with what it was doing.
+  knock(b, vx, vy) {
+    if (b.hp <= 0 || b.grip === 'held' || b.grip === 'pinned') return;
+    if (b.jet > 0) { b.vx = vx; b.vy = vy; return; } // on his jet he is shoved, and flies back
+    if (b.kind === 'robot') { b.vx = vx * KNOCK_HEAVY; return; }
+    if (!RUNNERS[b.kind] && !KNOCKED_MACHINES.has(b.kind)) return;
+    b.vx = vx * KNOCK_X;
+    b.vy = vy * KNOCK_Y;
+    b.knocked = true;
+    b.grip = null; // out of a drag, or cutting short a throw
+    b.telling = false; // a soldier's burst is off
+    b.burstLeft = 0;
+  }
+
+  // Something the blade has thrown (see knock): it falls where it was sent
+  // and comes to when it lands, having lost some of its way.
+  updateKnocked(b) {
+    this.moveBeast(b);
+    if (!b.onGround) return;
+    b.knocked = false;
+    b.vx *= KNOCK_LANDING;
+    b.state = RUNNERS[b.kind] ? 'charge' : b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
+    b.timer = 0;
+    this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 3);
   }
 
   // Returns the damage that got through. `source` is what did it: a shot's
@@ -556,7 +594,8 @@ export class World {
       if (b.hurtFlash > 0) b.hurtFlash--;
       if (b.shieldDown > 0) b.shieldDown--;
       if (b.fieldFlash > 0) b.fieldFlash--;
-      if (b.grip) this.updateGripped(b);
+      if (b.knocked) this.updateKnocked(b);
+      else if (b.grip) this.updateGripped(b);
       else if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
       else if (b.kind === 'toaster') this.updateToaster(b, player);
       else if (b.kind === 'roller') this.updateRoller(b, player);

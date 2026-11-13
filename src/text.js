@@ -235,6 +235,10 @@ export const TITLE = {
   continue: 'CONTINUE',
   newGame: 'NEW GAME',
   newGameWarning: 'THIS ERASES THE SAVED GAME',
+  options: 'OPTIONS',
+  back: 'BACK',
+  hint: 'ATTACK TO CHOOSE',
+  optionsHint: 'ATTACK TO CHOOSE, JUMP TO GO BACK',
 };
 
 // The help screen, opened with H. Headings start with a colon; a line with a
@@ -242,15 +246,15 @@ export const TITLE = {
 export const HELP = [
   ':CONTROLS',
   'MOVE|ARROWS OR WASD',
+  'ATTACK|CLICK, X OR SHIFT',
   'JUMP|Z, SPACE OR UP',
+  'MENU|ENTER OR TAB',
   'AIM|MOUSE',
   'LOOK AHEAD|MOUSE TOWARD EITHER SIDE',
-  'ATTACK|CLICK, X OR SHIFT',
-  'SWAP CHARACTER|ENTER OR TAB, ON THE GROUND',
-  'RELOAD|R',
-  'MUTE|M',
-  'SECOND PARTY|P, ON THE MAP, IN A RAID',
-  'STORY TEXT|CLICK OR JUMP TO GO ON, ESCAPE TO SKIP',
+  'IN AN AREA, MENU SWAPS CHARACTER, ON THE GROUND. ON THE MAP IT OPENS A MENU: SWAP, HELP, MUTE, FULL SCREEN.',
+  'EVERYWHERE ELSE, ATTACK CHOOSES AND JUMP GOES BACK. IN STORY TEXT, ATTACK GOES ON AND JUMP SKIPS THE REST. ON THE MAP IN A RAID, JUMP CHANGES PARTY.',
+  'TOUCH SCREEN|PAD TO MOVE. HOLD ATTACK AND DRAG TO AIM, OR TAP TO AIM AT THE NEAREST',
+  'KEYBOARD ONLY|H HELP, M MUTE, ESCAPE BACK, R RELOADS THOMAS EARLY',
   ':THE PARTY',
   'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE.',
   'JASPER FLIES ON A PIECE OF SCRAP. HOLD ATTACK TO LIFT DEBRIS OR A SMALL MACHINE, RELEASE TO THROW IT. A BIG MACHINE IS ONLY DRAGGED TOWARD HIM, AND A TOWER GUN IS HELD STILL AND CANNOT FIRE. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
@@ -262,24 +266,24 @@ export const HELP = [
   'DRONES HANG BACK AND SHOOT. THEIR EMITTERS LIGHT UP JUST BEFORE THEY FIRE: MOVE.',
   'THE SPACEPORT IS HARD. ITS TOWER GUNS FIRE BURSTS AT WHOEVER THEY CAN SEE: A DECK OVERHEAD IS COVER, AND SO IS THE FOOT OF THE TOWER. DRONES KEEP COMING FROM BOTH SIDES UNTIL YOU REACH THE PAD, SO KEEP MOVING.',
   'RAIDERS: RUN THEIR BUGGIES DOWN ON THE MAP BEFORE ONE REACHES THE CONCOURSE. RED ARROWS POINT TO THEM. A FIGHT IS WON BY DESTROYING THE BUGGY. THE SOLDIERS KEEP THEIR DISTANCE AND FIRE IN BURSTS OF THREE. EACH HAS A FORCE FIELD THAT STOPS ONE HIT AND COMES BACK IN TWO SECONDS: HIT THEM AGAIN QUICKLY. NOW AND THEN ONE JETS UP OVER YOUR HEAD AND FIRES DOWN: KEEP MOVING. THE BUGGY ALSO LOBS SHELLS, FROM ANY DISTANCE. THE GROUND GLOWS RED WHERE ONE WILL LAND: GET OFF IT.',
-  'ONCE THE SHIPS ARE DOWN, P SENDS A SECOND PARTY OUT FROM THE CONCOURSE IN ANOTHER HAULER, MADE UP OF WHOEVER WAS WAITING THERE. P AGAIN GOES BACK AND FORTH BETWEEN THE TWO.',
+  'ONCE THE SHIPS ARE DOWN, JUMP ON THE MAP SENDS A SECOND PARTY OUT FROM THE CONCOURSE IN ANOTHER HAULER, MADE UP OF WHOEVER WAS WAITING THERE. JUMP AGAIN GOES BACK AND FORTH BETWEEN THE TWO.',
   ':THE MAP',
-  'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP',
+  'STEER THE ORION AND PRESS ATTACK ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP',
   ':',
   'DEATH IS PERMANENT. LOSE EVERYONE AND IT IS OVER. THE GAME SAVES ON THE MAP.',
 ];
-export const HELP_BACK = 'UP AND DOWN TO SCROLL. H OR ESCAPE TO GO BACK.';
+export const HELP_BACK = 'UP AND DOWN TO SCROLL. JUMP TO GO BACK.';
 
 export const GAME_OVER = {
   title: 'GAME OVER',
   caption: 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...',
   // When a raiding party reaches the concourse. The saved game is kept.
   concourse: 'The raiders have taken the concourse, and with it the Forge and the only gate home...',
-  prompt: 'PRESS JUMP',
+  prompt: 'PRESS ATTACK',
 };
 
 // Under a story page while it is still being typed out.
-export const STORY_PROMPT = 'CLICK OR JUMP';
+export const STORY_PROMPT = 'ATTACK TO GO ON';
 
 // ---- in an area -----------------------------------------------------------------
 
@@ -303,12 +307,24 @@ export const SWAP = {
   fallen: (name) => `${name} HAS FALLEN`,
 };
 
+// The menu start opens on the map.
+export const PAUSE = {
+  title: 'PAUSED',
+  swap: 'SWAP CHARACTER',
+  help: 'HELP',
+  mute: 'MUTE SOUND',
+  unmute: 'UNMUTE SOUND',
+  full: 'FULL SCREEN',
+  window: 'LEAVE FULL SCREEN',
+  hint: 'ATTACK TO CHOOSE, JUMP TO GO BACK',
+};
+
 // ---- on the map -------------------------------------------------------------------
 
 export const MAP = {
-  enter: 'PRESS JUMP TO ENTER',
-  visit: 'PRESS JUMP TO VISIT',     // the Village
-  gate: 'PRESS JUMP TO TAKE THE GATE',
+  enter: 'PRESS ATTACK TO ENTER',
+  visit: 'PRESS ATTACK TO VISIT',     // the Village
+  gate: 'PRESS ATTACK TO TAKE THE GATE',
   cleared: 'CLEARED',
   pickedClean: 'PICKED CLEAN',      // a finished ruin
   // Lines shown briefly across the map.
@@ -325,8 +341,8 @@ export const MAP = {
   raidBroken: 'RAIDING PARTY DESTROYED',
   raidersLeft: (n) => `RAIDERS LEFT: ${n}`,   // under the objective while the concourse is being defended
   // The second party, during a raid.
-  dispatchHint: 'P: SEND A SECOND PARTY',     // under that, while there is anyone at the concourse to send
-  switchHint: 'P: THE OTHER PARTY',           // and once they are out
+  dispatchHint: 'JUMP: SEND A SECOND PARTY',     // under that, while there is anyone at the concourse to send
+  switchHint: 'JUMP: THE OTHER PARTY',           // and once they are out
   secondParty: 'A SECOND PARTY SETS OUT FROM THE CONCOURSE',
   otherParty: 'THE OTHER PARTY',
   otherCarriesOn: 'THE PARTY IS LOST. THE OTHER CARRIES ON.',
@@ -384,7 +400,7 @@ export const ROSTER = {
   hintLeave: 'LEAVE AT THE VILLAGE',
   hintLeaveConcourse: 'LEAVE IN THE CONCOURSE',
   hintTake: 'TAKE ALONG',
-  back: 'ESC TO GO BACK',
+  back: 'JUMP TO GO BACK',
   cannotRaise: (name) => `${name} CANNOT BE RAISED BY ANY AVAILABLE MEANS.`,
   lastOne: 'SOMEONE MUST VENTURE FORTH',
   full: 'THE PARTY IS FULL',
