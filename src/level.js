@@ -4,6 +4,7 @@
 import { PLACES, AREA, MAP } from './text.js';
 
 export const TILE = 16;
+const DEBRIS_VARIANTS = 6; // pieces in assets/debris.png (tools/gen_assets.py, DEBRIS)
 
 export const T = {
   EMPTY: 0,
@@ -102,6 +103,14 @@ export const T = {
   POD_TOP: 86,
   POD_BOTTOM: 87,
   TERMINAL: 88,
+  // The spaceport on Molunis
+  SCAFFOLD_DECK: 89,
+  SCAFFOLD_POLE: 90,
+  TOWER: 91,
+  TOWER_TOP: 92,
+  PAD: 93,
+  BEACON_MAST: 94,
+  BEACON_LAMP: 95,
 };
 
 const SOLID = new Set([
@@ -112,6 +121,7 @@ const SOLID = new Set([
   T.RED_SAND, T.RED_SAND_DEEP, T.RED_ROCK,
   T.LAB_TABLE,
   T.FAC_FLOOR, T.FAC_BASE, T.FAC_CEILING, T.FAC_BLOCK,
+  T.SCAFFOLD_DECK, T.TOWER_TOP, T.PAD,
 ]);
 
 // Small deterministic generator, so a level looks the same on every load.
@@ -154,6 +164,8 @@ export class Level {
     // Forge. `gate`: { x }, the middle of the gate the party came in by.
     this.forge = null;
     this.gate = null;
+    this.pen = null;         // the stretch Returner soldiers keep to, { x0, x1 } in pixels: see buildRaid
+    this.stream = null;      // drones that keep coming, { every, max, until }: see buildSpaceport
     this.music = null;       // the theme to play here (music.js); null for the area theme. Molunis's areas: 'molunisArea'
     // Someone to find, who joins the party: { who, x, y, needsClear, phased }
     // with x the left of their sprite and y their feet. `needsClear`: every
@@ -343,11 +355,11 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       this.solid(T.SLAB, W - 3, 2, 1, 1);
     },
 
-    // Loose debris for Jasper to throw. Each piece sits on whatever is highest
-    // in its column, so some end up on ledges.
+    // Loose debris for Jasper to throw: scrap metal. Each piece sits on
+    // whatever is highest in its column, so some end up on ledges.
     debris(columns) {
       for (const [i, tx] of columns.entries()) {
-        lv.debrisSpots.push({ x: tx * TILE + 4, y: top(tx) * TILE - 8, variant: i % 3 });
+        lv.debrisSpots.push({ x: tx * TILE + 4, y: top(tx) * TILE - 8, variant: i % DEBRIS_VARIANTS });
       }
     },
 
@@ -1147,6 +1159,167 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
   return k.lv;
 }
 
+// The spaceport, in the south-east corner of Molunis: a landing pad at the
+// far end of a field of scaffolding that was never finished and never taken
+// down, under gun towers that still work. It is meant to be hard. The
+// scaffolding has to be climbed and crossed, with pits under parts of it;
+// each tower has a gun on top that fires bursts down at whoever it can see
+// (a deck overhead, or the foot of the tower itself, is cover); and drones
+// keep coming in from both ends of the screen for as long as the party is
+// short of the pad, so that standing still is never safe for long.
+//
+// The pad is the end: the beacon's mast, and the man in red at its foot.
+// Walking past him clears the area, and he lights the beacon (story.js).
+//
+// Nothing here needs a jump higher than two tiles or a pit wider than two,
+// so Atlas can get through. All of it is invented (Doug's brief: scaffolding
+// to negotiate, towers with gun emplacements, drones from both sides, the
+// man in red and the beacon at the end).
+export function buildSpaceport() {
+  const W = 152;
+  const k = streetKit(PLACES.spaceport, W, 8841, [T.RED_SAND, T.RED_SAND_DEEP]);
+  const lv = k.lv, FLOOR = k.FLOOR;
+  lv.backdrop = 'molunis';
+  lv.music = 'molunisArea';
+  lv.banner = AREA.spaceportBanner;
+  const PAD = W - 18;               // the tile the landing pad starts at
+
+  // The frame under a piece of decking, down to whatever it stands on (or
+  // out of sight, over a pit).
+  const frame = (x, row) => {
+    for (let y = row; y < lv.height && !lv.solidAt(x, y); y++) lv.set(lv.bg, x, y, T.SCAFFOLD_POLE);
+  };
+  // Decking `w` tiles long, `up` tiles above the sand, on a frame at each
+  // end and every third tile between. There is room to walk under it at
+  // three tiles up, and it is a roof against the towers.
+  const deck = (x, up, w) => {
+    for (let i = 0; i < w; i++) {
+      lv.set(lv.fg, x + i, FLOOR - up, T.SCAFFOLD_DECK);
+      if (i === 0 || i === w - 1 || i % 3 === 0) frame(x + i, FLOOR - up + 1);
+    }
+  };
+  // Scaffolding built solid from the sand up: something to climb.
+  const stack = (x, up, w) => k.solid(T.SCAFFOLD_DECK, x, up, w, up);
+  // A gun tower `h` tiles tall, with its gun on top.
+  const tower = (x, h) => {
+    for (let up = 1; up < h; up++) lv.set(lv.bg, x, FLOOR - up, T.TOWER);
+    lv.set(lv.fg, x, FLOOR - h, T.TOWER_TOP);
+    lv.beastSpots.push({ kind: 'turret', x: x * TILE + 2, y: (FLOOR - h) * TILE });
+  };
+
+  // The way in: open sand, one roof, and the first tower to learn from.
+  deck(11, 3, 4);
+  tower(16, 6);
+
+  // A mound of scaffolding to go up and over, between two towers.
+  stack(20, 1, 2);
+  stack(22, 2, 3);
+  deck(25, 3, 4);
+  stack(29, 2, 2);
+  stack(31, 1, 1);
+  tower(36, 7);
+
+  // A pit, crossed on two islands of decking.
+  k.gap(39, 9);
+  deck(39, 1, 3);
+  deck(44, 1, 3);
+  // Two towers with a roof between them.
+  tower(50, 6);
+  deck(52, 3, 3);
+  tower(56, 7);
+
+  // The wall: four tiles of scaffolding, in two-tile steps, and a pit behind it.
+  stack(60, 2, 2);
+  stack(62, 4, 3);
+  stack(65, 2, 2);
+  k.gap(67, 2);
+  tower(70, 7);
+
+  // The long pit, with a tower at each end of it.
+  tower(72, 6);
+  k.gap(74, 14);
+  deck(75, 1, 3);
+  deck(80, 1, 3);
+  deck(84, 2, 3);
+  tower(90, 7);
+
+  // A long deck. Under it is shelter from the guns but no way through.
+  stack(94, 1, 2);
+  deck(96, 3, 12);
+  stack(104, 2, 1);
+  tower(110, 7);
+  tower(114, 6);
+
+  // The last stretch before the pad.
+  k.gap(117, 2);
+  stack(122, 1, 2);
+  stack(124, 2, 2);
+  k.gap(127, 2);
+  tower(130, 7);
+
+  // The pad, the beacon and the man in red.
+  for (let x = PAD; x < W; x++) lv.set(lv.fg, x, FLOOR, T.PAD);
+  const mast = W - 7;
+  for (let up = 1; up <= 6; up++) lv.set(lv.bg, mast, FLOOR - up, T.BEACON_MAST);
+  lv.set(lv.bg, mast, FLOOR - 7, T.BEACON_LAMP);
+  lv.lights.push({ x: mast * TILE + 8, y: (FLOOR - 7) * TILE + 5 });
+  k.npc('red', mast - 3);
+
+  k.debris([4, 7, 18, 33, 48, 58, 66, 89, 93, 108, 120, 133]);
+
+  // Drones, for as long as the party is short of the pad: one every
+  // `every` ticks, from the left and the right in turn, and never more than
+  // `max` of them in the air.
+  lv.stream = { every: 210, max: 4, until: PAD * TILE };
+  return lv;
+}
+
+// A raiding party, caught out on the sand by the hauler. Their buggy is
+// stopped in the middle of a stretch of open ground, its gun covering the
+// way the party comes from, and its soldiers are on foot round it. The
+// fight is won by destroying the buggy; the soldiers do not have to die.
+// Either end is a way out, and leaving puts the buggy back on the map,
+// still on its way to the concourse. Invented for the game (Doug's brief).
+export function buildRaid(rand = Math.random) {
+  const W = 60;
+  const k = streetKit(PLACES.raid, W, 7715, [T.RED_SAND, T.RED_SAND_DEEP]);
+  const lv = k.lv, FLOOR = k.FLOOR;
+  lv.kind = 'raid';
+  lv.backdrop = 'molunis';
+  lv.music = 'molunisArea';
+  lv.banner = PLACES.raid;
+  // The fight is kept to the middle. There are twelve tiles of empty sand
+  // at each end between it and the way out, and the soldiers will not walk
+  // into them, so that nobody leaves by accident chasing one that is
+  // backing off. The party starts six tiles in.
+  const EDGE = 12;
+  lv.pen = { x0: EDGE * TILE, x1: (W - EDGE) * TILE };
+
+  k.solid(T.RED_ROCK, 14, 1, 2, 1);
+  k.solid(T.RED_ROCK, 23, 1);
+  k.solid(T.RED_ROCK, 24, 2, 1, 2);
+  k.solid(T.RED_ROCK, 41, 1, 2, 1);
+  for (const [x, h] of [[4, 5], [10, 4], [18, 5], [46, 4], [52, 6], [56, 4]]) {
+    for (let up = 1; up <= h; up++) lv.set(lv.bg, x, FLOOR - up, T.STRUT);
+  }
+  k.debris([11, 17, 21, 27]);
+
+  lv.beastSpots.push({ kind: 'buggy', x: 30 * TILE, y: FLOOR * TILE }); // it is nearly four tiles long
+  // Three to five soldiers, in places chosen from these.
+  const spots = [18, 21, 26, 28, 36, 39, 44];
+  for (let i = spots.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [spots[i], spots[j]] = [spots[j], spots[i]];
+  }
+  for (const tx of spots.slice(0, 3 + Math.floor(rand() * 3))) {
+    lv.beastSpots.push({ kind: 'soldier', x: tx * TILE + 3, y: FLOOR * TILE });
+  }
+
+  lv.spawn = { x: 8 * TILE, y: (FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;
+  return lv;
+}
+
 // The laboratory, out on Molunis: optional, and where Burke is. One long low
 // room behind a dome's airlock: dark panelled walls, rows of growing vats,
 // steel tables. Some of the vats have burst from inside, and what was in
@@ -1239,4 +1412,5 @@ export const AREAS = {
   cisguard: buildCisguard,
   hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own
   lab: buildBurkeLab,       // on Molunis: optional, with Burke in it
+  spaceport: buildSpaceport, // on Molunis: where the man in red lights the beacon
 };

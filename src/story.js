@@ -22,10 +22,15 @@
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
 //   at        the objective: an area to clear ('hall' is inside the concourse
 //             on Molunis, and is entered from its menu), 'village' to report to Ryman,
-//             'gate' to go through the gate to Molunis, or null when there is
-//             nothing further
+//             'gate' to go through the gate to Molunis, 'defend' to destroy
+//             every raiding party on the Molunis map before one of them
+//             reaches the concourse, or null when there is nothing further
 //
-// What happens follows docs/plot.md. Parts of the plot that are not playable
+// A place in `reveals` can be on either map.
+//
+// What happens follows docs/plot.md as far as the Forge. The spaceport, the
+// beacon and the raid are Doug's brief (2026-11-12), not the campaign's
+// order of events: there, more Returner ships simply arrive. Parts of the plot that are not playable
 // yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
 // The old woman lying about where the pages came from is from the session log.
 
@@ -42,7 +47,12 @@ const TRACK = [
   { id: 'toMolunis', speaker: 'ryman', reveals: [], opensGate: true, at: 'gate' },
   // The far side: straight into the concourse's hall, and through it to the Forge.
   { id: 'molunis', reveals: [], startsIn: 'hall', at: 'hall' },
-  { id: 'forge', reveals: [], at: null }, // the end of what is built
+  // The man in red makes for the spaceport, and the party goes after him.
+  { id: 'forge', reveals: ['spaceport'], at: 'spaceport' },
+  // He lights the beacon there, and ships answer it. The party is back at
+  // the hauler, and has to stop the raiders reaching the concourse.
+  { id: 'beacon', reveals: [], at: 'defend' },
+  { id: 'held', reveals: [], at: null }, // the end of what is built
 ];
 
 // Each beat with its words filled in from text.js.

@@ -25,6 +25,10 @@ const MIX = {
   charge: 0.6,
   zap: 0.8,
   pop: 1,
+  jet: 1.2,
+  lob: 1.4,
+  whistle: 0.8,
+  boom: 1.8,
   launch: 2.5,
   grunt: 2.5,
   rush: 3.5,
@@ -251,6 +255,41 @@ const SOUNDS = {
     const band = filter(ctx, 'bandpass', 900, 1.5);
     band.frequency.exponentialRampToValueAtTime(4000, t + 0.3);
     air.connect(band).connect(decay(ctx, t, 0.12, 0.3, 0.05)).connect(out);
+  },
+
+  // A soldier's jet lighting: a roar of air that climbs and thins out.
+  jet(ctx, out, t) {
+    const air = noise(ctx, t, t + 0.9);
+    const band = filter(ctx, 'bandpass', 500, 0.8);
+    band.frequency.exponentialRampToValueAtTime(2400, t + 0.5);
+    air.connect(band).connect(decay(ctx, t, 0.5, 0.9, 0.06)).connect(out);
+    thump(ctx, out, t, 0.4, 160, 70, 0.2);
+  },
+
+  // The buggy lobbing a shell: a hollow thump out of a tube.
+  lob(ctx, out, t) {
+    thump(ctx, out, t, 0.9, 260, 60, 0.22);
+    burst(ctx, out, t, 0.3, 'bandpass', 700, 0.12, 2);
+  },
+
+  // The shell coming down: a whistle that falls for a second and a
+  // quarter, getting louder. The warning to get off the glowing ground.
+  whistle(ctx, out, t) {
+    const length = 1.25;
+    const tone = osc(ctx, 'sine', 2400, t, t + length);
+    tone.frequency.exponentialRampToValueAtTime(700, t + length);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + length * 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    tone.connect(g).connect(out);
+  },
+
+  // The shell landing: a heavy blast with a long rumble after it.
+  boom(ctx, out, t) {
+    burst(ctx, out, t, 0.8, 'lowpass', 900, 0.9);
+    burst(ctx, out, t, 0.4, 'highpass', 2000, 0.08);
+    thump(ctx, out, t, 1, 120, 28, 0.5);
   },
 
   // Squishy swinging: a wet, rotten grunt. A low buzzing voice that sags in

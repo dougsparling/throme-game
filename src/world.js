@@ -155,6 +155,98 @@ const MACHINES = {
   },
 };
 
+// The Returners, and the guns of the spaceport. All three shoot the same
+// way: a burst of `burst` shots `gap` ticks apart, each thrown off by up to
+// `spread` radians either side, so a burst is a fan and not a line. The
+// gun shows it is about to fire for `tell` ticks first, and needs a clear
+// line to its target within `range`. `every` is the wait between bursts.
+//   soldier  A Returner on foot, in black armour. Keeps a middle distance:
+//            walks in if the party is further off than `far`, backs away
+//            if it is nearer than `near`, and stands to fire.
+//   turret   A gun on top of a tower at the spaceport. It does not move.
+//   buggy    A raiding party's buggy, stopped for the fight. It does not
+//            move either. Its roof gun covers both sides; destroying the
+//            buggy wins the fight (main.js), and it takes a lot of hitting.
+// A soldier has a force field (`shield`): it stops one hit of any kind
+// outright, then is down for that many ticks before it comes back, however
+// often he is hit meanwhile. So the first hit of an attack is wasted, and
+// picking at one from a distance, a hit every few seconds, does nothing.
+// Black-armoured Returner marines with regenerating force fields are from
+// the campaign notes. The burst rifle, the towers, the buggy and how the
+// field works are Doug's brief.
+//
+// A soldier also has a jet (Doug's brief, so that they do not get stuck
+// behind things): every `jetEvery` ticks or so, or sooner if he has been
+// blocked or without a line to his target for `jetStuck` ticks, he goes up
+// `jetHeight` above the ground, swoops across to the far side of whoever he
+// is after, `jetReach` past them, and from `jetTell` ticks in hoses them
+// down, a shot every `hoseGap` ticks, until `jetTicks` are up and he drops.
+// No more than JET_ALOFT of them are up at once.
+//
+// The buggy also lobs shells (Doug's brief): one every `shellEvery` ticks
+// or so, wherever on the level its target is, in sight or not. A shell
+// takes `shellFlight` ticks to arrive, and all that time the ground where
+// it will come down glows, as wide as the blast (`shellRadius`). It is
+// aimed within `shellScatter` of where its target is heading. It comes
+// down out of the sky over the last `shellFall` ticks and does
+// `shellDamage` to the party if they are in the blast. It does nothing to
+// the Returners themselves.
+const RETURNERS = {
+  soldier: {
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 14, armour: 1,
+    notice: 170, speed: 1.1, accel: 0.1, near: 70, far: 110, hop: -5,
+    shield: 120,
+    range: 190, every: 120, tell: 22, burst: 3, gap: 7, spread: 0.3, shotSpeed: 3.6, damage: 1,
+    jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 130, jetTell: 30, jetHeight: 58, jetReach: 44, jetSpeed: 2.2,
+    hoseGap: 6, hoseSpread: 0.22,
+  },
+  turret: {
+    w: 12, h: 8, spriteW: 16, spriteH: 12, hp: 8, armour: 1, pad: 2,
+    range: 170, every: 150, tell: 26, burst: 3, gap: 6, spread: 0.16, shotSpeed: 3.4, damage: 1,
+  },
+  buggy: {
+    w: 60, h: 26, spriteW: 64, spriteH: 32, hp: 60, armour: 1,
+    range: 180, every: 170, tell: 26, burst: 3, gap: 6, spread: 0.2, shotSpeed: 3.4, damage: 1,
+    shellFirst: 200, shellEvery: 330, shellFlight: 110, shellFall: 40, shellWhistle: 75,
+    shellRadius: 30, shellScatter: 22, shellLead: 18, shellDamage: 5,
+  },
+};
+const JET_ALOFT = 2;          // soldiers in the air at once, at most
+const SHELL_BOOM = 14;        // ticks the blast is drawn for
+
+// What Jasper's magnetism can take hold of besides debris: enemies made of
+// metal (Doug's direction). The small ones he lifts and throws like scrap:
+// `hits` is what one does to an enemy it is thrown into, and it takes
+// THROWN_IMPACT itself, through its armour, from whatever it hits first (an
+// enemy, a wall, the floor). After that the throw is spent: it drops, and
+// picks itself up where it lands. A `heavy` one is too much to lift. It is
+// only dragged along the ground toward him, as far as DRAG_STOP short of
+// him, and can do nothing while he has it: over an edge, if he stands on the
+// far side of a pit.
+const MAGNETIC = {
+  drone: { hits: DEBRIS_DAMAGE },
+  roller: { hits: DEBRIS_DAMAGE },
+  toaster: { hits: COVER_DAMAGE },
+  robot: { heavy: true },
+  // A tower's gun is bolted down. He cannot move it, but while he has hold
+  // of it, it shakes on its mounting and cannot fire.
+  turret: { fixed: true },
+};
+const FIELD_FLASH = 10;       // ticks a force field flares as it goes down
+const THROWN_IMPACT = 3;
+const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
+
+// Jasper lets go of what he holds: `thrown`, with the speed he has just
+// given it, or simply dropped. Debris goes loose. An enemy's `grip` says
+// what his magnetism is doing to it: 'held' (in the air by his hand),
+// 'dragged', 'pinned' (held still where it is bolted down), 'flying'
+// (thrown, and yet to hit anything) or 'spent'.
+export function letGo(o, thrown = false) {
+  if (!o.kind) o.state = 'loose';
+  else if (o.grip === 'dragged' || o.grip === 'pinned') o.grip = null;
+  else o.grip = thrown ? 'flying' : 'spent';
+}
+
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
 // mouse (or after Burke, with no mouse) and clubs anything in reach. Shots
 // fired at the party stop in him: sending him in first is what Burke does
@@ -204,13 +296,14 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
     this.debris = [];
     this.hunters = [];
     this.shots = [];
+    this.shells = [];    // the buggy's shells on their way: { x, y, t, from, radius, damage, fall, whistle, boom }
     this.sparks = [];
     this.withering = []; // hunters killed by needles, mid-collapse: { x, y, facing, t }
     this.motes = [];     // what is drained out of them, on its way to Malloc
@@ -265,9 +358,13 @@ export class World {
     if (r) {
       const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
       this.beasts.push({ ...common, x, y: y - r.h, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, speed, onGround: false, stride: 0 });
-    } else if (MACHINES[kind]) {
-      const m = MACHINES[kind];
-      this.beasts.push({ ...common, x, y: y - m.h, w: m.w, h: m.h, hp: m.hp, maxHp: m.hp, armour: m.armour, onGround: false, stride: 0, timer: 0 });
+    } else if (MACHINES[kind] || RETURNERS[kind]) {
+      const m = MACHINES[kind] || RETURNERS[kind];
+      this.beasts.push({ ...common, x, y: y - m.h, w: m.w, h: m.h, pad: m.pad || 0, hp: m.hp, maxHp: m.hp, armour: m.armour, onGround: false, stride: 0, timer: 0 });
+      // A gun starts some way into its wait, so that a row of them is out of step.
+      if (RETURNERS[kind]) Object.assign(this.beasts[this.beasts.length - 1], { gunTimer: Math.floor(Math.random() * m.every), burstLeft: 0, telling: false, shieldDown: 0 });
+      if (m.jetEvery) Object.assign(this.beasts[this.beasts.length - 1], { jet: 0, jetWait: Math.floor(m.jetEvery * (0.4 + Math.random())), stuck: 0 });
+      if (m.shellEvery) this.beasts[this.beasts.length - 1].shellTimer = m.shellFirst;
     } else if (kind === 'drone') {
       const slot = this.beasts.filter((b) => b.kind === 'drone' && b.pack === pack).length; // its place in the swarm
       this.beasts.push({ ...common, x, y, w: DRONE_W, h: DRONE_H, pad: DRONE_HIT_PAD, hp: DRONE_HP, maxHp: DRONE_HP, slot, timer: Math.floor(Math.random() * DRONE_FIRE_EVERY) });
@@ -288,15 +385,16 @@ export class World {
 
   // ---- queries and effects used by the player's attacks --------------------
 
-  // A piece of debris within `range` pixels of a point that is not already
-  // being held. Barricades count: Jasper can pull a hunter's cover away.
-  // With `aim` (the point under the mouse) it is the piece nearest the
-  // mouse. Without, it is the nearest piece, and anything in front (see
+  // Something Jasper can take hold of within `range` pixels of a point: a
+  // piece of debris, or an enemy made of metal (MAGNETIC), that he does not
+  // have already. Barricades count: he can pull a hunter's cover away.
+  // With `aim` (the point under the mouse) it is the one nearest the
+  // mouse. Without, it is the nearest, and anything in front (see
   // `facing`) is preferred over anything behind.
-  nearestDebris(x, y, range, facing = 0, aim = null) {
+  nearestGrabbable(x, y, range, facing = 0, aim = null) {
     let best = null, bestScore = Infinity;
-    for (const d of this.debris) {
-      if (d.state === 'held') continue;
+    for (const d of [...this.debris, ...this.beasts]) {
+      if (d.kind ? !MAGNETIC[d.kind] || d.grip || d.hp <= 0 : d.state === 'held') continue;
       const dx = d.x + d.w / 2 - x;
       const dist = Math.hypot(dx, d.y + d.h / 2 - y);
       if (dist >= range) continue;
@@ -306,6 +404,36 @@ export class World {
       if (score < bestScore) { best = d; bestScore = score; }
     }
     return best;
+  }
+
+  // Jasper takes hold of something `nearestGrabbable` found.
+  grab(o) {
+    if (!o.kind) {
+      o.state = 'held';
+      o.vx = o.vy = 0;
+      return;
+    }
+    if (MAGNETIC[o.kind].heavy) o.grip = 'dragged';
+    else if (MAGNETIC[o.kind].fixed) {
+      o.grip = 'pinned';
+      o.telling = false; // whatever burst it was about to fire, or was firing, is off
+      o.burstLeft = 0;
+    } else {
+      o.grip = 'held';
+      o.vx = o.vy = 0;
+    }
+    o.state = 'chase'; // whatever it was in the middle of, it is not doing it now
+  }
+
+  // What he has hold of cannot be lifted: it is too heavy and is dragged,
+  // or it is bolted down and only held still. Either way there is nothing to throw.
+  heavy(o) {
+    return o.grip === 'dragged' || o.grip === 'pinned';
+  }
+
+  // He is dragging `o` toward `x`. Called every tick that he is.
+  pull(o, x) {
+    o.pullTo = x;
   }
 
   // A melee hit on everything overlapping a rectangle: debris is knocked away
@@ -332,8 +460,19 @@ export class World {
   // Returns the damage that got through. `source` is what did it: a shot's
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
-    const dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
+    const field = hunter.kind && RETURNERS[hunter.kind] && RETURNERS[hunter.kind].shield;
+    if (field && hunter.shieldDown === 0) {
+      // The force field takes it, whatever it was, and goes down.
+      hunter.shieldDown = field;
+      hunter.fieldFlash = FIELD_FLASH;
+      if (hunter.state === 'idle') this.rouse(hunter);
+      this.spark(cx, cy, '#7ae8ff', 10);
+      this.spark(cx, cy, '#ffffff', 4);
+      sfx.play('zap');
+      return 0;
+    }
+    const dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
     if (dealt <= 0) {
       this.spark(cx, cy, '#9aa0b0', 2); // glanced off the battle suit
       return 0;
@@ -415,15 +554,30 @@ export class World {
     this.rousePacks(view);
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
-      if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
+      if (b.shieldDown > 0) b.shieldDown--;
+      if (b.fieldFlash > 0) b.fieldFlash--;
+      if (b.grip) this.updateGripped(b);
+      else if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
       else if (b.kind === 'toaster') this.updateToaster(b, player);
       else if (b.kind === 'roller') this.updateRoller(b, player);
       else if (b.kind === 'robot') this.updateRobot(b, player);
       else if (b.kind === 'drone') this.updateDrone(b, player);
+      else if (b.kind === 'soldier') this.updateSoldier(b, player);
+      else if (b.kind === 'turret') this.updateTurret(b, player);
+      else if (b.kind === 'buggy') this.updateBuggy(b, player);
       else this.updateInsect(b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
-      if (b.hp <= 0 && (b.kind === 'drone' || MACHINES[b.kind])) {
-        // A drone or a machine that is destroyed blows up. Only for show.
+      if (b.hp <= 0 && b.kind === 'buggy') {
+        // The buggy goes up properly.
+        for (let i = 0; i < 5; i++) {
+          const ex = b.x + Math.random() * b.w, ey = b.y + Math.random() * b.h;
+          this.spark(ex, ey, '#ffffff', 6);
+          this.spark(ex, ey, '#ffb040', 12);
+          this.spark(ex, ey, '#c8302a', 6);
+        }
+        sfx.play('pop');
+      } else if (b.hp <= 0 && (b.kind === 'drone' || b.kind === 'turret' || MACHINES[b.kind])) {
+        // A drone, a gun or a machine that is destroyed blows up. Only for show.
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         this.spark(cx, cy, '#ffffff', 8);
         this.spark(cx, cy, '#ffb040', 14);
@@ -432,6 +586,7 @@ export class World {
       }
     }
     this.beasts = this.beasts.filter((b) => b.hp > 0);
+    this.streamDrones(player, view);
 
     // A cache spills its crystal when touched.
     const cache = this.cache;
@@ -496,6 +651,8 @@ export class World {
 
     for (const s of this.shots) this.updateShot(s, player);
     this.shots = this.shots.filter((s) => s.life > 0);
+    for (const s of this.shells) this.updateShell(s, player);
+    this.shells = this.shells.filter((s) => s.t > 0 || s.boom > 0);
 
     for (const p of this.sparks) {
       p.x += p.vx;
@@ -676,6 +833,49 @@ export class World {
         b.y = (Math.floor(b.y / TILE) + 1) * TILE;
       }
       b.vy = 0;
+    }
+  }
+
+  // An enemy Jasper's magnetism has hold of, or has just thrown. It does
+  // nothing of its own until that is over.
+  updateGripped(b) {
+    if (b.grip === 'held' || b.grip === 'pinned') return; // he moves it himself (player.js), or it cannot move
+    if (b.grip === 'dragged') {
+      const dx = b.pullTo - (b.x + b.w / 2);
+      const want = Math.abs(dx) > DRAG_STOP ? Math.sign(dx) : 0;
+      b.vx += Math.max(-DRAG_ACCEL, Math.min(DRAG_ACCEL, want * DRAG_SPEED - b.vx));
+      this.moveBeast(b);
+      if (b.onGround && Math.abs(b.vx) > 0.3 && this.tick % 5 === 0) this.spark(b.x + b.w / 2, b.y + b.h, '#ffd9a0', 1); // its feet scraping
+      return;
+    }
+
+    // Thrown. Until it hits something it hurts what it hits, and itself.
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const hard = Math.hypot(b.vx, b.vy) > DEBRIS_HURT_SPEED;
+    if (b.grip === 'flying' && hard) {
+      for (const t of this.targets()) {
+        if (t === b || t.grip === 'held' || !this.hits(t, b.x, b.y, b.w, b.h)) continue;
+        this.damageHunter(t, MAGNETIC[b.kind].hits, false);
+        this.damageHunter(b, THROWN_IMPACT, true);
+        b.vx *= -0.3;
+        b.vy = -2;
+        b.grip = 'spent';
+        break;
+      }
+    }
+    this.moveBeast(b);
+    if (b.grip === 'flying' && (b.blocked || b.onGround || b.vy === 0)) { // a wall, the floor or a roof
+      if (hard) {
+        this.damageHunter(b, THROWN_IMPACT, true);
+        this.spark(cx, cy, '#ffd9a0', 4);
+      }
+      b.grip = 'spent';
+    }
+    // It comes to on the ground, or in the air if it is something that flies.
+    if (b.grip === 'spent' && (b.onGround || b.kind === 'drone')) {
+      b.grip = null;
+      b.state = b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
+      b.timer = 0;
     }
   }
 
@@ -884,6 +1084,225 @@ export class World {
     if (want && b.onGround && b.blocked) b.vy = m.hop;
     this.moveBeast(b);
     if (b.onGround) b.stride += Math.abs(b.vx);
+  }
+
+  // Where a level has drones that keep coming (`level.stream`): one more
+  // every so often, from just off the left of the screen and just off the
+  // right in turn, already after the party.
+  streamDrones(player, view) {
+    const st = this.level.stream;
+    if (!st || !view || player.dead || player.x >= st.until || this.tick % st.every !== 0) return;
+    if (this.beasts.filter((b) => b.kind === 'drone').length >= st.max) return;
+    this.streamSide = !this.streamSide;
+    // Nothing comes from the left while the left of the screen is the start of the level.
+    const fromLeft = this.streamSide && view.x > 24;
+    const x = fromLeft ? view.x - 14 : Math.min(this.level.pixelWidth - 12, view.x + view.w + 6);
+    this.addBeast('drone', x, 36 + Math.random() * 50, 'stream');
+    const d = this.beasts[this.beasts.length - 1];
+    d.state = 'chase';
+    d.timer = Math.floor(Math.random() * DRONE_FIRE_EVERY * 0.6);
+  }
+
+  // ---- the Returners, and the spaceport's guns ----------------------------
+
+  // Work a burst-firing gun (see RETURNERS) whose muzzle is at `mx`, `my`.
+  // Returns true while it is showing that it is about to fire, or firing.
+  gun(b, g, player, mx, my) {
+    const tx = player.x + player.w / 2, ty = player.y + 14;
+    if (b.burstLeft > 0) {
+      if (--b.gunTimer <= 0) {
+        const angle = b.aimAngle + (Math.random() * 2 - 1) * g.spread;
+        this.addShot({
+          kind: 'bullet', hostile: true, damage: g.damage,
+          x: mx, y: my, vx: Math.cos(angle) * g.shotSpeed, vy: Math.sin(angle) * g.shotSpeed,
+          life: Math.ceil(g.range / g.shotSpeed) + 20, color: '#ffd070',
+        });
+        sfx.play('hunterShot');
+        b.burstLeft--;
+        b.gunTimer = b.burstLeft ? g.gap : Math.floor(g.every * (0.8 + Math.random() * 0.4));
+      }
+      return true;
+    }
+    if (b.telling) {
+      if (--b.gunTimer <= 0) {
+        // It fires at where its target is as the burst starts.
+        b.telling = false;
+        b.burstLeft = g.burst;
+        b.aimAngle = Math.atan2(ty - my, tx - mx);
+      }
+      return true;
+    }
+    if (b.gunTimer > 0) { b.gunTimer--; return false; }
+    if (player.dead || Math.hypot(tx - mx, ty - my) > g.range || !this.lineOfSight(mx, my, tx, ty)) return false;
+    b.telling = true;
+    b.gunTimer = g.tell;
+    sfx.play('rack');
+    return true;
+  }
+
+  updateSoldier(b, player) {
+    const m = RETURNERS.soldier, level = this.level;
+    const { dx, dy } = this.offset(b, player);
+    if (b.state === 'idle' && Math.abs(dx) < m.notice && Math.abs(dy) < 100 && !player.dead) this.rouse(b);
+
+    if (b.jet > 0) { this.updateJet(b, player); return; }
+    let want = 0;
+    if (b.state === 'chase') {
+      b.facing = Math.sign(dx) || b.facing;
+      const mx = b.facing > 0 ? b.x + b.w + 5 : b.x - 5, my = b.y + 11;
+      // The jet: when it is due, or when he has been getting nowhere.
+      if (b.jetWait > 0) b.jetWait--;
+      const stuck = b.blocked || !this.lineOfSight(mx, my, player.x + player.w / 2, player.y + 14);
+      b.stuck = stuck ? b.stuck + 1 : Math.max(0, b.stuck - 1);
+      if (!player.dead && b.onGround && !b.telling && !b.burstLeft && Math.abs(dx) < m.jetRange
+        && (b.jetWait === 0 || (b.stuck > m.jetStuck && b.jetWait < m.jetEvery / 2))
+        && this.beasts.filter((o) => o.jet > 0).length < JET_ALOFT) {
+        b.jet = m.jetTicks;
+        b.jetSide = Math.sign(dx) || b.facing; // over their head to the far side
+        b.jetFloor = b.y + b.h;
+        b.vy = -2.5;
+        sfx.play('jet');
+        this.updateJet(b, player);
+        return;
+      }
+      const busy = this.gun(b, m, player, mx, my);
+      // Not while the rifle is up: they stand to fire.
+      if (!busy) want = Math.abs(dx) > m.far ? Math.sign(dx) : Math.abs(dx) < m.near ? -Math.sign(dx) : 0;
+    }
+    // Nor out of the stretch a level keeps them to (`level.pen`), either way:
+    // backing off must not lead whoever is after them out of the fight.
+    const pen = level.pen;
+    if (pen && ((want < 0 && b.x <= pen.x0) || (want > 0 && b.x + b.w >= pen.x1))) want = 0;
+    // They will not walk off an edge, forwards or backwards.
+    if (want && b.onGround) {
+      const front = want > 0 ? b.x + b.w + 4 : b.x - 4;
+      const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
+      if (!level.solidAt(tx, ty) && !level.solidAt(tx, ty + 1)) want = 0;
+    }
+    b.vx += Math.max(-m.accel, Math.min(m.accel, want * m.speed - b.vx));
+    if (!want) b.vx *= 0.8;
+    if (want && b.onGround && b.blocked) b.vy = m.hop;
+    this.moveBeast(b);
+    if (b.onGround) b.stride += Math.abs(b.vx);
+  }
+
+  // A soldier on his jet (see RETURNERS). He flies as the drones do: no
+  // gravity, and round walls, not through them.
+  updateJet(b, player) {
+    const m = RETURNERS.soldier, level = this.level, pen = level.pen;
+    const aloft = m.jetTicks - b.jet;
+    const px = player.x + player.w / 2, py = player.y + 14;
+    const cx = b.x + b.w / 2;
+    let tx = px + b.jetSide * m.jetReach;
+    if (pen) tx = Math.max(pen.x0 + b.w, Math.min(pen.x1 - b.w, tx));
+    const ty = Math.max(8, Math.min(b.jetFloor, player.y + player.h) - m.jetHeight - b.h)
+      + Math.sin(this.tick / 9) * 3;
+    const dx = tx - cx, dy = ty - b.y, away = Math.hypot(dx, dy) || 1;
+    const speed = Math.min(m.jetSpeed, away / 8); // easing in, so he settles
+    b.vx += ((dx / away) * speed - b.vx) * 0.1;
+    b.vy += ((dy / away) * speed - b.vy) * 0.1;
+    b.facing = Math.sign(px - cx) || b.facing;
+    b.x += b.vx;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.x -= b.vx; b.vx *= -0.4; }
+    b.y += b.vy;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
+    b.onGround = false;
+    b.blocked = false;
+    // The flame under him.
+    for (let i = 0; i < 2; i++) {
+      this.sparks.push({
+        x: cx - b.facing * 3 + (Math.random() * 4 - 2), y: b.y + b.h - 2,
+        vx: -b.vx * 0.3 + (Math.random() - 0.5) * 0.6, vy: 1.6 + Math.random(),
+        life: 5 + Math.floor(Math.random() * 6), color: i ? '#ffb040' : '#e8fbff',
+      });
+    }
+    // Hosing them down: a stream, not bursts, for as long as he has a line.
+    b.hosing = aloft >= m.jetTell && !player.dead;
+    const mx = b.facing > 0 ? b.x + b.w + 5 : b.x - 5, my = b.y + 11;
+    if (b.hosing && aloft % m.hoseGap === 0 && this.lineOfSight(mx, my, px, py)) {
+      const angle = Math.atan2(py - my, px - mx) + (Math.random() * 2 - 1) * m.hoseSpread;
+      this.addShot({
+        kind: 'bullet', hostile: true, damage: m.damage,
+        x: mx, y: my, vx: Math.cos(angle) * m.shotSpeed, vy: Math.sin(angle) * m.shotSpeed,
+        life: Math.ceil(m.range / m.shotSpeed) + 20, color: '#ffd070',
+      });
+      sfx.play('hunterShot');
+    }
+    if (--b.jet <= 0 || player.dead) {
+      // Spent: he drops, and takes a moment before the rifle comes up again.
+      b.jet = 0;
+      b.hosing = false;
+      b.stuck = 0;
+      b.jetWait = Math.floor(m.jetEvery * (0.7 + Math.random() * 0.6));
+      b.telling = false;
+      b.burstLeft = 0;
+      b.gunTimer = Math.max(b.gunTimer, 50);
+    }
+  }
+
+  // A tower's gun. The muzzle is out past the edge of the platform it sits
+  // on, so the platform does not block its own line down; anyone at the
+  // foot of the tower is under the platform and out of its sight.
+  updateTurret(b, player) {
+    const { dx } = this.offset(b, player);
+    if (!b.telling && !b.burstLeft) b.facing = Math.sign(dx) || b.facing;
+    this.gun(b, RETURNERS.turret, player, b.facing > 0 ? b.x + b.w + 3 : b.x - 3, b.y + 5);
+  }
+
+  // The buggy sits where it stopped, nose toward the way the party came.
+  // The gun on its roof fires to either side.
+  updateBuggy(b, player) {
+    b.vx = 0;
+    this.moveBeast(b);
+    const g = RETURNERS.buggy;
+    this.gun(b, g, player, b.x + b.w / 2, b.y - 2);
+    if (!player.dead && --b.shellTimer <= 0) {
+      b.shellTimer = Math.floor(g.shellEvery * (0.8 + Math.random() * 0.4));
+      this.lobShell(b, g, player);
+    }
+  }
+
+  // The buggy lobs a shell at about where its target is heading (see
+  // RETURNERS). It lands on the first ground under that spot.
+  lobShell(b, g, player) {
+    const level = this.level;
+    const cx = b.x + b.w / 2;
+    let x = player.x + player.w / 2 + player.vx * g.shellLead + (Math.random() * 2 - 1) * g.shellScatter;
+    x = Math.max(8, Math.min(level.pixelWidth - 8, x));
+    const tx = Math.floor(x / TILE);
+    let ty = Math.max(0, Math.floor((player.y + player.h - 1) / TILE));
+    while (ty > 0 && level.solidAt(tx, ty)) ty--;
+    while (ty < level.height && !level.solidAt(tx, ty)) ty++;
+    this.shells.push({
+      x, y: ty * TILE, t: g.shellFlight, from: Math.sign(cx - x) || 1,
+      radius: g.shellRadius, damage: g.shellDamage, fall: g.shellFall, whistle: g.shellWhistle, boom: 0,
+    });
+    // Up it goes, out of the back of the buggy.
+    for (let i = 0; i < 10; i++) {
+      this.sparks.push({ x: cx + (Math.random() * 6 - 3), y: b.y - 2, vx: (Math.random() - 0.5) * 0.8, vy: -2 - Math.random() * 3, life: 8 + Math.floor(Math.random() * 8), color: i % 2 ? '#ffb040' : '#ffffff' });
+    }
+    sfx.play('lob');
+  }
+
+  // A shell on its way, then its blast. Only the party is hurt by it.
+  updateShell(s, player) {
+    if (s.boom > 0) { s.boom--; return; }
+    if (--s.t === s.whistle) sfx.play('whistle');
+    if (s.t > 0) return;
+    s.boom = SHELL_BOOM;
+    for (let i = 0; i < 6; i++) {
+      const ex = s.x + (Math.random() * 2 - 1) * s.radius * 0.7, ey = s.y - Math.random() * 10;
+      this.spark(ex, ey, '#ffffff', 4);
+      this.spark(ex, ey, '#ffb040', 9);
+      this.spark(ex, ey, '#c8302a', 5);
+    }
+    sfx.play('boom');
+    // Whoever has any part of them inside the blast.
+    const nx = Math.max(player.x, Math.min(player.x + player.w, s.x));
+    const ny = Math.max(player.y, Math.min(player.y + player.h, s.y));
+    if (!player.dead && Math.hypot(nx - s.x, ny - s.y) < s.radius) {
+      player.hurt(s.damage, Math.sign(player.x + player.w / 2 - s.x) || 1);
+    }
   }
 
   updateDrone(b, player) {
@@ -1260,18 +1679,25 @@ export class World {
       }
     }
 
+    this.drawShellMarks(ctx, camX);
+
     for (const b of this.beasts) {
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
-      const m = MACHINES[b.kind];
+      const m = MACHINES[b.kind] || RETURNERS[b.kind];
+      const firing = b.telling || b.burstLeft > 0; // a Returner's gun is up
       const sw = r || m ? (r || m).spriteW : drone ? DRONE_SPRITE_W : INSECT_SPRITE_W, sh = r || m ? (r || m).spriteH : drone ? DRONE_SPRITE_H : INSECT_SPRITE_H;
-      const x = Math.round(b.x - camX) - (sw - b.w) / 2, y = Math.round(b.y) - (sh - b.h);
+      // A gun in Jasper's grip shakes on its mounting.
+      const shake = b.grip === 'pinned' ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
+      const x = Math.round(b.x - camX) - (sw - b.w) / 2 + shake, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > ctx.canvas.width + 40) continue;
       const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 5) % 2)
+        : b.kind === 'soldier' ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
+        : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
@@ -1282,7 +1708,40 @@ export class World {
         ctx.fillRect(2, sh - b.h, sw - 4, b.h - 4);
       }
       ctx.restore();
-      if ((bear || b.kind === 'robot') && b.hp < b.maxHp) {
+      if (m && m.shield && (b.shieldDown === 0 || b.fieldFlash > 0)) {
+        // The force field: an unbroken shell of light round him while it is
+        // up, with a glint running round it. As it goes down it flares
+        // white, filled, and swells for a moment.
+        const flare = b.fieldFlash > 0 ? 1 + (FIELD_FLASH - b.fieldFlash) * 0.4 : 0;
+        const cx = Math.round(b.x - camX) + b.w / 2, cy = Math.round(b.y) + b.h / 2;
+        const rx = b.w / 2 + 4 + flare, ry = b.h / 2 + 3 + flare;
+        if (flare) {
+          ctx.fillStyle = `rgba(200, 245, 255, ${0.45 * b.fieldFlash / FIELD_FLASH})`;
+          for (let y = -Math.floor(ry); y <= ry; y++) {
+            const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))));
+            ctx.fillRect(Math.round(cx - half), Math.round(cy + y), half * 2, 1);
+          }
+        }
+        const glint = (this.tick / 40) * Math.PI * 2;
+        for (let i = 0; i < 96; i++) {
+          const a = (i / 96) * Math.PI * 2;
+          const near = Math.cos(a - glint) > 0.9;
+          ctx.fillStyle = flare ? '#ffffff' : near ? '#e8fbff' : 'rgba(122, 232, 255, 0.8)';
+          ctx.fillRect(Math.round(cx + Math.cos(a) * rx - 0.5), Math.round(cy + Math.sin(a) * ry - 0.5), 1, 1);
+        }
+      }
+      if (b.grip === 'held' || b.grip === 'dragged' || b.grip === 'pinned') {
+        // The same shimmer as round debris he is holding.
+        ctx.fillStyle = 'rgba(150, 170, 255, 0.85)';
+        const phase = Math.floor(this.tick / 4) % 4;
+        const bx = Math.round(b.x - camX), by = Math.round(b.y), w = b.w, h = b.h;
+        const ring = [[-2, 1], [w - 5, -2], [w + 1, 2], [w, h], [2, h + 1], [-1, h - 2]];
+        for (let i = 0; i < 3; i++) {
+          const [ox, oy] = ring[(phase + i * 2) % ring.length];
+          ctx.fillRect(bx + ox, by + oy, 1, 1);
+        }
+      }
+      if ((bear || b.kind === 'robot' || b.kind === 'buggy') && b.hp < b.maxHp) {
         const hx = Math.round(b.x - camX + (b.w - 26) / 2); // the bar is 18 wide, centred over it
         ctx.fillStyle = '#16121f';
         ctx.fillRect(hx + 4, Math.round(b.y) - 9, 18, 3);
@@ -1292,7 +1751,67 @@ export class World {
     }
   }
 
+  // Where a shell is going to come down: a patch of glowing ground as wide
+  // as the blast, with a ring round it that closes on the middle as the
+  // shell arrives, pulsing faster all the while.
+  drawShellMarks(ctx, camX) {
+    for (const s of this.shells) {
+      if (s.boom > 0) continue;
+      const x = Math.round(s.x - camX), y = Math.round(s.y);
+      if (x < -s.radius || x > ctx.canvas.width + s.radius) continue;
+      const total = RETURNERS.buggy.shellFlight;
+      const near = 1 - s.t / total; // 0 as it is fired, 1 as it lands
+      const pulse = 0.5 + 0.5 * Math.sin(near * near * 60);
+      const rx = s.radius, ry = 5;
+      ctx.fillStyle = `rgba(255, 215, 110, ${0.3 + 0.3 * near + 0.2 * pulse})`;
+      for (let dy = -ry; dy <= 1; dy++) {
+        const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry))));
+        ctx.fillRect(x - half, y + dy, half * 2, 1);
+      }
+      // The light it throws up off the ground.
+      ctx.fillStyle = `rgba(255, 215, 110, ${0.06 + 0.12 * pulse})`;
+      ctx.fillRect(x - rx + 4, y - ry - 8, rx * 2 - 8, 8);
+      ctx.fillRect(x - rx + 10, y - ry - 14, rx * 2 - 20, 6);
+      const ring = rx * (1 - 0.75 * near);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2 + this.tick / 20;
+        const sy = Math.sin(a) * ry * (ring / rx);
+        if (sy > 1) continue; // the near side is below the ground line
+        ctx.fillStyle = i % 2 ? '#ffffff' : '#ff5a3c';
+        ctx.fillRect(Math.round(x + Math.cos(a) * ring), Math.round(y + sy), 1, 1);
+      }
+      ctx.fillStyle = pulse > 0.5 ? '#ffffff' : '#ffd070';
+      ctx.fillRect(x - 2, y - 1, 5, 1);
+      ctx.fillRect(x, y - 3, 1, 3);
+    }
+  }
+
   drawShots(ctx, camX) {
+    for (const s of this.shells) {
+      const x = Math.round(s.x - camX), y = Math.round(s.y);
+      if (s.boom > 0) {
+        // The blast: a dome of fire that swells and thins.
+        const k = 1 - s.boom / SHELL_BOOM, r = s.radius * (0.5 + 0.5 * k);
+        ctx.fillStyle = k < 0.25 ? '#ffffff' : `rgba(255, ${Math.round(190 - 110 * k)}, 50, ${0.75 * (1 - k)})`;
+        for (let dy = -Math.floor(r * 0.8); dy <= 0; dy++) {
+          const half = Math.round(r * Math.sqrt(Math.max(0, 1 - (dy * dy) / (r * r * 0.64))));
+          ctx.fillRect(x - half, y + dy, half * 2, 1);
+        }
+      } else if (s.t <= s.fall) {
+        // Coming down out of the sky, from the buggy's side, trailing fire.
+        const k = s.t / s.fall;
+        const sx = Math.round(x + s.from * 36 * k), sy = Math.round(y - (y + 12) * k);
+        const ux = -s.from * 36 / s.fall, uy = (y + 12) / s.fall, len = Math.hypot(ux, uy);
+        for (let i = 6; i >= 1; i--) {
+          ctx.fillStyle = i > 3 ? 'rgba(200, 48, 42, 0.7)' : '#ffb040';
+          ctx.fillRect(Math.round(sx - (ux / len) * i * 3) - 1, Math.round(sy - (uy / len) * i * 3) - 1, 3, 3);
+        }
+        ctx.fillStyle = '#16121f';
+        ctx.fillRect(sx - 3, sy - 3, 6, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx - 2, sy - 2, 4, 4);
+      }
+    }
     for (const s of this.shots) {
       const x = Math.round(s.x - camX), y = Math.round(s.y);
       if (s.kind === 'arrow') {

@@ -21,7 +21,7 @@ import { PLACES } from './text.js';
 // (domes, scaffolds, scattered wrecks, the tracks beyond the parking tracks)
 // and where everything sits.
 //
-// The concourse is the only place on the map so far. It is Molunis's hub
+// The concourse is Molunis's hub
 // (as the Village is Throme's): its menu has the roster and the gate back
 // to Saigon. Inside it is the first area on Molunis, the hall that runs from
 // the gate to the Forge (level.js, buildConcourseHall).
@@ -39,6 +39,8 @@ export const M = {
   // to. The tile is TRACK + mask, where the mask adds up NORTH, EAST, SOUTH
   // and WEST below.
   TRACK: 27,
+  // The spaceport, and a ship that has landed. After the track's fifteen.
+  PAD: 43, GANTRY: 44, BEACON: 45, SHIP: 46,
 };
 const NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8;
 const TRACK_DIRS = [[0, -1, NORTH, SOUTH], [1, 0, EAST, WEST], [0, 1, SOUTH, NORTH], [-1, 0, WEST, EAST]]; // dx, dy, the side, the side opposite
@@ -48,6 +50,7 @@ const SOLID = new Set([
   M.DOME_TL, M.DOME_TR, M.DOME_BL, M.DOME_BR, M.DOME_SMALL, M.SCAFFOLD,
   M.WRECK_A, M.WRECK_B, M.HAULER_DEAD, M.ROOF_N, M.ROOF, M.ROOF_S, M.PILLBOX, M.WINDOW,
   M.BOX, M.HUT, M.ROCK, M.FIRE_A, M.FIRE_B, M.STORM_A, M.STORM_B,
+  M.GANTRY, M.SHIP,
 ]);
 
 const W = 40, H = 40;
@@ -59,6 +62,20 @@ const DOOR = { x: 8, y: 19 };
 
 const LAB_DOOR = { x: 33, y: 6 }; // under the dome at [33, 4]
 
+// The spaceport, in the south-east corner: its pad as [x, y, w, h], the gun
+// towers at the pad's corners, and the way in, at the foot of the beacon.
+// Invented (Doug's brief).
+const PAD = [29, 35, 9, 3];
+const GANTRIES = [[29, 35], [37, 35], [29, 37], [37, 37]];
+const SPACEPORT = { x: 33, y: 36 };
+
+// When the beacon is lit, ships come down at these places, one after
+// another, and a raiding party's buggy drives out of each and makes for the
+// concourse door (overworld.js, startRaid). Each is moved to the nearest
+// open tile, in case a rock is there. Spread round the map, so that they
+// come at the concourse from every side. Invented.
+const RAID_SITES = [{ x: 26, y: 26 }, { x: 16, y: 36 }, { x: 19, y: 4 }, { x: 37, y: 16 }];
+
 const CITIES = [
   // The hub of Molunis: the gate home is taken from its menu.
   { area: 'concourse', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, hub: true, gate: true, alwaysShown: true },
@@ -69,6 +86,8 @@ const CITIES = [
   // The laboratory: the airlock of the dome in the north-east. Optional;
   // Burke is inside (level.js, buildBurkeLab). Invented.
   { area: 'lab', name: PLACES.lab, x: LAB_DOOR.x, y: LAB_DOOR.y, alwaysShown: true },
+  // The spaceport: on the map once the party has reached the Forge.
+  { area: 'spaceport', name: PLACES.spaceport, x: SPACEPORT.x, y: SPACEPORT.y },
 ];
 
 // The parking tracks south of the concourse, as x positions; the haulers
@@ -180,6 +199,12 @@ function buildMolunis(map) {
   for (const [i, [x, y]] of LOT_WRECKS.entries()) map.set(x, y, i % 2 ? M.WRECK_B : M.WRECK_A);
   keep(lx, ly, lw, lh);
 
+  // The spaceport's pad and its towers.
+  const [px, py, pw, ph] = PAD;
+  for (let y = py; y < py + ph; y++) for (let x = px; x < px + pw; x++) map.set(x, y, M.PAD);
+  for (const [x, y] of GANTRIES) map.set(x, y, M.GANTRY);
+  keep(px, py, pw, ph);
+
   // The rails, the box at their base, the building to the east.
   for (let x = BOX.x + 1; x < W; x++) { map.set(x, RAIL_ROW, M.RAIL); reserved.add(key(x, RAIL_ROW)); }
   map.set(BOX.x, BOX.y, M.BOX);
@@ -203,12 +228,13 @@ function buildMolunis(map) {
   keep(START.x, START.y);
   keep(DOOR.x, DOOR.y);
   keep(LAB_DOOR.x, LAB_DOOR.y);
+  for (const site of RAID_SITES) keep(site.x, site.y);
 
   // Track out to everything, nearest first, so that the far stretches branch
   // off the near ones. Each is [x, y, w, h] of what it runs to.
   const ends = [
     ...DOMES.map(([x, y]) => [x, y, 2, 2]), ...SMALL_DOMES.map(([x, y]) => [x, y, 1, 1]),
-    ...SCAFFOLDS, [HUT.x, HUT.y, 1, 1],
+    ...SCAFFOLDS, [HUT.x, HUT.y, 1, 1], PAD,
   ];
   const far = ([x, y]) => Math.abs(x - START.x) + Math.abs(y - crossY);
   ends.sort((a, b) => far(a) - far(b));
@@ -248,7 +274,7 @@ function layTrack(map, links, [ex, ey, ew, eh]) {
   const key = (x, y) => y * W + x;
   const blocked = (x, y) => {
     const id = map.get(x, y);
-    return id === 0 || SOLID.has(id) || id === M.LOT || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y);
+    return id === 0 || SOLID.has(id) || id === M.LOT || id === M.PAD || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y);
   };
   // The side of the structure a tile is against, or 0.
   const against = (x, y) => {
@@ -312,7 +338,10 @@ export const MOLUNIS = {
   solid: SOLID,
   ground: M.SAND,
   build: buildMolunis,
-  tileFor: () => M.DOOR,
+  tileFor: (city) => city.area === 'spaceport' ? M.BEACON : M.DOOR,
+  // What comes when the beacon is lit: where the ships land, the tile a
+  // landed ship is, and where their buggies are going.
+  raid: { sites: RAID_SITES, shipTile: M.SHIP, target: DOOR },
   // The fire on the horizon flickers, and the storm churns.
   animate(map, tx, ty, id) {
     if (id === M.FIRE_A) return Math.floor(map.tick / 8 + tx * 3) % 2 ? M.FIRE_B : M.FIRE_A;

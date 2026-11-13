@@ -887,6 +887,94 @@ WOMAN_PAL = {
 WOMAN = Character(WOMAN_PAL, THOMAS_HEAD, THOMAS_TORSO)
 
 
+# The man in red. Not playable: he stands at the spaceport's beacon. The
+# red robes are from the session log; the hood and the rest are invented.
+RED_PAL = {
+    "K": rgb("16121f"),
+    "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),
+    "F": rgb("2a1418"),  # his face, in the hood's shadow
+    "E": rgb("ffd27a"),
+    "Y": rgb("c8a040"),  # sash
+    "S": rgb("d8b090"),
+    "t": rgb("8e1a1a"),
+    "P": rgb("a01e1c"), "p": rgb("6e1216"),
+    "O": rgb("3a1a1a"), "o": rgb("2a1214"),
+}
+
+RED_HEAD = [
+    ".....KKKKKK.....",
+    "....KRRrRRRK....",
+    "...KRRrRRRRRK...",
+    "...KRRRRRRRRK...",
+    "...KRRRFFFFFK...",
+    "...KRRFFEFEFK...",
+    "...KRRFFFFFFK...",
+    "...KRRRFFFFK....",
+    "....KdRRRRK.....",
+    ".....KKddKK.....",
+]
+
+RED_TORSO = [
+    "..KKRRRRRRRKK...",
+    ".KRRrRRRRRRRRK..",
+    ".KRRRRRdRRRRRK..",
+    ".KdRRRRdRRRRdK..",
+    "..KRRRRdRRRRK...",
+    "..KdRRRdRRRdK...",
+    "..KYYYYYYYYYK...",
+    "..KRRdRRRdRRK...",
+    "..KRRdRRRdRRK...",
+    "..KKRRRRRRRKK...",
+]
+
+RED_MAN = Character(RED_PAL, RED_HEAD, RED_TORSO)
+
+
+# A Returner soldier: black armour, a sealed helmet, a rifle (the notes on
+# the Returners have black-armoured marines). Built like the playable
+# characters so that it walks and levels its rifle the same way; the game
+# uses frames 0-4 and their attack-arm twins, 6-10.
+SOLDIER_PAL = {
+    "K": rgb("16121f"),
+    "A": rgb("3c4150"), "a": rgb("626a80"), "d": rgb("25272f"),
+    "V": rgb("a0ecff"),  # visor
+    "B": rgb("8a2a2a"),  # their red, at the belt
+    "S": rgb("2a2c36"),
+    "t": rgb("343846"),
+    "P": rgb("343846"), "p": rgb("25272f"),
+    "O": rgb("1c1d24"), "o": rgb("121318"),
+    "G": rgb("8a8f9c"), "g": rgb("4a4d58"),  # rifle
+}
+
+SOLDIER_HEAD = [
+    ".....KKKKKK.....",
+    "....KAAaAAAK....",
+    "...KAAaAAAAAK...",
+    "...KAAAAAAAAK...",
+    "...KAAKKKKKKK...",
+    "...KAAKVVVVVK...",
+    "...KAAKKKKKKK...",
+    "...KAAAAAAAAK...",
+    "....KdAAAAAK....",
+    ".....KKddKK.....",
+]
+
+SOLDIER_TORSO = [
+    "..KKAAAAAAAKK...",
+    ".KAAaAAAAAAAAK..",
+    ".KAAAAAAAAAAAK..",
+    ".KdAAAAaAAAAdK..",
+    "..KAAAAaAAAAK...",
+    "..KdAAAAAAAdK...",
+    "..KBBBBBBBBBK...",
+    "..KAAdAAAdAAK...",
+    "..KAAdAAAdAAK...",
+    "..KKAAAAAAAKK...",
+]
+
+SOLDIER = Character(SOLDIER_PAL, SOLDIER_HEAD, SOLDIER_TORSO, attack_arm=ARM_RIFLE)
+
+
 # The piece of scrap metal Jasper rides. 20x5.
 SCRAP_PAL = {
     "K": rgb("16121f"),
@@ -909,62 +997,104 @@ def scrap_sprite():
     return from_grid(SCRAP, SCRAP_PAL, 20)
 
 
-# Loose debris Jasper can pick up and throw. Three 8x8 pieces in a row.
+# Loose debris Jasper can pick up and throw: scrap metal. Six 8x8 pieces in
+# a row. level.js deals them out by index, so the count is shared with it
+# (DEBRIS_VARIANTS).
+DEBRIS_PAL = {
+    **SCRAP_PAL,
+    "r": rgb("6e3a22"),   # deep rust
+    "G": rgb("5a7a96"),   # what is left of a car's window
+    "g": rgb("33485e"),
+    "P": rgb("7c8468"),   # paint, faded
+    "p": rgb("565e4a"),
+}
+
 DEBRIS = [
-    [   # torn plate
-        "..KKKK..",
-        ".KLMMMK.",
-        "KLMMRMMK",
-        "KMMMMmMK",
-        "KMRMMmmK",
-        ".KMmmmK.",
-        "..KmmK..",
+    [   # a bent length of rebar
+        "KKK.....",
+        "KLK.....",
+        "KRK.....",
+        "KMK.....",
+        "KRK.....",
+        "KMKKKKKK",
+        "KmRMRMLK",
+        "KKKKKKKK",
+    ],
+    [   # scaffold tube, with its coupler and the stub of an upright
         "...KK...",
+        "..KLMK..",
+        "..KMmK..",
+        "KKKRRKKK",
+        "KLLRrLMK",
+        "KmmRrmmK",
+        "KKKRrKKK",
+        "..KKKK..",
     ],
-    [   # length of pipe
-        "........",
-        ".KKKKKK.",
-        "KLLLLLMK",
-        "KMRMMMmK",
-        "KmmmmmmK",
-        ".KKKKKK.",
-        "........",
-        "........",
+    [   # a gear
+        ".K.KK.K.",
+        "KMKLMKMK",
+        ".KLMMMK.",
+        "KLMKKMMK",
+        "KMMKKMmK",
+        ".KMRmmK.",
+        "KmKmmKmK",
+        ".K.KK.K.",
     ],
-    [   # chunk of machinery
-        ".KKK....",
-        "KLMMKKK.",
-        "KMMMMLMK",
-        "KMRMMMMK",
-        ".KMMmMRK",
-        ".KmmmmmK",
-        "..KKKKK.",
+    [   # an offcut of I-beam
+        "KKKKKKKK",
+        "KLLLLMMK",
+        "KKKMmKKK",
+        "..KMmK..",
+        "..KRmK..",
+        "KKKMmKKK",
+        "KMMRmmmK",
+        "KKKKKKKK",
+    ],
+    [   # torn plate, riveted
+        "K..KK...",
+        "KKKLMKK.",
+        "KLMMMMMK",
+        "KMKMMRmK",
+        "KMMMRrmK",
+        ".KMmmKmK",
+        ".KmKKmK.",
+        "..K..K..",
+    ],
+    [   # a pipe elbow
         "........",
+        "KKKKKK..",
+        "KLLLMMK.",
+        "KMRmmmMK",
+        "KKKKKmMK",
+        "....KRmK",
+        "....KMmK",
+        "....KKKK",
     ],
 ]
 
 
-# A sheet-metal barricade. Protomac hunters lie behind these. 14x14.
+# What Protomac hunters lie behind: the door off a car, stood on its edge.
+# The glass is mostly gone from the window. 14x14.
 COVER = [
-    "....KKKKKK....",
-    "...KLLMMMMK...",
-    "..KLMMMMRMMK..",
-    "..KMMMMMMMmK..",
-    ".KLMMRMMMMmK..",
-    ".KMMMMMMMMmK..",
-    ".KMMMMMMRMmmK.",
-    ".KMMmMMMMMmmK.",
-    "KLMMMMMMMMMmK.",
-    "KMMRMMMMmMMmmK",
-    "KMMMMMMMMMMmmK",
-    "KMmMMMRMMMmmmK",
-    "KmmmmmmmmmmmmK",
+    "..KKKKKKKKK...",
+    ".KLLMMMMMMmK..",
+    ".KMKKKKKKKMK..",
+    ".KMKGGGgKKMmK.",
+    ".KMKGgKK.KMmK.",
+    ".KMKgK...KMmK.",
+    "KKMKKKKKKKMmKK",
+    "KLLPPPPPPPPPmK",
+    "KPPPPPPPPKKPpK",
+    "KPRPPPPPPPPPpK",
+    "KPPPPPRrPPPppK",
+    "KPPRPPPPPPrppK",
+    "KppppprpppppmK",
     "KKKKKKKKKKKKKK",
 ]
 
 
 def cover_sprite():
-    return from_grid(COVER, SCRAP_PAL, 14)
+    return from_grid(COVER, DEBRIS_PAL, 14)
 
 
 # Protomac hunter, prone behind a rifle, facing right. 26x10. Camouflaged
@@ -1119,6 +1249,70 @@ def drone_sheet():
     return sheet
 
 
+def turret_frame(lit):
+    """A gun emplacement, 16x12, facing right: a housing, a sensor head and
+    a barrel angled down at whoever is below. `lit` is the moment before and
+    while it fires. Invented for the game."""
+    img = Image(16, 12)
+    img.rect(3, 6, 9, 5, rgb("4a4e5c"))
+    img.rect(3, 6, 9, 1, rgb("7a8092"))
+    img.rect(4, 10, 7, 1, rgb("2a2c36"))
+    img.rect(5, 2, 5, 4, rgb("3c4150"))
+    img.rect(5, 2, 5, 1, rgb("626a80"))
+    for i in range(5):
+        img.rect(9 + i, 5 + i // 2, 2, 2, rgb("2a2c36"))     # the barrel
+    img.set(7, 4, rgb("ffe27a") if lit else rgb("ff5a3c"))    # its eye
+    img = outlined(img, rgb("16121f"))
+    if lit:
+        img.rect(14, 8, 2, 2, rgb("ffe27a"))
+    return img
+
+
+def turret_sheet():
+    sheet = Image(32, 12)
+    sheet.blit(turret_frame(False), 0, 0)
+    sheet.blit(turret_frame(True), 16, 0)
+    return sheet
+
+
+def buggy_frame(lit):
+    """A raiding party's buggy from the side, 64x32, facing right: a long
+    low black hull on three big wheels with a cab at the front and a gun on
+    the roof. `lit` is the gun about to fire. Invented for the game."""
+    img = Image(64, 32)
+    hull, light, shade = rgb("3c4150"), rgb("626a80"), rgb("25272f")
+    img.rect(4, 14, 54, 11, hull)
+    img.rect(4, 14, 54, 1, light)
+    img.rect(4, 23, 54, 2, shade)
+    img.rect(58, 17, 4, 6, shade)                             # the ram
+    img.rect(7, 18, 44, 2, rgb("c8302a"))                     # their red
+    for x in (22, 38):
+        img.rect(x, 15, 1, 8, shade)                          # plate seams
+    img.rect(40, 6, 15, 8, hull)                              # the cab
+    img.rect(40, 6, 15, 1, light)
+    img.rect(44, 8, 9, 4, rgb("5a8ea0"))
+    img.rect(44, 8, 9, 1, rgb("a0ecff"))
+    img.rect(15, 7, 11, 7, rgb("4a4e5c"))                     # the gun's housing
+    img.rect(15, 7, 11, 1, rgb("7a8092"))
+    img.rect(26, 9, 12, 3, rgb("2a2c36"))                     # and its barrel
+    img.rect(19, 10, 2, 2, rgb("ffe27a") if lit else rgb("ff5a3c"))
+    img.rect(6, 10, 1, 4, rgb("7a8092"))                      # an aerial
+    for cx in (13.5, 31.5, 49.5):
+        ellipse(img, cx, 26, 5.2, 5.2, rgb("1c1d24"))
+        ellipse(img, cx, 26, 2, 2, rgb("6a707a"))
+    img = outlined(img, rgb("16121f"))
+    if lit:
+        img.rect(38, 9, 2, 3, rgb("ffe27a"))
+    return img
+
+
+def buggy_sheet():
+    sheet = Image(128, 32)
+    sheet.blit(buggy_frame(False), 0, 0)
+    sheet.blit(buggy_frame(True), 64, 0)
+    return sheet
+
+
 def rat_frame(legs):
     """A giant rat, facing right. 16x10. Lean and low, with a bare tail, red
     eyes and yellow teeth. Invented for the game. `legs` is the x of each leg."""
@@ -1155,7 +1349,7 @@ def rat_sheet():
 def debris_sheet():
     sheet = Image(8 * len(DEBRIS), 8)
     for i, grid in enumerate(DEBRIS):
-        sheet.blit(from_grid(grid, SCRAP_PAL, 8), i * 8, 0)
+        sheet.blit(from_grid(grid, DEBRIS_PAL, 8), i * 8, 0)
     return sheet
 
 
@@ -2282,6 +2476,120 @@ TILES += [tile_fac_wall, tile_fac_floor, tile_fac_base, tile_fac_ceiling, tile_f
           tile_cable_hang, tile_cable_floor, tile_pod_top, tile_pod_bottom, tile_terminal]
 
 
+# The spaceport on Molunis: a landing pad at the end of a field of
+# scaffolding and gun towers. Invented for the game (Doug's brief). All
+# metal, like everything else out there.
+
+SCAF_POLE, SCAF_POLE_DARK = rgb("7a4a34"), rgb("5a3a26")
+SCAF_PLANK, SCAF_PLANK_LIT, SCAF_PLANK_DARK = rgb("8a8c92"), rgb("b4b6bc"), rgb("54565e")
+TOWER_STEEL, TOWER_STEEL_LIT, TOWER_STEEL_DARK = rgb("4a4e5c"), rgb("7a8092"), rgb("2a2c36")
+
+
+def scaffold_frame(t):
+    """Two rusted poles and the bracing between them, from row 4 down."""
+    t.rect(1, 4, 2, 12, SCAF_POLE)
+    t.rect(13, 4, 2, 12, SCAF_POLE)
+    t.rect(1, 4, 1, 12, rgb("9a6a4a"))
+    for i in range(10):
+        t.set(3 + i, 5 + i, SCAF_POLE_DARK)
+        t.set(12 - i, 5 + i, SCAF_POLE_DARK)
+
+
+def tile_scaffold_deck(rng):
+    """Scaffolding with steel decking on top. Solid: it is stood on, climbed
+    over, and hidden under."""
+    t = Image(16, 16)
+    scaffold_frame(t)
+    t.rect(0, 0, 16, 4, SCAF_PLANK)
+    t.rect(0, 0, 16, 1, SCAF_PLANK_LIT)
+    t.rect(0, 3, 16, 1, SCAF_PLANK_DARK)
+    for x in (0, 8):
+        t.rect(x, 1, 1, 2, SCAF_PLANK_DARK)                   # where two decks meet
+    return t
+
+
+def tile_scaffold_pole(rng):
+    """The frame under a deck, down to the sand. Not solid."""
+    t = Image(16, 16)
+    scaffold_frame(t)
+    t.rect(1, 0, 2, 4, SCAF_POLE)
+    t.rect(13, 0, 2, 4, SCAF_POLE)
+    t.rect(1, 0, 1, 4, rgb("9a6a4a"))
+    t.rect(3, 2, 10, 1, SCAF_POLE_DARK)                       # a tie
+    return t
+
+
+def tile_tower(rng):
+    """The trunk of a gun tower: heavier steel than the scaffolding."""
+    t = Image(16, 16)
+    for x in (2, 11):
+        t.rect(x, 0, 3, 16, TOWER_STEEL)
+        t.rect(x, 0, 1, 16, TOWER_STEEL_LIT)
+        t.rect(x + 2, 0, 1, 16, TOWER_STEEL_DARK)
+    for i in range(6):
+        t.rect(5 + i, 2 + i * 2, 1, 2, TOWER_STEEL_DARK)
+        t.rect(10 - i, 2 + i * 2, 1, 2, TOWER_STEEL_DARK)
+    t.rect(2, 0, 12, 2, TOWER_STEEL)
+    t.rect(2, 0, 12, 1, TOWER_STEEL_LIT)
+    return t
+
+
+def tile_tower_top(rng):
+    """The platform a tower's gun sits on: armour plate with a warning stripe. Solid."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 9, TOWER_STEEL)
+    t.rect(0, 0, 16, 1, TOWER_STEEL_LIT)
+    t.rect(0, 8, 16, 1, TOWER_STEEL_DARK)
+    for x in range(16):
+        t.rect(x, 3, 1, 3, rgb("d8a020") if (x // 3) % 2 == 0 else rgb("16121f"))
+    t.rect(2, 9, 3, 7, TOWER_STEEL)                           # down into the trunk
+    t.rect(11, 9, 3, 7, TOWER_STEEL)
+    t.rect(2, 9, 1, 7, TOWER_STEEL_LIT)
+    t.rect(11, 9, 1, 7, TOWER_STEEL_LIT)
+    t.rect(5, 9, 6, 2, TOWER_STEEL_DARK)
+    return t
+
+
+def tile_pad(rng):
+    """The landing pad: plates under a skin of red dust. Solid ground."""
+    t = Image(16, 16, rgb("5c5650"))
+    t.rect(0, 0, 16, 2, rgb("7c746a"))
+    t.rect(0, 2, 16, 1, rgb("3c3834"))
+    t.rect(7, 3, 1, 13, rgb("46423c"))                        # a seam
+    for _ in range(14):
+        t.set(rng.randrange(16), 3 + rng.randrange(13), rgb("7a3a2a"))
+    t.rect(1, 0, 5, 1, rgb("d8a020"))                         # a marking, mostly worn off
+    return t
+
+
+def tile_beacon_mast(rng):
+    """The beacon's mast."""
+    t = Image(16, 16)
+    t.rect(7, 0, 2, 16, TOWER_STEEL)
+    t.rect(7, 0, 1, 16, TOWER_STEEL_LIT)
+    t.rect(4, 5, 8, 1, TOWER_STEEL_DARK)
+    t.rect(5, 12, 6, 1, TOWER_STEEL_DARK)
+    return t
+
+
+def tile_beacon_lamp(rng):
+    """The top of the mast: a dish, and the lamp over it."""
+    t = Image(16, 16)
+    t.rect(7, 9, 2, 7, TOWER_STEEL)
+    t.rect(7, 9, 1, 7, TOWER_STEEL_LIT)
+    t.rect(2, 8, 12, 2, TOWER_STEEL)
+    t.rect(1, 6, 2, 3, TOWER_STEEL_LIT)
+    t.rect(13, 6, 2, 3, TOWER_STEEL_LIT)
+    t.rect(5, 2, 6, 6, rgb("16121f"))
+    t.rect(6, 3, 4, 4, rgb("ff9a2a"))
+    t.rect(7, 3, 2, 2, rgb("ffe27a"))
+    return t
+
+
+TILES += [tile_scaffold_deck, tile_scaffold_pole, tile_tower, tile_tower_top,
+          tile_pad, tile_beacon_mast, tile_beacon_lamp]
+
+
 def tile_sheet():
     rng = random.Random(2346)  # fixed seed so regenerated art is stable
     sheet = Image(16 * len(TILES), 16)
@@ -2817,6 +3125,106 @@ MO_TILES = [mo_sand, mo_sand_b, mo_dust, mo_rail, mo_lot,
 MO_TILES += [mo_track_piece(mask) for mask in range(1, 16)]
 
 
+# The spaceport, in the south-east corner, and what lands when its beacon is
+# lit. These come after the track so that the track's ids do not move.
+
+def mo_pad(rng):
+    """The landing pad from above."""
+    t = Image(16, 16, rgb("5c5650"))
+    t.rect(0, 0, 16, 1, rgb("7c746a"))
+    t.rect(0, 0, 1, 16, rgb("7c746a"))
+    for _ in range(16):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("7a3a2a"))
+    for x in (2, 7, 12):
+        t.rect(x, 7, 3, 1, rgb("d8a020"))                     # a dashed line
+    return t
+
+
+def mo_gantry(rng):
+    """A gun tower at the pad's edge, from above. Solid."""
+    t = mo_pad(rng)
+    t.rect(2, 2, 12, 12, rgb("16121f"))
+    t.rect(3, 3, 10, 10, rgb("4a4e5c"))
+    t.rect(3, 3, 10, 1, rgb("7a8092"))
+    for i in range(10):
+        t.set(3 + i, 3 + i, rgb("2a2c36"))
+        t.set(12 - i, 3 + i, rgb("2a2c36"))
+    t.rect(6, 6, 4, 4, rgb("16121f"))
+    t.rect(7, 7, 2, 2, rgb("ff5a3c"))
+    return t
+
+
+def mo_beacon(rng):
+    """The way into the spaceport: the foot of the beacon's mast."""
+    t = mo_pad(rng)
+    t.rect(4, 4, 8, 8, rgb("16121f"))
+    t.rect(5, 5, 6, 6, rgb("4a4e5c"))
+    t.rect(6, 6, 4, 4, rgb("ff9a2a"))
+    t.rect(7, 7, 2, 2, rgb("ffe27a"))
+    return t
+
+
+def ship_sprite():
+    """A Returner ship from above, nose up: a black wedge with two engines.
+    16x16. The game drops it onto the map when the beacon is lit; the black
+    is from the notes on the Returners, the shape is invented."""
+    img = Image(16, 16)
+    for y in range(1, 14):
+        half = 1 + (y * 5) // 13
+        img.rect(8 - half, y, half * 2, 1, rgb("2e323e"))
+    img.rect(7, 2, 1, 10, rgb("565c70"))                      # the spine
+    img.rect(7, 5, 2, 3, rgb("a0ecff"))                       # canopy
+    img.rect(3, 10, 2, 3, rgb("8a2a2a"))                      # their red, on the wings
+    img.rect(11, 10, 2, 3, rgb("8a2a2a"))
+    img.rect(4, 13, 2, 1, rgb("ffb040"))                      # engines
+    img.rect(10, 13, 2, 1, rgb("ffb040"))
+    return outlined(img, rgb("16121f"))
+
+
+def mo_ship(rng):
+    """A ship that has landed: scorched sand under it. Solid."""
+    t = mo_sand(rng)
+    for _ in range(40):
+        x, y = rng.randrange(16), rng.randrange(16)
+        if (x - 7.5) ** 2 + (y - 7.5) ** 2 < 60:
+            t.set(x, y, rgb("2a1610"))
+    t.blit(ship_sprite(), 0, 0)
+    return t
+
+
+MO_TILES += [mo_pad, mo_gantry, mo_beacon, mo_ship]
+
+
+# A raiding party's buggy from above, nose up, for the Molunis map. 16x16.
+BUGGY_MAP_PAL = {
+    "K": rgb("16121f"),
+    "A": rgb("3c4150"),
+    "V": rgb("a0ecff"),
+    "W": rgb("1c1d24"),
+    "R": rgb("c8302a"),
+    "G": rgb("8a8f9c"),
+}
+
+BUGGY_MAP = [
+    "................",
+    "......KKKK......",
+    ".....KAAAAK.....",
+    "...KKKAVVAKKK...",
+    "...KWKAAAAKWK...",
+    "...KKKAAAAKKK...",
+    ".....KARRAK.....",
+    ".....KAAAAK.....",
+    ".....KAGGAK.....",
+    "...KKKAGGAKKK...",
+    "...KWKAAAAKWK...",
+    "...KKKAAAAKKK...",
+    ".....KAAAAK.....",
+    "......KKKK......",
+    "................",
+    "................",
+]
+
+
 def molunis_sheet():
     rng = random.Random(4207)
     sheet = Image(16 * len(MO_TILES), 16)
@@ -2928,6 +3336,12 @@ def main():
     insect_sheet().save(os.path.join(ROOT, "assets", "insect.png"))
     drone_sheet().save(os.path.join(ROOT, "assets", "drone.png"))
     drone_patrol_sprite().save(os.path.join(ROOT, "assets", "drone_patrol.png"))
+    RED_MAN.sheet().save(os.path.join(ROOT, "assets", "redman.png"))
+    SOLDIER.sheet().save(os.path.join(ROOT, "assets", "soldier.png"))
+    turret_sheet().save(os.path.join(ROOT, "assets", "turret.png"))
+    buggy_sheet().save(os.path.join(ROOT, "assets", "buggy.png"))
+    from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16).save(os.path.join(ROOT, "assets", "buggy_map.png"))
+    ship_sprite().save(os.path.join(ROOT, "assets", "ship.png"))
     rat = rat_sheet()
     rat.save(os.path.join(ROOT, "assets", "rat.png"))
     sheets = {

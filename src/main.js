@@ -1,14 +1,15 @@
-import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, makeRng } from './level.js';
+import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, makeRng } from './level.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
 import { World, drawCrystal } from './world.js';
-import { Overworld, THROME } from './overworld.js';
+import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
 import { Music } from './music.js';
 import { sfx } from './sfx.js';
 import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
+import { DevTools } from './devtools.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { HELP, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, GATE, PLACES } from './text.js';
 
@@ -51,6 +52,7 @@ const KEYS = {
   Enter: 'menu', Tab: 'menu',
   Escape: 'cancel',
   KeyH: 'help',
+  KeyP: 'squad',
 };
 // Held state per action, plus `pressed`: actions that went down since the
 // last update tick. `jumpPressed` is the same idea for jumping (jump or up).
@@ -734,7 +736,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -757,10 +759,16 @@ async function start() {
     loadImage('assets/toaster.png'),
     loadImage('assets/roller.png'),
     loadImage('assets/robot.png'),
+    loadImage('assets/soldier.png'),
+    loadImage('assets/turret.png'),
+    loadImage('assets/buggy.png'),
+    loadImage('assets/buggy_map.png'),
+    loadImage('assets/ship.png'),
+    loadImage('assets/redman.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
-  const portraits = { ryman, woman }; // sheets of people who are not playable, by story speaker
+  const portraits = { ryman, woman, red: redman }; // sheets of people who are not playable, by story speaker or by who they are in a level
 
   // The game is in one of seven modes:
   //   title      continue or new game; only shown when there is a saved game
@@ -776,7 +784,7 @@ async function start() {
   // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
   // `map` is whichever the party is on.
   const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike });
-  const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol });
+  const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
   molunis.gateOpen = true; // from that side the gate always leads home
   let map = overworld;
   const GATE_BEAT = BEATS.findIndex((b) => b.opensGate);
@@ -796,7 +804,11 @@ async function start() {
   const player = new Player(party[0], sprites, scrap, { x: 0, y: 0 });
   const menu = new SwapMenu(() => party);
   const living = () => [...recruited].filter((c) => !fallen.has(c));
-  const benched = () => living().filter((c) => !party.includes(c));
+  // During a raid on Molunis a second party can be out as well, in a second
+  // hauler (see "the second party"). This is whichever of the two the
+  // player is not with: { party, character, tile, dir }.
+  let otherSquad = null;
+  const benched = () => living().filter((c) => !party.includes(c) && !(otherSquad && otherSquad.party.includes(c)));
 
   // Someone joins: into the party if there is room, otherwise to wait at the
   // Village. Returns true if they went into the party.
@@ -931,6 +943,11 @@ async function start() {
       if (saved.cleared) overworld.markCleared(c);
       if (saved.revealed) overworld.reveal(saved.area);
     }
+    // Which of Molunis's places are on its map is not saved: the story says.
+    for (const [i, beat] of BEATS.entries()) {
+      if (i > data.beat || (i === data.beat && !data.pagesRead)) break;
+      for (const area of beat.reveals) if (molunis.cityFor(area)) molunis.reveal(area);
+    }
     for (const area of data.molunisCleared || []) { // absent in saves from before Molunis had places
       const c = molunis.cityFor(area);
       if (c) molunis.markCleared(c);
@@ -990,13 +1007,17 @@ async function start() {
   // Start a beat of the story: show its pages, then put its places on the
   // map, move the Village if the beat says so, and hand over to the player
   // in `back` (the map, or the Village if that is where the beat began).
+  // A place is on one map or the other.
+  const mapOf = (area) => (overworld.cityFor(area) ? overworld : molunis.cityFor(area) ? molunis : null);
+  const reveal = (area) => mapOf(area).reveal(area);
+
   function beginBeat(beat, back = 'overworld') {
     pagesRead = false;
     showPages(beat, beat.pages, () => {
-      const fresh = beat.reveals.map((area) => overworld.reveal(area));
+      const fresh = beat.reveals.map(reveal);
       for (const id of beat.recruits || []) recruit(byId(id));
       if (beat.village) overworld.moveCity('village', ...beat.village);
-      const goal = beat.at && overworld.cityFor(beat.at);
+      const goal = beat.at && mapOf(beat.at) && mapOf(beat.at).cityFor(beat.at);
       pagesRead = true;
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
@@ -1026,6 +1047,8 @@ async function start() {
   // On Molunis with the Forge still to reach: the party is kept in the
   // concourse, however it got there (driven out of the hall, a saved game).
   const forgePending = () => map === molunis && story.beat.at === 'hall';
+  // The beacon is lit: the objective is to keep the raiders out of the concourse.
+  const defending = () => story.beat.at === 'defend' && pagesRead;
 
   // The menu depends on the hub, what the party holds and who has fallen.
   // `off` is why an entry cannot be used right now, if it cannot.
@@ -1037,7 +1060,7 @@ async function start() {
         ? [{ label: VILLAGE.toForge, run: () => fadeThrough(() => enterCity(molunis.cityFor('hall'))) }] : [];
       return [
         ...hall,
-        { label: VILLAGE.takeGate, run: takeGate },
+        { label: VILLAGE.takeGate, run: takeGate, off: defending() ? VILLAGE.takeGateOff : '' },
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         // Nobody gets out onto the sand until the hall has been fought through.
         { label: VILLAGE.leave, run: () => setMode('overworld'), off: forgePending() ? VILLAGE.leaveOff : '' },
@@ -1098,10 +1121,11 @@ async function start() {
       else villageNote = ROSTER.cannotRaise(c.name);
       return;
     }
+    if (otherSquad && otherSquad.party.includes(c)) { villageNote = ROSTER.isWithOther(c.name); return; }
     if (party.includes(c)) {
       if (party.length === 1) { villageNote = ROSTER.lastOne; return; }
       party = party.filter((m) => m !== c);
-      villageNote = ROSTER.stays(c.name);
+      villageNote = atConcourse() ? ROSTER.staysConcourse(c.name) : ROSTER.stays(c.name);
     } else {
       if (party.length >= PARTY_SIZE) { villageNote = ROSTER.full; return; }
       party.push(c);
@@ -1169,7 +1193,7 @@ async function start() {
 
   function startLevel(built) {
     level = built;
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
@@ -1205,6 +1229,71 @@ async function start() {
     }
     ambushBike = null;
     setMode('overworld');
+  }
+
+  // The hauler ran into a raiding party's buggy on the Molunis map (see
+  // "the raid" in overworld.js). The fight is on foot; it is won by
+  // destroying the buggy, which takes it off the map. Walking out of either
+  // end leaves it on the map, still going, and it cannot be caught again for
+  // a moment. When the last one is destroyed the story moves on.
+  let raidBuggy = null; // the one being fought
+  const RAID_STARTS_AT = 0.7; // the ships come when the hauler is this fraction of the spaceport's distance from the concourse
+  function enterRaid(buggy) {
+    ambush = false;
+    raidBuggy = buggy;
+    startLevel(buildRaid(Math.random));
+  }
+
+  function leaveRaid(won) {
+    const buggy = raidBuggy;
+    raidBuggy = null;
+    if (won) {
+      molunis.removeBuggy(buggy);
+      notice = { text: MAP.raidBroken, ticks: NOTICE_TICKS };
+      const next = molunis.raidOver() && story.reached('defend');
+      if (next) { recallSquad(); beginBeat(next); return; }
+    } else buggy.cool = RAID_FLED_COOL;
+    setMode('overworld');
+  }
+
+  // ---- the second party ----
+  // Once the ships are landing, P on the map sends a second party out from
+  // the concourse in a hauler of its own: whoever is waiting there, up to
+  // four of them (the first four, if there are more). After that P goes
+  // back and forth between the two. Each has its own people and its own
+  // hauler; the one the player is not with waits where it was left, and
+  // nothing touches it. When the raid is over the party the player is with
+  // carries on, and the other goes back to waiting at the concourse. Like
+  // the raid, none of this is saved. Doug's design (2026-11-12).
+  const canDispatch = () => defending() && map === molunis && !!molunis.raid && (!!otherSquad || benched().length > 0);
+
+  function switchSquad() {
+    const o = molunis.vehicle;
+    const mine = { party, character: player.character, tile: molunis.vehicleTile(), dir: o.dir };
+    const first = !otherSquad;
+    const theirs = otherSquad || { party: benched().slice(0, PARTY_SIZE), character: null, tile: hubOf(molunis), dir: 1 };
+    otherSquad = mine;
+    party = theirs.party;
+    player.setCharacter(theirs.character || party[0], world);
+    molunis.parkAt(theirs.tile);
+    o.dir = theirs.dir;
+    molunis.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir };
+    notice = { text: first ? MAP.secondParty : MAP.otherParty, ticks: NOTICE_TICKS };
+  }
+
+  // The other party stands down: its people are waiting at the concourse again.
+  function recallSquad() {
+    otherSquad = null;
+    molunis.idle = null;
+  }
+
+  // A raiding party reached the concourse: the game is over. The saved game
+  // is kept (it was made before the buggy got there, and a raid is not
+  // saved), so carrying on from the title screen starts the raid again.
+  let gameOverCaption = GAME_OVER.caption;
+  function concourseFallen() {
+    gameOverCaption = GAME_OVER.concourse;
+    setMode('gameover');
   }
 
   // Out of a ruin, by either end. If the cache was opened the ruin is done:
@@ -1277,6 +1366,18 @@ async function start() {
       enterVillage();
       villageNote = VILLAGE.partyLost;
       save();
+    } else if (otherSquad) {
+      // Nobody is left at the hub, but the other party is still out there.
+      const theirs = otherSquad;
+      recallSquad();
+      party = theirs.party;
+      player.revive(theirs.character || party[0], world);
+      molunis.parkAt(theirs.tile);
+      molunis.vehicle.dir = theirs.dir;
+      raidBuggy = null;
+      notice = { text: MAP.otherCarriesOn, ticks: NOTICE_TICKS };
+      save();
+      setMode('overworld');
     } else {
       clearGame(); // the Toloways have failed; there is nothing to go back to
       setMode('gameover');
@@ -1450,13 +1551,34 @@ async function start() {
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
       overworld.gateOpen = story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead);
+      if (pressed.squad && canDispatch() && !molunis.vehicle.moving && !molunis.watching) {
+        switchSquad();
+        input.jumpPressed = false;
+        return;
+      }
       const event = map.update(input, pressed);
       if (notice && --notice.ticks <= 0) notice = null;
+      if (defending() && map === molunis) {
+        if (!molunis.raid) {
+          // The ships come once the hauler has covered some of the way back.
+          const port = molunis.cityFor('spaceport'), door = hubOf(molunis), at = molunis.vehicleTile();
+          const far = (a) => Math.abs(a.x - door.x) + Math.abs(a.y - door.y);
+          if (far(at) <= far(port) * RAID_STARTS_AT) {
+            molunis.startRaid();
+            notice = { text: MAP.shipsLanding, ticks: NOTICE_TICKS };
+          }
+        } else if (molunis.raidOver()) {
+          const next = story.reached('defend');
+          if (next) { recallSquad(); beginBeat(next); return; }
+        }
+      }
       if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving) save();
       if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike));
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
       else if (event?.type === 'gate') takeGate();
+      else if (event?.type === 'raid') fadeThrough(() => enterRaid(event.buggy));
+      else if (event?.type === 'fallen') concourseFallen();
       else if (event?.type === 'enter' && event.city.hub) enterVillage(event.city);
       else if (event?.type === 'enter') fadeThrough(() => enterCity(event.city));
       input.jumpPressed = false;
@@ -1467,6 +1589,7 @@ async function start() {
     if (mode === 'clear') {
       if (modeTicks >= CLEAR_BANNER_TICKS) {
         fadeThrough(() => {
+          if (level.kind === 'raid') { leaveRaid(true); return; }
           // `map` is the world the area is on: Throme, or Molunis.
           map.markCleared(city);
           if (city.leadsTo) {
@@ -1524,8 +1647,12 @@ async function start() {
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
       && player.y + player.h >= level.pixelHeight - 4;
+    // A raiding party is beaten when its buggy is destroyed.
+    const raidWon = level.kind === 'raid' && !world.beasts.some((b) => b.kind === 'buggy');
     if (down) startLevel(AREAS[level.next]());
     else if (player.dead) characterDied();
+    else if (raidWon) setMode('clear');
+    else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && ambush) fadeThrough(leaveAmbush);
     else if (out && level.kind === 'ruin') fadeThrough(leaveRuin);
     else if (out) setMode('clear');
@@ -1743,7 +1870,7 @@ async function start() {
     if (desert) drawLights(level, camX, tick);
     else if (subway) drawBeams(level, camX, tick);
     else if (burning) drawFireCast(tick);
-    else drawGlowCast();
+    else if (level.backdrop !== 'molunis') drawGlowCast(); // the green glow is Throme's: not out on the red sand
     if (mouse.seen) {
       // Crosshair. The page hides the system cursor over the canvas.
       const mx = Math.round(mouse.x), my = Math.round(mouse.y);
@@ -1811,7 +1938,7 @@ async function start() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     drawCentred(ctx, GAME_OVER.title, VIEW_W / 2, 84, '#ff5a3c');
-    drawCentred(ctx, wrapText(GAME_OVER.caption, 44), VIEW_W / 2, 104, '#b8d8c8');
+    drawCentred(ctx, wrapText(gameOverCaption, 44), VIEW_W / 2, 104, '#b8d8c8');
     if (modeTicks > GAME_OVER_HOLD && Math.floor(modeTicks / 30) % 2 === 0) {
       drawCentred(ctx, GAME_OVER.prompt, VIEW_W / 2, 150, '#5a8a70');
     }
@@ -1969,7 +2096,7 @@ async function start() {
     drawCentred(ctx, ROSTER.partySize(party.length, PARTY_SIZE), 44, 152, '#7ab890');
     for (const [i, c] of list.entries()) {
       const y = 104 + i * 10, chosen = i === rosterChoice;
-      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : ROSTER.atVillage;
+      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : otherSquad && otherSquad.party.includes(c) ? ROSTER.withOther : atConcourse() ? ROSTER.atConcourse : ROSTER.atVillage;
       const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
       drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
       drawText(ctx, where, 132, y, colour);
@@ -1980,7 +2107,8 @@ async function start() {
     }
     if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
     const hint = fallen.has(pick) ? (crystal.reanimation ? ROSTER.hintRaise : '')
-      : party.includes(pick) ? ROSTER.hintLeave : ROSTER.hintTake;
+      : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : ROSTER.hintLeave)
+      : otherSquad && otherSquad.party.includes(pick) ? '' : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
   }
@@ -2029,11 +2157,21 @@ async function start() {
       // the concourse (or, from Throme, by way of the gate in Saigon).
       const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null)
         : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse') : story.beat.at;
-      const goal = at && map.cityFor(at);
+      // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
+      const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
       map.draw(ctx, goal || null);
       // The current objective, top right.
       const text = story.beat.goal;
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#a6e8b8');
+      if (defending() && map === molunis && molunis.raid) {
+        // How many raiding parties are still to be stopped: on the sand, or yet to drive out.
+        const left = MAP.raidersLeft(molunis.raid.buggies.length + molunis.raid.ships.filter((s) => !s.deployed).length);
+        drawText(ctx, left, VIEW_W - 8 - textWidth(left), 26, '#ff8a6a');
+        if (canDispatch()) {
+          const hint = otherSquad ? MAP.switchHint : MAP.dispatchHint;
+          drawText(ctx, hint, VIEW_W - 8 - textWidth(hint), 35, '#a6e8b8');
+        }
+      }
       if (notice) {
         ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
         ctx.fillRect(0, 44, VIEW_W, 14);
@@ -2057,15 +2195,117 @@ async function start() {
   if (savedGame) setMode('title');
   else beginBeat(story.beat);
 
+  // ---- dev tools ----
+  // For testing, not for players: the panel in devtools.js (the backquote
+  // key) calls these. None of it is reachable from the game itself.
+
+  // Jump to the start of a beat, with the world as it would be for someone
+  // who had played straight there and done nothing optional: both maps are
+  // put back to how they start, then every earlier beat is applied (its
+  // places revealed, the Village moved, its objective cleared). The party,
+  // its health and its crystal are left alone. The beat's pages then play
+  // as usual, and drop the party wherever the beat starts.
+  function devJumpTo(index) {
+    overworld.reset();
+    molunis.reset();
+    molunis.gateOpen = true;
+    bikesGone.length = 0;
+    dronesGone.length = 0;
+    map = overworld;
+    for (const beat of BEATS.slice(0, index)) {
+      for (const area of beat.reveals) reveal(area);
+      for (const id of beat.recruits || []) recruit(byId(id));
+      if (beat.village) overworld.moveCity('village', ...beat.village);
+      if (beat.at === 'gate') {
+        map = molunis;
+        overworld.parkAt(overworld.cityFor('saigon')); // the Orion stays in Saigon
+        continue;
+      }
+      const goal = beat.at && map.cityFor(beat.at);
+      if (!goal) continue;
+      if (!goal.hub) {
+        map.markCleared(goal);
+        // And the stages that lead into it (the road north, into Cisguard).
+        for (const c of map.cities) if (c.leadsTo === goal.area) map.markCleared(c);
+      }
+      if (!goal.inside) map.parkAt(goal);
+    }
+    story.index = index;
+    fade = null;
+    swap = null;
+    helpOpen = false;
+    notice = null;
+    ambush = false;
+    ambushBike = null;
+    raidBuggy = null;
+    recallSquad();
+    menu.open = false;
+    devStandUp();
+    beginBeat(story.beat);
+  }
+
+  // Everyone joins, and the party is topped up to four from the living.
+  function devFillRoster() {
+    for (const c of CHARACTERS) recruited.add(c);
+    for (const c of benched()) if (party.length < PARTY_SIZE) party.push(c);
+    devStandUp();
+    save();
+  }
+
+  // Everyone who fell is raised, and everyone is put at full health.
+  function devHealAll() {
+    fallen.clear();
+    for (const c of CHARACTERS) player.health[c.id] = c.maxHealth;
+    player.ammo = SHOTGUN_MAG;
+    for (const c of benched()) if (party.length < PARTY_SIZE) party.push(c);
+    devStandUp();
+    save();
+  }
+
+  // After any of these there has to be a living party with one of them on
+  // screen, even if the game was over or whoever was on screen had just died.
+  function devStandUp() {
+    for (const c of benched()) if (party.length < PARTY_SIZE) party.push(c);
+    if (!party.length) { // everyone is dead and nobody was healed: raise the first party
+      for (const c of STARTING_PARTY.map(byId)) { fallen.delete(c); player.health[c.id] = c.maxHealth; party.push(c); }
+    }
+    if (player.dead || !party.includes(player.character)) {
+      menu.open = false;
+      player.revive(party.includes(player.character) ? player.character : party[0], world);
+    }
+    if (mode === 'gameover') {
+      map.parkAt(hubOf(map));
+      enterVillage();
+    }
+  }
+
+  const dev = new DevTools({
+    beats: BEATS,
+    jumpTo: devJumpTo,
+    fillRoster: devFillRoster,
+    healAll: devHealAll,
+    status: () => ({
+      beat: story.index,
+      world: map === molunis ? 'Molunis' : 'Throme',
+      mode,
+      roster: CHARACTERS.map((c) => ({
+        name: c.name,
+        state: fallen.has(c) ? 'fallen' : party.includes(c) ? 'party' : recruited.has(c) ? 'waiting' : 'not joined',
+        health: healthOf(c), maxHealth: c.maxHealth,
+      })),
+    }),
+  });
+
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, molunis, get map() { return map; }, fallen, recruited, music, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, molunis, dev, get map() { return map; }, fallen, recruited, music, story, crystal, save, clearGame, characters: CHARACTERS,
     get party() { return party; },
     recruit: (id) => recruit(byId(id)),
     get level() { return level; },
     get world() { return world; },
     get mode() { return mode; },
     enterCity, enterAmbush, enterVillage,
+    enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };
 
@@ -2074,6 +2314,7 @@ async function start() {
   function frame(now) {
     acc += Math.min(100, now - last);
     last = now;
+    if (dev.open) { letGoOfEverything(); acc = 0; } // the game waits while the dev tools are up
     while (acc >= STEP) { update(); acc -= STEP; }
     render();
     requestAnimationFrame(frame);

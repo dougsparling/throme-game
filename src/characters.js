@@ -13,7 +13,7 @@ const STANDARD = {
   walkAccel: 0.16,     // speeding up
   walkFriction: 0.2,   // coasting to a stop with no input
   turnDecel: 0.4,      // braking when input opposes motion
-  jumpVelocity: -6.2,  // about 3 tiles high
+  jumpVelocity: -6.5,  // peaks at 52 px: clears a pile three tiles high, not four
 };
 
 export const CHARACTERS = [
@@ -46,7 +46,7 @@ export const CHARACTERS = [
     walkAccel: 0.09,
     walkFriction: 0.14,
     turnDecel: 0.22,
-    jumpVelocity: -5.1,  // about 2 tiles high
+    jumpVelocity: -5.4,  // peaks at 36 px: clears a pile two tiles high, not three
   },
   {
     id: 'thomas',

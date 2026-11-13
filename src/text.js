@@ -37,6 +37,8 @@ export const PLACES = {
   ambush: 'AMBUSH',
   concourse: 'THE CONCOURSE', // on Molunis, the far side of the gate
   lab: 'LABORATORY',          // on Molunis: optional, with Burke in it
+  spaceport: 'THE SPACEPORT', // on Molunis, in the south-east corner
+  raid: 'RAIDING PARTY',      // a buggy caught on the Molunis map
 };
 
 // ---- the story ----------------------------------------------------------------
@@ -139,12 +141,37 @@ export const BEATS = {
     pages: [
       "IT FILLS A ROOM TALLER THAN ALL THE REST: A TANGLE OF METAL SCAFFOLDS THAT RISE TWISTING INTO THE AIR, HUNG WITH INSTRUMENTS, ON SUPPORTS THAT GRIP THE FLOOR LIKE ROOTS.\n\nTHE BOOK CALLS SUCH A THING A FORGE.",
       "A CONSOLE BESIDE IT ASKS, IN THE VOICE THAT GREETED THEM, FOR AUTHORIZATION AND SCHEMATIC CRYSTALS.\n\nTHEN A MAN IN RED ROBES STEPS OUT FROM BEHIND IT WITH A CRYSTAL IN HIS HAND, AND THE DRONES IN THE HALL STOP WHERE THEY HANG.",
+      "HE HAS NO USE FOR THE FORGE. HE ASKS THE CONSOLE ONE THING: WHERE THE SPACEPORT IS.\n\nFAR TO THE SOUTH-EAST, IT TELLS HIM. HE THANKS IT, AND IS OUT OF THE DOOR AND AWAY ON A HAULER BEFORE ANYONE THINKS TO STOP HIM.",
       "OUTSIDE, LONG GRAV HAULERS WAIT ON PARKING TRACKS. THEY HAVE NO COCKPITS, ONLY MINDS OF THEIR OWN, AND MOST OF THOSE MINDS ARE LONG GONE. ONE TRACK IS EMPTY.\n\nONE HAULER STILL ANSWERS. IT IS SLOW, BUT IT WILL CARRY THEM.",
       "OUT ON THE SAND, MORE DRONES ARE STILL ON THEIR ROUNDS. NOTHING HAS TOLD THEM TO STOP.\n\nTHEY ARE FASTER THAN THE HAULER.",
       "THE ORION STAYS BEHIND IN SAIGON. THE GATE WILL TAKE THE PARTY BACK TO IT WHENEVER THEY RETURN TO THE CONCOURSE.",
     ],
+    goal: "FOLLOW HIM TO THE SPACEPORT",
+    reminder: "THE MAN IN RED WENT TO THE SPACEPORT ON MOLUNIS. FIND OUT WHAT HE WANTS THERE.",
+  },
+  // The end of the spaceport. The man in red, the beacon and the ships are
+  // Doug's brief; what he says is invented. Nobody in the game has a name
+  // for the people in the ships yet, so the pages do not use one.
+  beacon: {
+    title: "THE BEACON",
+    pages: [
+      "AT THE END OF THE PAD STANDS A MAST, AND AT ITS FOOT THE MAN IN RED, WITH ONE HAND ON A CONSOLE.\n\nHE DOES NOT RUN. HE SMILES, AND THE LAMP AT THE TOP OF THE MAST BEGINS TO TURN.",
+      "'THEY LEFT A THOUSAND YEARS AGO, AND THEY HAVE WANTED TO COME HOME EVER SINCE. IT SEEMED RUDE TO KEEP THEM WAITING.'\n\nTHEN HE IS GONE.",
+      "THE SKY ANSWERS. LIGHTS, FALLING, AND SLOWING AS THEY FALL: SHIPS.\n\nWHOEVER IS IN THEM WILL WANT THE FORGE AND THE GATE, AND BOTH ARE IN THE CONCOURSE.",
+      "THE HAULER IS WHERE THE PARTY LEFT IT. IT IS A LONG WAY BACK.\n\nWHATEVER COMES OUT OF THOSE SHIPS MUST NOT REACH THE CONCOURSE.",
+    ],
+    goal: "PROTECT THE CONCOURSE",
+    reminder: "SHIPS ARE LANDING ON MOLUNIS. NOTHING THAT COMES OUT OF THEM MUST REACH THE CONCOURSE.",
+  },
+  // The raid is beaten. Invented.
+  held: {
+    title: "THE CONCOURSE",
+    pages: [
+      "THE LAST BUGGY BURNS ON THE SAND, AND THE CONCOURSE STILL STANDS.\n\nTHE SHIPS SIT WHERE THEY CAME DOWN, DARK AND SILENT. NOBODY ELSE COMES OUT OF THEM.",
+      "THE BEACON IS STILL LIT. THERE WILL BE MORE.",
+    ],
     goal: "TO BE CONTINUED",
-    reminder: "YOU HAVE REACHED THE FORGE.\n\nTHAT PART OF THE STORY IS NOT BUILT YET.",
+    reminder: "THE CONCOURSE IS HELD, FOR NOW.\n\nTHAT PART OF THE STORY IS NOT BUILT YET.",
   },
 };
 
@@ -222,16 +249,20 @@ export const HELP = [
   'SWAP CHARACTER|ENTER OR TAB, ON THE GROUND',
   'RELOAD|R',
   'MUTE|M',
+  'SECOND PARTY|P, ON THE MAP, IN A RAID',
   'STORY TEXT|CLICK OR JUMP TO GO ON, ESCAPE TO SKIP',
   ':THE PARTY',
   'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE.',
-  'JASPER FLIES ON A PIECE OF SCRAP. HOLD ATTACK TO LIFT DEBRIS, RELEASE TO THROW IT. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
+  'JASPER FLIES ON A PIECE OF SCRAP. HOLD ATTACK TO LIFT DEBRIS OR A SMALL MACHINE, RELEASE TO THROW IT. A BIG MACHINE IS ONLY DRAGGED TOWARD HIM, AND A TOWER GUN IS HELD STILL AND CANNOT FIRE. MICHAEL STEERS HIS ARROWHEAD WITH THE MOUSE. THOMAS AND MALLOC SHOOT. ATLAS SWINGS.',
   'JUDAS: HOLD TO AIM. JUMP AT A WALL TO CLING, JUMP AGAIN TO SPRING OFF. BURKE: SQUISHY FOLLOWS THE MOUSE, STOPS ANY SHOT THAT HITS HIM, AND HURTS WHATEVER PUSHES PAST HIM. SEND HIM IN FIRST.',
   ':AREAS',
   'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE, OR FIND WHO IS INSIDE.',
   'OUT ON THE RED SAND, THE LABORATORY IS OPTIONAL TOO: SOMEONE IS INSIDE, PAST A GREAT MANY SLOW THINGS THAT TAKE A LOT OF KILLING.',
   'CISGUARD HAS NO FAR END. USE THE TERMINAL IN THE LAST ROOM. ITS MACHINES: THE BOX BOUNCES AS SOON AS IT SEES YOU, LEAPS WILDLY, AND HAS TO COOL AFTER. THE WHEELED ONE CLIMBS ANYTHING AND SHOCKS FROM CLOSE BY. THE BIG ONE IS SLOW: DO NOT STAND UNDER ITS ARM.',
   'DRONES HANG BACK AND SHOOT. THEIR EMITTERS LIGHT UP JUST BEFORE THEY FIRE: MOVE.',
+  'THE SPACEPORT IS HARD. ITS TOWER GUNS FIRE BURSTS AT WHOEVER THEY CAN SEE: A DECK OVERHEAD IS COVER, AND SO IS THE FOOT OF THE TOWER. DRONES KEEP COMING FROM BOTH SIDES UNTIL YOU REACH THE PAD, SO KEEP MOVING.',
+  'RAIDERS: RUN THEIR BUGGIES DOWN ON THE MAP BEFORE ONE REACHES THE CONCOURSE. RED ARROWS POINT TO THEM. A FIGHT IS WON BY DESTROYING THE BUGGY. THE SOLDIERS KEEP THEIR DISTANCE AND FIRE IN BURSTS OF THREE. EACH HAS A FORCE FIELD THAT STOPS ONE HIT AND COMES BACK IN TWO SECONDS: HIT THEM AGAIN QUICKLY. NOW AND THEN ONE JETS UP OVER YOUR HEAD AND FIRES DOWN: KEEP MOVING. THE BUGGY ALSO LOBS SHELLS, FROM ANY DISTANCE. THE GROUND GLOWS RED WHERE ONE WILL LAND: GET OFF IT.',
+  'ONCE THE SHIPS ARE DOWN, P SENDS A SECOND PARTY OUT FROM THE CONCOURSE IN ANOTHER HAULER, MADE UP OF WHOEVER WAS WAITING THERE. P AGAIN GOES BACK AND FORTH BETWEEN THE TWO.',
   ':THE MAP',
   'STEER THE ORION AND PRESS JUMP ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP',
   ':',
@@ -242,6 +273,8 @@ export const HELP_BACK = 'UP AND DOWN TO SCROLL. H OR ESCAPE TO GO BACK.';
 export const GAME_OVER = {
   title: 'GAME OVER',
   caption: 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...',
+  // When a raiding party reaches the concourse. The saved game is kept.
+  concourse: 'The raiders have taken the concourse, and with it the Forge and the only gate home...',
   prompt: 'PRESS JUMP',
 };
 
@@ -259,6 +292,7 @@ export const AREA = {
   terminal: 'TERMINAL',             // over a terminal that clears the area
   labBanner: 'THE LABORATORY',
   subwayBanner: 'THE SUBWAY',
+  spaceportBanner: 'THE SPACEPORT',
   protomacLeft: (n) => `PROTOMAC LEFT: ${n}`,
   landFirst: 'LAND FIRST',          // over someone who tried to swap in the air
 };
@@ -287,6 +321,15 @@ export const MAP = {
   labEmptied: 'THE LABORATORY IS EMPTY OF THE LIVING',
   flashfire: 'FLASHFIRE',
   lineClosed: 'NOTHING ON THE MAP LIES THIS WAY YET',
+  shipsLanding: 'SHIPS ARE LANDING',
+  raidBroken: 'RAIDING PARTY DESTROYED',
+  raidersLeft: (n) => `RAIDERS LEFT: ${n}`,   // under the objective while the concourse is being defended
+  // The second party, during a raid.
+  dispatchHint: 'P: SEND A SECOND PARTY',     // under that, while there is anyone at the concourse to send
+  switchHint: 'P: THE OTHER PARTY',           // and once they are out
+  secondParty: 'A SECOND PARTY SETS OUT FROM THE CONCOURSE',
+  otherParty: 'THE OTHER PARTY',
+  otherCarriesOn: 'THE PARTY IS LOST. THE OTHER CARRIES ON.',
 };
 
 // ---- the Village ------------------------------------------------------------------
@@ -309,6 +352,7 @@ export const VILLAGE = {
   leaveOff: 'THE DRONES HOLD THE DOORS',  // at the concourse, until the Forge is reached
   toForge: 'ON TO THE FORGE',         // at the concourse, while the hall has still to be got through
   takeGate: 'THE GATE TO SAIGON',     // at the concourse, Molunis's hub. 18 letters at most, or it runs into the crystal list
+  takeGateOff: 'NOT WHILE RAIDERS ARE COMING', // the gate cannot be taken while the concourse is being defended
   hauler: 'THE HAULER',               // under its picture at the concourse
   waiting: 'DEBRIEF WITH RYMAN',
   // What the party holds.
@@ -328,19 +372,25 @@ export const VILLAGE = {
   waitsAfterRescue: (name, place = 'THE VILLAGE') => `${name} IS RECRUITED, AND YOU INSTRUCT THEM TO WAIT AT ${place}.`, // `place` is the hub of the world they were found on
 };
 
-// The roster screen at the Village.
+// The roster screen at a hub. The lines that name the place come in two:
+// one for the Village, and one for the concourse on Molunis.
 export const ROSTER = {
   partySize: (n, max) => `PARTY ${n} OF ${max}`,
   inParty: 'IN THE PARTY',
   atVillage: 'AT THE VILLAGE',
+  atConcourse: 'IN THE CONCOURSE',
   fallen: 'FALLEN',
   hintRaise: 'RAISE WITH REANIMATION CRYSTAL',
   hintLeave: 'LEAVE AT THE VILLAGE',
+  hintLeaveConcourse: 'LEAVE IN THE CONCOURSE',
   hintTake: 'TAKE ALONG',
   back: 'ESC TO GO BACK',
   cannotRaise: (name) => `${name} CANNOT BE RAISED BY ANY AVAILABLE MEANS.`,
   lastOne: 'SOMEONE MUST VENTURE FORTH',
   full: 'THE PARTY IS FULL',
   stays: (name) => `${name} STAYS AT THE VILLAGE`,
+  staysConcourse: (name) => `${name} STAYS IN THE CONCOURSE`,
   joins: (name) => `${name} JOINS THE PARTY`,
+  withOther: 'WITH THE OTHER PARTY',          // someone out with the second party during a raid
+  isWithOther: (name) => `${name} IS OUT WITH THE OTHER PARTY`,
 };

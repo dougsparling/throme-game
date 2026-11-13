@@ -1,5 +1,6 @@
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
+import { letGo } from './world.js';
 
 // The character on screen. One Player object persists; swapping characters
 // changes which character it is playing as.
@@ -11,6 +12,9 @@ import { sfx } from './sfx.js';
 //           job at a time. While attack is held the plate drops, he is on
 //           foot, and the loose debris nearest the mouse lifts into his grip.
 //           Releasing throws it at the mouse and calls the plate back.
+//           Enemies made of metal count as debris: a small one is lifted
+//           and thrown, a big one is only dragged toward him (world.js,
+//           MAGNETIC).
 //   Thomas  auto shotgun. Short-range spread with recoil; fired at the
 //           ground it lifts him. Twelve shells, then a long reload.
 //   Malloc  toxic needles. A long, fast stream that ignores armour. A kill
@@ -229,8 +233,8 @@ export class Player {
   }
 
   resetAttack() {
-    if (this.held) this.held.state = 'loose'; // let go of whatever he was holding
-    this.held = null;       // debris in Jasper's grip
+    if (this.held) letGo(this.held); // drop whatever he was holding
+    this.held = null;       // debris, or an enemy made of metal, in Jasper's grip
     this.focusing = false;  // Jasper's telekinesis is engaged
     this.cooldown = 0;      // ticks until the next shot
     this.aimTimer = 0;      // ticks left holding the attack pose
@@ -390,11 +394,11 @@ export class Player {
 
   updateTelekinesis(input, world) {
     const cx = this.x + this.w / 2;
+    if (this.held && this.held.hp <= 0) this.held = null; // an enemy he had hold of was destroyed, or went over an edge
     if (this.focusing && !this.held && this.mode === 'foot') {
-      const d = world.nearestDebris(cx, this.y + BODY_H / 2, GRAB_RANGE, this.facing, input.aim);
+      const d = world.nearestGrabbable(cx, this.y + BODY_H / 2, GRAB_RANGE, this.facing, input.aim);
       if (d) {
-        d.state = 'held';
-        d.vx = d.vy = 0;
+        world.grab(d);
         this.held = d;
       }
     }
@@ -402,11 +406,19 @@ export class Player {
 
     if (this.focusing) {
       sfx.hum(); // for as long as he holds it
-      // Float it up to a point just ahead of and above his outstretched hand.
-      const tx = cx + this.facing * 15 - this.held.w / 2;
-      const ty = this.y - 6 + Math.sin(this.tick / 9) * 1.5;
-      this.held.x = lerp(this.held.x, tx, 0.25);
-      this.held.y = lerp(this.held.y, ty, 0.25);
+      if (world.heavy(this.held)) {
+        // Too heavy to lift: it is dragged along the ground toward him.
+        world.pull(this.held, cx);
+      } else {
+        // Float it up to a point just ahead of and above his outstretched hand.
+        const tx = cx + this.facing * 15 - this.held.w / 2;
+        const ty = this.y - 6 + Math.sin(this.tick / 9) * 1.5;
+        this.held.x = lerp(this.held.x, tx, 0.25);
+        this.held.y = lerp(this.held.y, ty, 0.25);
+      }
+    } else if (world.heavy(this.held)) {
+      letGo(this.held); // nothing to throw
+      this.held = null;
     } else {
       this.throwHeld(input, world);
     }
@@ -430,7 +442,7 @@ export class Player {
       d.vx = this.facing * THROW_SPEED;
       d.vy = input.up ? -3.4 : input.down ? 2.4 : -1.2;
     }
-    d.state = 'loose';
+    letGo(d, true);
     sfx.play('rush');
     this.aimTimer = 12;
     world.spark(d.x + d.w / 2, d.y + d.h / 2, '#a8b8ff', 5);

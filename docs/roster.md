@@ -22,7 +22,7 @@ One attack each, on a single attack button. There is no fatigue yet.
 
 | Character | Built | Behaviour |
 |---|---|---|
-| Jasper | Telekinesis | Hold attack: the plate drops and the loose debris nearest the mouse (within his reach) lifts into his grip. Release to throw it at the mouse. |
+| Jasper | Telekinesis | Hold attack: the plate drops and the loose debris nearest the mouse (within his reach) lifts into his grip. Release to throw it at the mouse. Enemies made of metal count: drones, rollers and toasters are lifted and thrown (hurting themselves and whatever they hit); the robot is too heavy and is only dragged toward him, into a pit if he stands across one. |
 | Thomas | Auto shotgun | Hold to fire a short-range spread of six pellets at the mouse, six blasts a second. The recoil shoves him away from the shot, and firing at the ground lifts him: a full magazine carries him up a few tiles. Twelve shells, then a 2.5 second reload (automatic when empty, or R). Pellets knock debris around. The lift and the magazine are invented for the game. |
 | Malloc | Toxic needles | Hold for a fast stream at the mouse that crosses the screen. Shots are flagged as ignoring armour; they pass through debris and stop at walls. A kill with them heals him one point: the body withers, red motes stream back to him, and he pulses red when they arrive. If he has been swapped out by then, the heal is lost. |
 | Atlas | Greatsword | A slow overhead swing with a wide arc. He cannot walk, turn, or jump until it finishes. Knocks debris flying. |
@@ -91,6 +91,7 @@ Heir to the tribe's founding family. Commands magnetism. Overconfident, and it s
 - **Secondary:** thrown dagger.
 - **Scrap plate (default movement):** Jasper was opposed to walking and got around the campaign standing on a piece of scrap metal he held up with magnetism. In the game he rides it by default and can fly anywhere on screen. This is from Doug's memory of the campaign.
 - **One job at a time:** his telekinesis cannot hold the plate and do something else. While the telekinesis button is held the plate drops and he is on foot, walking and jumping like everyone else. Release it and the plate flies back under him. The trade-off is invented for the game.
+- **Grabbing machines (built, Doug's direction 2026-11-12):** his telekinesis takes hold of enemies made of metal as it does debris. Small ones (drone, roller, toaster) are lifted, can do nothing while held, and are thrown: one takes 3 damage through its armour from the first thing it hits, and deals 8 (14 for a toaster) to an enemy it hits. The robot is only dragged along the ground toward him, at 1 pixel a tick, to just short of him, and cannot act meanwhile. A gun on a spaceport tower is bolted down: he cannot move it, but while he holds it, it shakes and cannot fire. Which machine counts as what is the `MAGNETIC` table in `src/world.js`.
 - **Magnetism (active):** yank guns and shields from enemies, drag metal crates, fling scrap. Using any of these grounds him. Not built yet; the button currently only drops the plate.
 - **Force field (passive):** absorbs a few hits, then recharges.
 - **Precognition (passive):** enemy attacks telegraph slightly early while Jasper is on screen.

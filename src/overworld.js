@@ -141,6 +141,18 @@ const BIKE_SHOVE = 2.6;
 // Only for show: what a bike notices is CHASE_TRIGGER.
 const LIGHT_NEAR = 8, LIGHT_FAR = 30, LIGHT_NEAR_HALF = 1, LIGHT_FAR_HALF = 9;
 const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an ambush
+// The raid on Molunis (see startRaid). The buggies are slow: the hauler does
+// 1 pixel a tick, so it can run them all down, but not at its leisure.
+// The landings are shown: the vehicle and everything else on the map stop,
+// and the view goes to each ship in turn, watches it down, waits a moment
+// and moves on, then comes back. Jump or attack cuts it short.
+const RAID_PAN = 5;           // the most the view moves in a tick, in pixels
+const RAID_HOLD = 35;         // ticks it stays on a ship that has landed
+const RAID_LAND = 120;        // ticks a ship takes to come down
+const RAID_DESCENT = 1;       // pixels a tick it comes down the screen
+const RAID_DEPLOY = 60;       // ticks after landing before its buggy drives out
+const RAID_SPEED = 0.13;      // a buggy: about two seconds a tile
+export const RAID_FLED_COOL = 240; // ticks a buggy cannot be caught again after the party leaves a fight with it
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
 const DIR_NAMES = ['up', 'right', 'down', 'left']; // the input action for each
@@ -352,18 +364,30 @@ export class Overworld {
     this.sprites = sprites;
     this.width = spec.width;
     this.height = spec.height;
+    this.patrolSpeed = spec.patrolSpeed || BIKE_SPEED;
+    this.reset();
+  }
+
+  // The map as it is at the start of a game: nothing revealed or cleared,
+  // every patrol on its loop, the vehicle where it starts. The constructor
+  // uses it, and so do the dev tools when they jump about in the story.
+  reset() {
+    const spec = this.spec;
     this.tiles = new Uint8Array(this.width * this.height);
     // A city is not on the map, and cannot be entered, until the story reveals it.
     this.cities = spec.cities.map((c) => ({ ...c, cleared: false, revealed: !!c.alwaysShown }));
     // What patrols this map: Protomac bikes on Throme, groups of drones on
     // Molunis. Both are called bikes here. They go at `patrolSpeed`.
     this.bikes = [];
-    this.patrolSpeed = spec.patrolSpeed || BIKE_SPEED;
     this.tick = 0;
     this.gateOpen = false; // the story has opened the gate between the worlds
     this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
     this.wanted = 0; // index into DIRS of the direction pressed most recently
     this.safe = null; // the last tile the vehicle rested on outside the belt
+    this.raid = null; // ships landing and buggies on their way: see startRaid
+    this.viewW = 256;  // the size of the view, as last drawn
+    this.viewH = 240;
+    this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir } in tiles (main.js, the second party)
     spec.build(this);
     for (const c of this.cities) if (c.revealed) this.set(c.x, c.y, spec.tileFor(c));
     this.parkAt(spec.start);
@@ -488,6 +512,126 @@ export class Overworld {
     this.bikes = this.bikes.filter((b) => b !== bike);
   }
 
+  // ---- the raid ----------------------------------------------------------
+  // Molunis only, once the beacon at the spaceport is lit (the map's spec
+  // has `raid`: where the ships land, the tile a landed ship is, and the
+  // tile the raiders are making for). The ships come down one after another,
+  // with everything else stopped and the view on each in turn (updateShow).
+  // Each takes RAID_LAND ticks to land, and RAID_DEPLOY after the last is
+  // down and the view is back a buggy drives out of each and takes the shortest
+  // way to the target at RAID_SPEED. The game is told when the vehicle
+  // touches a buggy (a fight) and when a buggy gets there (the end).
+  // Nothing about a raid is saved: it starts again from the landings.
+
+  startRaid() {
+    const { sites, target } = this.spec.raid;
+    this.raid = {
+      target,
+      ships: sites.map((site) => ({ ...this.nearestOpen(site), t: 0, landed: false, deployed: false })),
+      buggies: [],
+      // The landings being shown (see RAID_PAN): which ship, what the view
+      // is doing ('pan', 'land' or 'hold'), and where the view is.
+      show: { i: 0, phase: 'pan', hold: 0, cam: this.followCamera(this.viewW, this.viewH) },
+    };
+  }
+
+  // True while the landings are being shown and nothing else moves.
+  get watching() { return !!this.raid && !!this.raid.show; }
+
+  land(ship) {
+    ship.t = RAID_LAND;
+    ship.landed = true;
+    this.set(ship.x, ship.y, this.spec.raid.shipTile);
+  }
+
+  // One tick of the landings being shown. The ships' buggies do not drive
+  // out until it is over, so they all start RAID_DEPLOY ticks after it.
+  updateShow(pressed) {
+    const raid = this.raid, show = raid.show, ships = raid.ships;
+    if ((pressed.jump || pressed.attack) && show.i < ships.length) {
+      for (const ship of ships) if (!ship.landed) this.land(ship);
+      show.i = ships.length;
+      show.phase = 'pan';
+    }
+    const ship = ships[show.i];
+    if (show.phase === 'pan') {
+      // To the next ship, or back to the vehicle after the last. Easing in.
+      const to = ship ? this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + TILE / 2, this.viewW, this.viewH)
+        : this.followCamera(this.viewW, this.viewH);
+      const dx = to.x - show.cam.x, dy = to.y - show.cam.y, away = Math.hypot(dx, dy);
+      const step = Math.min(away, Math.max(1, Math.min(RAID_PAN, away / 8)));
+      if (away > 0) { show.cam.x += (dx / away) * step; show.cam.y += (dy / away) * step; }
+      if (away <= step) {
+        if (ship) show.phase = 'land';
+        else raid.show = null;
+      }
+    } else if (show.phase === 'land') {
+      if (++ship.t >= RAID_LAND) {
+        this.land(ship);
+        show.phase = 'hold';
+        show.hold = RAID_HOLD;
+      }
+    } else if (--show.hold <= 0) {
+      show.i++;
+      show.phase = 'pan';
+    }
+  }
+
+  // The raid is over: every ship has sent its buggy out and none is left.
+  raidOver() {
+    return !!this.raid && this.raid.ships.every((s) => s.deployed) && this.raid.buggies.length === 0;
+  }
+
+  removeBuggy(buggy) {
+    this.raid.buggies = this.raid.buggies.filter((b) => b !== buggy);
+  }
+
+  // Returns { type: 'raid', buggy } when the vehicle runs into a buggy, or
+  // { type: 'fallen' } when a buggy reaches the target.
+  updateRaid() {
+    const raid = this.raid, o = this.vehicle;
+    for (const ship of raid.ships) {
+      ship.t++;
+      if (ship.t >= RAID_LAND && !ship.landed) {
+        ship.landed = true;
+        this.set(ship.x, ship.y, this.spec.raid.shipTile);
+      }
+      if (ship.t >= RAID_LAND + RAID_DEPLOY && !ship.deployed) {
+        ship.deployed = true;
+        const from = this.nearestOpen(ship); // the ship's own tile is solid now
+        raid.buggies.push({
+          id: raid.ships.indexOf(ship), x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, dir: 0, cool: 0,
+          route: this.route(from, raid.target),
+        });
+      }
+    }
+    for (const b of raid.buggies) {
+      if (b.cool > 0) b.cool--;
+      let left = RAID_SPEED;
+      while (left > 0 && b.route.length) {
+        const next = b.route[0];
+        const dx = next.x * TILE + TILE / 2 - b.x, dy = next.y * TILE + TILE / 2 - b.y;
+        if (dx !== 0) {
+          const step = Math.min(Math.abs(dx), left);
+          b.x += Math.sign(dx) * step;
+          b.dir = dx > 0 ? 1 : 3;
+          left -= step;
+        } else if (dy !== 0) {
+          const step = Math.min(Math.abs(dy), left);
+          b.y += Math.sign(dy) * step;
+          b.dir = dy > 0 ? 2 : 0;
+          left -= step;
+        } else b.route.shift();
+      }
+      if (b.route.length === 0) return { type: 'fallen' };
+      const half = BIKE_SIZE / 2;
+      if (b.cool === 0 && b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
+        return { type: 'raid', buggy: b };
+      }
+    }
+    return null;
+  }
+
   // The city the Orion is sitting on, if any.
   cityUnderVehicle() {
     const tile = this.vehicleTile();
@@ -501,8 +645,11 @@ export class Overworld {
   //   { type: 'caught', bike }   a bike ran the Orion down: an ambush
   //   { type: 'burned' }         a flashfire caught the Orion and threw it back
   //   { type: 'line' }           the Orion tried to cross the shut-down line
+  //   { type: 'raid', buggy }    the vehicle ran into a raiding party's buggy
+  //   { type: 'fallen' }         a buggy reached what the raiders were after
   update(input, pressed) {
     this.tick++;
+    if (this.watching) { this.updateShow(pressed); return null; }
     const o = this.vehicle;
 
     // The Orion moves on the grid, one tile at a time. At rest on a tile it
@@ -554,6 +701,8 @@ export class Overworld {
       }
     }
     if (event) return event;
+    const raided = this.raid && this.updateRaid();
+    if (raided) return raided;
 
     if (pressed.jump || pressed.attack) {
       const city = this.cityUnderVehicle();
@@ -673,18 +822,26 @@ export class Overworld {
 
   // ---- drawing ------------------------------------------------------------
 
-  camera(viewW, viewH) {
-    const o = this.vehicle;
+  // The view centred on a point of the map, as nearly as the map's edges allow.
+  clampCamera(cx, cy, viewW, viewH) {
     const clamp = (v, max) => Math.round(Math.max(0, Math.min(max, v)));
-    return {
-      x: clamp(o.x + o.w / 2 - viewW / 2, this.width * TILE - viewW),
-      y: clamp(o.y + o.h / 2 - viewH / 2, this.height * TILE - viewH),
-    };
+    return { x: clamp(cx - viewW / 2, this.width * TILE - viewW), y: clamp(cy - viewH / 2, this.height * TILE - viewH) };
+  }
+
+  // The view when it is following the vehicle.
+  followCamera(viewW, viewH) {
+    const o = this.vehicle;
+    return this.clampCamera(o.x + o.w / 2, o.y + o.h / 2, viewW, viewH);
+  }
+
+  camera(viewW, viewH) {
+    if (this.watching) return { x: Math.round(this.raid.show.cam.x), y: Math.round(this.raid.show.cam.y) };
+    return this.followCamera(viewW, viewH);
   }
 
   // A blinking arrowhead at the edge of the view, on the line from the middle
   // of the view to the goal. Nothing if the goal is in view.
-  drawGoalArrow(ctx, goal, cam, viewW, viewH) {
+  drawGoalArrow(ctx, goal, cam, viewW, viewH, colour = '#a6e8b8') {
     const gx = goal.x * TILE + TILE / 2 - cam.x, gy = goal.y * TILE + TILE / 2 - cam.y;
     if (gx >= 0 && gx < viewW && gy >= 0 && gy < viewH) return;
     if (Math.floor(this.tick / 20) % 2) return;
@@ -697,8 +854,8 @@ export class Overworld {
     // Point along whichever axis the goal is further off in.
     const horizontal = Math.abs(dx) * viewH > Math.abs(dy) * viewW;
     const sx = horizontal ? Math.sign(dx) : 0, sy = horizontal ? 0 : Math.sign(dy);
-    for (const [colour, grow] of [['#020504', 1], ['#a6e8b8', 0]]) {
-      ctx.fillStyle = colour;
+    for (const [fill, grow] of [['#020504', 1], [colour, 0]]) {
+      ctx.fillStyle = fill;
       for (let i = 0; i < 6; i++) {
         // Row i is 2i+1 wide, widening away from the tip.
         const w = 2 * i + 1 + grow * 2;
@@ -722,6 +879,8 @@ export class Overworld {
   // off screen an arrow at the edge points the way.
   draw(ctx, goal = null) {
     const viewW = ctx.canvas.width, viewH = ctx.canvas.height;
+    this.viewW = viewW;
+    this.viewH = viewH;
     const cam = this.camera(viewW, viewH);
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, viewW, viewH);
@@ -766,11 +925,43 @@ export class Overworld {
       this.drawTurned(ctx, this.sprites.bike, x, y, b.dir);
     }
 
+    if (this.raid) {
+      for (const ship of this.raid.ships) {
+        if (ship.t <= 0 || ship.landed) continue; // not yet on its way down, or down
+        // Coming down: its shadow on the sand, and the ship over it, lower each tick.
+        const sx = ship.x * TILE - cam.x, sy = ship.y * TILE - cam.y;
+        const high = Math.round((RAID_LAND - ship.t) * RAID_DESCENT);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.fillRect(sx + 4, sy + 6, 8, 5);
+        ctx.drawImage(this.sprites.ship, sx, sy - high);
+        ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffe27a' : '#ffb040'; // its engines, braking
+        ctx.fillRect(sx + 4, sy - high + 15, 2, 3);
+        ctx.fillRect(sx + 10, sy - high + 15, 2, 3);
+      }
+      for (const b of this.raid.buggies) {
+        const visible = b.cool === 0 || Math.floor(b.cool / 4) % 2 === 0; // it blinks after a fight the party left
+        if (visible) this.drawTurned(ctx, this.sprites.raider, b.x - cam.x, b.y - cam.y, b.dir);
+      }
+    }
+
+    if (this.idle) {
+      // The other party's vehicle, waiting where they left it.
+      ctx.globalAlpha = 0.6;
+      this.drawTurned(ctx, this.sprites.vehicle, this.idle.x * TILE + TILE / 2 - cam.x, this.idle.y * TILE + TILE / 2 - cam.y, this.idle.dir);
+      ctx.globalAlpha = 1;
+    }
+
     const o = this.vehicle;
     const hidden = o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1;
     if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
 
     if (goal && goal.revealed) this.drawGoalArrow(ctx, goal, cam, viewW, viewH);
+    // And a red one to every buggy that is out of sight.
+    if (this.raid) {
+      for (const b of this.raid.buggies) {
+        this.drawGoalArrow(ctx, { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) }, cam, viewW, viewH, '#ff8a6a');
+      }
+    }
 
     const city = this.cityUnderVehicle();
     if (city) {
