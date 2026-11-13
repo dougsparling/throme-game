@@ -236,21 +236,29 @@ const FIELD_FLASH = 10;       // ticks a force field flares as it goes down
 const THROWN_IMPACT = 3;
 
 // Being knocked off its feet by a melee hit (see knock). The hit's own speed
-// is scaled by these: sideways, upward, what is left of the sideways speed on
-// landing, and how much of it a heavy machine takes.
-const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_LANDING = 0.4, KNOCK_HEAVY = 0.5;
+// is scaled by these: sideways, upward, and how much of it a heavy machine
+// takes. LANDING is what is left of the sideways speed when anything thrown
+// or knocked comes down (see updateThrown).
+const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
 const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
+// Two things can take an enemy out of its own control.
+//   grip    Jasper's magnetism has hold of it: 'held' (in the air by his
+//           hand), 'dragged' (along the ground), or 'pinned' (held still
+//           where it is bolted down).
+//   thrown  It is in the air with no say in where it goes, until it lands
+//           (see updateThrown): 'flying' if Jasper threw it and it has yet
+//           to hit anything, which hurts what it hits and itself, or
+//           'tumbling' if a blade knocked it (see knock), Jasper dropped
+//           it, or its throw is spent.
+//
 // Jasper lets go of what he holds: `thrown`, with the speed he has just
-// given it, or simply dropped. Debris goes loose. An enemy's `grip` says
-// what his magnetism is doing to it: 'held' (in the air by his hand),
-// 'dragged', 'pinned' (held still where it is bolted down), 'flying'
-// (thrown, and yet to hit anything) or 'spent'.
+// given it, or simply dropped. Debris goes loose.
 export function letGo(o, thrown = false) {
-  if (!o.kind) o.state = 'loose';
-  else if (o.grip === 'dragged' || o.grip === 'pinned') o.grip = null;
-  else o.grip = thrown ? 'flying' : 'spent';
+  if (!o.kind) { o.state = 'loose'; return; }
+  if (o.grip === 'held') o.thrown = thrown ? 'flying' : 'tumbling';
+  o.grip = null;
 }
 
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
@@ -400,7 +408,7 @@ export class World {
   nearestGrabbable(x, y, range, facing = 0, aim = null) {
     let best = null, bestScore = Infinity;
     for (const d of [...this.debris, ...this.beasts]) {
-      if (d.kind ? !MAGNETIC[d.kind] || d.grip || d.hp <= 0 : d.state === 'held') continue;
+      if (d.kind ? !MAGNETIC[d.kind] || d.grip || d.thrown || d.hp <= 0 : d.state === 'held') continue;
       const dx = d.x + d.w / 2 - x;
       const dist = Math.hypot(dx, d.y + d.h / 2 - y);
       if (dist >= range) continue;
@@ -464,7 +472,7 @@ export class World {
   }
 
   // A melee hit that got through throws what it hit: off its feet and away,
-  // with no say in the matter until it lands (see updateKnocked). Hit again
+  // with no say in the matter until it lands (see updateThrown). Hit again
   // in the air, it is thrown again, so a well-timed blade keeps a bear off.
   // Invented for the game. Not everything goes: hunters stand their ground,
   // fliers are not on the ground to begin with, a tower's gun and the buggy
@@ -477,22 +485,10 @@ export class World {
     if (!RUNNERS[b.kind] && !KNOCKED_MACHINES.has(b.kind)) return;
     b.vx = vx * KNOCK_X;
     b.vy = vy * KNOCK_Y;
-    b.knocked = true;
-    b.grip = null; // out of a drag, or cutting short a throw
-    b.telling = false; // a soldier's burst is off
+    b.thrown = 'tumbling'; // cutting short a throw, if it was flying
+    b.grip = null;         // out of a drag
+    b.telling = false;     // a soldier's burst is off
     b.burstLeft = 0;
-  }
-
-  // Something the blade has thrown (see knock): it falls where it was sent
-  // and comes to when it lands, having lost some of its way.
-  updateKnocked(b) {
-    this.moveBeast(b);
-    if (!b.onGround) return;
-    b.knocked = false;
-    b.vx *= KNOCK_LANDING;
-    b.state = RUNNERS[b.kind] ? 'charge' : b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
-    b.timer = 0;
-    this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 3);
   }
 
   // Returns the damage that got through. `source` is what did it: a shot's
@@ -594,7 +590,7 @@ export class World {
       if (b.hurtFlash > 0) b.hurtFlash--;
       if (b.shieldDown > 0) b.shieldDown--;
       if (b.fieldFlash > 0) b.fieldFlash--;
-      if (b.knocked) this.updateKnocked(b);
+      if (b.thrown) this.updateThrown(b);
       else if (b.grip) this.updateGripped(b);
       else if (RUNNERS[b.kind]) this.updateRunner(b, player, RUNNERS[b.kind]);
       else if (b.kind === 'toaster') this.updateToaster(b, player);
@@ -875,46 +871,49 @@ export class World {
     }
   }
 
-  // An enemy Jasper's magnetism has hold of, or has just thrown. It does
-  // nothing of its own until that is over.
+  // An enemy Jasper's magnetism has hold of. It does nothing of its own
+  // while he has it.
   updateGripped(b) {
-    if (b.grip === 'held' || b.grip === 'pinned') return; // he moves it himself (player.js), or it cannot move
-    if (b.grip === 'dragged') {
-      const dx = b.pullTo - (b.x + b.w / 2);
-      const want = Math.abs(dx) > DRAG_STOP ? Math.sign(dx) : 0;
-      b.vx += Math.max(-DRAG_ACCEL, Math.min(DRAG_ACCEL, want * DRAG_SPEED - b.vx));
-      this.moveBeast(b);
-      if (b.onGround && Math.abs(b.vx) > 0.3 && this.tick % 5 === 0) this.spark(b.x + b.w / 2, b.y + b.h, '#ffd9a0', 1); // its feet scraping
-      return;
-    }
+    if (b.grip !== 'dragged') return; // he moves it himself (player.js), or it cannot move
+    const dx = b.pullTo - (b.x + b.w / 2);
+    const want = Math.abs(dx) > DRAG_STOP ? Math.sign(dx) : 0;
+    b.vx += Math.max(-DRAG_ACCEL, Math.min(DRAG_ACCEL, want * DRAG_SPEED - b.vx));
+    this.moveBeast(b);
+    if (b.onGround && Math.abs(b.vx) > 0.3 && this.tick % 5 === 0) this.spark(b.x + b.w / 2, b.y + b.h, '#ffd9a0', 1); // its feet scraping
+  }
 
-    // Thrown. Until it hits something it hurts what it hits, and itself.
+  // An enemy thrown or knocked through the air (see letGo). It falls where
+  // it was sent, and comes to when it lands, having lost some of its way:
+  // on the ground, or in the air if it is something that flies.
+  updateThrown(b) {
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const hard = Math.hypot(b.vx, b.vy) > DEBRIS_HURT_SPEED;
-    if (b.grip === 'flying' && hard) {
+    if (b.thrown === 'flying' && hard) {
+      // Until it hits something it hurts what it hits, and itself.
       for (const t of this.targets()) {
         if (t === b || t.grip === 'held' || !this.hits(t, b.x, b.y, b.w, b.h)) continue;
         this.damageHunter(t, MAGNETIC[b.kind].hits, false);
         this.damageHunter(b, THROWN_IMPACT, true);
         b.vx *= -0.3;
         b.vy = -2;
-        b.grip = 'spent';
+        b.thrown = 'tumbling';
         break;
       }
     }
     this.moveBeast(b);
-    if (b.grip === 'flying' && (b.blocked || b.onGround || b.vy === 0)) { // a wall, the floor or a roof
+    if (b.thrown === 'flying' && (b.blocked || b.onGround || b.vy === 0)) { // a wall, the floor or a roof
       if (hard) {
         this.damageHunter(b, THROWN_IMPACT, true);
         this.spark(cx, cy, '#ffd9a0', 4);
       }
-      b.grip = 'spent';
+      b.thrown = 'tumbling';
     }
-    // It comes to on the ground, or in the air if it is something that flies.
-    if (b.grip === 'spent' && (b.onGround || b.kind === 'drone')) {
-      b.grip = null;
-      b.state = b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
+    if (b.thrown === 'tumbling' && (b.onGround || b.kind === 'drone')) {
+      b.thrown = null;
+      b.vx *= LANDING;
+      b.state = RUNNERS[b.kind] ? 'charge' : b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
       b.timer = 0;
+      if (b.onGround) this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 3);
     }
   }
 
