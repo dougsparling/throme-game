@@ -67,7 +67,7 @@ const CITIES = [
   { area: 'ruin4', name: PLACES.ruins, x: 40, y: 45, ruin: true },
   // Two more, each with someone to rescue: Malloc, then Thomas. Thomas's is
   // north of the belt and just short of the line, in sight of the road to
-  // Cisguard, so the party passes it on the way (Doug, 2026-11-13).
+  // Cisguard, so the party passes it on the way.
   { area: 'ruin5', name: PLACES.ruins, x: 12, y: 52, ruin: true },
   { area: 'ruin6', name: PLACES.ruins, x: 28, y: 17, ruin: true },
   { area: 'cisguard', name: PLACES.cisguard, x: 24, y: 5 },
@@ -467,9 +467,7 @@ export class Overworld {
     this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows } : { x: city.x, y: city.y };
   }
 
-  // The open tile nearest to `tile` ({ x, y }): itself, if it is open. For
-  // putting the vehicle down where a saved game left it, in case the map has
-  // been rebuilt since and there is now a building there.
+  // The open tile nearest to `tile` ({ x, y }): itself, if it is open.
   nearestOpen(tile) {
     for (let r = 0; r < Math.max(this.width, this.height); r++) {
       for (let y = tile.y - r; y <= tile.y + r; y++) {

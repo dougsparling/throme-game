@@ -39,7 +39,7 @@ export function drawCentred(ctx, lines, cx, y, color) {
   }
 }
 
-export const GLYPH_W = 3, GLYPH_H = 5, ADVANCE = 4;
+const GLYPH_W = 3, GLYPH_H = 5, ADVANCE = 4;
 
 export function textWidth(text) {
   return text.length * ADVANCE - 1;

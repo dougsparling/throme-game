@@ -29,7 +29,7 @@
 // A place in `reveals` can be on either map.
 //
 // What happens follows docs/plot.md as far as the Forge. The spaceport, the
-// beacon and the raid are Doug's brief (2026-11-12), not the campaign's
+// beacon and the raid are invented, not the campaign's
 // order of events: there, more Returner ships simply arrive. Parts of the plot that are not playable
 // yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
 // The old woman lying about where the pages came from is from the session log.
@@ -61,7 +61,7 @@ export const BEATS = TRACK.map((beat) => ({ ...beat, ...WORDS[beat.id] }));
 // The Scapers sensing the Orion and disabling it (the line pages) is from
 // session log 2.1. Malloc's backstory in his rescue pages (waking on an
 // operating table with a serial number and no memory) is from his backstory
-// document; the rescue situations are Doug's.
+// document; the rescue situations are invented.
 export { LINE_PAGES, RESCUES, TERMINALS };
 
 export class Story {

@@ -115,7 +115,7 @@ const DRONE_RANGE = 150;                      // it will not fire from further o
 const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 
 // The machines of Cisguard: what is left of the Scapers' facility, still
-// walking its halls (Doug's brief). They run on the ground like the animals
+// walking its halls (invented). They run on the ground like the animals
 // but each has its own way of going about it.
 //   toaster  A box. It primes itself by bouncing about, then crosses to its
 //            target in one wild bound and slams down, as often past them as
@@ -173,9 +173,9 @@ const MACHINES = {
 // picking at one from a distance, a hit every few seconds, does nothing.
 // Black-armoured Returner marines with regenerating force fields are from
 // the campaign notes. The burst rifle, the towers, the buggy and how the
-// field works are Doug's brief.
+// field works are invented.
 //
-// A soldier also has a jet (Doug's brief, so that they do not get stuck
+// A soldier also has a jet (invented, so that they do not get stuck
 // behind things): every `jetEvery` ticks or so, or sooner if he has been
 // blocked or without a line to his target for `jetStuck` ticks, he goes up
 // `jetHeight` above the ground, swoops across to the far side of whoever he
@@ -183,7 +183,7 @@ const MACHINES = {
 // down, a shot every `hoseGap` ticks, until `jetTicks` are up and he drops.
 // No more than JET_ALOFT of them are up at once.
 //
-// The buggy also lobs shells (Doug's brief): one every `shellEvery` ticks
+// The buggy also lobs shells (invented): one every `shellEvery` ticks
 // or so, wherever on the level its target is, in sight or not. A shell
 // takes `shellFlight` ticks to arrive, and all that time the ground where
 // it will come down glows, as wide as the blast (`shellRadius`). It is
@@ -215,7 +215,7 @@ const JET_ALOFT = 2;          // soldiers in the air at once, at most
 const SHELL_BOOM = 14;        // ticks the blast is drawn for
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
-// metal (Doug's direction). The small ones he lifts and throws like scrap:
+// metal (invented). The small ones he lifts and throws like scrap:
 // `hits` is what one does to an enemy it is thrown into, and it takes
 // THROWN_IMPACT itself, through its armour, from whatever it hits first (an
 // enemy, a wall, the floor). After that the throw is spent: it drops, and
@@ -255,10 +255,10 @@ export function letGo(o, thrown = false) {
 
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
 // mouse (or after Burke, with no mouse) and clubs anything in reach. Shots
-// fired at the party stop in him: sending him in first is what Burke does
-// (Doug, from the table). If he
-// falls off the map, Burke calls him back: he reassembles beside Burke out
-// of a swirl of red motes. He is only here while Burke is on screen.
+// fired at the party stop in him: sending him in first is what Burke did
+// at the table. If he falls off the map, Burke calls him back: he
+// reassembles beside Burke out of a swirl of red motes. He is only here
+// while Burke is on screen.
 const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
 const GOLEM_SPEED = 1.3;       // a shamble
 const GOLEM_ACCEL = 0.15;

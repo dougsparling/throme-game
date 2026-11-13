@@ -1,8 +1,8 @@
 # Progression
 
-How the world map carries the player through the [plot](plot.md). This is the design to build from. None of it is built yet except where noted.
+How the world map carries the player through the [plot](plot.md). Each section says what of it is built.
 
-**Built so far:** steps 1 to 7 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis, then "to be continued" at the Forge. The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Thomas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map exists (step 8, see below) with the concourse as its only place.
+**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Thomas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. Step 9, the time skip, is not started.
 
 ## Decisions
 
@@ -226,7 +226,7 @@ In practice this is a second state of the same map: a different palette, more ha
 5. The Regan camp as the opening level. **Done.**
 6. Generic ruins, with the bear and the insects. **Done.**
 7. The larger map, the burning belt, and the shut-down line. **Done.**
-8. Molunis, with its track.
+8. Molunis, with its track. **Done** as far as the raid on the concourse.
 9. The time-skip state of the map.
 
 Steps 1 to 4 make the existing game into a loop that can be played and tuned. The rest is content.

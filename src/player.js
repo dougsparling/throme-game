@@ -115,7 +115,7 @@ const PLATE_H = 4;            // how far the plate extends the hitbox below his 
 const PLATE_W = 20, PLATE_SPRITE_H = 5;
 
 // Frame indices in the character sheets, set by tools/gen_assets.py.
-export const FRAME_W = 16, FRAME_H = 32;
+const FRAME_W = 16, FRAME_H = 32;
 const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
 const RIDE = 12;               // Jasper's sheet only: riding the plate
 const CLING = 12, CLING_ATTACK = 13; // Judas's sheet only: on a wall, and the same with the rifle levelled

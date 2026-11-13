@@ -132,7 +132,7 @@ export function makeRng(seed) {
   };
 }
 
-export class Level {
+class Level {
   constructor(width, height) {
     this.width = width;
     this.height = height;
@@ -379,7 +379,7 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
 // has "Protomac ambushers dug into the sand"); the old woman with the lost
 // pages waits by her dark tent at the far end. Flat ground and no pits: this
 // is where the game is learned. The layout is invented.
-export function buildReganCamp() {
+function buildReganCamp() {
   const k = streetKit(PLACES.regan, 80, 3301, [T.SAND, T.SAND_DEEP]);
   k.lv.backdrop = 'desert';
   k.lv.mustKillAll = true; // the party is here to drive the raiders off, not to get past them
@@ -419,7 +419,7 @@ export function buildReganCamp() {
 // Saigon outskirts: a street on the edge of a dead high-tech city. Shells of
 // panelled buildings with their tops crumbled away, exposed girders, dead
 // street lamps, looted supply containers. Nothing here has power.
-export function buildSaigonStreet() {
+function buildSaigonStreet() {
   const k = streetKit(PLACES.saigon, 96, 2350);
   k.lv.landmark = 'cube'; // the cube that holds the gate, in the backdrop from half way along
 
@@ -478,10 +478,10 @@ export function buildSaigonStreet() {
 // its roof and barricades of torn-out seating (chapter 5 notes). The roof is
 // low, three tiles over the track and four where it has sagged less, so
 // there is no jumping over trouble. Starlight comes down where it has
-// fallen in. The giant rats are invented for the game (Doug's call); the
+// fallen in. The giant rats are invented for the game; the
 // notes have beetles swarming out of the walls instead. The layout is
 // invented too. Reaching the far end, where the roof is open, clears Saigon.
-export function buildSaigonSubway() {
+function buildSaigonSubway() {
   const W = 84;
   const k = streetKit(PLACES.subway, W, 4471, [T.TRACK, T.GROUND]);
   const lv = k.lv;
@@ -550,9 +550,9 @@ export function buildSaigonSubway() {
 // furniture, the golden archway, and the tall grey featureless room with
 // the Forge in it and a massive gate to its right. The drones are from the
 // notes too (they come out of the Forge). Posters of ships climbing to the
-// stars are Doug's brief. Invented: the layout, the glass walkways, and
+// stars are invented, and so are the layout, the glass walkways, and
 // leaving the park out.
-export function buildConcourseHall() {
+function buildConcourseHall() {
   const W = 124;
   const k = streetKit(PLACES.concourse, W, 9127, [T.HALL_FLOOR, T.HALL_BASE]);
   const lv = k.lv;
@@ -734,7 +734,7 @@ const RUIN_LAYOUTS = [
 ];
 
 // `layout` picks one of the two; `seed` varies how its buildings crumbled.
-export function buildRuin(layout, seed) {
+function buildRuin(layout, seed) {
   const { width, build } = RUIN_LAYOUTS[layout];
   const k = streetKit(PLACES.ruins, width, seed);
   k.lv.kind = 'ruin';
@@ -746,12 +746,12 @@ export function buildRuin(layout, seed) {
 
 // Two ruins that each hold someone who can join the party. They are found
 // like any ruin, and leaving one after the rescue finishes it. Both are
-// invented for the game (Doug's direction); the characters are from the
+// invented for the game; the characters are from the
 // campaign's second party.
 
 // Malloc, found half phased into a wall and stuck there. Animals in the
 // ruin, as in the others.
-export function buildMallocRuin() {
+function buildMallocRuin() {
   const k = streetKit(PLACES.ruins, 64, 8821);
   k.lv.kind = 'ruin';
   k.ruin(3, 7, 6);
@@ -779,7 +779,7 @@ export function buildMallocRuin() {
 
 // Thomas, pinned down inside a warehouse by Protomac dug in around it. He
 // can only be got out once they are all dead.
-export function buildThomasRuin() {
+function buildThomasRuin() {
   const k = streetKit(PLACES.ruins, 64, 9902);
   const lv = k.lv;
   lv.kind = 'ruin';
@@ -824,8 +824,8 @@ export function buildThomasRuin() {
 // container; here the container is a cache, and not spent. The craters are
 // shallow, a tile deep, so walking into one is not a fall. The log names no
 // enemies on the road; the animals are the ones from the generic ruins. The
-// look and the layout are invented (Doug's direction).
-export function buildRoadNorth() {
+// look and the layout are invented.
+function buildRoadNorth() {
   const W = 92;
   const k = streetKit(PLACES.road, W, 6117, [T.DIRT, T.DIRT_DEEP]);
   const lv = k.lv;
@@ -901,12 +901,12 @@ export function buildRoadNorth() {
 // them, and touching it is what clears the area. There is no way out at the
 // far end.
 //
-// Doug's brief: the look, the three machines, the room of tanks and the
+// Invented: the look, the three machines, the room of tanks and the
 // terminal. From the chapter 2 notes: the Scapers dreaming in pods. The
 // notes' Cisguard is a walled prison under a shattered dome guarded by
 // silver crystal robots; this replaces that. The layout is invented. No
 // pits: none of the machines looks where it is going.
-export function buildCisguard() {
+function buildCisguard() {
   const W = 150;
   const k = streetKit(PLACES.cisguard, W, 9103, [T.FAC_FLOOR, T.FAC_BASE]);
   const lv = k.lv;
@@ -1172,10 +1172,10 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
 // Walking past him clears the area, and he lights the beacon (story.js).
 //
 // Nothing here needs a jump higher than two tiles or a pit wider than two,
-// so Atlas can get through. All of it is invented (Doug's brief: scaffolding
+// so Atlas can get through. All of it is invented (the brief: scaffolding
 // to negotiate, towers with gun emplacements, drones from both sides, the
 // man in red and the beacon at the end).
-export function buildSpaceport() {
+function buildSpaceport() {
   const W = 152;
   const k = streetKit(PLACES.spaceport, W, 8841, [T.RED_SAND, T.RED_SAND_DEEP]);
   const lv = k.lv, FLOOR = k.FLOOR;
@@ -1279,7 +1279,7 @@ export function buildSpaceport() {
 // way the party comes from, and its soldiers are on foot round it. The
 // fight is won by destroying the buggy; the soldiers do not have to die.
 // Either end is a way out, and leaving puts the buggy back on the map,
-// still on its way to the concourse. Invented for the game (Doug's brief).
+// still on its way to the concourse. Invented for the game.
 export function buildRaid(rand = Math.random) {
   const W = 60;
   const k = streetKit(PLACES.raid, W, 7715, [T.RED_SAND, T.RED_SAND_DEEP]);
@@ -1331,11 +1331,11 @@ export function buildRaid(rand = Math.random) {
 // It works as a ruin with someone in it: either end is a way out, the far
 // one only once Burke is found, and leaving after that finishes it.
 //
-// Invented for the game (Doug's brief: Burke in an indoor laboratory full
+// Invented for the game (the brief: Burke in an indoor laboratory full
 // of shambling zombie-like creatures like Squishy). Burke, Squishy, and
 // Burke's belief that Squishy is a work of art are from his sheet; that the
 // shamblers are his earlier attempts is invented.
-export function buildBurkeLab() {
+function buildBurkeLab() {
   const W = 84;
   const k = streetKit(PLACES.lab, W, 3391, [T.HALL_FLOOR, T.HALL_BASE]);
   const lv = k.lv;

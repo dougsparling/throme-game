@@ -6,9 +6,9 @@
 //   O  the red sand of Molunis
 //   M  the glass of the concourse
 //   E  space
-// Doug's brief (2026-11-12). It is drawn in code like the rest of the art,
-// but here and not in gen_assets.py, because it is animated: every pixel of
-// it is worked out again every few ticks, on a small canvas of its own.
+// It is drawn in code like the rest of the art, but here and not in
+// gen_assets.py, because it is animated: every pixel of it is worked out
+// again every few ticks, on a small canvas of its own.
 
 const CELL = 5;               // a letter is 7 cells by 8, each this many pixels
 const GW = 7, GH = 8, GAP = 5;

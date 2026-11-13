@@ -738,12 +738,3 @@ export class Music {
     return this.muted;
   }
 }
-
-// Render a theme to an AudioBuffer without playing it. For checking levels
-// and for exporting; the game does not use it.
-export async function renderTheme(name, seconds, sampleRate = 44100) {
-  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-  const player = new ThemePlayer(ctx, name, masterChain(ctx), 0.05);
-  player.schedule(seconds);
-  return ctx.startRendering();
-}

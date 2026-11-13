@@ -412,15 +412,3 @@ function startHum(ctx, out) {
     },
   };
 }
-
-// Render one effect to an AudioBuffer without playing it, for checking
-// levels. The game does not use it. 'hum' renders a second of the hum.
-export async function renderSound(name, seconds = 2, sampleRate = 44100) {
-  const ctx = new OfflineAudioContext(1, Math.ceil(seconds * sampleRate), sampleRate);
-  const out = ctx.createGain();
-  out.gain.value = LEVEL;
-  out.connect(ctx.destination);
-  if (name === 'hum') startHum(ctx, mixed(ctx, out, 'hum'));
-  else SOUNDS[name](ctx, mixed(ctx, out, name), 0.01);
-  return ctx.startRendering();
-}

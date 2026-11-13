@@ -9,7 +9,7 @@ current code.
 
     python3 tools/serve.py                      # http://127.0.0.1:8765/
     python3 tools/serve.py 9000                 # another port
-    python3 tools/serve.py 8765 192.168.1.10    # on that address, for a phone on the same network
+    python3 tools/serve.py 8765 0.0.0.0         # every address, for a phone on the same network
 
 Standard library only. Serves the folder above this one.
 """

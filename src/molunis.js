@@ -64,7 +64,7 @@ const LAB_DOOR = { x: 33, y: 6 }; // under the dome at [33, 4]
 
 // The spaceport, in the south-east corner: its pad as [x, y, w, h], the gun
 // towers at the pad's corners, and the way in, at the foot of the beacon.
-// Invented (Doug's brief).
+// Invented.
 const PAD = [29, 35, 9, 3];
 const GANTRIES = [[29, 35], [37, 35], [29, 37], [37, 37]];
 const SPACEPORT = { x: 33, y: 36 };
