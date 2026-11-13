@@ -917,7 +917,7 @@ async function start() {
 
   let ambush = false; // the current level is an overworld ambush, not a city
   let ambushBike = null;   // the bike that sprang it
-  let ambushSize = 0;      // how many hunters it started with
+  let ambushSize = 0;      // how many enemies it started with
   let notice = null;       // a line shown briefly on the map: { text, ticks }
 
   // Pages of text, one screen at a time. `head` is { title, speaker }; with
@@ -1145,7 +1145,7 @@ async function start() {
     startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
     ambushSize = ambushLeft();
   }
-  const ambushLeft = () => world.hunters.length + world.beasts.length;
+  const ambushLeft = () => world.beasts.length;
 
   // Back to the map. Killing more than half of the ambush party breaks the
   // patrol: the bike, or the group of drones, that sprang it does not come back.
@@ -1620,7 +1620,7 @@ async function start() {
 
     const centre = player.x + player.w / 2;
     // An area that has to be fought clear has no way out until it is.
-    const open = !level.mustKillAll || world.hunters.length === 0;
+    const open = !level.mustKillAll || world.huntersLeft() === 0;
     const out = open && ((centre >= level.exitX && farExitOpen()) || (level.exitLeftX !== null && centre <= level.exitLeftX));
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
@@ -1818,7 +1818,7 @@ async function start() {
     else drawBackdrop(backdrop, camX, tick, cubeOnScreen(camX));
     drawLayer(tiles, level, level.bg, camX, tick);
     drawLayer(tiles, level, level.fg, camX);
-    const exitOpen = !level.mustKillAll || world.hunters.length === 0;
+    const exitOpen = !level.mustKillAll || world.huntersLeft() === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
       if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
       if (level.terminal) drawText(ctx, AREA.terminal, level.terminal.x + 8 - textWidth(AREA.terminal) / 2 - camX, level.terminal.y - 3 * TILE, '#d8ffe0');
@@ -1834,7 +1834,6 @@ async function start() {
       ctx.restore();
     }
     drawRescue(camX);
-    world.drawHunters(ctx, camX);
     world.drawBeasts(ctx, camX);
     world.drawGolem(ctx, camX);
     world.drawDebris(ctx, camX);
@@ -1864,9 +1863,10 @@ async function start() {
       ctx.fillRect(0, 44, VIEW_W, 14);
       drawCentred(ctx, banner, VIEW_W / 2, 48, '#ff8a6a');
     }
-    if ((level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done)) && mode === 'level' && world.hunters.length > 0) {
+    const hunters = world.huntersLeft();
+    if ((level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done)) && mode === 'level' && hunters > 0) {
       // How many are left to drive off.
-      const text = AREA.protomacLeft(world.hunters.length);
+      const text = AREA.protomacLeft(hunters);
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#ff8a6a');
     }
     if (mode === 'clear') {
@@ -1907,7 +1907,7 @@ async function start() {
       ctx.restore();
       ctx.fillStyle = Math.floor(tick / 6) % 2 ? '#c8f0ff' : '#6a8aa0'; // where he meets the stone
       for (let i = 0; i < 4; i++) ctx.fillRect(tx * TILE - camX, y + 6 + ((i * 7 + tick) % 24), 1, 2);
-    } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.hunters.length === 0)) {
+    } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.huntersLeft() === 0)) {
       drawText(ctx, AREA.help, x + 1, y - 9, '#d8ffe0');
     }
   }

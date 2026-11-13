@@ -315,7 +315,6 @@ export class World {
     this.level = level;
     this.sprites = sprites;
     this.debris = [];
-    this.hunters = [];
     this.shots = [];
     this.shells = [];    // the buggy's shells on their way: { x, y, t, from, radius, damage, fall, whistle, boom }
     this.sparks = [];
@@ -325,7 +324,7 @@ export class World {
     this.crystalFound = 0; // pieces picked up and not yet counted; the game takes them from here
     this.detecting = false; // whoever is on screen can sense crystal (Thomas)
     this.tick = 0;
-    this.beasts = [];    // bears, rats, insects and drones
+    this.beasts = [];    // every enemy: hunters, animals, machines, drones and Returners
     this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
     this.cache = null;   // a crystal cache, if the level has one: { x, y, pieces, open }
     this.golem = null;   // Squishy, while Burke is on screen
@@ -351,9 +350,9 @@ export class World {
   // `x`, `y` is the top-left of the hunter's body. With `cover`, a barricade
   // is stood up between the hunter and whatever they are facing.
   addHunter(x, y, facing, cover) {
-    this.hunters.push({
-      x, y, w: HUNTER_W, h: HUNTER_H, facing,
-      hp: HUNTER_HP, armour: HUNTER_ARMOUR,
+    this.beasts.push({
+      kind: 'hunter', x, y, vx: 0, vy: 0, w: HUNTER_W, h: HUNTER_H, facing,
+      hp: HUNTER_HP, maxHp: HUNTER_HP, armour: HUNTER_ARMOUR,
       state: 'idle', // idle | aim | cool
       timer: 0, flash: 0, hurtFlash: 0, aimAt: null,
       crystal: Math.random() < CRYSTAL_CHANCE, // carrying a piece
@@ -387,7 +386,13 @@ export class World {
 
   // Everything the party can hurt.
   targets() {
-    return this.beasts.length ? [...this.hunters, ...this.beasts] : this.hunters;
+    return this.beasts;
+  }
+
+  // How many Protomac hunters are left: some areas cannot be left, and some
+  // people cannot be reached, until there are none.
+  huntersLeft() {
+    return this.beasts.filter((b) => b.kind === 'hunter').length;
   }
 
   // Whether a rectangle overlaps what can be hit of a target: its body, plus
@@ -514,8 +519,9 @@ export class World {
     hunter.hp -= dealt;
     hunter.hurtFlash = 5;
     // An animal that is hurt comes for the party, however far off it was hit
-    // from: there is no picking one off from out of its sight.
-    if (hunter.kind && hunter.state === 'idle') this.rouse(hunter);
+    // from: there is no picking one off from out of its sight. A hunter
+    // stays where it lies.
+    if (hunter.kind !== 'hunter' && hunter.state === 'idle') this.rouse(hunter);
     this.spark(cx, cy, '#ff7a5a', 3);
     if (hunter.hp <= 0 && source === 'needle') this.wither(hunter);
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
@@ -526,7 +532,7 @@ export class World {
   // rise out of it. One of them carries the healing.
   wither(hunter) {
     // Only hunters have the collapsing body; an animal just gives up its motes.
-    if (!hunter.kind) this.withering.push({ x: hunter.x, y: hunter.y, facing: hunter.facing, t: 0 });
+    if (hunter.kind === 'hunter') this.withering.push({ x: hunter.x, y: hunter.y, facing: hunter.facing, t: 0 });
     for (let i = 0; i < DRAIN_MOTES; i++) {
       this.motes.push({
         x: hunter.x + Math.random() * hunter.w, y: hunter.y + Math.random() * hunter.h,
@@ -576,15 +582,6 @@ export class World {
     for (const d of this.debris) if (d.state === 'loose') this.updateDebris(d);
     this.debris = this.debris.filter((d) => d.y < level.pixelHeight + 40);
 
-    for (const hunter of this.hunters) this.updateHunter(hunter, player);
-    // The dead drop whatever crystal they carried.
-    for (const hunter of this.hunters) {
-      if (hunter.hp <= 0 && hunter.crystal) {
-        this.crystals.push({ x: hunter.x + hunter.w / 2 - CRYSTAL_W / 2, y: hunter.y, vy: -2.2, t: 0 });
-      }
-    }
-    this.hunters = this.hunters.filter((hunter) => hunter.hp > 0);
-
     this.rousePacks(view);
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
@@ -600,8 +597,11 @@ export class World {
       else if (b.kind === 'soldier') this.updateSoldier(b, player);
       else if (b.kind === 'turret') this.updateTurret(b, player);
       else if (b.kind === 'buggy') this.updateBuggy(b, player);
+      else if (b.kind === 'hunter') this.updateHunter(b, player);
       else this.updateInsect(b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
+      // The dead drop whatever crystal they carried.
+      if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
       if (b.hp <= 0 && b.kind === 'buggy') {
         // The buggy goes up properly.
         for (let i = 0; i < 5; i++) {
@@ -677,7 +677,7 @@ export class World {
     // their head. Where Protomac have them pinned down, the Protomac have to
     // be dealt with first.
     const r = this.rescue;
-    if (r && !r.done && !player.dead && (!r.needsClear || this.hunters.length === 0)
+    if (r && !r.done && !player.dead && (!r.needsClear || this.huntersLeft() === 0)
       && player.x < r.x + 18 && player.x + player.w > r.x - 2 && player.y < r.y && player.y + player.h > r.y - 56) {
       r.done = true;
       this.rescued = r.who;
@@ -1504,9 +1504,9 @@ export class World {
 
     // Animals do not stop for him: they are after Burke. But pushing past
     // him costs them a little, and more the longer they take over it.
-    // Drones never touch him; they shoot.
+    // Drones never touch him; they shoot. Hunters lie still.
     for (const b of this.beasts) {
-      if (b.kind === 'drone' || b.hp <= 0 || this.tick < (b.grazedUntil || 0)) continue;
+      if (b.kind === 'drone' || b.kind === 'hunter' || b.hp <= 0 || this.tick < (b.grazedUntil || 0)) continue;
       if (b.x < g.x + GOLEM_W && b.x + b.w > g.x && b.y < g.y + GOLEM_H && b.y + b.h > g.y) {
         this.damageHunter(b, GOLEM_GRAZE, true);
         b.grazedUntil = this.tick + GOLEM_GRAZE_EVERY;
@@ -1559,7 +1559,6 @@ export class World {
 
   updateHunter(hunter, player) {
     if (hunter.flash > 0) hunter.flash--;
-    if (hunter.hurtFlash > 0) hunter.hurtFlash--;
 
     const target = { x: player.x + player.w / 2, y: player.y + 14 };
     if (hunter.state !== 'cool') hunter.facing = target.x < hunter.x + hunter.w / 2 ? -1 : 1;
@@ -1617,83 +1616,67 @@ export class World {
     }
   }
 
-  drawHunters(ctx, camX) {
-    // Bodies withering: flushed red, sinking toward the ground, fading.
-    for (const body of this.withering) {
-      const left = 1 - body.t / WITHER_TICKS;
-      const x = Math.round(body.x - camX), y = Math.round(body.y);
+  // A Protomac hunter, lying prone.
+  drawHunter(ctx, hunter, camX) {
+    const x = Math.round(hunter.x - camX), y = Math.round(hunter.y);
+    if (x < -40 || x > ctx.canvas.width + 40) return;
+
+    // Camouflage: hard to make out until they start aiming.
+    ctx.save();
+    ctx.globalAlpha = hunter.state === 'idle' && hunter.hurtFlash === 0 ? 0.55 : 1;
+    if (hunter.facing < 0) {
+      ctx.translate(x + HUNTER_W, y);
+      ctx.scale(-1, 1);
+    } else {
+      ctx.translate(x, y);
+    }
+    ctx.drawImage(this.sprites.hunter, 0, 0);
+    if (hunter.hurtFlash > 0) {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(2, 3, HUNTER_W, 5);
+    }
+    ctx.restore();
+
+    const m = this.hunterMuzzle(hunter);
+    const mx = Math.round(m.x - camX), my = Math.round(m.y);
+    if (hunter.flash > 0) {
+      ctx.fillStyle = '#ffb040';
+      ctx.fillRect(mx - 2, my - 2, 5, 5);
+      ctx.fillStyle = '#fffbe0';
+      ctx.fillRect(mx - 1, my - 1, 3, 3);
+    } else if (hunter.state === 'aim') {
+      // The rifle's red glow, then a sight line shortly before the shot.
+      ctx.fillStyle = Math.floor(this.tick / 4) % 2 ? '#ff5a3c' : '#a02a20';
+      ctx.fillRect(mx - 1, my - 1, 2, 2);
+      if (hunter.timer <= HUNTER_SIGHT_TICKS && hunter.aimAt) {
+        const dx = hunter.aimAt.x - m.x, dy = hunter.aimAt.y - m.y;
+        const dist = Math.hypot(dx, dy);
+        ctx.fillStyle = 'rgba(255, 90, 60, 0.6)';
+        for (let i = 6; i < dist; i += 5) {
+          ctx.fillRect(Math.round(m.x + (dx / dist) * i - camX), Math.round(m.y + (dy / dist) * i), 1, 1);
+        }
+      }
+    }
+
+    if (this.detecting && hunter.crystal) {
+      // Thomas can sense the crystal they carry: a faint blue glow, even
+      // on one who is still hidden.
+      const pulse = 0.5 + 0.5 * Math.sin(this.tick / 14);
       ctx.save();
-      ctx.translate(body.facing < 0 ? x + HUNTER_W : x, y + HUNTER_H);
-      ctx.scale(body.facing < 0 ? -1 : 1, 0.25 + 0.75 * left);
-      ctx.globalAlpha = Math.min(1, left * 1.6);
-      ctx.drawImage(this.sprites.hunter, 0, -HUNTER_H);
-      ctx.globalAlpha = 0.55 * left * (body.t % 6 < 3 ? 1 : 0.5); // the throb
-      ctx.fillStyle = '#ff2a2a';
-      ctx.fillRect(1, -7, HUNTER_W, 6);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(70, 130, 255, ${0.1 + 0.1 * pulse})`;
+      ctx.fillRect(x + 1, y + 1, HUNTER_W - 2, HUNTER_H - 2);
+      ctx.fillStyle = `rgba(120, 180, 255, ${0.35 + 0.3 * pulse})`;
+      ctx.fillRect(x + 9, y + 5, 2, 2);
       ctx.restore();
     }
 
-    for (const hunter of this.hunters) {
-      const x = Math.round(hunter.x - camX), y = Math.round(hunter.y);
-      if (x < -40 || x > ctx.canvas.width + 40) continue;
-
-      // Camouflage: hard to make out until they start aiming.
-      ctx.save();
-      ctx.globalAlpha = hunter.state === 'idle' && hunter.hurtFlash === 0 ? 0.55 : 1;
-      if (hunter.facing < 0) {
-        ctx.translate(x + HUNTER_W, y);
-        ctx.scale(-1, 1);
-      } else {
-        ctx.translate(x, y);
-      }
-      ctx.drawImage(this.sprites.hunter, 0, 0);
-      if (hunter.hurtFlash > 0) {
-        ctx.globalAlpha = 0.6;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(2, 3, HUNTER_W, 5);
-      }
-      ctx.restore();
-
-      const m = this.hunterMuzzle(hunter);
-      const mx = Math.round(m.x - camX), my = Math.round(m.y);
-      if (hunter.flash > 0) {
-        ctx.fillStyle = '#ffb040';
-        ctx.fillRect(mx - 2, my - 2, 5, 5);
-        ctx.fillStyle = '#fffbe0';
-        ctx.fillRect(mx - 1, my - 1, 3, 3);
-      } else if (hunter.state === 'aim') {
-        // The rifle's red glow, then a sight line shortly before the shot.
-        ctx.fillStyle = Math.floor(this.tick / 4) % 2 ? '#ff5a3c' : '#a02a20';
-        ctx.fillRect(mx - 1, my - 1, 2, 2);
-        if (hunter.timer <= HUNTER_SIGHT_TICKS && hunter.aimAt) {
-          const dx = hunter.aimAt.x - m.x, dy = hunter.aimAt.y - m.y;
-          const dist = Math.hypot(dx, dy);
-          ctx.fillStyle = 'rgba(255, 90, 60, 0.6)';
-          for (let i = 6; i < dist; i += 5) {
-            ctx.fillRect(Math.round(m.x + (dx / dist) * i - camX), Math.round(m.y + (dy / dist) * i), 1, 1);
-          }
-        }
-      }
-
-      if (this.detecting && hunter.crystal) {
-        // Thomas can sense the crystal they carry: a faint blue glow, even
-        // on one who is still hidden.
-        const pulse = 0.5 + 0.5 * Math.sin(this.tick / 14);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(70, 130, 255, ${0.1 + 0.1 * pulse})`;
-        ctx.fillRect(x + 1, y + 1, HUNTER_W - 2, HUNTER_H - 2);
-        ctx.fillStyle = `rgba(120, 180, 255, ${0.35 + 0.3 * pulse})`;
-        ctx.fillRect(x + 9, y + 5, 2, 2);
-        ctx.restore();
-      }
-
-      if (hunter.hp < HUNTER_HP) {
-        ctx.fillStyle = '#16121f';
-        ctx.fillRect(x + 3, y - 5, 14, 3);
-        ctx.fillStyle = '#ff5a3c';
-        ctx.fillRect(x + 4, y - 4, Math.max(1, Math.round(12 * hunter.hp / HUNTER_HP)), 1);
-      }
+    if (hunter.hp < HUNTER_HP) {
+      ctx.fillStyle = '#16121f';
+      ctx.fillRect(x + 3, y - 5, 14, 3);
+      ctx.fillStyle = '#ff5a3c';
+      ctx.fillRect(x + 4, y - 4, Math.max(1, Math.round(12 * hunter.hp / HUNTER_HP)), 1);
     }
   }
 
@@ -1719,7 +1702,23 @@ export class World {
 
     this.drawShellMarks(ctx, camX);
 
+    // Bodies withering: flushed red, sinking toward the ground, fading.
+    for (const body of this.withering) {
+      const left = 1 - body.t / WITHER_TICKS;
+      const x = Math.round(body.x - camX), y = Math.round(body.y);
+      ctx.save();
+      ctx.translate(body.facing < 0 ? x + HUNTER_W : x, y + HUNTER_H);
+      ctx.scale(body.facing < 0 ? -1 : 1, 0.25 + 0.75 * left);
+      ctx.globalAlpha = Math.min(1, left * 1.6);
+      ctx.drawImage(this.sprites.hunter, 0, -HUNTER_H);
+      ctx.globalAlpha = 0.55 * left * (body.t % 6 < 3 ? 1 : 0.5); // the throb
+      ctx.fillStyle = '#ff2a2a';
+      ctx.fillRect(1, -7, HUNTER_W, 6);
+      ctx.restore();
+    }
+
     for (const b of this.beasts) {
+      if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
