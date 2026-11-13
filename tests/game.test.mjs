@@ -1,0 +1,189 @@
+// Headless checks of the game in a real browser. They drive it through
+// `window.throme` (see AGENTS.md, Debugging): `step(n)` advances it n ticks,
+// with the game's own frame loop switched off and Math.random seeded, so a
+// run is the same every time.
+//
+//   npm install && npx playwright install chromium-headless-shell
+//   npm test
+//
+// They check that mechanisms work, not how the game is tuned: change a
+// number in world.js and these should still pass.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const PORT = 8700 + Math.floor(Math.random() * 90);
+const URL_ = `http://127.0.0.1:${PORT}/`;
+let server, browser;
+
+before(async () => {
+  server = spawn('python3', ['tools/serve.py', String(PORT)], { cwd: ROOT, stdio: 'ignore' });
+  for (let i = 0; i < 50; i++) {
+    try { await fetch(URL_); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+  }
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  server?.kill();
+});
+
+// A fresh page on the title screen. `touch` emulates a phone held sideways.
+async function open({ touch = false } = {}) {
+  const context = await browser.newContext(touch
+    ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }
+    : { viewport: { width: 600, height: 560 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    let seed = 2008;
+    Math.random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    window.requestAnimationFrame = () => 0; // only step() moves the game
+    if (!sessionStorage.getItem('keepSave')) localStorage.clear(); // a fresh game, unless a test is reloading on purpose
+  });
+  await page.goto(URL_);
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  return { page, errors, close: () => context.close() };
+}
+
+test('every area loads and runs', async () => {
+  const { page, errors, close } = await open();
+  const areas = await page.evaluate(() => {
+    const t = window.throme, seen = {};
+    for (const map of [t.overworld, t.molunis]) {
+      for (const city of map.cities) {
+        if (city.hub) continue;
+        t.dev.hooks.healAll();
+        t.enterCity(city);
+        t.input.right = true;
+        t.input.attack = true;
+        t.step(300);
+        t.input.right = t.input.attack = false;
+        seen[city.area] = t.mode;
+      }
+    }
+    t.enterAmbush(); t.step(200); seen.ambush = t.mode;
+    t.enterRaid(); t.step(200); seen.raid = t.mode;
+    return seen;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(Object.keys(areas).length >= 14, `only ${Object.keys(areas)}`);
+});
+
+test("Atlas's blade knocks a bear back, and it comes again", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    t.player.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+    const w = t.world;
+    // One bear, roused, a little way off on open ground; everything else gone.
+    const bear = w.beasts.find((b) => b.kind === 'bear');
+    w.beasts = [bear];
+    bear.x = t.player.x + 60;
+    bear.y = t.player.y + t.player.h - bear.h;
+    w.rouse(bear);
+    let knocked = 0, cameAgain = false, hp = bear.hp;
+    for (let i = 0; i < 400 && bear.hp > 0 && !t.player.dead; i++) {
+      t.input.attack = i % 24 < 12;
+      if (i % 24 === 0) t.input.pressed.attack = true;
+      t.input.aim = { x: bear.x + bear.w / 2, y: bear.y + bear.h / 2 };
+      const was = bear.thrown;
+      t.step(1);
+      if (!was && bear.thrown) knocked++;
+      if (was && !bear.thrown && bear.state === 'charge') cameAgain = true;
+    }
+    return { knocked, cameAgain, hurt: bear.hp < hp };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.hurt, 'the bear was never hurt');
+  assert.ok(r.knocked > 0, 'the bear was never knocked');
+  assert.ok(r.cameAgain, 'the bear never landed and charged again');
+});
+
+test('the Regan camp only opens once every hunter is dead', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, w = () => t.world;
+    t.enterCity(t.overworld.cityFor('regan'));
+    t.step(20); // past the fade in, which holds everything still
+    t.player.x = t.level.exitX + 4;
+    t.step(2);
+    const shut = t.mode;
+    for (const b of w().beasts) { b.crystal = true; w().damageHunter(b, 99, true); }
+    t.step(1);
+    t.player.x = t.level.exitX + 4;
+    t.step(1);
+    return { shut, open: t.mode, left: w().huntersLeft(), dropped: w().crystals.length };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.shut, 'level');
+  assert.equal(r.open, 'clear');
+  assert.equal(r.left, 0);
+  assert.ok(r.dropped > 0, 'hunters carrying crystal dropped none');
+});
+
+test('a saved game comes back as it was', async () => {
+  const { page, errors, close } = await open();
+  const before = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(9);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.crystal.raw = 3;
+    t.save();
+    return { beat: t.story.index, molunis: t.map === t.molunis, party: t.party.map((c) => c.id), raw: t.crystal.raw };
+  });
+  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const after = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; // CONTINUE is first on the title menu when there is a save
+    t.step(2);
+    return { mode: t.mode, beat: t.story.index, molunis: t.map === t.molunis, party: t.party.map((c) => c.id), raw: t.crystal.raw };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(after.mode, 'overworld');
+  assert.deepEqual({ ...after, mode: undefined }, { ...before, mode: undefined });
+});
+
+test('on a touch screen, a tap on the stick attacks briefly and aims at the nearest enemy', async () => {
+  const { page, errors, close } = await open({ touch: true });
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.enterCity(t.overworld.cityFor('regan'));
+    t.step(30);
+    const el = document.getElementById('stick'), box = el.getBoundingClientRect();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const finger = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const held = [];
+    finger('pointerdown');
+    for (let i = 0; i < 6; i++) { t.step(1); held.push(t.input.attack); }
+    finger('pointerup');
+    t.step(1);
+    const afterHold = t.input.attack;
+    finger('pointerdown');
+    finger('pointerup');
+    const tap = [];
+    for (let i = 0; i < 6; i++) { t.step(1); tap.push(t.input.attack); }
+    return { touch: document.body.classList.contains('touch'), held, afterHold, tap, aimed: !!t.input.aim };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.touch, 'the page did not switch to touch');
+  assert.deepEqual(r.held, [false, false, false, false, true, true], 'a still finger should attack after a short wait');
+  assert.equal(r.afterHold, false);
+  assert.deepEqual(r.tap, [true, true, true, false, false, false], 'a tap should hold the attack for a few ticks');
+  assert.ok(r.aimed, 'nothing was aimed at');
+});

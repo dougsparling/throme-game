@@ -1,0 +1,92 @@
+# Throme
+
+A side-scrolling action game in the style of the NES *Teenage Mutant Ninja Turtles* (1989), built from a GURPS tabletop campaign that ran in 2008. Side-scrolling areas are tied together by a top-down overworld map, the party is chosen from a roster of seven, and death is permanent.
+
+It runs in a browser: plain JavaScript (ES modules) drawing to a 256x240 canvas, with no dependencies and no build step. All the art and sound is generated in code.
+
+The design (what the game is meant to be, and which parts come from the campaign) is in [AGENTS.md](AGENTS.md) and [docs/](docs/). The campaign notes themselves are not in this repository. This file is how to work on the code.
+
+## Running it
+
+ES modules do not load from `file://`, so serve the folder:
+
+```sh
+python3 tools/serve.py
+# then open http://127.0.0.1:8765/
+python3 tools/serve.py 8765 <this machine's address>   # to reach it from a phone on the same network
+```
+
+It tells the browser never to cache, so a plain reload always runs the current code. Do not use `python3 -m http.server` instead: it sends no cache headers, and the browser can then run a mix of new and old modules after a change (a new `level.js` with an old `world.js` once turned the subway rats into insects stuck in the floor).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `index.html` | Page shell and canvas |
+| `src/main.js` | Asset loading, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover) including the Village menu, story pages, what happens when a character dies, and ambushes |
+| `src/backdrop.js` | What is behind each kind of area (skies, skylines, Saigon's cube, the concourse's gate and Forge) and the light thrown over its foreground |
+| `src/view.js` | The screen size, 256 by 240 |
+| `src/input.js` | Keyboard, mouse and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
+| `src/level.js` | Tile ids, the `Level` class, the street-building kit, one builder per area, the ruin layouts, the ambush streets, and `AREAS` (area id to builder) |
+| `src/title.js` | The title screen's logo: the letter shapes and the animated fill of each, drawn pixel by pixel every few ticks |
+| `src/devtools.js` | The dev panel (see Debugging). Not part of the game. |
+| `src/save.js` | Reads and writes the one saved game in localStorage. What goes in a save, and when, is in `main.js` under "saving". |
+| `src/story.js` | The story track: the ordered beats, each with the places it reveals, where it puts the Village, who joins, and its objective. The fields are described at the top of the file. Its words are in `text.js`. |
+| `src/text.js` | Every piece of text the game shows, and the few words on the page around it: names, story pages, rescue scenes, help, menus, notices and labels. Edit wording here only. |
+| `src/overworld.js` | The top-down map class shared by both worlds (driving on the grid, places, the gate, bikes, drawing), and Throme as a spec for it: ruin blocks, bike loops, cities, the Village, the burning belt and the shut-down line. The layout tables and the flashfire timing are at the top. |
+| `src/molunis.js` | Molunis as a spec for the same class: its tiles, layout tables, the hauler's speed, and the concourse. |
+| `src/characters.js` | Everyone who can join: sprite sheet, movement numbers, which attack each has, and who starts in the party |
+| `src/player.js` | Physics, animation and attacks for whoever is on screen, including swapping in place. Tuning constants are at the top. |
+| `src/world.js` | Everything else in a level. Every enemy is in one list, `beasts`, and does what its kind's entry in `BEHAVIOUR` says: loose debris and barricades, Protomac hunters, the bear, the rats, the shamblers and the insects, the machines of Cisguard, security drones, Squishy (Burke's golem), someone waiting to be rescued, shots in flight, sparks, dropped crystal, crystal caches. Enemy tuning constants are at the top. |
+| `src/menu.js` | The paused swap menu, a four-square of the party's portraits cropped from the idle frames. Also the forced pick after a death. |
+| `src/music.js` | The synth, the scores for both themes, and the `Music` player. |
+| `src/sfx.js` | Sound effects: one function per sound, a `MIX` table of their volumes, and `sfx.play(name)` for the rest of the game to call. |
+| `src/font.js` | 3x5 pixel font. Use this for all in-game text; canvas text is anti-aliased and looks wrong. |
+| `tools/gen_assets.py` | Generates every PNG in `assets/` |
+| `tools/serve.py` | Local web server with caching turned off |
+| `tests/` | Headless checks (see Tests) |
+| `package.json` | Development only: the test runner and its one dependency |
+| `assets/` | Generated sprite sheets and tilesets. Do not edit by hand. `tiles_saigon.png` holds every area's tiles, the Regan camp's included, despite the name. |
+| `docs/` | Design docs: [plot](docs/plot.md), [progression](docs/progression.md) (how the map carries the plot; the build plan), [roster](docs/roster.md), [areas](docs/areas.md) |
+
+## Tests
+
+The game has no dependencies, but its tests drive it in a headless browser, so they need Node and Playwright:
+
+```sh
+npm install
+npx playwright install chromium-headless-shell
+npm test
+```
+
+`tests/game.test.mjs` starts `tools/serve.py` on a spare port, opens the game, and drives it through `window.throme` (see Debugging) with the frame loop off and `Math.random` seeded, so every run is the same. The tests check that mechanisms work (every area runs, a blade knocks a bear back, the Regan camp opens once its hunters are dead, a save comes back, the touch stick's timing), not how the game is tuned, so changing a number in `world.js` should not break them.
+
+## Art pipeline
+
+All art is drawn in code. `tools/gen_assets.py` holds each sprite as a grid of characters plus a palette and writes the PNGs. It uses only the Python standard library.
+
+```sh
+python3 tools/gen_assets.py                     # regenerate assets/
+python3 tools/gen_assets.py --preview out.png   # also write an 8x contact sheet to look at
+```
+
+- Frame order in a sprite sheet and tile order in a tileset are shared with the JavaScript. Change both sides together.
+- Each character sheet has 12 frames: idle, four walk, airborne, then the same six with the attack arm out. Jasper has a 13th for riding the plate. Judas has a 13th and 14th for clinging to a wall, without and with the rifle levelled.
+- Characters share leg and arm animation. A new character is a palette, a head grid, and a torso grid passed to the `Character` class, plus optional extras drawn behind or in front (Atlas's sword, Thomas's coat tails).
+- People who are not playable have sheets too, built the same way: Ryman (`ryman.png`), the old Regan woman (`woman.png`), the man in red (`redman.png`) and the Returner soldier (`soldier.png`, an enemy). The game crops the idle frame for a portrait, and draws it whole where they stand in a level.
+- The bear, the rat, the insect, Squishy, the shambler, Cisguard's three machines, the tower gun and the raiders' buggy (64x32) are drawn from shapes with an automatic outline, not from grids. Two frames each, and Squishy has a third for his swing.
+- Besides the character sheets there are small single sprites: the scrap plate, debris, the barricade, the prone hunter, and the Orion, the hauler and a Protomac bike seen from above. Those three are drawn nose-up and rotated by the game, and so are the raiders' buggy (`buggy_map.png`) and their ship (`ship.png`) on the Molunis map. `tiles_molunis.png` is Molunis's map tiles.
+- The game only reads the PNGs. Hand-drawn art can replace a generated sheet later, as long as the frame layout matches.
+- Look at the preview after changing a sprite. A grid that reads fine as text can still look wrong as pixels.
+
+## Debugging
+
+`window.throme` exposes `player`, `level`, `world`, `overworld` (Throme), `molunis`, `map` (whichever the party is on), `story`, `crystal`, `save`, `clearGame`, `mode`, `fallen`, `recruited`, `party`, `recruit(id)`, `input`, `menu`, `characters`, `enterCity(city)`, `enterAmbush()`, `enterVillage()`, and `step(n)`, which advances the simulation `n` ticks. `enterCity(overworld.cityFor('cisguard'))` jumps straight into an area (`molunis.cityFor('spaceport')` for the spaceport), `molunis.startRaid()` lands the ships, `enterRaid()` drops the party into a raiding party's fight, and `overworld.parkAt({ x: 24, y: 26 })` puts the Orion at the south edge of the belt. This is enough to drive the game from a browser console or a headless browser, which is how the tests work.
+
+There is also a dev panel for testing by hand: the backquote key (`` ` ``) opens it, and the game waits while it is up. It is plain HTML (`src/devtools.js`), not part of the game's look, and what its buttons do is in `src/main.js` under "dev tools". It can:
+
+- **Jump to any beat.** Both maps are put back to how they start, every earlier beat is applied (places revealed, the Village moved, its objective cleared, the party moved to Molunis if the gate has been taken), and the beat's pages play as usual. Optional things (ruins, the laboratory, broken patrols) are reset; the party, its health and its crystal are kept.
+- **Have everyone join**, Judas and Burke included, and fill the party to four.
+- **Raise and fully heal everyone.**
+
+`throme.dev` is the panel object, and `throme.dev.hooks` has what its buttons call: `jumpTo(beat)`, `fillRoster()` and `healAll()`.
