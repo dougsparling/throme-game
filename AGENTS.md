@@ -84,7 +84,9 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | Path | Contents |
 |---|---|
 | `index.html` | Page shell and canvas |
-| `src/main.js` | Asset loading, backdrop, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover) including the Village menu, story pages, what happens when a character dies, and ambushes |
+| `src/main.js` | Asset loading, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover) including the Village menu, story pages, what happens when a character dies, and ambushes |
+| `src/backdrop.js` | What is behind each kind of area (skies, skylines, Saigon's cube, the concourse's gate and Forge) and the light thrown over its foreground |
+| `src/view.js` | The screen size, 256 by 240 |
 | `src/input.js` | Keyboard, mouse and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
 | `src/level.js` | Tile ids, the `Level` class, the street-building kit, one builder per area, the ruin layouts, the ambush streets, and `AREAS` (area id to builder) |
 | `src/title.js` | The title screen's logo: the letter shapes and the animated fill of each, drawn pixel by pixel every few ticks |
