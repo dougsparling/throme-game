@@ -133,6 +133,58 @@ test('the Regan camp only opens once every hunter is dead', async () => {
   assert.ok(r.dropped > 0, 'hunters carrying crystal dropped none');
 });
 
+test('Judas joins from the warehouse once the Protomac there are dead', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, w = () => t.world;
+    t.enterCity(t.overworld.cityFor('ruin6'));
+    t.step(20); // past the fade in
+    const at = () => { t.player.x = w().rescue.x; t.player.y = w().rescue.y - t.player.h; t.player.vy = 0; };
+    at();
+    t.step(2);
+    const early = w().rescue.done;
+    for (const b of w().beasts) w().damageHunter(b, 99, true);
+    at();
+    t.step(2);
+    return { early, who: w().rescue.who, done: w().rescue.done, recruited: [...t.recruited].map((c) => c.id) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.early, false, 'he came out with Protomac still about');
+  assert.equal(r.who, 'judas');
+  assert.ok(r.done, 'he was never reached');
+  assert.ok(r.recruited.includes('judas'), 'he did not join');
+  assert.ok(!r.recruited.includes('thomas'));
+});
+
+test('Thomas keeps to the concourse and sees to crystal there until the raid', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const inParty = () => t.party.some((c) => c.id === 'thomas');
+    t.dev.hooks.jumpTo(8); // the Forge: the hall is behind them, the raid ahead
+    skip();
+    t.enterVillage();
+    const menu = t.hubMenu;
+    t.rosterPick('thomas');
+    const refused = !inParty() && t.hubNote.length > 0;
+    t.dev.hooks.jumpTo(10); // the raid is beaten
+    skip();
+    t.enterVillage();
+    if (!inParty()) t.rosterPick('thomas'); // the jump may have put him in already
+    return { recruited: [...t.recruited].some((c) => c.id === 'thomas'), menu, refused, joins: inParty() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.recruited, 'Ryman never sent him');
+  const entry = (label) => r.menu.find((m) => m.label === label);
+  assert.equal(entry('IDENTIFY CRYSTAL')?.off, 'NO UNIDENTIFIED CRYSTAL');
+  assert.ok(entry('HEAL'), 'no healing at the concourse');
+  assert.ok(r.refused, 'he went out before the raid');
+  assert.ok(r.joins, 'he would not go out after the raid');
+});
+
 test('a saved game comes back as it was', async () => {
   const { page, errors, close } = await open();
   const before = await page.evaluate(() => {

@@ -777,9 +777,9 @@ function buildMallocRuin() {
   return k.lv;
 }
 
-// Thomas, pinned down inside a warehouse by Protomac dug in around it. He
+// Judas, pinned down inside a warehouse by Protomac dug in around it. He
 // can only be got out once they are all dead.
-function buildThomasRuin() {
+function buildJudasRuin() {
   const k = streetKit(PLACES.ruins, 64, 9902);
   const lv = k.lv;
   lv.kind = 'ruin';
@@ -810,7 +810,7 @@ function buildThomasRuin() {
   k.hunter(37, true, 1);
   k.hunter(45, false, -1);             // on the warehouse roof
   k.hunter(57, true, -1);              // round the back
-  lv.rescue = { who: 'thomas', x: 49 * TILE, y: k.FLOOR * TILE, needsClear: true };
+  lv.rescue = { who: 'judas', x: 49 * TILE, y: k.FLOOR * TILE, needsClear: true };
   lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
   lv.exitLeftX = 2 * TILE;
   return lv;
@@ -1407,7 +1407,7 @@ export const AREAS = {
   ruin3: () => buildRuin(1, 1029),
   ruin4: () => buildRuin(0, 6203),
   ruin5: buildMallocRuin,
-  ruin6: buildThomasRuin,
+  ruin6: buildJudasRuin,
   road: buildRoadNorth,
   cisguard: buildCisguard,
   hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own

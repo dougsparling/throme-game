@@ -15,7 +15,7 @@ import { DevTools } from './devtools.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, GATE, PLACES, PAUSE } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, GATE, PLACES, PAUSE } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -143,7 +143,7 @@ async function start() {
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
-  const portraits = { ryman, woman, red: redman }; // sheets of people who are not playable, by story speaker or by who they are in a level
+  const portraits = { ryman, woman, red: redman, thomas: sprites.thomas }; // sheets of people who are not playable, by story speaker or by who they are in a level
 
   // The game is in one of seven modes:
   //   title      continue or new game; only shown when there is a saved game
@@ -184,6 +184,27 @@ async function start() {
   // player is not with: { party, character, tile, dir }.
   let otherSquad = null;
   const benched = () => living().filter((c) => !party.includes(c) && !(otherSquad && otherSquad.party.includes(c)));
+
+  // Thomas. Ryman sends him through the gate to look after the party (the
+  // beat's `assigns`), and he keeps to the concourse: identifying crystal,
+  // healing and raising the fallen there, as Ryman does at the Village. He
+  // is on the roster but will not go out until the ships land in the raid,
+  // when he goes with the second party; from then on he is like anyone
+  // else. Both follow from the story, so nothing about him is saved.
+  // Invented (Doug's design, 2026-11-14).
+  const THOMAS = byId('thomas');
+  const BEACON_BEAT = BEATS.findIndex((b) => b.id === 'beacon');
+  const thomasWilling = () => story.index > BEACON_BEAT || (story.index === BEACON_BEAT && defending() && !!molunis.raid);
+  const refuses = (c) => c === THOMAS && !thomasWilling();
+  const thomasOut = () => !!otherSquad && otherSquad.party.includes(THOMAS);
+  const thomasHere = () => recruited.has(THOMAS) && !fallen.has(THOMAS) && !thomasOut();
+  // Why Thomas cannot see to crystal at the concourse, if he cannot.
+  const thomasAway = () => !recruited.has(THOMAS) ? VILLAGE.thomasMissing
+    : fallen.has(THOMAS) ? VILLAGE.thomasFallen : thomasOut() ? VILLAGE.thomasOut : '';
+  let thomasLine = 0; // which of his lines comes next, so they take turns
+  const nextLine = (lines) => lines[thomasLine++ % lines.length];
+  // Someone a beat assigns to the party waits at the hub instead of joining it.
+  const assign = (c) => { recruited.add(c); };
 
   // Someone joins: into the party if there is room, otherwise to wait at the
   // Village. Returns true if they went into the party.
@@ -341,6 +362,8 @@ async function start() {
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);
     recruited.clear();
     for (const id of data.recruited) recruited.add(byId(id));
+    // A game saved before Thomas was assigned, but past the beat that assigns him.
+    for (const beat of BEATS.slice(0, story.index + (pagesRead ? 1 : 0))) for (const id of beat.assigns || []) assign(byId(id));
     party = data.party.map(byId);
     player.health = { ...data.health };
     player.ammo = data.ammo;
@@ -387,6 +410,7 @@ async function start() {
     showPages(beat, beat.pages, () => {
       const fresh = beat.reveals.map(reveal);
       for (const id of beat.recruits || []) recruit(byId(id));
+      for (const id of beat.assigns || []) assign(byId(id));
       if (beat.village) overworld.moveCity('village', ...beat.village);
       const goal = beat.at && mapOf(beat.at) && mapOf(beat.at).cityFor(beat.at);
       pagesRead = true;
@@ -429,8 +453,14 @@ async function start() {
       // is where the party goes from here (again, if they were driven out).
       const hall = story.beat.at === 'hall' && pagesRead
         ? [{ label: VILLAGE.toForge, run: () => fadeThrough(() => enterCity(molunis.cityFor('hall'))) }] : [];
+      const away = thomasAway(), wounded = mostWounded();
       return [
         ...hall,
+        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
+        {
+          label: VILLAGE.heal, run: openHeal,
+          off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
+        },
         { label: VILLAGE.takeGate, run: takeGate, off: defending() ? VILLAGE.takeGateOff : '' },
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         // Nobody gets out onto the sand until the hall has been fought through.
@@ -488,10 +518,12 @@ async function start() {
 
   function toggleMember(c) {
     if (fallen.has(c)) {
-      if (crystal.reanimation) raise(c);
-      else villageNote = ROSTER.cannotRaise(c.name);
+      if (!crystal.reanimation) villageNote = ROSTER.cannotRaise(c.name);
+      else if (atConcourse() && !thomasHere()) villageNote = ROSTER.nobodyToRaise;
+      else raise(c);
       return;
     }
+    if (refuses(c)) { villageNote = nextLine(THOMAS_LINES.refuses); return; }
     if (otherSquad && otherSquad.party.includes(c)) { villageNote = ROSTER.isWithOther(c.name); return; }
     if (party.includes(c)) {
       if (party.length === 1) { villageNote = ROSTER.lastOne; return; }
@@ -519,6 +551,12 @@ async function start() {
     const found = [];
     if (biomedical) found.push(VILLAGE.found(VILLAGE.biomedical, biomedical));
     if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
+    if (atConcourse()) {
+      const texts = [`${nextLine(THOMAS_LINES.identifies)}\n\n${found.join('\n')}`];
+      if (reanimation) texts.push(THOMAS_LINES.onReanimation);
+      showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, texts, () => setMode('village'));
+      return;
+    }
     const texts = [`${VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`];
     if (reanimation) texts.push(VILLAGE.rymanOnReanimation);
     showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
@@ -541,7 +579,7 @@ async function start() {
     crystal.biomedical--;
     player.health[c.id] = Math.min(c.maxHealth, healthOf(c) + BIOMEDICAL_HEAL);
     sfx.play('heal');
-    villageNote = VILLAGE.mended(c.name);
+    villageNote = atConcourse() ? nextLine(THOMAS_LINES.mended)(c.name) : VILLAGE.mended(c.name);
     save();
   }
 
@@ -552,8 +590,13 @@ async function start() {
     recruit(c); // back into the party if there is room
     player.health[c.id] = Math.ceil(c.maxHealth / 2);
     sfx.play('choir');
-    villageNote = VILLAGE.rises(c.name);
     save();
+    if (atConcourse()) {
+      villageNote = '';
+      showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.raises(c.name), () => setMode('village'));
+      return;
+    }
+    villageNote = VILLAGE.rises(c.name);
   }
 
   function speakToRyman() {
@@ -642,14 +685,16 @@ async function start() {
     const o = molunis.vehicle;
     const mine = { party, character: player.character, tile: molunis.vehicleTile(), dir: o.dir };
     const first = !otherSquad;
-    const theirs = otherSquad || { party: benched().slice(0, PARTY_SIZE), character: null, tile: hubOf(molunis), dir: 1 };
+    // Thomas goes with the first second party, whoever else is waiting.
+    const waiting = benched().sort((a, b) => (b === THOMAS) - (a === THOMAS));
+    const theirs = otherSquad || { party: waiting.slice(0, PARTY_SIZE), character: null, tile: hubOf(molunis), dir: 1 };
     otherSquad = mine;
     party = theirs.party;
     player.setCharacter(theirs.character || party[0], world);
     molunis.parkAt(theirs.tile);
     o.dir = theirs.dir;
     molunis.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir };
-    notice = { text: first ? MAP.secondParty : MAP.otherParty, ticks: NOTICE_TICKS };
+    notice = { text: !first ? MAP.otherParty : party.includes(THOMAS) ? MAP.thomasGoes : MAP.secondParty, ticks: NOTICE_TICKS };
   }
 
   // The other party stands down: its people are waiting at the concourse again.
@@ -1397,7 +1442,10 @@ async function start() {
     if (rosterOpen) { renderRoster(); return; }
     if (healOpen) { renderHeal(); return; }
 
-    if (atConcourse()) {
+    if (atConcourse() && thomasHere()) {
+      drawPortrait(sprites.thomas, 20, 104);
+      drawCentred(ctx, VILLAGE.thomas, 44, 152, '#7ab890');
+    } else if (atConcourse()) {
       drawPortrait(hauler, 20, 104);
       drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
     } else {
@@ -1526,7 +1574,7 @@ async function start() {
     if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
     const hint = fallen.has(pick) ? (crystal.reanimation ? ROSTER.hintRaise : '')
       : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : ROSTER.hintLeave)
-      : otherSquad && otherSquad.party.includes(pick) ? '' : ROSTER.hintTake;
+      : otherSquad && otherSquad.party.includes(pick) ? '' : refuses(pick) ? ROSTER.hintStays : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
   }
@@ -1652,6 +1700,7 @@ async function start() {
     for (const beat of BEATS.slice(0, index)) {
       for (const area of beat.reveals) reveal(area);
       for (const id of beat.recruits || []) recruit(byId(id));
+      for (const id of beat.assigns || []) assign(byId(id));
       if (beat.village) overworld.moveCity('village', ...beat.village);
       if (beat.at === 'gate') {
         map = molunis;
@@ -1685,7 +1734,7 @@ async function start() {
   // Everyone joins, and the party is topped up to four from the living.
   function devFillRoster() {
     for (const c of CHARACTERS) recruited.add(c);
-    for (const c of benched()) if (party.length < PARTY_SIZE) party.push(c);
+    for (const c of benched()) if (party.length < PARTY_SIZE && !refuses(c)) party.push(c);
     devStandUp();
     save();
   }
@@ -1695,7 +1744,7 @@ async function start() {
     fallen.clear();
     for (const c of CHARACTERS) player.health[c.id] = c.maxHealth;
     player.ammo = SHOTGUN_MAG;
-    for (const c of benched()) if (party.length < PARTY_SIZE) party.push(c);
+    for (const c of benched()) if (party.length < PARTY_SIZE && !refuses(c)) party.push(c);
     devStandUp();
     save();
   }
@@ -1703,7 +1752,7 @@ async function start() {
   // After any of these there has to be a living party with one of them on
   // screen, even if the game was over or whoever was on screen had just died.
   function devStandUp() {
-    for (const c of benched()) if (party.length < PARTY_SIZE) party.push(c);
+    for (const c of benched()) if (party.length < PARTY_SIZE && !refuses(c)) party.push(c);
     if (!party.length) { // everyone is dead and nobody was healed: raise the first party
       for (const c of STARTING_PARTY.map(byId)) { fallen.delete(c); player.health[c.id] = c.maxHealth; party.push(c); }
     }
@@ -1743,6 +1792,11 @@ async function start() {
     get world() { return world; },
     get mode() { return mode; },
     enterCity, enterAmbush, enterVillage,
+    // The hub's menu as it stands ({ label, off }), picking someone on its
+    // roster, and the line saying what that did.
+    get hubMenu() { return villageMenu().map(({ label, off }) => ({ label, off: off || '' })); },
+    rosterPick: (id) => toggleMember(byId(id)),
+    get hubNote() { return villageNote; },
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };

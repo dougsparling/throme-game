@@ -4,7 +4,7 @@ The story the game tells, pieced together from the campaign notes. It stays as c
 
 Two deliberate departures, both Doug's call:
 
-- **One party.** The campaign ran two parties in parallel. The game starts with the first party, Jasper, Michael and Atlas (Herald is left out), and the second party's separate adventures are dropped. Thomas and Malloc can be rescued from ruins along the way (optional, invented situations); Judas and Burke join at Molunis, where the second party joined in the campaign. See [What was changed](#what-was-changed) and [the roster](roster.md).
+- **One party.** The campaign ran two parties in parallel. The game starts with the first party, Jasper, Michael and Atlas (Herald is left out), and the second party's separate adventures are dropped. Malloc and Judas can be rescued from ruins along the way (optional, invented situations); Burke joins at Molunis, and Thomas has no way in yet, where the second party joined in the campaign. See [What was changed](#what-was-changed) and [the roster](roster.md).
 - **No ending yet.** The campaign stopped mid-story. This doc stops where the notes do.
 
 Sources are named per chapter: "summary" is the recap written for new players, "log" is the session log, and "chapter N notes" are the GM prep notes.
@@ -145,8 +145,8 @@ Source: chapter 5 notes, the faction notes, the world notes.
 In the campaign, Jasper and Atlas played chapters 1 to 4 with Michael Farraday. Thomas and Malloc belonged to a second party (with Judas Jenkins and Dr. Burke) that joined at Molunis. In this doc:
 
 - The game starts with Jasper, Michael and Atlas, as the campaign did. Herald Toloway is left out; things he did that mattered to the plot are credited to "the party".
-- Thomas and Malloc are optional recruits, each rescued from a ruin before Molunis (Doug's call; the situations are invented). Nothing in chapters 1 to 4 is credited to them by name, because they were not there, and the story text never assumes they are present.
-- Judas and Burke, with Burke's flesh golem Squishy, are optional recruits found out on the Molunis map (Doug's call), where the second party joined in the campaign. Burke is in a laboratory full of shambling things like Squishy (invented). Judas: Doug's note for later is that he is with the Returners and turns on them at a critical moment, true to his name (not settled, not built).
+- Malloc and Judas are optional recruits, each rescued from a ruin before Molunis (Doug's call; the situations are invented). The warehouse rescue was Thomas's until Doug swapped them (2026-11-14); Thomas has no way in yet. Nothing in chapters 1 to 4 is credited to them by name, because they were not there, and the story text never assumes they are present.
+- Burke, with his flesh golem Squishy, is an optional recruit found out on the Molunis map (Doug's call), where the second party joined in the campaign. He is in a laboratory full of shambling things like Squishy (invented).
 
 ### What the second party's thread contained
 

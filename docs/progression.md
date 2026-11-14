@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). Each section says what of it is built.
 
-**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Thomas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. Step 9, the time skip, is not started.
+**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. Step 9, the time skip, is not started.
 
 ## Decisions
 
@@ -109,8 +109,8 @@ The loot and the healing economy in one.
 ### How it works
 
 1. Fallen foes sometimes drop **unidentified crystal**. The party picks it up. In the field it is all the same: a silver glob.
-2. At the Village, Ryman identifies each piece. Most turn out to be one of the kinds below.
-3. Identified crystal is spent at the Village.
+2. At the Village, Ryman identifies each piece (on Molunis, Thomas does it at the concourse). Most turn out to be one of the kinds below.
+3. Identified crystal is spent at a hub: the Village, or the concourse while Thomas is there.
 
 | Kind | Rarity | Effect |
 |---|---|---|
@@ -148,7 +148,7 @@ Invented for the game: crystal as a countable pickup, the biomedical and reanima
 
 - **Who drops it:** Protomac hunters carry crystal too. This stretches the notes, where crystal belongs to crystal users, and is accepted. The exotic kinds are saved for the real crystal users (Epsilon, Scapers and their robots).
 - **Whose it is:** one inventory for the whole party, so nothing is lost when a character dies. Later, crystal will be something a character equips, swapped at the Village.
-- **Where it is used:** only at the Village, for now. Getting back there is the cost of healing.
+- **Where it is used:** only at a hub, for now: the Village, or the concourse while Thomas is there (invented, Doug's design). Getting back there is the cost of healing.
 
 - **Thomas sees it:** enemies carrying crystal have a subtle blue glow while Thomas is on screen. This is the Detect Crystal on his sheet. Built: it shows even on a hunter who is still hidden.
 - **Malloc heals without it:** he recovers one health for each enemy his needles kill. Built. It is the only healing away from the Village, and it replaces the regeneration over time on his sheet, which would be hard to balance here.
@@ -166,7 +166,7 @@ Optional places off the main path. No story, no name: a ruin to go into for crys
 ### As built
 
 - Four ruins on the map, in two layouts: a long street broken by four pits (the old Crossroads placeholder), and a shorter one with the cache at the back of a gutted building.
-- Two more ruins hold a person in place of a cache: Malloc (revealed with Saigon) and Thomas (revealed with Cisguard). Rescuing them recruits them; see [the roster](roster.md).
+- Two more ruins hold a person in place of a cache: Malloc (revealed with Saigon) and Judas (revealed with Cisguard). Rescuing them recruits them; see [the roster](roster.md).
 - The cache holds three to five pieces. Touching it spills them; they still have to be picked up.
 - Either end of a ruin is a way out. Opening the cache and leaving finishes the ruin: it cannot be entered again. Leaving without opening it leaves the ruin open, and the animals are back next time.
 - **The bear:** 28 health, faster than anyone walks and faster than Jasper flies. It charges whoever it notices, hops low obstacles, will not run into a pit, and leaps about four tiles at anyone in the air above it. 4 damage, then it backs off for most of a second.

@@ -81,12 +81,12 @@ python3 tools/gen_assets.py --preview out.png   # also write an 8x contact sheet
 
 ## Debugging
 
-`window.throme` exposes `player`, `level`, `world`, `overworld` (Throme), `molunis`, `map` (whichever the party is on), `story`, `crystal`, `save`, `clearGame`, `mode`, `fallen`, `recruited`, `party`, `recruit(id)`, `input`, `menu`, `characters`, `enterCity(city)`, `enterAmbush()`, `enterVillage()`, and `step(n)`, which advances the simulation `n` ticks. `enterCity(overworld.cityFor('cisguard'))` jumps straight into an area (`molunis.cityFor('spaceport')` for the spaceport), `molunis.startRaid()` lands the ships, `enterRaid()` drops the party into a raiding party's fight, and `overworld.parkAt({ x: 24, y: 26 })` puts the Orion at the south edge of the belt. This is enough to drive the game from a browser console or a headless browser, which is how the tests work.
+`window.throme` exposes `player`, `level`, `world`, `overworld` (Throme), `molunis`, `map` (whichever the party is on), `story`, `crystal`, `save`, `clearGame`, `mode`, `fallen`, `recruited`, `party`, `recruit(id)`, `input`, `menu`, `characters`, `enterCity(city)`, `enterAmbush()`, `enterVillage()`, `hubMenu` (the hub's menu as `{ label, off }`), `rosterPick(id)` (pick someone on the hub's roster), `hubNote` (what that did), and `step(n)`, which advances the simulation `n` ticks. `enterCity(overworld.cityFor('cisguard'))` jumps straight into an area (`molunis.cityFor('spaceport')` for the spaceport), `molunis.startRaid()` lands the ships, `enterRaid()` drops the party into a raiding party's fight, and `overworld.parkAt({ x: 24, y: 26 })` puts the Orion at the south edge of the belt. This is enough to drive the game from a browser console or a headless browser, which is how the tests work.
 
 There is also a dev panel for testing by hand: the backquote key (`` ` ``) opens it, and the game waits while it is up. It is plain HTML (`src/devtools.js`), not part of the game's look, and what its buttons do is in `src/main.js` under "dev tools". It can:
 
 - **Jump to any beat.** Both maps are put back to how they start, every earlier beat is applied (places revealed, the Village moved, its objective cleared, the party moved to Molunis if the gate has been taken), and the beat's pages play as usual. Optional things (ruins, the laboratory, broken patrols) are reset; the party, its health and its crystal are kept.
-- **Have everyone join**, Judas and Burke included, and fill the party to four.
+- **Have everyone join**, Judas and Burke included, and fill the party to four (Thomas only once he will go out).
 - **Raise and fully heal everyone.**
 
 `throme.dev` is the panel object, and `throme.dev.hooks` has what its buttons call: `jumpTo(beat)`, `fillRoster()` and `healAll()`.

@@ -65,7 +65,7 @@ const CITIES = [
   { area: 'ruin2', name: PLACES.ruins, x: 33, y: 67, ruin: true },
   { area: 'ruin3', name: PLACES.ruins, x: 2, y: 56, ruin: true },
   { area: 'ruin4', name: PLACES.ruins, x: 40, y: 45, ruin: true },
-  // Two more, each with someone to rescue: Malloc, then Thomas. Thomas's is
+  // Two more, each with someone to rescue: Malloc, then Judas. Judas's is
   // north of the belt and just short of the line, in sight of the road to
   // Cisguard, so the party passes it on the way.
   { area: 'ruin5', name: PLACES.ruins, x: 12, y: 52, ruin: true },

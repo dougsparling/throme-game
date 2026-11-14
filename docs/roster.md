@@ -10,9 +10,9 @@ Doug's design: a party of up to four is chosen from a roster at the Village, and
 |---|---|
 | Jasper, Michael, Atlas | The starting party. This is the campaign's first party, less Herald Toloway. |
 | Malloc | Optional. Found half phased into a wall in a ruin (revealed with Saigon); the party pulls him free. |
-| Thomas | Optional. Pinned down in a warehouse by Protomac in another ruin (revealed with Cisguard); once they are dead he joins until his debt is repaid. |
+| Judas | Optional. Pinned down in a warehouse by Protomac in another ruin (revealed with Cisguard); once they are dead he joins. This was Thomas's rescue until Doug swapped them (2026-11-14). |
 | Burke | Optional. Found in a laboratory on the Molunis map, behind a barricade at the far end of a room full of shamblers, with Squishy beside him. If the party is full he waits at the concourse. |
-| Judas | Not built, so he cannot be reached in play yet. Doug's idea (2026-11-11, a note for later, not settled): he is one of the Returner group on Molunis and, true to his name, turns on them at a critical moment. This replaces the earlier idea of an optional encounter on the Molunis map. |
+| Thomas | Ryman sends him through the gate in his last briefing, to look after the party (Doug, 2026-11-14; the wording is invented). He is on the roster from then, but keeps to the concourse: he identifies crystal, heals and raises the fallen there, as Ryman does at the Village, and refuses to go out (a different joke each time). When the ships land in the raid he goes with the second party, and from then on he goes where he is taken. Judas took his old place in the warehouse (Doug, 2026-11-14). Doug's earlier note for Judas (2026-11-11), that he is one of the Returner group on Molunis and turns on them at a critical moment, is set aside by the swap. It had replaced the earlier idea of an optional encounter on the Molunis map. |
 
 The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the Village. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
 
