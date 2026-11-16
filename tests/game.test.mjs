@@ -377,9 +377,13 @@ test('after the raid the Forge makes three pieces of crystal, once, and the gate
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     const press = (key) => { t.input.pressed[key] = true; t.step(1); };
     t.dev.hooks.jumpTo(10); // the raid is beaten
-    t.fallen.add(t.characters.find((c) => c.id === 'thomas')); // he does it fallen or not
+    const dead = t.characters.find((c) => c.id === 'thomas'); // he fell in the raid
+    t.party.splice(0, t.party.length, ...t.party.filter((c) => c !== dead));
+    t.fallen.add(dead);
     skip();
+    const thomas = t.characters.find((c) => c.id === 'thomas');
     const opened = { mode: t.mode, left: t.forgeLeft };
+    const back = { alive: !t.fallen.has(thomas), health: t.player.health.thomas, waiting: !t.party.includes(thomas) && t.recruited.has(thomas) };
     press('jump'); // there is no way out of it
     press('cancel');
     const stayed = { mode: t.mode, left: t.forgeLeft };
@@ -393,16 +397,17 @@ test('after the raid the Forge makes three pieces of crystal, once, and the gate
     t.takeGate();
     skip();
     const home = { mode: t.mode, world: t.map === t.overworld, skipped: t.timeSkipped, last: t.story.beat.at };
-    return { opened, stayed, twoIn, made, after, home };
+    return { opened, back, stayed, twoIn, made, after, home };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.opened, { mode: 'forge', left: 3 }, 'the Forge screen did not follow the pages');
+  assert.deepEqual(r.back, { alive: true, health: 1, waiting: true }, 'the story did not bring Thomas back with one health');
   assert.deepEqual(r.stayed, { mode: 'forge', left: 3 }, 'the Forge screen can be left');
   assert.deepEqual(r.twoIn, { mode: 'forge', left: 1 });
   assert.deepEqual(r.made, { biomedical: 1, reanimation: 1, vitality: 1 });
   assert.deepEqual(r.after, { mode: 'overworld', left: 0, world: true, skipped: false, goal: 'home' });
-  assert.deepEqual(r.home, { mode: 'overworld', world: true, skipped: true, last: null });
+  assert.deepEqual(r.home, { mode: 'overworld', world: true, skipped: true, last: 'village' });
 });
 
 test('fifteen years on: the gate is dead, the map burns, and it comes back that way from a save', async () => {
@@ -413,12 +418,12 @@ test('fifteen years on: the gate is dead, the map burns, and it comes back that 
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
     for (let i = 0; i < 3; i++) t.forgeMake('biomedical');
-    const was = { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed };
-    o.removeBike(o.bikes[0]); // one the party got rid of, years ago
+    const ruins = () => o.cities.filter((c) => c.ruin && c.revealed).length;
+    const was = { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: ruins() };
     t.takeGate();
     skip();
     t.step(2);
-    const now = { mode: t.mode, burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, gateOpen: o.gateOpen, broken: o.gateBroken };
+    const now = { mode: t.mode, burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: ruins(), gateOpen: o.gateOpen, broken: o.gateBroken };
     // Attack on Saigon's tile no longer takes the gate.
     t.input.pressed.attack = true;
     t.step(2);
@@ -435,8 +440,51 @@ test('fifteen years on: the gate is dead, the map burns, and it comes back that 
     const thrown = { off: !o.burns(o.vehicleTile().x, o.vehicleTile().y), toSafe: o.vehicleTile().x === safe.x && o.vehicleTile().y === safe.y,
       hurt: t.party.every((c, i) => (t.player.health[c.id] ?? c.maxHealth) === Math.max(1, health[i] - 1)) };
     const fires = o.patch.filter((v) => v >= 0).length;
+    // A fight entered from the burning map is under the burning sky.
+    t.enterAmbush();
+    t.step(30);
+    const sky = t.level.backdrop;
+    t.player.x = -40; // out of the left end, back to the map
+    for (let i = 0; i < 120 && t.mode !== 'overworld'; i++) t.step(1);
+    // Going into the Village is the next beat: nobody is there, and Ryman is off the menu.
+    // Thomas, who came with the party, stays there and will not be asked along again.
+    const goal = t.story.beat.at;
+    const thomas = t.characters.find((c) => c.id === 'thomas');
+    if (!t.party.includes(thomas)) { if (t.party.length > 3) t.party.pop(); t.party.push(thomas); }
+    t.enterVillage(o.cityFor('village'));
+    const pages = t.mode;
+    skip();
+    const left = !t.party.includes(thomas) && t.party.length > 0 && t.party.includes(t.player.character);
+    t.rosterPick('thomas');
+    const refusedNote = t.hubNote;
+    // The whole party is lost with others waiting: the new one goes out without him.
+    const others = t.characters.filter((c) => c !== thomas && !t.recruited.has(c)).slice(0, 2);
+    for (const c of others) t.recruited.add(c);
+    for (const c of t.party.slice(1)) t.fallen.add(c); // one left in the party, so one death is all of it
+    t.party.splice(1);
+    t.enterAmbush();
+    t.step(5);
+    t.player.hurt(99, 1);
+    for (let i = 0; i < 400 && !others.every((c) => t.party.includes(c)); i++) t.step(1);
+    const wipe = { party: t.party.map((c) => c.id), others: others.map((c) => c.id), thomasIn: t.party.includes(thomas), thomasAlive: !t.fallen.has(thomas) };
+    t.enterVillage(o.cityFor('village'));
+    // And when that party is lost too, with only Thomas left, the game is over.
+    const lastStand = () => {
+      for (const c of t.party.slice(1)) t.fallen.add(c);
+      t.party.splice(1);
+      t.enterAmbush();
+      t.step(5);
+      t.player.hurt(99, 1);
+      for (let i = 0; i < 400 && t.mode === 'level'; i++) t.step(1);
+      return { mode: t.mode, thomasAlive: !t.fallen.has(thomas) };
+    };
+    const village = { goal, pages, mode: t.mode, last: t.story.beat.at, menu: t.hubMenu.map((m) => m.label), left, refused: !t.party.includes(thomas) && refusedNote.length > 0,
+      heals: t.hubMenu.find((m) => m.label === 'HEAL').off };
     t.save();
-    return { was, now, stayed, phases: [...phases].map(String).sort(), thrown, fires };
+    const saved = localStorage.getItem('throme-save');
+    const end = lastStand();
+    localStorage.setItem('throme-save', saved); // the test goes on to load the game saved before that
+    return { was, now, wipe, end, stayed, phases: [...phases].map(String).sort(), thrown, fires, sky, village };
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
@@ -445,17 +493,28 @@ test('fifteen years on: the gate is dead, the map burns, and it comes back that 
     const t = window.throme, o = t.overworld;
     t.input.pressed.attack = true; // CONTINUE
     t.step(2);
-    return { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, gateOpen: o.gateOpen, fires: o.patch.filter((v) => v >= 0).length };
+    return { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: o.cities.filter((c) => c.ruin && c.revealed).length, gateOpen: o.gateOpen, fires: o.patch.filter((v) => v >= 0).length, beat: t.story.beat.id };
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(before.was, { burning: false, bikes: 10, camp: true });
-  assert.deepEqual(before.now, { mode: 'overworld', burning: true, bikes: 16, camp: false, gateOpen: false, broken: true });
+  assert.deepEqual(before.was, { burning: false, bikes: 10, camp: true, ruins: 6 });
+  assert.deepEqual(before.now, { mode: 'overworld', burning: true, bikes: 0, camp: false, ruins: 0, gateOpen: false, broken: true });
+  assert.equal(before.sky, 'burning', 'a fight on the burning map is not under the burning sky');
+  assert.equal(before.village.goal, 'village');
+  assert.equal(before.village.pages, 'story', 'going into the Village did not start its beat');
+  assert.deepEqual({ mode: before.village.mode, last: before.village.last }, { mode: 'village', last: null });
+  assert.ok(!before.village.menu.includes('SPEAK TO RYMAN'), 'Ryman is still at the abandoned Village');
+  assert.ok(before.wipe.others.length > 0 && before.wipe.others.every((id) => before.wipe.party.includes(id)), `a new party did not go out: ${JSON.stringify(before.wipe)}`);
+  assert.ok(!before.wipe.thomasIn && before.wipe.thomasAlive, 'Thomas went out with the new party');
+  assert.deepEqual(before.end, { mode: 'gameover', thomasAlive: true }, 'a party lost with only Thomas left was not the end');
+  assert.ok(before.village.left, 'Thomas did not leave the party to stay at the Village');
+  assert.ok(before.village.refused, 'Thomas came along from the abandoned Village');
+  assert.notEqual(before.village.heals, 'THOMAS IS NOT HERE', 'Thomas is not running the hub');
   assert.ok(before.stayed, 'the damaged gate was taken');
   assert.deepEqual(before.phases, ['flare', 'null', 'warning'], 'a patch of flashfire does not go round its cycle');
   assert.deepEqual(before.thrown, { off: true, toSafe: true, hurt: true }, 'a patch of flashfire did not throw the Orion back');
   assert.ok(before.fires > 60, 'there is hardly any flashfire');
-  assert.deepEqual(after, { burning: true, bikes: 16, camp: false, gateOpen: false, fires: before.fires });
+  assert.deepEqual(after, { burning: true, bikes: 0, camp: false, ruins: 0, gateOpen: false, fires: before.fires, beat: 'abandoned' });
 });
 
 test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {

@@ -353,24 +353,16 @@ function buildThrome(map) {
 //                first), and each patch keeps its own time. Like the belt
 //                they throw the Orion back and never close anything off:
 //                waiting for a patch to go out always gets past it.
-//   patrols      every bike the party ever got rid of is back, and
-//                AFTER_BIKES more with them. Their loops are cleared of rubble,
-//                and like the old ones keep two tiles from every place
-//                (the Village's first stop aside: it is not there now).
+//   patrols      none. The bikes are gone from the streets.
+//   the ruins    gone too, with whatever and whoever was still in them:
+//                each is shut and off the map.
 //   the Regan camp is gone from the map.
 //   the look     drawn under a red wash, with red ash falling (see draw).
 // From the chapter 5 notes (docs/progression.md, "The time skip"): Saigon
 // and the land round it burning under a rain of red ash, flashfires over
 // land that used to be safe, the Protomac holding most of it, the Regan
-// camp gone. Where the fires and the new patrols are is invented.
-const AFTER_BIKES = [
-  { round: [0, 1, 0, 1], start: 30, reverse: true },
-  { round: [3, 4, 3, 4], start: 110 },
-  { round: [5, 5, 2, 3], start: 10, reverse: true },
-  { round: [6, 6, 3, 4], start: 80 },
-  { round: [2, 2, 5, 6], start: 50 },
-  { round: [7, 8, 8, 8], start: 130, reverse: true },
-];
+// camp gone. Where the fires are is invented, and so is the map having no
+// patrols and no ruins (Doug's call; the notes have more patrols).
 const FIRE_PATCHES = 54;      // how many patches of flashfire
 const FIRE_NEAR = 26;         // tiles from Saigon within which they are thickest
 const FIRE_FAR_CHANCE = 0.3;  // of a patch far from Saigon being kept
@@ -383,10 +375,17 @@ function burnThrome(map) {
   camp.revealed = false;
   camp.gone = true;
 
-  map.bikes = [];
-  for (const spec of [...BIKES, ...AFTER_BIKES]) {
-    for (const [x, y] of addLoop(map, spec)) if (map.get(x, y) === O.RUBBLE) map.set(x, y, O.ROAD);
+  // The ruins: the chance to search them has passed. One that was a way
+  // into a building (its door is in the middle of one wall) is walled up;
+  // one out on open ground is just gone.
+  for (const c of map.cities.filter((c) => c.ruin)) {
+    const inWall = (map.solidAt(c.x - 1, c.y) && map.solidAt(c.x + 1, c.y)) || (map.solidAt(c.x, c.y - 1) && map.solidAt(c.x, c.y + 1));
+    map.set(c.x, c.y, inWall ? O.RUIN_B : map.spec.ground);
+    c.revealed = false;
+    c.gone = true;
   }
+
+  map.bikes = [];
 
   // No fire on a place or beside one (nobody comes out of an area into it),
   // nor where the Village stops or the Orion started.
@@ -534,7 +533,7 @@ export class Overworld {
   // Put a city on the map.
   reveal(area) {
     const city = this.cityFor(area);
-    if (city.gone) return city; // it is not there any more (the Regan camp, fifteen years on)
+    if (city.gone) return city; // it is not there any more (the Regan camp and the ruins, fifteen years on)
     city.revealed = true;
     this.set(city.x, city.y, this.tileFor(city));
     return city;

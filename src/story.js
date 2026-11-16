@@ -21,11 +21,15 @@
 //   assigns   characters (by id) who join the roster when the pages end but
 //             wait at the hub, whatever room the party has (Thomas)
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
-//   forge     after the pages, Thomas's scene at the Forge and the choice of
+//   forge     after the pages, Thomas's scene at the Forge (he is alive
+//             again for it, with one health, if he had fallen) and the choice of
 //             what it makes (main.js, "the Forge"), before the map
+//   thomasStays  after the pages, Thomas (if he is alive) says he is staying
+//             at this hub, and leaves the party (main.js, "Thomas")
 //   timeSkip  the fifteen years pass as this beat begins (main.js: `timeSkipped`)
 //   at        the objective: an area to clear ('hall' is inside the concourse
-//             on Molunis, and is entered from its menu), 'village' to report to Ryman,
+//             on Molunis, and is entered from its menu), 'village' to report to Ryman
+//             (after the fifteen years, just to go into the Village),
 //             'gate' to go through the gate to Molunis, 'defend' to destroy
 //             every raiding party on the Molunis map before one of them
 //             reaches the concourse, 'home' to take the gate back to Saigon,
@@ -66,8 +70,11 @@ const TRACK = [
   // first Thomas has the Forge make the anti-crystal, then three pieces of
   // the party's choosing. Then the gate.
   { id: 'held', reveals: [], forge: true, at: 'home' },
-  // The gate takes fifteen years. The end of what is built.
-  { id: 'after', reveals: [], timeSkip: true, at: null },
+  // The gate takes fifteen years, and the party looks for the Village.
+  { id: 'after', reveals: [], timeSkip: true, at: 'village' },
+  // Going into it is enough: there is nobody there to speak to. The end of what is built.
+  // Thomas stays to run the hub and see what can be salvaged.
+  { id: 'abandoned', reveals: [], thomasStays: true, at: null },
 ];
 
 // Each beat with its words filled in from text.js.

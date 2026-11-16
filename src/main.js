@@ -207,8 +207,37 @@ async function start() {
   // Invented (Doug's design, 2026-11-14).
   const THOMAS = byId('thomas');
   const BEACON_BEAT = BEATS.findIndex((b) => b.id === 'beacon');
-  const thomasWilling = () => story.index > BEACON_BEAT || (story.index === BEACON_BEAT && defending() && !!molunis.raid);
+  // At the abandoned Village, fifteen years on, he stays behind again: to
+  // run the hub and see what can be salvaged. From the moment the pages of
+  // that beat are read he will not go out, even if nobody else is alive to:
+  // a party lost with only him left is the end of the game.
+  const STAYS_BEAT = BEATS.findIndex((b) => b.thomasStays);
+  const thomasSalvaging = () => story.index > STAYS_BEAT || (story.index === STAYS_BEAT && pagesRead);
+  const thomasWilling = () => !thomasSalvaging() && (story.index > BEACON_BEAT || (story.index === BEACON_BEAT && defending() && !!molunis.raid));
   const refuses = (c) => c === THOMAS && !thomasWilling();
+  // Who can go out as a new party when the whole of one is lost: whoever is
+  // waiting, but not Thomas once he has stayed behind at the Village (he
+  // goes on running the hub). If he is the only one left, nobody goes.
+  const replacements = () => benched().filter((c) => !(c === THOMAS && thomasSalvaging()));
+  // The story brings him back if he fell on Molunis, just before his scene
+  // at the Forge: too much hangs on him at the abandoned Village to leave
+  // it to chance. He comes back with one health, waiting at the hub, not
+  // in the party.
+  function reviveForStory(c) {
+    if (!fallen.has(c)) return;
+    fallen.delete(c);
+    recruited.add(c);
+    player.health[c.id] = 1;
+  }
+  // He leaves the party to stay at the hub. If that would leave nobody, the
+  // first of the others waiting takes his place.
+  function thomasLeavesParty() {
+    if (!party.includes(THOMAS) || fallen.has(THOMAS)) return;
+    const others = party.filter((c) => c !== THOMAS);
+    if (!others.length) { const next = benched()[0]; if (!next) return; others.push(next); }
+    party = others;
+    if (!party.includes(player.character)) player.setCharacter(party[0]);
+  }
   const thomasOut = () => !!otherSquad && otherSquad.party.includes(THOMAS);
   const thomasHere = () => recruited.has(THOMAS) && !fallen.has(THOMAS) && !thomasOut();
   // Why Thomas cannot see to crystal at the concourse, if he cannot.
@@ -397,7 +426,7 @@ async function start() {
       if (b) molunis.removeBike(b);
       dronesGone.push(id);
     }
-    if (timeSkipped()) overworld.burn(); // before the bikes: it brings the old ones back, and more
+    if (timeSkipped()) overworld.burn();
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
       if (b) overworld.removeBike(b);
@@ -461,13 +490,9 @@ async function start() {
 
   function beginBeat(beat, back = 'overworld') {
     pagesRead = false;
-    if (beat.timeSkip && !overworld.burning) {
-      // Fifteen years pass in the gate, and it is damaged behind the party.
-      // The map of Throme goes into its second state (overworld.js,
-      // burnThrome), where every bike the party got rid of is back.
-      bikesGone.length = 0;
-      overworld.burn();
-    }
+    // Fifteen years pass in the gate, and it is damaged behind the party.
+    // The map of Throme goes into its second state (overworld.js, burnThrome).
+    if (beat.timeSkip) overworld.burn();
     const afterPages = () => {
       const fresh = beat.reveals.map(reveal);
       for (const id of beat.recruits || []) recruit(byId(id));
@@ -475,6 +500,7 @@ async function start() {
       if (beat.village) overworld.moveCity('village', ...beat.village);
       const goal = beat.at && mapOf(beat.at) && mapOf(beat.at).cityFor(beat.at);
       pagesRead = true;
+      if (beat.thomasStays) thomasLeavesParty();
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
       else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
@@ -482,7 +508,10 @@ async function start() {
       else if (beat.startsIn) { save(); enterCity(map.cityFor(beat.startsIn)); }
       else setMode('overworld');
     };
-    showPages(beat, beat.pages, beat.forge ? () => thomasAtForge(afterPages) : afterPages);
+    // Thomas saying he will stay, under his own portrait, if he is alive to.
+    const thomasStays = () => showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.stays, afterPages);
+    showPages(beat, beat.pages, beat.forge ? () => thomasAtForge(afterPages)
+      : beat.thomasStays && recruited.has(THOMAS) && !fallen.has(THOMAS) ? thomasStays : afterPages);
     save();
   }
 
@@ -493,7 +522,7 @@ async function start() {
   const timeSkipped = () => story.index >= SKIP_BEAT;
 
   // ---- the Forge ----
-  // After the raid Thomas (fallen or not) has the Forge make the
+  // After the raid Thomas (brought back first, if he had fallen) has the Forge make the
   // anti-crystal from one piece of the schematic crystal, and then offers
   // the three pieces left: a screen listing every kind of crystal, where
   // each press of attack spends a piece on the kind under the cursor. What
@@ -509,7 +538,10 @@ async function start() {
   const forgeSays = (k) => k === 'biomedical' ? THOMAS_LINES.onBiomedical : k === 'reanimation' ? THOMAS_LINES.onReanimation : CRYSTAL_KINDS[k].thomas;
 
   function thomasAtForge(done) {
-    showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, FORGE.pages, () => {
+    // If he had fallen he is alive again first, and a page of his says so.
+    const pagesOf = fallen.has(THOMAS) ? [THOMAS_LINES.back, ...FORGE.pages] : FORGE.pages;
+    reviveForStory(THOMAS);
+    showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, pagesOf, () => {
       forgeLeft = FORGE_PIECES;
       forgeChoice = 0;
       forgeNote = '';
@@ -542,6 +574,10 @@ async function start() {
   let hub = null; // the hub the party is at, or was last at
   const hubOf = (m) => m.cities.find((c) => c.hub);
   const atConcourse = () => hub && hub.area === 'concourse';
+  // The Village after the fifteen years: abandoned. No Ryman; Thomas sees
+  // to crystal there as he does at the concourse, if he is alive. Invented.
+  const abandoned = () => !!hub && !atConcourse() && timeSkipped();
+  const thomasHub = () => atConcourse() || abandoned(); // a hub where crystal is Thomas's business
   // On Molunis with the Forge still to reach: the party is kept in the
   // concourse, however it got there (driven out of the hall, a saved game).
   const forgePending = () => map === molunis && story.beat.at === 'hall';
@@ -569,6 +605,19 @@ async function start() {
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         // Nobody gets out onto the sand until the hall has been fought through.
         { label: VILLAGE.leave, run: () => setMode('overworld'), off: forgePending() ? VILLAGE.leaveOff : '' },
+      ];
+    }
+    if (abandoned()) {
+      const away = thomasAway(), wounded = mostWounded();
+      return [
+        { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
+        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
+        { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
+        {
+          label: VILLAGE.heal, run: openHeal,
+          off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
+        },
+        { label: VILLAGE.leave, run: () => setMode('overworld') },
       ];
     }
     const wounded = mostWounded();
@@ -607,6 +656,10 @@ async function start() {
     healOpen = false;
     assignOpen = false;
     setMode('village');
+    // After the fifteen years, going in is what the story was waiting for:
+    // there is nobody to speak to.
+    const next = abandoned() && story.reached('village');
+    if (next) beginBeat(next, 'village');
   }
 
   // The roster: everyone who has joined, in roster order. Picking someone
@@ -625,11 +678,11 @@ async function start() {
   function toggleMember(c) {
     if (fallen.has(c)) {
       if (!crystal.reanimation) villageNote = ROSTER.cannotRaise(c.name);
-      else if (atConcourse() && !thomasHere()) villageNote = ROSTER.nobodyToRaise;
+      else if (thomasHub() && !thomasHere()) villageNote = ROSTER.nobodyToRaise;
       else raise(c);
       return;
     }
-    if (refuses(c)) { villageNote = nextLine(THOMAS_LINES.refuses); return; }
+    if (refuses(c)) { villageNote = nextLine(thomasSalvaging() ? THOMAS_LINES.salvaging : THOMAS_LINES.refuses); return; }
     if (otherSquad && otherSquad.party.includes(c)) { villageNote = ROSTER.isWithOther(c.name); return; }
     if (party.includes(c)) {
       if (party.length === 1) { villageNote = ROSTER.lastOne; return; }
@@ -668,7 +721,7 @@ async function start() {
     if (biomedical) found.push(VILLAGE.found(VILLAGE.biomedical, biomedical));
     if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
     for (const k of worn) found.push(VILLAGE.found(CRYSTAL_KINDS[k].name, powers[k]));
-    const thomas = atConcourse();
+    const thomas = thomasHub();
     const says = (k) => k === 'biomedical' ? (thomas ? THOMAS_LINES.onBiomedical : VILLAGE.rymanOnBiomedical)
       : k === 'reanimation' ? (thomas ? THOMAS_LINES.onReanimation : VILLAGE.rymanOnReanimation)
       : CRYSTAL_KINDS[k][thomas ? 'thomas' : 'ryman'];
@@ -753,7 +806,7 @@ async function start() {
     crystal.biomedical--;
     player.health[c.id] = Math.min(c.maxHealth, healthOf(c) + BIOMEDICAL_HEAL);
     sfx.play('heal');
-    villageNote = atConcourse() ? nextLine(THOMAS_LINES.mended)(c.name) : VILLAGE.mended(c.name);
+    villageNote = thomasHub() ? nextLine(THOMAS_LINES.mended)(c.name) : VILLAGE.mended(c.name);
     save();
   }
 
@@ -765,7 +818,7 @@ async function start() {
     player.health[c.id] = Math.ceil(c.maxHealth / 2);
     sfx.play('choir');
     save();
-    if (atConcourse()) {
+    if (thomasHub()) {
       villageNote = '';
       showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.raises(c.name), () => setMode('village'));
       return;
@@ -781,6 +834,9 @@ async function start() {
 
   function startLevel(built) {
     level = built;
+    // A fight on Throme's burning map is under the burning sky (the road
+    // north's backdrop), wherever it used to be under the green one.
+    if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
     world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy });
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
@@ -948,10 +1004,10 @@ async function start() {
     if (party.length) {
       save();
       menu.show(dead, true);
-    } else if (benched().length) {
+    } else if (replacements().length) {
       // The whole party is lost, but there are others on the roster. A new
       // party goes out from this world's hub.
-      party = benched().slice(0, PARTY_SIZE);
+      party = replacements().slice(0, PARTY_SIZE);
       player.revive(party[0], world);
       map.parkAt(hubOf(map));
       notice = null;
@@ -1660,15 +1716,18 @@ async function start() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     drawCentred(ctx, hub.name, VIEW_W / 2, 20, '#d8ffe0');
-    if (atConcourse()) drawConcourse(); else drawConvoy();
+    if (atConcourse()) drawConcourse(); else drawConvoy(abandoned());
 
     if (rosterOpen) { renderRoster(); return; }
     if (assignOpen) { renderAssign(); return; }
     if (healOpen) { renderHeal(); return; }
 
-    if (atConcourse() && thomasHere()) {
+    if (thomasHub() && thomasHere()) {
       drawPortrait(sprites.thomas, 20, 104);
       drawCentred(ctx, VILLAGE.thomas, 44, 152, '#7ab890');
+    } else if (abandoned()) {
+      drawPortrait(orion, 20, 104);
+      drawCentred(ctx, VILLAGE.orion, 44, 152, '#7ab890');
     } else if (atConcourse()) {
       drawPortrait(hauler, 20, 104);
       drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
@@ -1702,9 +1761,35 @@ async function start() {
 
   // The Village: the convoy at rest, side on: hulls off the ground, a
   // lantern on each, runes glowing underneath. The tall one is the Exernev.
-  function drawConvoy() {
+  // The Village's vehicles in a row, hovering. `dead` is the Village after
+  // the fifteen years: the same hulls down on the ground and dark, under a
+  // red sky, with ash drifted against them and falling.
+  function drawConvoy(dead = false) {
     const hulls = [[14, 22, 12], [44, 30, 16], [82, 26, 12], [116, 44, 30], [168, 28, 14], [204, 20, 10], [230, 16, 12]];
     const ground = 92;
+    if (dead) {
+      for (const [i, colour] of ['#1a0806', '#2a0c08', '#3c120a', '#56200e'].entries()) {
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, 32 + i * 15, VIEW_W, 15);
+      }
+      ctx.fillStyle = '#2a1410';
+      ctx.fillRect(0, ground, VIEW_W, 2);
+      for (const [i, [x, w, h]] of hulls.entries()) {
+        const sunk = i % 3;              // each has settled a little differently
+        ctx.fillStyle = '#140c0a';
+        ctx.fillRect(x, ground - h + sunk, w, h - sunk);
+        ctx.fillStyle = '#2a1814';
+        ctx.fillRect(x, ground - h + sunk, w, 1);
+        ctx.fillStyle = '#7a2c20';       // ash against the hull
+        ctx.fillRect(x - 2, ground - 1, 5, 1);
+        ctx.fillRect(x + w - 2, ground - 2, 4, 2);
+      }
+      for (let i = 0; i < 26; i++) {
+        ctx.fillStyle = i % 3 ? '#d0503a' : '#8a2c20';
+        ctx.fillRect((i * 61 + Math.floor(modeTicks * 0.1)) % VIEW_W, 32 + (i * 37 + Math.floor(modeTicks * (0.3 + (i % 4) * 0.08))) % (ground - 32), 1, 1);
+      }
+      return;
+    }
     ctx.fillStyle = '#0c1a16';
     ctx.fillRect(0, ground, VIEW_W, 2);
     for (const [i, [x, w, h]] of hulls.entries()) {
@@ -1742,7 +1827,7 @@ async function start() {
 
     // One line: what was just done, or that Ryman is waiting.
     if (villageNote) drawCentred(ctx, villageNote, VIEW_W / 2, 180, '#d8ffe0');
-    else if (story.beat.at === 'village' && !atConcourse()) drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
+    else if (story.beat.at === 'village' && !thomasHub()) drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
 
     // The party.
     for (const [i, c] of party.entries()) {
