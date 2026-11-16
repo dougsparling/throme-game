@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). Each section says what of it is built.
 
-**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. Step 9, the time skip, is not started.
+**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. After the raid the Forge makes the anti-crystal and three pieces of the party's choosing, and the objective is the gate back to Saigon. Taking it is the time skip: the gate is damaged behind the party, the track stops there, and the map is in its burning state (step 9; see The time skip).
 
 ## Decisions
 
@@ -116,7 +116,30 @@ The loot and the healing economy in one.
 |---|---|---|
 | Biomedical | Common | Heals. Spent at the Village to restore health. |
 | Reanimation | Rare | Raises a fallen ally at half health |
-| Exotic kinds | Only from crystal users | To be decided. Room for powers a character equips. |
+| Worn kinds | About 1 in 5 | A boon for whoever wears it. One piece each, handed out at a hub. See below. |
+| Kinds that give an ability | Not built | To be decided: which abilities, and what button they go on. |
+
+### Crystal that is worn
+
+Built (Doug's brief, 2026-11-15). It turns up among unidentified crystal like the rest, so any piece can be one; this drops the earlier idea that only crystal users carry the exotic kinds.
+
+| Kind | Effect | From the notes |
+|---|---|---|
+| Vitality | 4 more health | "Crystal HP (30)", Epsilon Carrier |
+| Haste | Walks and flies 20% faster | "Crystal Flight (move 14)", Epsilon Scout |
+| Ward | Stops one hit outright, then is down for 15 seconds | "Crystal Damage Resistance (force field, ablative)", Epsilon Scout |
+| Armour | 1 off every hit, which still does at least 1 | "Crystal Armor (DR 10)" |
+| Evasion | One hit in four misses | "Crystal Enhanced Defenses (Dodge +3)" |
+
+- One piece to a character. The hub's ASSIGN CRYSTAL screen lists everyone who has joined with what they wear; picking someone opens a list of every kind there is a spare of, the one they wear, and none, and choosing from it gives them that. What they wore goes back to the spares.
+- Someone who falls keeps theirs. It does not go back to the spares until it is taken off them on that screen. Someone raised still wears it.
+- Vitality raises the top of the health bar. Someone unhurt stays unhurt when it goes on; someone hurt gains nothing until healed.
+- None of the five heals, on purpose: Malloc's draining stays the only healing away from a hub.
+- The numbers are invented and are guesses to tune.
+
+Other passive traits in the notes that would work the same way, not built: regeneration (on four of the sheets; set aside because it undercuts hub-only healing), heat tolerance (Malloc's and Thomas's sheets; flashfire on the map would not hurt the wearer), danger sense or precognition (enemy tells shown earlier), and detect crystal (Thomas's glow, for whoever wears it).
+
+Candidates for crystal that gives an ability, from the same sources, not built: Thomas's force punch, a held barrier (Epsilon's Create Barrier, Thomas's bracers), his time sense (a moment of slow motion), invisibility (the Epsilon Scout), and Malloc's phasing through walls.
 
 Permadeath stays as built, with one way back: a reanimation crystal.
 
@@ -147,7 +170,7 @@ Invented for the game: crystal as a countable pickup, the biomedical and reanima
 ### Settled
 
 - **Who drops it:** Protomac hunters carry crystal too. This stretches the notes, where crystal belongs to crystal users, and is accepted. The exotic kinds are saved for the real crystal users (Epsilon, Scapers and their robots).
-- **Whose it is:** one inventory for the whole party, so nothing is lost when a character dies. Later, crystal will be something a character equips, swapped at the Village.
+- **Whose it is:** one inventory for the whole party, so nothing is lost when a character dies. The kinds that are worn are the exception: a piece is on one character, swapped at a hub, and stays on them if they fall until it is taken back.
 - **Where it is used:** only at a hub, for now: the Village, or the concourse while Thomas is there (invented, Doug's design). Getting back there is the cost of healing.
 
 - **Thomas sees it:** enemies carrying crystal have a subtle blue glow while Thomas is on screen. This is the Detect Crystal on his sheet. Built: it shows even on a hunter who is still hidden.
@@ -211,6 +234,8 @@ Row 8 returns the party to the same map, changed. From the chapter 5 notes:
 
 In practice this is a second state of the same map: a different palette, more hazard tiles, a different set of things moving on it.
 
+**Built** (`burnThrome` in `src/overworld.js`): a red wash and falling red ash; 54 patches of flashfire south of the belt, thickest round Saigon, each lighting all at once on the belt's cycle; all ten bikes back and six more; the Regan camp off the map; the gate in Saigon dead. **Not built:** eddies, the Epsilon at Saigon, the grounded Village (it is where the story last put it, unchanged), and any change to the areas or ambushes themselves.
+
 ## What has to exist first
 
 - **Saving.** A game this long cannot restart from the beginning on every reload. **Built:** automatic, one slot, saved on the map.
@@ -226,7 +251,7 @@ In practice this is a second state of the same map: a different palette, more ha
 5. The Regan camp as the opening level. **Done.**
 6. Generic ruins, with the bear and the insects. **Done.**
 7. The larger map, the burning belt, and the shut-down line. **Done.**
-8. Molunis, with its track. **Done** as far as the raid on the concourse.
-9. The time-skip state of the map.
+8. Molunis, with its track. **Done**: the raid on the concourse, the Forge, and the gate home, which is where the fifteen years pass.
+9. The time-skip state of the map. **Done** as far as the list under The time skip.
 
 Steps 1 to 4 make the existing game into a loop that can be played and tuned. The rest is content.

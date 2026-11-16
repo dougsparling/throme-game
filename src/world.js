@@ -1,5 +1,6 @@
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
+import { POWERS } from './crystal.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
 // Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
@@ -235,6 +236,7 @@ const MAGNETIC = {
 };
 const FIELD_FLASH = 10;       // ticks a force field flares as it goes down
 const THROWN_IMPACT = 3;
+const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, before knock scales it
 
 // Being knocked off its feet by a melee hit (see knock). The hit's own speed
 // is scaled by these: sideways, upward, and how much of it a heavy machine
@@ -491,6 +493,27 @@ export class World {
       if (already.has(hunter) || !this.hits(hunter, x, y, w, h)) continue;
       already.add(hunter);
       if (this.damageHunter(hunter, damage, false) > 0) this.knock(hunter, vx, vy);
+    }
+  }
+
+  // The force punch (crystal.js): a blast over a box in front of whoever
+  // threw it, toward `dir`. It is a melee hit that throws harder, and what
+  // it throws is a missile until it lands: it hurts whatever it comes down
+  // on, and itself (see updateThrown). What cannot be knocked off its feet
+  // is only hurt.
+  punch(x, y, w, h, dir) {
+    const hit = new Set();
+    this.strike(x, y, w, h, dir * PUNCH_VX, PUNCH_VY, POWERS.punch.damage, hit);
+    for (const b of hit) {
+      if (b.thrown !== 'tumbling') continue;
+      b.thrown = 'flying';
+      b.launched = POWERS.punch.hits; // what it does to what it lands on
+    }
+    // The blast itself: a fan of light going out from the hand.
+    const ox = dir > 0 ? x : x + w, oy = y + h / 2;
+    for (let i = 0; i < 9; i++) {
+      const a = (Math.random() - 0.5) * 1.4, speed = 2 + Math.random() * 3;
+      this.sparks.push({ x: ox, y: oy + (Math.random() - 0.5) * 10, vx: dir * Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 7 + Math.floor(Math.random() * 6), color: i % 3 ? '#7ae8ff' : '#ffffff' });
     }
   }
 
@@ -758,6 +781,19 @@ export class World {
     }
 
     if (s.hostile) {
+      // A barrier stops a shot that reaches it from in front: one that is in
+      // it, or went through it this tick.
+      const pane = player.barrierRect();
+      if (pane && s.y >= pane.y && s.y < pane.y + pane.h) {
+        const mid = pane.x + pane.w / 2, was = s.x - s.vx;
+        if ((s.x >= pane.x && s.x < pane.x + pane.w) || (was - mid) * (s.x - mid) < 0) {
+          this.spark(mid, s.y, '#7ae8ff', 5);
+          this.spark(mid, s.y, '#ffffff', 2);
+          sfx.play('zap');
+          s.life = 0;
+          return;
+        }
+      }
       // Squishy soaks up whatever is fired at the party that reaches him
       // first. It does nothing to him. Not while he is still reassembling.
       const g = this.golem;
@@ -927,7 +963,7 @@ export class World {
       // Until it hits something it hurts what it hits, and itself.
       for (const t of this.targets()) {
         if (t === b || t.grip === 'held' || !this.hits(t, b.x, b.y, b.w, b.h)) continue;
-        this.damageHunter(t, MAGNETIC[b.kind].hits, false);
+        this.damageHunter(t, b.launched ?? MAGNETIC[b.kind].hits, false);
         this.damageHunter(b, THROWN_IMPACT, true);
         b.vx *= -0.3;
         b.vy = -2;
@@ -945,6 +981,7 @@ export class World {
     }
     if (b.thrown === 'tumbling' && (b.onGround || b.kind === 'drone')) {
       b.thrown = null;
+      b.launched = undefined;
       b.vx *= LANDING;
       b.state = RUNNERS[b.kind] ? 'charge' : b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
       b.timer = 0;

@@ -13,10 +13,11 @@ import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
+import { POWERS, POWER_IDS, POWER_CHANCE } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, GATE, PLACES, PAUSE } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -77,6 +78,14 @@ function drawLayer(tiles, level, layer, camX, tick = 0) {
 function drawHud(player) {
   const c = player.character;
   drawText(ctx, c.name, 8, 8, '#d8ffe0');
+  // The crystal they wear, after the name. A ward is dim while it recharges.
+  const worn = player.equipped[c.id];
+  const after = 8 + textWidth(c.name) + 6;
+  if (worn) drawText(ctx, CRYSTAL_KINDS[worn].name, after, 8, (worn === 'ward' && !player.warded) || (worn === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
+  // An ability of their own (not from crystal) is named there too, in
+  // yellow: after their crystal, if they wear one. Dim while it cannot be used.
+  const own = player.ability && player.ability !== worn ? player.ability : null;
+  if (own) drawText(ctx, CRYSTAL_KINDS[own].name, after + (worn ? textWidth(CRYSTAL_KINDS[worn].name) + 6 : 0), 8, player.abilityReady ? '#ffd866' : '#6a5a2a');
   for (let i = 0; i < c.maxHealth; i++) {
     ctx.fillStyle = i < player.hp ? '#ff5a3c' : '#2a2030';
     ctx.fillRect(8 + i * 4, 16, 3, 4);
@@ -321,7 +330,25 @@ async function start() {
   // to Ryman before it is any use. See docs/progression.md.
   // `explained` is the kinds Ryman or Thomas has already said what they are
   // for: each is explained the first time it is identified, and never again.
-  const crystal = { raw: 0, biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false } };
+  //
+  // Some kinds are worn (crystal.js): `powers` is how many of each the party
+  // holds and has not handed out, and `equipped` is who wears what, by
+  // character id. Someone who falls keeps theirs until it is taken back at a
+  // hub. The player object reads `equipped` for the effects.
+  const noPowers = () => Object.fromEntries(POWER_IDS.map((k) => [k, 0]));
+  const crystal = { raw: 0, biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {} };
+  player.equipped = crystal.equipped;
+  for (const c of CHARACTERS) c.baseMaxHealth = c.maxHealth;
+
+  // Vitality crystal is the one kind that changes a number on the character:
+  // `maxHealth` is their own plus what they wear. Call this whenever who
+  // wears what changes.
+  function applyCrystal() {
+    for (const c of CHARACTERS) {
+      c.maxHealth = c.baseMaxHealth + (crystal.equipped[c.id] === 'vitality' ? POWERS.vitality.health : 0);
+      if (player.health[c.id] > c.maxHealth) player.health[c.id] = c.maxHealth;
+    }
+  }
   let pagesRead = false; // the current beat's pages have been read to the end
 
   function save() {
@@ -370,6 +397,7 @@ async function start() {
       if (b) molunis.removeBike(b);
       dronesGone.push(id);
     }
+    if (timeSkipped()) overworld.burn(); // before the bikes: it brings the old ones back, and more
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
       if (b) overworld.removeBike(b);
@@ -389,6 +417,11 @@ async function start() {
     player.health = { ...data.health };
     player.ammo = data.ammo;
     Object.assign(crystal, data.crystal);
+    // A save from before there was crystal to wear has none of this.
+    crystal.powers = { ...noPowers(), ...data.crystal.powers };
+    crystal.equipped = { ...data.crystal.equipped };
+    player.equipped = crystal.equipped;
+    applyCrystal();
     // A save made at the moment of a death names the one who died.
     const who = party.find((c) => c.id === data.character) || party[0];
     player.setCharacter(who, world);
@@ -428,7 +461,14 @@ async function start() {
 
   function beginBeat(beat, back = 'overworld') {
     pagesRead = false;
-    showPages(beat, beat.pages, () => {
+    if (beat.timeSkip && !overworld.burning) {
+      // Fifteen years pass in the gate, and it is damaged behind the party.
+      // The map of Throme goes into its second state (overworld.js,
+      // burnThrome), where every bike the party got rid of is back.
+      bikesGone.length = 0;
+      overworld.burn();
+    }
+    const afterPages = () => {
       const fresh = beat.reveals.map(reveal);
       for (const id of beat.recruits || []) recruit(byId(id));
       for (const id of beat.assigns || []) assign(byId(id));
@@ -441,8 +481,50 @@ async function start() {
       if (back === 'village') { save(); setMode('village'); }
       else if (beat.startsIn) { save(); enterCity(map.cityFor(beat.startsIn)); }
       else setMode('overworld');
-    });
+    };
+    showPages(beat, beat.pages, beat.forge ? () => thomasAtForge(afterPages) : afterPages);
     save();
+  }
+
+  // The fifteen years have passed: the party has gone back through the gate
+  // after Molunis. It follows from the story, so it is not saved. The map
+  // of Throme is in its second state from then on, and the gate is dead.
+  const SKIP_BEAT = BEATS.findIndex((b) => b.timeSkip);
+  const timeSkipped = () => story.index >= SKIP_BEAT;
+
+  // ---- the Forge ----
+  // After the raid Thomas (fallen or not) has the Forge make the
+  // anti-crystal from one piece of the schematic crystal, and then offers
+  // the three pieces left: a screen listing every kind of crystal, where
+  // each press of attack spends a piece on the kind under the cursor. What
+  // Thomas says of that kind when he identifies it is under the list. There
+  // is no way out until all three are spent, and it comes once: it is part
+  // of the beat's pages, so a game left part-way sees the pages and the
+  // whole choice again, with nothing kept from the first time.
+  const FORGE_PIECES = 3;
+  const FORGE_KINDS = ['biomedical', 'reanimation', ...POWER_IDS];
+  let forgeLeft = 0, forgeChoice = 0, forgeNote = '', forgeDone = null;
+  const forgeName = (k) => k === 'biomedical' ? VILLAGE.biomedical : k === 'reanimation' ? VILLAGE.reanimation : CRYSTAL_KINDS[k].name;
+  const forgeHeld = (k) => POWERS[k] ? crystal.powers[k] : crystal[k];
+  const forgeSays = (k) => k === 'biomedical' ? THOMAS_LINES.onBiomedical : k === 'reanimation' ? THOMAS_LINES.onReanimation : CRYSTAL_KINDS[k].thomas;
+
+  function thomasAtForge(done) {
+    showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, FORGE.pages, () => {
+      forgeLeft = FORGE_PIECES;
+      forgeChoice = 0;
+      forgeNote = '';
+      forgeDone = done;
+      setMode('forge');
+    });
+  }
+
+  // Spend a piece of schematic crystal on `kind`. The last one closes the screen.
+  function forgeMake(kind) {
+    if (mode !== 'forge' || !FORGE_KINDS.includes(kind)) return;
+    if (POWERS[kind]) crystal.powers[kind]++; else crystal[kind]++;
+    crystal.explained[kind] = true; // Thomas has just said what it is
+    forgeNote = FORGE.made(forgeName(kind));
+    if (--forgeLeft === 0) forgeDone();
   }
 
   // ---- the Village ----
@@ -478,6 +560,7 @@ async function start() {
       return [
         ...hall,
         { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
+        { label: VILLAGE.assign, run: openAssign, off: away || (anyToAssign() ? '' : VILLAGE.assignOff) },
         {
           label: VILLAGE.heal, run: openHeal,
           off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
@@ -493,6 +576,7 @@ async function start() {
       { label: VILLAGE.speak, run: speakToRyman },
       { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
       { label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw ? '' : VILLAGE.identifyOff },
+      { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
       {
         label: VILLAGE.heal, run: openHeal,
         off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
@@ -521,6 +605,7 @@ async function start() {
     villageNote = '';
     rosterOpen = false;
     healOpen = false;
+    assignOpen = false;
     setMode('village');
   }
 
@@ -563,30 +648,92 @@ async function start() {
   // kind turns up he (or Thomas) adds a page on what it is for.
   function identifyCrystal() {
     let biomedical = 0, reanimation = 0;
+    const powers = noPowers(); // the kinds that are worn
     for (let i = 0; i < crystal.raw; i++) {
-      if (Math.random() < REANIMATION_CHANCE) reanimation++; else biomedical++;
+      const roll = Math.random();
+      if (roll < REANIMATION_CHANCE) reanimation++;
+      else if (roll < REANIMATION_CHANCE + POWER_CHANCE) powers[POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)]]++;
+      else biomedical++;
     }
     crystal.raw = 0;
     crystal.biomedical += biomedical;
     crystal.reanimation += reanimation;
-    const fresh = { biomedical: biomedical > 0 && !crystal.explained.biomedical, reanimation: reanimation > 0 && !crystal.explained.reanimation };
-    if (fresh.biomedical) crystal.explained.biomedical = true;
-    if (fresh.reanimation) crystal.explained.reanimation = true;
+    const worn = POWER_IDS.filter((k) => powers[k] > 0);
+    for (const k of worn) crystal.powers[k] += powers[k];
+    // Whichever kinds have not turned up before, in the order they are listed.
+    const fresh = [...(biomedical ? ['biomedical'] : []), ...(reanimation ? ['reanimation'] : []), ...worn].filter((k) => !crystal.explained[k]);
+    for (const k of fresh) crystal.explained[k] = true;
     save();
     const found = [];
     if (biomedical) found.push(VILLAGE.found(VILLAGE.biomedical, biomedical));
     if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
-    if (atConcourse()) {
-      const texts = [`${nextLine(THOMAS_LINES.identifies)}\n\n${found.join('\n')}`];
-      if (fresh.biomedical) texts.push(THOMAS_LINES.onBiomedical);
-      if (fresh.reanimation) texts.push(THOMAS_LINES.onReanimation);
-      showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, texts, () => setMode('village'));
+    for (const k of worn) found.push(VILLAGE.found(CRYSTAL_KINDS[k].name, powers[k]));
+    const thomas = atConcourse();
+    const says = (k) => k === 'biomedical' ? (thomas ? THOMAS_LINES.onBiomedical : VILLAGE.rymanOnBiomedical)
+      : k === 'reanimation' ? (thomas ? THOMAS_LINES.onReanimation : VILLAGE.rymanOnReanimation)
+      : CRYSTAL_KINDS[k][thomas ? 'thomas' : 'ryman'];
+    const texts = [`${thomas ? nextLine(THOMAS_LINES.identifies) : VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`, ...fresh.map(says)];
+    showPages(thomas ? { title: THOMAS_LINES.title, speaker: 'thomas' } : { title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
+  }
+
+  // Handing out the crystal that is worn: a list of everyone who has joined,
+  // the fallen included, with what each wears. Picking someone living opens
+  // a second list in place of the first: every kind the party has spare, the
+  // one they wear, and none. Choosing from it gives them that, and what they
+  // wore goes back to the spares. Picking someone fallen only takes theirs
+  // back: it stays on them until then.
+  let assignOpen = false, assignChoice = 0;
+  let assignPicking = false, assignKind = 0; // choosing a kind for whoever is under the cursor, and the cursor in that list
+  const sparePowers = () => POWER_IDS.filter((k) => crystal.powers[k] > 0);
+  const anyToAssign = () => sparePowers().length > 0 || rosterList().some((c) => crystal.equipped[c.id]);
+
+  function openAssign() {
+    assignOpen = true;
+    assignPicking = false;
+    assignChoice = 0;
+    villageNote = '';
+  }
+
+  // Give `c` the crystal `kind`, or none (null). What they wore goes back to the spares.
+  function setCrystal(c, kind) {
+    const old = crystal.equipped[c.id];
+    const whole = healthOf(c) >= c.maxHealth;
+    if (old) crystal.powers[old]++;
+    if (kind) { crystal.powers[kind]--; crystal.equipped[c.id] = kind; } else delete crystal.equipped[c.id];
+    applyCrystal();
+    // Someone unhurt stays unhurt when vitality raises their health; someone hurt is no better off.
+    if (whole && !fallen.has(c)) player.health[c.id] = c.maxHealth;
+    save();
+  }
+
+  // What `c` can be given: the kinds there is a spare of and the one they
+  // wear, in the order of crystal.js, then none (null).
+  const kindsFor = (c) => [...POWER_IDS.filter((k) => crystal.powers[k] > 0 || crystal.equipped[c.id] === k), null];
+
+  // Picking `c` on the list: the list of kinds opens for them, on what they wear (or the first).
+  function pickForCrystal(c) {
+    const old = crystal.equipped[c.id] || null;
+    if (fallen.has(c)) {
+      if (!old) { villageNote = VILLAGE.assignFallen(c.name); return; }
+      setCrystal(c, null);
+      villageNote = VILLAGE.takenBack(c.name, CRYSTAL_KINDS[old].name);
       return;
     }
-    const texts = [`${VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`];
-    if (fresh.biomedical) texts.push(VILLAGE.rymanOnBiomedical);
-    if (fresh.reanimation) texts.push(VILLAGE.rymanOnReanimation);
-    showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
+    const kinds = kindsFor(c);
+    if (kinds.length === 1) { villageNote = VILLAGE.assignNone; return; } // they wear none, and there is none spare
+    assignChoice = rosterList().indexOf(c);
+    assignPicking = true;
+    assignKind = old ? kinds.indexOf(old) : 0;
+    villageNote = '';
+  }
+
+  // Choosing `kind` (or none) from that list, which closes it.
+  function chooseCrystal(kind) {
+    const c = rosterList()[assignChoice], old = crystal.equipped[c.id] || null;
+    assignPicking = false;
+    if (kind === old || !kindsFor(c).includes(kind)) { villageNote = ''; return; }
+    setCrystal(c, kind);
+    villageNote = kind ? VILLAGE.nowWears(c.name, CRYSTAL_KINDS[kind].name) : VILLAGE.nowBare(c.name);
   }
 
   // Healing: a list of the living, in roster order. Picking someone spends
@@ -786,7 +933,9 @@ async function start() {
     } else {
       map = overworld;
       overworld.parkAt(overworld.cityFor('saigon'));
-      showPages({ title: PLACES.saigon }, GATE.toThrome, () => setMode('overworld'));
+      const next = story.reached('home'); // the trip that costs fifteen years
+      if (next) beginBeat(next);
+      else showPages({ title: PLACES.saigon }, GATE.toThrome, () => setMode('overworld'));
     }
   }
 
@@ -974,12 +1123,40 @@ async function start() {
       return;
     }
 
+    if (mode === 'forge') {
+      const n = FORGE_KINDS.length;
+      if (pressed.up) forgeChoice = (forgeChoice + n - 1) % n;
+      if (pressed.down) forgeChoice = (forgeChoice + 1) % n;
+      if (ok) forgeMake(FORGE_KINDS[forgeChoice]);
+      input.jumpPressed = false;
+      return;
+    }
+
     if (mode === 'village' && rosterOpen) {
       const list = rosterList(), n = list.length;
       if (pressed.up) rosterChoice = (rosterChoice + n - 1) % n;
       if (pressed.down) rosterChoice = (rosterChoice + 1) % n;
       if (back) { rosterOpen = false; villageNote = ''; }
       else if (ok) toggleMember(list[rosterChoice]);
+      input.jumpPressed = false;
+      return;
+    }
+
+    if (mode === 'village' && assignOpen) {
+      const list = rosterList(), n = list.length;
+      if (assignPicking) {
+        const kinds = kindsFor(list[assignChoice]), m = kinds.length;
+        if (pressed.up) assignKind = (assignKind + m - 1) % m;
+        if (pressed.down) assignKind = (assignKind + 1) % m;
+        if (back) assignPicking = false;
+        else if (ok) chooseCrystal(kinds[assignKind]);
+        input.jumpPressed = false;
+        return;
+      }
+      if (pressed.up) { assignChoice = (assignChoice + n - 1) % n; villageNote = ''; }
+      if (pressed.down) { assignChoice = (assignChoice + 1) % n; villageNote = ''; }
+      if (back) { assignOpen = false; villageNote = ''; }
+      else if (ok) pickForCrystal(list[assignChoice]);
       input.jumpPressed = false;
       return;
     }
@@ -1051,7 +1228,7 @@ async function start() {
 
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
-      overworld.gateOpen = story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead);
+      overworld.gateOpen = !timeSkipped() && (story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead)); // the gate is damaged on the way home
       if ((pressed.jump || pressed.squad) && canDispatch() && !molunis.vehicle.moving && !molunis.watching) {
         switchSquad();
         input.jumpPressed = false;
@@ -1112,7 +1289,9 @@ async function start() {
     const before = player.x;
     updateAim(player, world, Math.round(cameraX));
     player.update(input, world);
-    world.update(player, { x: cameraX, w: VIEW_W });
+    // Time sense: while it lasts, everything in the level but whoever is
+    // on screen moves on one tick in three.
+    if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, { x: cameraX, w: VIEW_W });
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     warnLowHealth();
     world.crystalFound = 0;
@@ -1352,6 +1531,13 @@ async function start() {
     }
     world.drawShots(ctx, camX);
     drawLevelLight(ctx, level, camX, tick);
+    if (player.slow > 0) {
+      // Slowed time: everything goes blue, and flickers as it runs out.
+      if (player.slow > 40 || Math.floor(player.slow / 5) % 2) {
+        ctx.fillStyle = 'rgba(70, 110, 255, 0.2)';
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      }
+    }
     if (input.aimScreen) {
       // Crosshair. The page hides the system cursor over the canvas.
       const mx = Math.round(input.aimScreen.x), my = Math.round(input.aimScreen.y);
@@ -1477,6 +1663,7 @@ async function start() {
     if (atConcourse()) drawConcourse(); else drawConvoy();
 
     if (rosterOpen) { renderRoster(); return; }
+    if (assignOpen) { renderAssign(); return; }
     if (healOpen) { renderHeal(); return; }
 
     if (atConcourse() && thomasHere()) {
@@ -1546,7 +1733,8 @@ async function start() {
     }
 
     // What the party holds.
-    const held = [[VILLAGE.unidentified, crystal.raw], [VILLAGE.biomedical, crystal.biomedical], [VILLAGE.reanimation, crystal.reanimation]];
+    const spare = POWER_IDS.reduce((n, k) => n + crystal.powers[k], 0);
+    const held = [[VILLAGE.unidentified, crystal.raw], [VILLAGE.biomedical, crystal.biomedical], [VILLAGE.reanimation, crystal.reanimation], [VILLAGE.toAssign, spare]];
     for (const [i, [label, count]] of held.entries()) {
       drawCrystal(ctx, 176, 104 + i * 10, modeTicks + i * 13);
       drawText(ctx, `${label} ${count}`, 186, 104 + i * 10, count ? '#b8d8c8' : '#3a5a4c');
@@ -1581,6 +1769,52 @@ async function start() {
     }
     drawCentred(ctx, villageNote || VILLAGE.healHint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
+  }
+
+  // Who wears what, with how many pieces are left to hand out under the list. The one
+  // under the cursor is shown large on the left, over the name of their crystal.
+  function renderAssign() {
+    const list = rosterList(), pick = list[assignChoice];
+    const worn = crystal.equipped[pick.id];
+    drawPortrait(sprites[pick.id], 20, 104);
+    drawCentred(ctx, worn ? CRYSTAL_KINDS[worn].name : VILLAGE.noCrystal, 44, 152, worn ? '#7ae8ff' : '#3a5a4c');
+    if (assignPicking) { renderAssignKinds(pick, worn); return; }
+    for (const [i, c] of list.entries()) {
+      const y = 104 + i * 10, chosen = i === assignChoice, has = crystal.equipped[c.id];
+      const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
+      drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
+      drawText(ctx, has ? CRYSTAL_KINDS[has].name : VILLAGE.noCrystal, 132, y, has ? '#7ae8ff' : '#3a5a4c');
+      if (fallen.has(c)) drawText(ctx, ROSTER.fallen, 180, y, '#a04038');
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(84, y + 2, 3, 1);
+      }
+    }
+    // How many pieces nobody wears. Which kinds they are is on the list that picking someone opens.
+    const unused = POWER_IDS.reduce((n, k) => n + crystal.powers[k], 0);
+    drawText(ctx, VILLAGE.unused(unused), 92, 104 + list.length * 10 + 4, unused ? '#b8d8c8' : '#3a5a4c');
+    // What was just done, or what their crystal does; and under it, the buttons.
+    drawCentred(ctx, villageNote || (worn ? CRYSTAL_KINDS[worn].does : ''), VIEW_W / 2, 206, villageNote ? '#d8ffe0' : '#7ae8ff');
+    drawCentred(ctx, !fallen.has(pick) ? VILLAGE.assignHint : worn ? VILLAGE.assignHintFallen : ROSTER.back, VIEW_W / 2, 218, '#5a8a70');
+  }
+
+  // The list of kinds for `pick`, in place of the list of people: how many
+  // of each are spare, which one they wear, and what the one under the cursor does.
+  function renderAssignKinds(pick, worn) {
+    const kinds = kindsFor(pick), at = kinds[assignKind];
+    drawText(ctx, VILLAGE.assignFor(pick.name), 92, 104, '#d8ffe0');
+    for (const [i, k] of kinds.entries()) {
+      const y = 115 + i * 9, chosen = i === assignKind; // nine rows at most, clear of the line under them
+      drawText(ctx, k ? CRYSTAL_KINDS[k].name : VILLAGE.assignNothing, 92, y, chosen ? '#ffffff' : k ? '#7ae8ff' : '#7ab890');
+      if (k && crystal.powers[k] > 0) drawText(ctx, VILLAGE.spareCount(crystal.powers[k]), 140, y, '#b8d8c8');
+      if (k === (worn || null) && k) drawText(ctx, VILLAGE.worn, 160, y, '#5a8a70');
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(84, y + 2, 3, 1);
+      }
+    }
+    drawCentred(ctx, at ? CRYSTAL_KINDS[at].does : '', VIEW_W / 2, 206, '#7ae8ff');
+    drawCentred(ctx, VILLAGE.assignKindHint, VIEW_W / 2, 218, '#5a8a70');
   }
 
   function drawHealth(c, x, y) {
@@ -1643,6 +1877,31 @@ async function start() {
     if (budget > 0 && Math.floor(modeTicks / 30) % 2 === 0) drawCentred(ctx, STORY_PROMPT, VIEW_W / 2, 208, '#5a8a70');
   }
 
+  // What the Forge can make: every kind with how many the party holds, the
+  // pieces left to spend, and Thomas on the kind under the cursor.
+  function renderForge() {
+    ctx.fillStyle = '#020504';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    drawCentred(ctx, FORGE.title, VIEW_W / 2, 10, '#7ab890');
+    drawCentred(ctx, FORGE.left(forgeLeft), VIEW_W / 2, 22, '#d8ffe0');
+    for (const [i, k] of FORGE_KINDS.entries()) {
+      const y = 36 + i * 9, chosen = i === forgeChoice;
+      drawText(ctx, forgeName(k), 92, y, chosen ? '#ffffff' : '#7ae8ff');
+      drawText(ctx, FORGE.held(forgeHeld(k)), 152, y, forgeHeld(k) ? '#b8d8c8' : '#3a5a4c');
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(84, y + 2, 3, 1);
+      }
+    }
+    drawCentred(ctx, forgeNote, VIEW_W / 2, 130, '#d8ffe0');
+    let y = 142;
+    for (const line of wrapText(forgeSays(FORGE_KINDS[forgeChoice]), HELP_WRAP)) {
+      if (line) drawText(ctx, line, 12, y, '#7ab890');
+      y += line ? 8 : 4;
+    }
+    drawCentred(ctx, FORGE.hint, VIEW_W / 2, 226, '#5a8a70');
+  }
+
   function render() {
     renderScene();
     if (fade) drawFade();
@@ -1654,6 +1913,7 @@ async function start() {
     if (mode === 'ending') { ending.draw(ctx); return; }
     if (mode === 'title') { renderTitle(); return; }
     if (mode === 'story') { renderStory(); return; }
+    if (mode === 'forge') { renderForge(); return; }
     if (mode === 'village') { renderVillage(); return; }
     if (mode === 'overworld') {
       // The objective's place, if it is on this map. Taking the gate means
@@ -1740,6 +2000,7 @@ async function start() {
       for (const id of beat.recruits || []) recruit(byId(id));
       for (const id of beat.assigns || []) assign(byId(id));
       if (beat.village) overworld.moveCity('village', ...beat.village);
+      if (beat.at === 'home') { map = overworld; continue; } // back through the gate, to the Orion
       if (beat.at === 'gate') {
         map = molunis;
         overworld.parkAt(overworld.cityFor('saigon')); // the Orion stays in Saigon
@@ -1766,6 +2027,7 @@ async function start() {
     recallSquad();
     menu.open = false;
     devStandUp();
+    if (timeSkipped()) overworld.burn();
     beginBeat(story.beat);
   }
 
@@ -1822,6 +2084,7 @@ async function start() {
   const dev = new DevTools({
     beats: BEATS,
     ending: playEnding,
+    giveCrystal: () => { for (const k of POWER_IDS) crystal.powers[k]++; save(); },
     jumpTo: devJumpTo,
     fillRoster: devFillRoster,
     healAll: devHealAll,
@@ -1852,6 +2115,19 @@ async function start() {
     rosterPick: (id) => toggleMember(byId(id)),
     get hubNote() { return villageNote; },
     identify: identifyCrystal,
+    assign: (id, kind = null) => setCrystal(byId(id), kind), // give someone a kind of crystal the party has spare, or none
+    // The screen where the Forge makes crystal: how many pieces are left
+    // to spend (0 when it is not up), and spending one on a kind.
+    get forgeLeft() { return mode === 'forge' ? forgeLeft : 0; },
+    forgeMake,
+    get timeSkipped() { return timeSkipped(); },
+    takeGate,
+    // Picking someone on the assignment screen, the kinds then listed for
+    // them (null is none; empty when the list is not open), and choosing one.
+    assignPick: (id) => pickForCrystal(byId(id)),
+    get assignKinds() { return assignPicking ? kindsFor(rosterList()[assignChoice]) : []; },
+    assignChoose: (kind = null) => { if (assignPicking) chooseCrystal(kind); },
+    openAssign,
     ending, playEnding,
     get pageCount() { return pages.length; }, // pages in the set being shown
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it

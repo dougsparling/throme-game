@@ -36,6 +36,8 @@ const MIX = {
   heal: 1,
   lowHealth: 1,
   crack: 0.9,
+  punch: 1.3,
+  slow: 1,
   shatter: 2.2,
   choir: 1.2,
   hum: 0.4,
@@ -348,6 +350,23 @@ const SOUNDS = {
       g.gain.linearRampToValueAtTime(0.0001, at + 0.08);
       osc(ctx, 'square', 1175, at, at + 0.08).connect(g).connect(out);
     }
+  },
+
+  // The force punch: a hard, flat blow with a ring to it.
+  punch(ctx, out, t) {
+    thump(ctx, out, t, 0.9, 190, 50, 0.22);
+    burst(ctx, out, t, 0.5, 'bandpass', 1400, 0.12, 1.5);
+    const o = osc(ctx, 'triangle', 620, t, t + 0.25);
+    o.frequency.exponentialRampToValueAtTime(240, t + 0.25);
+    o.connect(decay(ctx, t, 0.15, 0.25)).connect(out);
+  },
+
+  // Time slowing: a tone winding down, and the air going with it.
+  slow(ctx, out, t) {
+    const o = osc(ctx, 'sawtooth', 520, t, t + 0.9);
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.9);
+    o.connect(filter(ctx, 'lowpass', 900)).connect(decay(ctx, t, 0.22, 0.9, 0.02)).connect(out);
+    burst(ctx, out, t, 0.2, 'lowpass', 500, 0.9);
   },
 
   // The ending. A crack opening in the Nightstar's shell: a dry snap, and

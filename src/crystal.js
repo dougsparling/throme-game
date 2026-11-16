@@ -1,0 +1,47 @@
+// Crystal a character wears. It turns up among unidentified crystal like the
+// other kinds, and is handed out at a hub: one piece to a character, changed
+// freely there. What the party has not handed out it holds in common.
+// Someone who falls keeps theirs; it has to be taken off them at a hub.
+//
+// Five kinds are boons that are always on (passive crystal powers, in the
+// campaign's terms: crystal.txt). Three give an ability, used with the
+// ability button (active powers; there is no fatigue here, each has a wait
+// of its own instead). A character has one ability at most: the one their
+// crystal gives, or failing that one of their own (`ability` in
+// characters.js: Thomas has the punch, from his ring). Where each comes from:
+//   vitality  "Crystal HP (30)" on the Epsilon Carrier (factions/epsilion.txt)
+//   haste     "Crystal Flight (move 14)" on the Epsilon Scout
+//   ward      "Crystal Damage Resistance (force field, ablative)" on the Scout
+//   armour    "Crystal Armor (DR 10)" in the stat blocks
+//   evasion   "Crystal Enhanced Defenses (Dodge +3)" in the stat blocks
+//   punch     "Force Punch" on Thomas's sheet (his ring)
+//   barrier   "Create Barrier" on the Epsilon Carrier; Thomas's bracers
+//   timesense "Enhanced Time Sense" on Thomas's sheet
+// The numbers, and crystal as something found and worn, are invented.
+// Names and descriptions are in text.js (CRYSTAL_KINDS).
+//
+// The effects themselves are in player.js, except vitality, which main.js
+// applies to the character's `maxHealth` (see applyCrystal there), and the
+// slowing of time, which main.js does by running the level less often.
+export const POWERS = {
+  vitality: { health: 4 },     // more health, at the top of the bar
+  haste: { speed: 1.2 },       // times walking and flying speed
+  ward: { recharge: 900 },     // stops one hit outright, then is down this many ticks
+  armour: { off: 1 },          // taken off every hit, which still does at least 1
+  evasion: { chance: 0.25 },   // of a hit missing altogether
+  // A blast from the hand: it hurts what is just in front and throws it,
+  // and what it throws hurts what it lands on. `cool` is ticks between punches.
+  punch: { ability: true, damage: 6, hits: 6, reach: 30, cool: 50 },
+  // A pane held up in front while the button is down. It stops shots, and
+  // nothing else. It lasts `max` ticks, refills at half that rate while it is
+  // down, and needs `least` in it to go up. No attacking from behind it.
+  barrier: { ability: true, max: 240, least: 40 },
+  // Everything in the level but the wearer runs at one tick in `rate`, for
+  // `ticks` ticks; `cool` is ticks from using it to using it again.
+  timesense: { ability: true, ticks: 180, rate: 3, cool: 1200 },
+};
+export const POWER_IDS = Object.keys(POWERS);
+
+// Of an unidentified piece turning out to be one of these (each kind as
+// likely as the next). Reanimation is rolled first; the rest are biomedical.
+export const POWER_CHANCE = 0.2;

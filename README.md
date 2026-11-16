@@ -29,6 +29,7 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/input.js` | Keyboard, mouse and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
 | `src/level.js` | Tile ids, the `Level` class, the street-building kit, one builder per area, the ruin layouts, the ambush streets, and `AREAS` (area id to builder) |
 | `src/title.js` | The title screen's logo: the letter shapes and the animated fill of each, drawn pixel by pixel every few ticks |
+| `src/crystal.js` | The kinds of crystal that are worn: what each does, in numbers, where each is from in the notes, and how often one turns up. The effects are in `player.js`. |
 | `src/ending.js` | The ending's cutscene: the Nightstar and its cracks as textures wrapped on a ball, the sweep across the map with daylight coming in, and the hilltop. Its timings are at the top, in ticks. |
 | `src/devtools.js` | The dev panel (see Debugging). Not part of the game. |
 | `src/save.js` | Reads and writes the one saved game in localStorage. What goes in a save, and when, is in `main.js` under "saving". |
@@ -89,6 +90,7 @@ There is also a dev panel for testing by hand: the backquote key (`` ` ``) opens
 - **Jump to any beat.** Both maps are put back to how they start, every earlier beat is applied (places revealed, the Village moved, its objective cleared, the party moved to Molunis if the gate has been taken), and the beat's pages play as usual. Optional things (ruins, the laboratory, broken patrols) are reset; the party, its health and its crystal are kept.
 - **Have everyone join**, Judas and Burke included, and fill the party to four (Thomas only once he will go out).
 - **Raise and fully heal everyone.**
+- **Give one of each crystal that is worn**, to hand out at a hub.
 - **Play the ending**, from the start or from its second or third part. It goes back to wherever it was started from.
 
-`throme.dev` is the panel object, and `throme.dev.hooks` has what its buttons call: `jumpTo(beat)`, `fillRoster()`, `healAll()` and `ending(part)`. `throme.playEnding(part)` is the same as the last, and `throme.ending` is the cutscene itself (`name` is the part it is on, `t` the ticks into it).
+`throme.dev` is the panel object, and `throme.dev.hooks` has what its buttons call: `jumpTo(beat)`, `fillRoster()`, `healAll()`, `giveCrystal()` and `ending(part)`. `throme.forgeLeft` is how many pieces are left to spend on the Forge's screen (0 when it is not up), `throme.forgeMake(kind)` spends one, `throme.takeGate()` takes the gate, and `throme.timeSkipped` says whether the fifteen years have passed. `overworld.burning` is true once Throme's map is in its burning state, `overworld.patch` has a tile's place in the fire cycle (or -1), and `dev.hooks.jumpTo(11)` goes straight there. `throme.assign(id, kind)` gives someone a kind of worn crystal (or none), `throme.assignPick(id)` does what picking them on the assignment screen does (it opens the list of kinds for them, which is `throme.assignKinds`), and `throme.assignChoose(kind)` chooses from that list. `throme.playEnding(part)` is the same as the last, and `throme.ending` is the cutscene itself (`name` is the part it is on, `t` the ticks into it).

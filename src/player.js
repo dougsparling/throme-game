@@ -1,6 +1,7 @@
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { letGo } from './world.js';
+import { POWERS } from './crystal.js';
 
 // The character on screen. One Player object persists; swapping characters
 // changes which character it is playing as.
@@ -141,6 +142,17 @@ export class Player {
     this.tick = 0;
     this.held = null;
     this.health = {};         // per character id; filled in on first use
+    this.equipped = {};       // the crystal each character wears, by id: a kind in crystal.js, or nothing
+    this.wardDown = {};       // per character id: ticks until their ward is back
+    this.wardFlash = 0;       // ticks left of the flare when a ward takes a hit
+    // Abilities (crystal.js). The waits are the party's, not each character's:
+    // swapping does not get round them.
+    this.abilityCool = 0;     // ticks until the punch or the time sense can be used again
+    this.abilityWas = false;  // the ability button was down last tick
+    this.barrierUp = false;
+    this.barrierSide = 1;     // which side of him the barrier stands
+    this.barrierLeft = POWERS.barrier.max; // ticks of barrier in hand
+    this.slow = 0;            // ticks left of slowed time
     this.invulnerable = 0;
     this.dead = null;         // 'health' or 'pit' once whoever is on screen has died
     this.ammo = SHOTGUN_MAG;  // shells in Thomas's shotgun
@@ -155,6 +167,8 @@ export class Player {
     this.spawn = spawn;
     this.dead = null;
     this.invulnerable = 0;
+    this.barrierUp = false;
+    this.slow = 0;
     this.respawn();
   }
 
@@ -185,11 +199,74 @@ export class Player {
     return this.health[c.id];
   }
 
+  // Whether whoever is on screen wears crystal of this kind (crystal.js).
+  wears(kind) {
+    return this.equipped[this.character.id] === kind;
+  }
+
+  // The ability whoever is on screen has, or null: what their crystal
+  // gives, or failing that their own.
+  get ability() {
+    const worn = this.equipped[this.character.id];
+    return worn && POWERS[worn].ability ? worn : this.character.ability || null;
+  }
+
+  // Whether it can be used this moment.
+  get abilityReady() {
+    return this.ability === 'barrier' ? this.barrierUp || this.barrierLeft >= POWERS.barrier.least : this.abilityCool === 0;
+  }
+
+  // The barrier as a box in the level, or null while it is down. It is
+  // shorter the less of it is left.
+  barrierRect() {
+    if (!this.barrierUp) return null;
+    const h = Math.round(12 + 28 * this.barrierLeft / POWERS.barrier.max);
+    return { x: this.x + this.w / 2 + this.barrierSide * 15 - 2, y: this.y + BODY_H - 2 - h, w: 4, h, side: this.barrierSide };
+  }
+
+  // The ability button. Returns true while the barrier is up.
+  updateAbility(input, world) {
+    if (this.abilityCool > 0) this.abilityCool--;
+    if (this.slow > 0) this.slow--;
+    const a = this.ability, down = !!input.ability && !this.dead;
+    const pressed = down && !this.abilityWas;
+    this.abilityWas = down;
+    // It faces the mouse, if there is one, and otherwise the way he does.
+    const side = input.aim ? (input.aim.x >= this.x + this.w / 2 ? 1 : -1) : this.facing;
+
+    const b = POWERS.barrier;
+    if (a === 'barrier' && pressed && this.barrierLeft >= b.least) this.barrierUp = true;
+    if (this.barrierUp && (a !== 'barrier' || !down || this.barrierLeft <= 0)) this.barrierUp = false;
+    if (this.barrierUp) { this.barrierLeft--; this.barrierSide = side; this.facing = side; }
+    else if (this.barrierLeft < b.max && this.tick % 2 === 0) this.barrierLeft++;
+
+    if (!pressed || this.abilityCool > 0) return this.barrierUp;
+    if (a === 'punch' && !this.swing) {
+      const p = POWERS.punch;
+      this.facing = side;
+      this.aimTimer = Math.max(this.aimTimer, 10); // the arm goes out
+      world.punch(side > 0 ? this.x + this.w : this.x - p.reach, this.y - 4, p.reach, BODY_H + 8, side);
+      this.abilityCool = p.cool;
+      sfx.play('punch');
+    } else if (a === 'timesense') {
+      this.slow = POWERS.timesense.ticks;
+      this.abilityCool = POWERS.timesense.cool;
+      sfx.play('slow');
+    }
+    return this.barrierUp;
+  }
+
+  // Whether their ward is up: it is worn, and not recharging.
+  get warded() {
+    return this.wears('ward') && !this.wardDown[this.character.id];
+  }
+
   // Take health off whoever is on screen, after armour. Returns true if that
   // killed them. Death is permanent: the game takes them out of the party.
   damage(amount) {
     const c = this.character;
-    const taken = c.armoured ? Math.ceil(amount / 2) : amount;
+    let taken = c.armoured ? Math.ceil(amount / 2) : amount;
+    if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
     this.health[c.id] = Math.max(0, this.hp - taken);
     if (this.health[c.id] === 0) this.dead = 'health';
     return this.health[c.id] === 0;
@@ -210,7 +287,17 @@ export class Player {
   hurt(damage, fromDir) {
     if (this.invulnerable > 0 || this.dead) return false;
     const c = this.character;
-    this.damage(damage);
+    if (this.wears('evasion') && Math.random() < POWERS.evasion.chance) {
+      // It missed. A moment's safety, and nothing else.
+      this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
+      return false;
+    }
+    if (this.warded) {
+      // The ward takes it, whatever it was, and goes down. The knock is still felt.
+      this.wardDown[c.id] = POWERS.ward.recharge;
+      this.wardFlash = 12;
+      sfx.play('zap');
+    } else this.damage(damage);
     this.invulnerable = HURT_INVULNERABLE;
     this.vx += fromDir * (c.armoured ? 0.6 : 1.6);
     if (this.mode === 'foot') this.vy = Math.min(this.vy, c.armoured ? -1 : -2.2);
@@ -268,6 +355,11 @@ export class Player {
     const c = this.character;
     this.aimPoint = input.aim; // Squishy and the arrowhead go where the mouse is
     this.level = level;
+    // Wards recharge, whoever's they are and whether or not they are on screen.
+    for (const id in this.wardDown) if (this.wardDown[id] > 0) this.wardDown[id]--;
+    if (this.wardFlash > 0) this.wardFlash--;
+    // Behind a barrier there is no attacking.
+    if (this.updateAbility(input, world)) input = { ...input, attack: false };
     const telekinetic = c.attack === 'telekinesis';
     this.focusing = telekinetic && input.attack;
 
@@ -542,8 +634,9 @@ export class Player {
     let dx = dir;
     let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
-    this.vx = approach(this.vx, dx * HOVER_SPEED, dx ? HOVER_ACCEL : HOVER_DRAG);
-    this.vy = approach(this.vy, dy * HOVER_SPEED, dy ? HOVER_ACCEL : HOVER_DRAG);
+    const speed = HOVER_SPEED * (this.wears('haste') ? POWERS.haste.speed : 1);
+    this.vx = approach(this.vx, dx * speed, dx ? HOVER_ACCEL : HOVER_DRAG);
+    this.vy = approach(this.vy, dy * speed, dy ? HOVER_ACCEL : HOVER_DRAG);
 
     this.moveX(level);
     this.moveY(level);
@@ -634,7 +727,7 @@ export class Player {
     if (dir) {
       const turning = this.vx !== 0 && Math.sign(this.vx) !== dir;
       const accel = !this.onGround ? (c.airAccel ?? AIR_ACCEL) : turning ? c.turnDecel : c.walkAccel;
-      this.vx = approach(this.vx, dir * c.walkSpeed, accel);
+      this.vx = approach(this.vx, dir * c.walkSpeed * (this.wears('haste') ? POWERS.haste.speed : 1), accel);
     } else if (this.kickLock === 0) {
       this.vx = approach(this.vx, 0, this.onGround ? c.walkFriction : AIR_FRICTION);
     }
@@ -775,6 +868,29 @@ export class Player {
       ctx.fillRect(bx - 2 - grow, by + 2 - grow, this.w + 4 + grow * 2, BODY_H - 2 + grow * 2);
       ctx.fillRect(bx - grow, by - 2 - grow, this.w + grow * 2, BODY_H + 4 + grow * 2);
       ctx.restore();
+    }
+
+    const pane = this.barrierRect();
+    if (pane) {
+      // The barrier: a pane of light, brighter at its edges, shimmering.
+      const px = Math.round(pane.x - camX), py = Math.round(pane.y);
+      ctx.fillStyle = 'rgba(122, 232, 255, 0.4)';
+      ctx.fillRect(px, py, pane.w, pane.h);
+      ctx.fillStyle = '#d8faff';
+      ctx.fillRect(pane.side > 0 ? px + pane.w - 1 : px, py, 1, pane.h);
+      ctx.fillRect(px, py, pane.w, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 1, py + ((this.tick * 2) % pane.h), 2, 2);
+    }
+
+    if (this.wardFlash > 0) {
+      // The ward flaring as it takes a hit: a blue box round him, thinning.
+      const bx = Math.round(this.x - camX) - 3, by = Math.round(this.y) + bob - 3, bw = this.w + 6, bh = BODY_H + 6;
+      ctx.fillStyle = this.wardFlash > 6 ? '#ffffff' : '#7ae8ff';
+      ctx.fillRect(bx, by, bw, 1);
+      ctx.fillRect(bx, by + bh - 1, bw, 1);
+      ctx.fillRect(bx, by, 1, bh);
+      ctx.fillRect(bx + bw - 1, by, 1, bh);
     }
 
     // Blink while recovering from a hit.

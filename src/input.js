@@ -10,19 +10,26 @@ const KEYS = {
   ArrowDown: 'down', KeyS: 'down',
   KeyZ: 'jump', Space: 'jump',
   KeyX: 'attack', ShiftLeft: 'attack', ShiftRight: 'attack',
+  KeyC: 'ability', KeyE: 'ability',
   KeyR: 'reload',
   Enter: 'menu', Tab: 'menu',
   Escape: 'cancel',
   KeyH: 'help',
   KeyP: 'squad',
 };
-// The game is played with the directions and three buttons, the way a pad
+// The game is played with the directions and four buttons, the way a pad
 // would have them:
 //   attack  the primary button. In an area it attacks; everywhere else it
 //           chooses, confirms, turns the page, and on the map enters a place.
 //   jump    the secondary button. In an area it jumps; everywhere else it
 //           goes back, skips the rest of the story pages, and on the map
 //           during a raid changes to the other party.
+//   ability the third button: C, E or the right mouse button, and a small
+//           button over the jump button on a touch screen. In an area it
+//           uses whatever ability the character on screen has (crystal.js:
+//           a punch, a barrier while it is held, a moment of slowed time),
+//           and does nothing if they have none. Nowhere else does it do
+//           anything.
 //   menu    start. In an area it is the swap menu and nothing else; on the
 //           map it opens a menu with the swap, the help, mute and full screen.
 // The rest are extras the keyboard has and a pad does not: Escape goes back
@@ -36,7 +43,7 @@ const KEYS = {
 // point on the screen, or both null when nothing is aiming (see updateAim).
 export const input = {
   aim: null, aimScreen: null,
-  left: false, right: false, up: false, down: false, jump: false, attack: false, reload: false, menu: false, cancel: false,
+  left: false, right: false, up: false, down: false, jump: false, attack: false, ability: false, reload: false, menu: false, cancel: false,
   jumpPressed: false,
   pressed: {},
 };
@@ -187,13 +194,27 @@ export function initInput(canvas, size, on) {
     mouse.seen = true;
   };
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') trackMouse(e); });
+  // The left button attacks and the right is the ability button (its menu
+  // is switched off below). With one already down the other arrives as a
+  // pointermove whose `buttons` has changed, not as a pointerdown, so both
+  // are read from `buttons` on every mouse event.
+  let buttons = 0;
+  const readButtons = (e, over) => {
+    for (const [bit, action] of [[1, 'attack'], [2, 'ability']]) {
+      const was = buttons & bit, is = e.buttons & bit;
+      if (is && !was && over) press(action);
+      else if (!is && was) input[action] = false;
+    }
+    buttons = over ? e.buttons : buttons & e.buttons; // off the canvas a button can only come up
+  };
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') readButtons(e, true); });
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (e.pointerType !== 'mouse') return;
     e.preventDefault();
     trackMouse(e);
-    press('attack');
+    readButtons(e, true);
   });
-  window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && e.button === 0) input.attack = false; });
+  window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') readButtons(e, false); });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   window.addEventListener('blur', () => {

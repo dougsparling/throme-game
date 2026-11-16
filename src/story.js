@@ -21,11 +21,15 @@
 //   assigns   characters (by id) who join the roster when the pages end but
 //             wait at the hub, whatever room the party has (Thomas)
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
+//   forge     after the pages, Thomas's scene at the Forge and the choice of
+//             what it makes (main.js, "the Forge"), before the map
+//   timeSkip  the fifteen years pass as this beat begins (main.js: `timeSkipped`)
 //   at        the objective: an area to clear ('hall' is inside the concourse
 //             on Molunis, and is entered from its menu), 'village' to report to Ryman,
 //             'gate' to go through the gate to Molunis, 'defend' to destroy
 //             every raiding party on the Molunis map before one of them
-//             reaches the concourse, or null when there is nothing further
+//             reaches the concourse, 'home' to take the gate back to Saigon,
+//             or null when there is nothing further
 //
 // A place in `reveals` can be on either map.
 //
@@ -33,6 +37,10 @@
 // beacon and the raid are invented, not the campaign's
 // order of events: there, more Returner ships simply arrive. Parts of the plot that are not playable
 // yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
+// The Forge making an anti-crystal from the schematic crystal, and the trip
+// back through the gate costing fifteen years, are from docs/plot.md
+// (chapters 5 and 6). Thomas being the one to do it, and the Forge making
+// other crystal from what is left of the vial, are invented.
 // The old woman lying about where the pages came from is from the session log.
 
 import { BEATS as WORDS, LINE_PAGES, RESCUES, TERMINALS } from './text.js';
@@ -54,7 +62,12 @@ const TRACK = [
   // He lights the beacon there, and ships answer it. The party is back at
   // the hauler, and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },
-  { id: 'held', reveals: [], at: null }, // the end of what is built
+  // The raid is beaten. The party means to go home and warn the Village;
+  // first Thomas has the Forge make the anti-crystal, then three pieces of
+  // the party's choosing. Then the gate.
+  { id: 'held', reveals: [], forge: true, at: 'home' },
+  // The gate takes fifteen years. The end of what is built.
+  { id: 'after', reveals: [], timeSkip: true, at: null },
 ];
 
 // Each beat with its words filled in from text.js.

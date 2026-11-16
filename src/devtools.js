@@ -11,6 +11,7 @@
 //   healAll     everyone who fell is raised, and everyone is at full health
 //   status()    { beat, world, mode, roster: [{ name, state, health, maxHealth }] }
 //   ending(i)   play the ending's cutscene from part `i` (0 to 2)
+//   giveCrystal one of each kind of crystal that is worn, to hand out at a hub
 
 const TOGGLE_KEY = 'Backquote';
 
@@ -77,6 +78,7 @@ export class DevTools {
       el('h2', {}, 'Party'),
       act('Everyone joins, fill the party', hooks.fillRoster),
       act('Raise and fully heal everyone', hooks.healAll),
+      act('One of each crystal to wear', hooks.giveCrystal),
       this.roster,
       el('h2', {}, 'Ending'),
       ending('Play the ending', 0),

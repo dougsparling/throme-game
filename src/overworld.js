@@ -20,6 +20,9 @@ import { PLACES, MAP } from './text.js';
 //   the shut-down line   where the Scapers switch the Orion off. The party
 //                        walks the rest of the way.
 //
+// Fifteen years on (the party comes back through the gate from Molunis) the
+// same map is in a second state, `burning`: see burnThrome.
+//
 // From the campaign: the Orion, Protomac bike teams flying circles round
 // cities and landmarks (Protomac faction notes), and the trip north in
 // session log 2.1 (a heat blast hits the Orion, the party crosses "the
@@ -155,8 +158,25 @@ const RAID_DEPLOY = 60;       // ticks after landing before its buggy drives out
 const RAID_SPEED = 0.13;      // a buggy: about two seconds a tile
 export const RAID_FLED_COOL = 240; // ticks a buggy cannot be caught again after the party leaves a fight with it
 
+const ASH = 46;               // flecks of red ash in the air over the burning map
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
 const DIR_NAMES = ['up', 'right', 'down', 'left']; // the input action for each
+
+// Put a bike on the map, circling the blocks `spec.round` names. Returns
+// the tiles its loop runs along, as [x, y].
+function addLoop(map, spec) {
+  const [c0, c1, r0, r1] = spec.round;
+  // The ring of street just outside those blocks, as corner points in pixels.
+  const x0 = CITY_COLS[c0][0] - 1, x1 = CITY_COLS[c1][1] + 1, y0 = CITY_ROWS[r0][0] - 1, y1 = CITY_ROWS[r1][1] + 1;
+  const tiles = [];
+  for (let i = x0; i <= x1; i++) tiles.push([i, y0], [i, y1]);
+  for (let j = y0; j <= y1; j++) tiles.push([x0, j], [x1, j]);
+  const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
+  const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
+  if (spec.reverse) path.reverse();
+  map.addBike(path, spec.start);
+  return tiles;
+}
 
 function buildThrome(map) {
   const rand = makeRng(1568);
@@ -191,17 +211,7 @@ function buildThrome(map) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) map.set(x + i, y + j, ruin());
   }
 
-  for (const spec of BIKES) {
-    const [c0, c1, r0, r1] = spec.round;
-    // The ring of street just outside those blocks, as corner points in pixels.
-    const x0 = CITY_COLS[c0][0] - 1, x1 = CITY_COLS[c1][1] + 1, y0 = CITY_ROWS[r0][0] - 1, y1 = CITY_ROWS[r1][1] + 1;
-    for (let i = x0; i <= x1; i++) { loops.add(key(i, y0)); loops.add(key(i, y1)); }
-    for (let j = y0; j <= y1; j++) { loops.add(key(x0, j)); loops.add(key(x1, j)); }
-    const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
-    const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
-    if (spec.reverse) path.reverse();
-    map.addBike(path, spec.start);
-  }
+  for (const spec of BIKES) for (const [x, y] of addLoop(map, spec)) loops.add(key(x, y));
   for (const k of loops) reserved.add(k);
 
   // Whether everything open can be reached from everything else.
@@ -335,6 +345,68 @@ function buildThrome(map) {
 }
 
 
+// Fifteen years on. The same map in a second state, put on by
+// `Overworld.burn()` when the party comes back through the gate:
+//   flashfires   patches of two to four tiles in the streets and on open
+//                ground south of the belt, thickest round Saigon. A patch
+//                lights all at once, on the belt's cycle (its cracks glow
+//                first), and each patch keeps its own time. Like the belt
+//                they throw the Orion back and never close anything off:
+//                waiting for a patch to go out always gets past it.
+//   patrols      every bike the party ever got rid of is back, and
+//                AFTER_BIKES more with them. Their loops are cleared of rubble,
+//                and like the old ones keep two tiles from every place
+//                (the Village's first stop aside: it is not there now).
+//   the Regan camp is gone from the map.
+//   the look     drawn under a red wash, with red ash falling (see draw).
+// From the chapter 5 notes (docs/progression.md, "The time skip"): Saigon
+// and the land round it burning under a rain of red ash, flashfires over
+// land that used to be safe, the Protomac holding most of it, the Regan
+// camp gone. Where the fires and the new patrols are is invented.
+const AFTER_BIKES = [
+  { round: [0, 1, 0, 1], start: 30, reverse: true },
+  { round: [3, 4, 3, 4], start: 110 },
+  { round: [5, 5, 2, 3], start: 10, reverse: true },
+  { round: [6, 6, 3, 4], start: 80 },
+  { round: [2, 2, 5, 6], start: 50 },
+  { round: [7, 8, 8, 8], start: 130, reverse: true },
+];
+const FIRE_PATCHES = 54;      // how many patches of flashfire
+const FIRE_NEAR = 26;         // tiles from Saigon within which they are thickest
+const FIRE_FAR_CHANCE = 0.3;  // of a patch far from Saigon being kept
+
+function burnThrome(map) {
+  const rand = makeRng(2023);
+  const W = map.width, H = map.height;
+  const camp = map.cities.find((c) => c.camp);
+  if (camp.revealed) map.set(camp.x, camp.y, map.spec.ground);
+  camp.revealed = false;
+  camp.gone = true;
+
+  map.bikes = [];
+  for (const spec of [...BIKES, ...AFTER_BIKES]) {
+    for (const [x, y] of addLoop(map, spec)) if (map.get(x, y) === O.RUBBLE) map.set(x, y, O.ROAD);
+  }
+
+  // No fire on a place or beside one (nobody comes out of an area into it),
+  // nor where the Village stops or the Orion started.
+  const places = [...map.cities.map((c) => [c.x, c.y]), ...VILLAGE_STOPS, [START.x, START.y]];
+  const free = (x, y) => y > BELT_TOP + BELT_ROWS + 1 && !map.solidAt(x, y) && map.patch[y * W + x] < 0
+    && !places.some(([px, py]) => Math.abs(px - x) <= 1 && Math.abs(py - y) <= 1);
+  const saigon = map.cityFor('saigon');
+  for (let placed = 0, tries = 0; placed < FIRE_PATCHES && tries < 6000; tries++) {
+    const x = Math.floor(rand() * W), y = Math.floor(rand() * H);
+    if (!free(x, y)) continue;
+    if (Math.abs(x - saigon.x) + Math.abs(y - saigon.y) > FIRE_NEAR && rand() > FIRE_FAR_CHANCE) continue;
+    const [dx, dy] = DIRS[Math.floor(rand() * 4)], length = 2 + Math.floor(rand() * 3), phase = Math.floor(rand() * FLARE_PERIOD);
+    for (let i = 0; i < length && free(x + dx * i, y + dy * i); i++) {
+      map.set(x + dx * i, y + dy * i, O.BURN);
+      map.patch[(y + dy * i) * W + x + dx * i] = phase;
+    }
+    placed++;
+  }
+}
+
 // Throme, as a spec for the Overworld class.
 export const THROME = {
   width: W, height: H,
@@ -347,6 +419,7 @@ export const THROME = {
   lineY: LINE_Y,
   lineUp: (map) => !map.cityFor('cisguard').cleared, // the line stops the Orion until Cisguard is cleared
   build: buildThrome,
+  burn: burnThrome,
   tileFor: (city) => city.hub ? O.VILLAGE : city.camp ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
   // The belt's tiles show where each is in its cycle of fire.
   animate(map, tx, ty, id) {
@@ -382,6 +455,11 @@ export class Overworld {
     this.bikes = [];
     this.tick = 0;
     this.gateOpen = false; // the story has opened the gate between the worlds
+    this.gateBroken = false; // and it has since been damaged: nothing goes through again
+    this.burning = false; // the map's second state, fifteen years on: see burn()
+    // Flashfire outside the belt, in the second state: for each tile, where
+    // its patch is in the cycle at tick 0, or -1 for none.
+    this.patch = new Int16Array(this.width * this.height).fill(-1);
     this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
     this.wanted = 0; // index into DIRS of the direction pressed most recently
     this.safe = null; // the last tile the vehicle rested on outside the belt
@@ -392,6 +470,22 @@ export class Overworld {
     spec.build(this);
     for (const c of this.cities) if (c.revealed) this.set(c.x, c.y, spec.tileFor(c));
     this.parkAt(spec.start);
+  }
+
+  // Put the map into its second state, fifteen years on (the world's spec
+  // says what that is). Once: doing it again changes nothing. reset() undoes it.
+  burn() {
+    if (this.burning || !this.spec.burn) return;
+    this.burning = true;
+    this.gateBroken = true;
+    this.spec.burn(this);
+    const at = this.vehicleTile();
+    if (this.patch[at.y * this.width + at.x] >= 0) this.parkAt(at);
+  }
+
+  // Whether a tile is one that burns: in the belt, or in a patch of flashfire.
+  burns(tx, ty) {
+    return this.inBelt(ty) || (tx >= 0 && tx < this.width && ty >= 0 && ty < this.height && this.patch[ty * this.width + tx] >= 0);
   }
 
   // A bike circling `path` (corner points in pixels), `start` ticks round it.
@@ -424,9 +518,11 @@ export class Overworld {
   // Where a belt tile is in its cycle: 'flare' (alight), 'warning' (about to
   // light), or null (quiet, or not a belt tile at all).
   fireAt(tx, ty) {
-    if (!this.inBelt(ty) || tx < 0 || tx >= this.width) return null;
+    if (!this.burns(tx, ty)) return null;
     const along = ty % 2 ? tx : -tx;
-    const t = (((this.tick - along * FLARE_LAG + ty * FLARE_ROW_SHIFT) % FLARE_PERIOD) + FLARE_PERIOD) % FLARE_PERIOD;
+    // In the belt fire travels along the row. A patch lights all at once.
+    const t = this.inBelt(ty) ? (((this.tick - along * FLARE_LAG + ty * FLARE_ROW_SHIFT) % FLARE_PERIOD) + FLARE_PERIOD) % FLARE_PERIOD
+      : (this.tick + this.patch[ty * this.width + tx]) % FLARE_PERIOD;
     return t < FLARE_TICKS ? 'flare' : t >= FLARE_PERIOD - FLARE_WARNING ? 'warning' : null;
   }
 
@@ -438,6 +534,7 @@ export class Overworld {
   // Put a city on the map.
   reveal(area) {
     const city = this.cityFor(area);
+    if (city.gone) return city; // it is not there any more (the Regan camp, fifteen years on)
     city.revealed = true;
     this.set(city.x, city.y, this.tileFor(city));
     return city;
@@ -463,16 +560,18 @@ export class Overworld {
     o.y = city.y * TILE + (TILE - o.h) / 2;
     o.moving = false;
     // If it is put down inside the belt (a saved game), a flashfire throws
-    // it out to the south.
-    this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows } : { x: city.x, y: city.y };
+    // it out to the south; on a patch of flashfire, to the nearest tile off it.
+    this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows }
+      : this.burns(city.x, city.y) ? this.nearestOpen(city, (x, y) => !this.burns(x, y)) : { x: city.x, y: city.y };
   }
 
-  // The open tile nearest to `tile` ({ x, y }): itself, if it is open.
-  nearestOpen(tile) {
+  // The open tile nearest to `tile` ({ x, y }): itself, if it is open. With
+  // `ok`, the nearest open tile it is true of.
+  nearestOpen(tile, ok = () => true) {
     for (let r = 0; r < Math.max(this.width, this.height); r++) {
       for (let y = tile.y - r; y <= tile.y + r; y++) {
         for (let x = tile.x - r; x <= tile.x + r; x++) {
-          if (Math.max(Math.abs(x - tile.x), Math.abs(y - tile.y)) === r && !this.solidAt(x, y)) return { x, y };
+          if (Math.max(Math.abs(x - tile.x), Math.abs(y - tile.y)) === r && !this.solidAt(x, y) && ok(x, y)) return { x, y };
         }
       }
     }
@@ -657,7 +756,7 @@ export class Overworld {
     let event = null;
     if (!o.moving) {
       const tile = this.vehicleTile();
-      if (!this.inBelt(tile.y)) this.safe = tile;
+      if (!this.burns(tile.x, tile.y)) this.safe = tile;
       let dir = input[DIR_NAMES[this.wanted]] ? this.wanted : DIR_NAMES.findIndex((name) => input[name]);
       if (dir >= 0) {
         o.dir = dir;
@@ -893,6 +992,17 @@ export class Overworld {
       }
     }
 
+    if (this.burning) {
+      // Fifteen years on, everything is lit by fire: the ground is drawn
+      // under a red wash.
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = '#ff8c6c';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(150, 30, 8, 0.2)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+
     for (const c of this.cities) {
       if (!c.revealed) continue;
       const x = c.x * TILE - cam.x, y = c.y * TILE - cam.y;
@@ -954,6 +1064,18 @@ export class Overworld {
     const hidden = o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1;
     if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
 
+    if (this.burning) {
+      // Red ash, falling like rain and drifting a little. It falls on the
+      // map, not the screen, so it slides as the view moves.
+      for (let i = 0; i < ASH; i++) {
+        const fall = 0.5 + (i % 4) * 0.15;
+        const x = (((i * 61 + Math.sin((this.tick + i * 40) / 45) * 5 + this.tick * 0.12 - cam.x) % viewW) + viewW) % viewW;
+        const y = (((i * 97 + this.tick * fall - cam.y) % viewH) + viewH) % viewH;
+        ctx.fillStyle = i % 3 ? '#d0503a' : '#8a2c20';
+        ctx.fillRect(Math.floor(x), Math.floor(y), 1, i % 5 ? 1 : 2);
+      }
+    }
+
     if (goal && goal.revealed) this.drawGoalArrow(ctx, goal, cam, viewW, viewH);
     // And a red one to every buggy that is out of sight.
     if (this.raid) {
@@ -964,7 +1086,7 @@ export class Overworld {
 
     const city = this.cityUnderVehicle();
     if (city) {
-      const prompt = city.hub ? MAP.visit : city.gate && this.gateOpen ? MAP.gate
+      const prompt = city.hub ? MAP.visit : city.gate && this.gateBroken ? MAP.gateBroken : city.gate && this.gateOpen ? MAP.gate
         : city.cleared ? (city.ruin ? MAP.pickedClean : MAP.cleared) : city.hub ? MAP.visit : MAP.enter;
       const lines = [city.name, prompt];
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';

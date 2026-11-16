@@ -171,6 +171,7 @@ test('Thomas keeps to the concourse and sees to crystal there until the raid', a
     const refused = !inParty() && t.hubNote.length > 0;
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
+    for (let i = 0; i < 3; i++) t.forgeMake('biomedical'); // the Forge's three pieces, to get past it
     t.enterVillage();
     if (!inParty()) t.rosterPick('thomas'); // the jump may have put him in already
     return { recruited: [...t.recruited].some((c) => c.id === 'thomas'), menu, refused, joins: inParty() };
@@ -193,14 +194,16 @@ test('each kind of crystal is explained the first time it is identified, and not
     t.dev.hooks.jumpTo(1);
     skip();
     t.enterVillage();
-    const identify = () => { t.crystal.raw = 80; t.identify(); const n = t.pageCount; skip(); return n; }; // 80 pieces: both kinds turn up
+    const identify = () => { t.crystal.raw = 300; t.identify(); const n = t.pageCount; skip(); return n; }; // 300 pieces: every kind turns up
     const first = identify();
-    return { first, explained: { ...t.crystal.explained }, second: identify() };
+    const spare = Object.values(t.crystal.powers).filter((n) => n > 0).length;
+    return { first, kinds: Object.keys(t.crystal.explained).filter((k) => t.crystal.explained[k]).length, spare, second: identify() };
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.explained, { biomedical: true, reanimation: true });
-  assert.equal(r.first, 3, 'the list, then a page for each kind');
+  assert.equal(r.kinds, 10, 'biomedical, reanimation and the eight that are worn');
+  assert.equal(r.spare, 8, 'a kind that is worn did not turn up');
+  assert.equal(r.first, 11, 'the list, then a page for each kind');
   assert.equal(r.second, 1, 'a kind was explained twice');
 });
 
@@ -286,6 +289,234 @@ test('the ending plays through unskipped, with everyone alive on the hill', asyn
   assert.equal(r.part, 'hill');
   assert.equal(r.jumped, 'ending', 'the secondary button left it');
   assert.equal(r.after, r.from, 'leaving did not go back to where it was started from');
+});
+
+test('crystal that is worn: handed out at a hub, felt in an area, kept by the fallen, and saved', async () => {
+  const { page, errors, close } = await open();
+  const before = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(1);
+    skip();
+    t.enterVillage();
+    const menu = (label) => t.hubMenu.find((m) => m.label === label);
+    const offAtFirst = menu('ASSIGN CRYSTAL').off;
+    t.dev.hooks.giveCrystal();
+    const [first, second] = t.party;
+    // Picking someone lists every kind there is a spare of, then none, and
+    // nothing changes until one is chosen. Going back changes nothing either.
+    const base = first.maxHealth;
+    t.openAssign();
+    t.assignPick(first.id);
+    const listed = { kinds: [...t.assignKinds], worn: t.crystal.equipped[first.id] || null };
+    t.input.pressed.jump = true;
+    t.step(1);
+    const wentBack = { kinds: t.assignKinds.length, worn: t.crystal.equipped[first.id] || null };
+    // With the buttons: attack on the first person, down once to haste, up again, attack on vitality.
+    for (const key of ['attack', 'down', 'up', 'attack']) { t.input.pressed[key] = true; t.step(1); }
+    const closed = t.assignKinds.length;
+    const vitality = { kind: t.crystal.equipped[first.id], max: first.maxHealth - base, health: t.player.health[first.id] ?? first.maxHealth, left: t.crystal.powers.vitality };
+    // What they wear stays on the list, with none spare, and choosing it again changes nothing.
+    t.assignPick(first.id);
+    const relisted = t.assignKinds.includes('vitality');
+    t.assignChoose('vitality');
+    const same = { kind: t.crystal.equipped[first.id], left: t.crystal.powers.vitality };
+    t.assign(second.id, 'ward');
+    // In an area the ward stops the first hit and not the second.
+    t.enterCity(t.overworld.cityFor('regan'));
+    t.step(5);
+    while (t.player.character !== second) { t.party.push(t.party.shift()); t.player.setCharacter(t.party[0], t.world); }
+    const full = t.player.hp;
+    t.player.hurt(3, 1);
+    const afterFirst = t.player.hp;
+    t.player.invulnerable = 0;
+    t.player.hurt(3, 1);
+    const afterSecond = t.player.hp;
+    // Someone who falls keeps what they wore until it is taken back.
+    t.fallen.add(second);
+    const kept = t.crystal.equipped[second.id];
+    t.assignPick(second.id);
+    const takenBack = { wears: t.crystal.equipped[second.id] || null, spare: t.crystal.powers.ward };
+    t.fallen.delete(second);
+    t.save();
+    return { offAtFirst, listed, wentBack, closed, relisted, same, vitality, ward: { full, afterFirst, afterSecond }, kept, takenBack, equipped: { ...t.crystal.equipped }, powers: { ...t.crystal.powers }, max: first.maxHealth, who: first.id };
+  });
+  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const after = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; // CONTINUE
+    t.step(2);
+    return { equipped: { ...t.crystal.equipped }, powers: { ...t.crystal.powers }, max: t.characters.find((c) => c.id === 'jasper').maxHealth, worn: t.player.equipped === t.crystal.equipped };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(before.offAtFirst, 'NO CRYSTAL TO ASSIGN');
+  assert.equal(before.listed.kinds.at(-1), null, 'none is not the last choice');
+  assert.ok(before.listed.kinds.length > 2 && before.listed.kinds[0] === 'vitality', 'the spare kinds were not listed');
+  assert.equal(before.listed.worn, null, 'picking someone gave them crystal before one was chosen');
+  assert.deepEqual(before.wentBack, { kinds: 0, worn: null }, 'going back from the list of kinds changed something');
+  assert.equal(before.closed, 0, 'choosing a kind left the list open');
+  assert.ok(before.relisted, 'the kind they wear is not on their list');
+  assert.deepEqual(before.same, { kind: 'vitality', left: 0 }, 'choosing what they wear changed something');
+  assert.deepEqual(before.vitality, { kind: 'vitality', max: 4, health: before.max, left: 0 }, 'vitality was not handed out, or did not raise their health');
+  assert.equal(before.ward.afterFirst, before.ward.full, 'the ward did not stop the first hit');
+  assert.ok(before.ward.afterSecond < before.ward.full, 'the ward stopped a second hit');
+  assert.equal(before.kept, 'ward', 'the fallen lost their crystal');
+  assert.deepEqual(before.takenBack, { wears: null, spare: 1 });
+  assert.equal(before.who, 'jasper');
+  assert.deepEqual({ equipped: after.equipped, powers: after.powers, max: after.max }, { equipped: before.equipped, powers: before.powers, max: before.max }, 'it was not saved');
+  assert.ok(after.worn, 'the player does not see what is worn after loading');
+});
+
+test('after the raid the Forge makes three pieces of crystal, once, and the gate home costs fifteen years', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const press = (key) => { t.input.pressed[key] = true; t.step(1); };
+    t.dev.hooks.jumpTo(10); // the raid is beaten
+    t.fallen.add(t.characters.find((c) => c.id === 'thomas')); // he does it fallen or not
+    skip();
+    const opened = { mode: t.mode, left: t.forgeLeft };
+    press('jump'); // there is no way out of it
+    press('cancel');
+    const stayed = { mode: t.mode, left: t.forgeLeft };
+    const before = { biomedical: t.crystal.biomedical, reanimation: t.crystal.reanimation, vitality: t.crystal.powers.vitality };
+    press('attack');                 // biomedical, at the top
+    press('down'); press('attack');  // reanimation
+    const twoIn = { mode: t.mode, left: t.forgeLeft };
+    press('down'); press('attack');  // vitality, the first kind that is worn
+    const made = { biomedical: t.crystal.biomedical - before.biomedical, reanimation: t.crystal.reanimation - before.reanimation, vitality: t.crystal.powers.vitality - before.vitality };
+    const after = { mode: t.mode, left: t.forgeLeft, world: t.map === t.molunis, skipped: t.timeSkipped, goal: t.story.beat.at };
+    t.takeGate();
+    skip();
+    const home = { mode: t.mode, world: t.map === t.overworld, skipped: t.timeSkipped, last: t.story.beat.at };
+    return { opened, stayed, twoIn, made, after, home };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.opened, { mode: 'forge', left: 3 }, 'the Forge screen did not follow the pages');
+  assert.deepEqual(r.stayed, { mode: 'forge', left: 3 }, 'the Forge screen can be left');
+  assert.deepEqual(r.twoIn, { mode: 'forge', left: 1 });
+  assert.deepEqual(r.made, { biomedical: 1, reanimation: 1, vitality: 1 });
+  assert.deepEqual(r.after, { mode: 'overworld', left: 0, world: true, skipped: false, goal: 'home' });
+  assert.deepEqual(r.home, { mode: 'overworld', world: true, skipped: true, last: null });
+});
+
+test('fifteen years on: the gate is dead, the map burns, and it comes back that way from a save', async () => {
+  const { page, errors, close } = await open();
+  const before = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(10); // the raid is beaten
+    skip();
+    for (let i = 0; i < 3; i++) t.forgeMake('biomedical');
+    const was = { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed };
+    o.removeBike(o.bikes[0]); // one the party got rid of, years ago
+    t.takeGate();
+    skip();
+    t.step(2);
+    const now = { mode: t.mode, burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, gateOpen: o.gateOpen, broken: o.gateBroken };
+    // Attack on Saigon's tile no longer takes the gate.
+    t.input.pressed.attack = true;
+    t.step(2);
+    const stayed = t.map === o && t.mode === 'overworld';
+    // A patch of flashfire: quiet, then alight all at once, and it throws the Orion off it.
+    const W = o.width, at = o.patch.findIndex((v) => v >= 0), fx = at % W, fy = Math.floor(at / W);
+    const phases = new Set();
+    for (let i = 0; i < 204; i++) { t.step(1); phases.add(o.fireAt(fx, fy)); }
+    while (o.fireAt(fx, fy) !== null) t.step(1);
+    const health = t.party.map((c) => t.player.health[c.id] ?? c.maxHealth);
+    o.parkAt({ x: fx, y: fy });
+    const safe = { ...o.safe };
+    for (let i = 0; i < 204 && o.vehicleTile().x === fx && o.vehicleTile().y === fy; i++) t.step(1);
+    const thrown = { off: !o.burns(o.vehicleTile().x, o.vehicleTile().y), toSafe: o.vehicleTile().x === safe.x && o.vehicleTile().y === safe.y,
+      hurt: t.party.every((c, i) => (t.player.health[c.id] ?? c.maxHealth) === Math.max(1, health[i] - 1)) };
+    const fires = o.patch.filter((v) => v >= 0).length;
+    t.save();
+    return { was, now, stayed, phases: [...phases].map(String).sort(), thrown, fires };
+  });
+  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const after = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    t.input.pressed.attack = true; // CONTINUE
+    t.step(2);
+    return { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, gateOpen: o.gateOpen, fires: o.patch.filter((v) => v >= 0).length };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(before.was, { burning: false, bikes: 10, camp: true });
+  assert.deepEqual(before.now, { mode: 'overworld', burning: true, bikes: 16, camp: false, gateOpen: false, broken: true });
+  assert.ok(before.stayed, 'the damaged gate was taken');
+  assert.deepEqual(before.phases, ['flare', 'null', 'warning'], 'a patch of flashfire does not go round its cycle');
+  assert.deepEqual(before.thrown, { off: true, toSafe: true, hurt: true }, 'a patch of flashfire did not throw the Orion back');
+  assert.ok(before.fires > 60, 'there is hardly any flashfire');
+  assert.deepEqual(after, { burning: true, bikes: 16, camp: false, gateOpen: false, fires: before.fires });
+});
+
+test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const who = (id) => t.characters.find((c) => c.id === id);
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.giveCrystal();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    const press = () => { t.input.ability = true; t.step(1); };
+    const release = () => { t.input.ability = false; t.step(1); };
+    // Thomas has the punch with no crystal: it hurts a bear in front of him and throws it.
+    t.player.setCharacter(who('thomas'), w);
+    const own = t.player.ability;
+    const bear = w.beasts.find((b) => b.kind === 'bear');
+    w.beasts = [bear];
+    bear.x = t.player.x + t.player.w + 6;
+    bear.y = t.player.y + t.player.h - bear.h;
+    t.player.facing = 1;
+    t.input.aim = null;
+    const hp = bear.hp;
+    press();
+    const punch = { hurt: bear.hp < hp, thrown: !!bear.thrown, waits: !t.player.abilityReady };
+    release();
+    w.beasts = [];
+    // The barrier stops a shot coming from in front, and not once it is down.
+    t.assign('thomas', 'barrier');
+    const shoot = () => { w.shots.length = 0; w.addShot({ kind: 'bullet', hostile: true, damage: 2, x: t.player.x + 60, y: t.player.y + 14, vx: -3, vy: 0, life: 60, color: '#fff' }); };
+    const full = t.player.hp;
+    shoot(); press(); for (let i = 0; i < 30; i++) t.step(1);
+    const behind = t.player.hp;
+    release(); t.player.invulnerable = 0;
+    shoot(); for (let i = 0; i < 30; i++) t.step(1);
+    const barrier = { worn: t.player.ability, stopped: behind === full, hitWithout: t.player.hp < full };
+    // Time sense: the level moves on one tick in three while it lasts.
+    t.assign('thomas', 'timesense');
+    t.player.abilityCool = 0;
+    press(); release();
+    const before = w.tick;
+    t.step(30);
+    return { own, punch, barrier, slow: { on: t.player.slow > 0, ticks: w.tick - before } };
+  });
+  // The right mouse button is the ability button; C is too.
+  await page.mouse.move(300, 280);
+  await page.mouse.down({ button: 'right' });
+  const right = await page.evaluate(() => window.throme.input.ability);
+  await page.mouse.up({ button: 'right' });
+  await page.keyboard.down('KeyC');
+  const key = await page.evaluate(() => window.throme.input.ability);
+  await page.keyboard.up('KeyC');
+  const up = await page.evaluate(() => window.throme.input.ability);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.own, 'punch');
+  assert.deepEqual(r.punch, { hurt: true, thrown: true, waits: true });
+  assert.deepEqual(r.barrier, { worn: 'barrier', stopped: true, hitWithout: true });
+  assert.ok(r.slow.on && r.slow.ticks === 10, `the level ran ${r.slow.ticks} ticks in 30`);
+  assert.deepEqual({ right, key, up }, { right: true, key: true, up: false });
 });
 
 test('a saved game comes back as it was', async () => {
