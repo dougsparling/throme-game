@@ -30,6 +30,16 @@
 //               The chords are the overworld's, each with its second added,
 //               which is what gives the runs their shimmer.
 //
+//   ending      60 bpm, so a beat is a second of the ending's cutscene
+//               (ending.js). Somber, then hopeful. The first pass is the
+//               ruin motif as the overworld first plays it: low, alone, in D
+//               minor, over the drone. Then the third is raised and the same
+//               tune is in D major, over D, G, A, B minor, with a harp from
+//               the crystal theme under it; its last phrase is the motif
+//               turned over, climbing D E F# A where it always fell. The B
+//               minor and the open fifth under everything keep it from being
+//               simply happy.
+//
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
 
@@ -71,6 +81,23 @@ const PHRASES_BELOW = [
   [['G4', 3], ['F4', 1], ['D4', 2], ['C4', 2]],
   [['F4', 3], ['D4', 1], ['C4', 2], ['Bb3', 1], ['A3', 1]],
   [['Bb3', 4], ['F3', 4]],
+];
+
+// The ruin motif at dawn, for the ending: the same four phrases with the
+// third raised (F# for F, B for Bb), and the last turned over so that it
+// climbs back to the A the tune starts on.
+const DAWN = [
+  [['A4', 3], ['F#4', 1], ['E4', 2], ['D4', 2]],
+  [['B4', 3], ['A4', 1], ['F#4', 2], ['E4', 2]],
+  [['A4', 3], ['F#4', 1], ['E4', 2], ['D4', 1], ['E4', 1]],
+  [['D4', 3], ['E4', 1], ['F#4', 2], ['A4', 2]],
+];
+// A second voice under it, a third or so below, in the key.
+const DAWN_BELOW = [
+  [['F#4', 3], ['D4', 1], ['C#4', 2], ['B3', 2]],
+  [['G4', 3], ['F#4', 1], ['D4', 2], ['C#4', 2]],
+  [['F#4', 3], ['D4', 1], ['B3', 2], ['B3', 1], ['B3', 1]],
+  [['A3', 3], ['C#4', 1], ['D4', 2], ['F#4', 2]],
 ];
 
 // ---- building themes -----------------------------------------------------
@@ -376,7 +403,67 @@ function titleTheme() {
   return { bpm: 75, length: LENGTH, cycle: 4, echo: 0.75, events: s.sorted() };
 }
 
-const THEMES = { overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme };
+function endingTheme() {
+  const s = new Score();
+  const LENGTH = 32;
+  const DARK = [0], TURN = [1], FULL = [2], LAST = [3];
+  const LIGHT = [1, 2, 3];
+
+  // The open fifth, as on the overworld. The wind is only there in the dark.
+  s.add(0, LENGTH, 'D1', 'sub', 0.1);
+  s.add(0, LENGTH, 'D2', 'drone', 0.06);
+  s.add(0, LENGTH, 'A2', 'drone', 0.04);
+  s.add(0, LENGTH, 'D4', 'wind', 0.05, DARK);
+
+  // In the dark: the tune as the overworld first plays it, low and alone.
+  // A bell answers its last note, on the A the major tune will start from.
+  PHRASES.forEach((phrase, i) => s.line(i * 8, phrase, 'soft', 0.2, { passes: DARK, shift: -12 }));
+  s.add(28, 4, 'A5', 'bell', 0.05, DARK);
+
+  // The light: D | G, A | Bm, G | Asus, D.
+  const chords = [
+    [0, 8, 'D2', ['D3', 'A3', 'D4', 'F#4']],
+    [8, 4, 'G2', ['G3', 'B3', 'D4']],
+    [12, 4, 'A2', ['A2', 'E3', 'A3', 'C#4']],
+    [16, 4, 'B1', ['B2', 'F#3', 'B3', 'D4']],
+    [20, 4, 'G2', ['G2', 'D3', 'G3', 'B3']],
+    [24, 4, 'A2', ['A2', 'E3', 'A3', 'D4']],
+    [28, 4, 'D2', ['D3', 'A3', 'D4', 'F#4']],
+  ];
+  for (const [t, dur, root, notes] of chords) {
+    s.chord(t, dur, notes, 'pad', 0.03, TURN);
+    s.chord(t, dur, notes, 'pad', 0.045, FULL);
+    s.chord(t, dur, notes, 'pad', 0.025, LAST);
+    s.add(t, dur * 0.98, root, 'bass', 0.2, TURN);
+    s.add(t, dur * 0.98, root, 'bass', 0.24, FULL);
+    s.add(t, dur * 0.98, root, 'bass', 0.16, LAST);
+    // The harp: the chord up and back in eighths, an octave above the pad.
+    const run = notes.length > 3 ? [0, 1, 2, 3, 2, 1] : [0, 1, 2, 1];
+    for (let k = 0; k < dur * 2; k++) {
+      const note = midi(notes[run[k % run.length]]) + 12;
+      s.add(t + k / 2, 0.45, note, 'crystal', 0.09, TURN);
+      s.add(t + k / 2, 0.45, note, 'crystal', 0.13, FULL);
+      s.add(t + k / 2, 0.45, note, 'crystal', 0.1, LAST);
+    }
+  }
+
+  // The tune in the major: quietly as the light comes, then sung out with
+  // the second voice under it and a bell on the first note of each phrase,
+  // then low again as it goes.
+  DAWN.forEach((phrase, i) => {
+    s.line(i * 8, phrase, 'soft', 0.2, { passes: TURN });
+    s.line(i * 8, phrase, 'lead', 0.085, { passes: FULL });
+    s.line(i * 8, phrase, 'soft', 0.17, { passes: FULL, shift: -12 });
+    s.line(i * 8, DAWN_BELOW[i], 'soft', 0.1, { passes: FULL });
+    s.add(i * 8, 3, midi(phrase[0][0]) + 12, 'bell', 0.05, FULL);
+    s.line(i * 8, phrase, 'soft', 0.17, { passes: LAST, shift: -12 });
+  });
+  s.add(0, 1, 'D1', 'boom', 0.3, FULL);
+
+  return { bpm: 60, length: LENGTH, cycle: 4, echo: 0.75, events: s.sorted() };
+}
+
+const THEMES = { overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes

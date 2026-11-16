@@ -68,7 +68,7 @@ const GRAB_RANGE = 80;
 const THROW_SPEED = 7.5;
 
 // Needles
-const NEEDLE_INTERVAL = 4;
+const NEEDLE_INTERVAL = 5;    // ticks between needles: twelve a second
 const NEEDLE_SPEED = 6;
 const NEEDLE_LIFE = 42;       // about a screen's width
 
@@ -76,7 +76,7 @@ const NEEDLE_LIFE = 42;       // about a screen's width
 const ARROW_SPEED = 1.9;      // slow: there is time to steer it
 const ARROW_TURN = 0.07;      // radians a tick it can turn toward the mouse
 const ARROW_LIFE = 300;       // ticks: five seconds, then it burns out
-const ARROW_DAMAGE = 8;
+const ARROW_DAMAGE = 10;
 const ARROW_HIT_COOLDOWN = 30; // after it hits something, so it cannot be spammed point blank
 
 // Judas's rifle

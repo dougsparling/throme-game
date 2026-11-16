@@ -12,6 +12,7 @@ import { sfx } from './sfx.js';
 import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
+import { Ending } from './ending.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
@@ -103,6 +104,8 @@ const AMBUSH_BANNER_TICKS = 80;
 const BIOMEDICAL_HEAL = 6;        // health one biomedical crystal restores
 const REANIMATION_CHANCE = 0.12;  // of an unidentified piece turning out to be reanimation crystal
 const FLASHFIRE_DAMAGE = 1;       // health everyone loses when a flashfire catches the Orion
+const LOW_HEALTH_PART = 4;         // the warning sounds at a quarter of full health or less (never less than 1)
+const LOW_HEALTH_EVERY = 90;      // ticks between its beeps
 const NOTICE_TICKS = 150;         // how long a line like "patrol broken" stays up on the map
 const SAVE_EVERY_TICKS = 60;      // on the map, while the Orion is at rest
 const STORY_WRAP = 52;            // letters to a line of story text
@@ -145,7 +148,7 @@ async function start() {
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
   const portraits = { ryman, woman, red: redman, thomas: sprites.thomas }; // sheets of people who are not playable, by story speaker or by who they are in a level
 
-  // The game is in one of seven modes:
+  // The game is in one of eight modes:
   //   title      continue or new game; only shown when there is a saved game
   //   story      pages of text between beats of the story
   //   village    the hub: speak to Ryman
@@ -153,6 +156,7 @@ async function start() {
   //   clear      the same, frozen, with the "cleared" banner up
   //   overworld  driving the Orion between cities
   //   gameover   everyone is dead
+  //   ending     the ending's cutscene (ending.js); only from the dev panel so far
   let mode = 'story';
   let modeTicks = 0;
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
@@ -237,6 +241,7 @@ async function start() {
   const themeFor = (m) => {
     if (m === 'gameover') return null;
     if (m === 'title') return 'title';
+    if (m === 'ending') return 'ending';
     if (m === 'level' || m === 'clear') return level.music || 'area';
     return map === molunis ? 'molunis' : 'overworld';
   };
@@ -255,6 +260,20 @@ async function start() {
   const FADE_TICKS = 14;  // each way
   const FADE_STEPS = 4;   // the darkness goes in steps, not smoothly
   let fade = null;        // { phase: 'out' | 'in', ticks, then }
+
+  // The low health warning, in an area: two beeps on the tick whoever is on
+  // screen gets down to a quarter of their health, and again every second
+  // and a half until they are healed, swapped out or dead.
+  let lowTicks = 0;       // ticks the character on screen has been that low
+  let lowWho = null;
+  function warnLowHealth() {
+    const c = player.character;
+    const low = !player.dead && player.hp <= Math.max(1, Math.floor(c.maxHealth / LOW_HEALTH_PART));
+    if (!low || c !== lowWho) lowTicks = 0;
+    lowWho = c;
+    if (!low) return;
+    if (lowTicks++ % LOW_HEALTH_EVERY === 0) sfx.play('lowHealth');
+  }
 
   // Fade out, do `then` (which changes what is on screen), and fade in.
   function fadeThrough(then) {
@@ -300,7 +319,9 @@ async function start() {
 
   // Crystal the party holds, in common. `raw` is unidentified: it has to go
   // to Ryman before it is any use. See docs/progression.md.
-  const crystal = { raw: 0, biomedical: 0, reanimation: 0 };
+  // `explained` is the kinds Ryman or Thomas has already said what they are
+  // for: each is explained the first time it is identified, and never again.
+  const crystal = { raw: 0, biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false } };
   let pagesRead = false; // the current beat's pages have been read to the end
 
   function save() {
@@ -538,7 +559,8 @@ async function start() {
     save();
   }
 
-  // Ryman tells the party what each unidentified piece is.
+  // Ryman tells the party what each unidentified piece is. The first time a
+  // kind turns up he (or Thomas) adds a page on what it is for.
   function identifyCrystal() {
     let biomedical = 0, reanimation = 0;
     for (let i = 0; i < crystal.raw; i++) {
@@ -547,18 +569,23 @@ async function start() {
     crystal.raw = 0;
     crystal.biomedical += biomedical;
     crystal.reanimation += reanimation;
+    const fresh = { biomedical: biomedical > 0 && !crystal.explained.biomedical, reanimation: reanimation > 0 && !crystal.explained.reanimation };
+    if (fresh.biomedical) crystal.explained.biomedical = true;
+    if (fresh.reanimation) crystal.explained.reanimation = true;
     save();
     const found = [];
     if (biomedical) found.push(VILLAGE.found(VILLAGE.biomedical, biomedical));
     if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
     if (atConcourse()) {
       const texts = [`${nextLine(THOMAS_LINES.identifies)}\n\n${found.join('\n')}`];
-      if (reanimation) texts.push(THOMAS_LINES.onReanimation);
+      if (fresh.biomedical) texts.push(THOMAS_LINES.onBiomedical);
+      if (fresh.reanimation) texts.push(THOMAS_LINES.onReanimation);
       showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, texts, () => setMode('village'));
       return;
     }
     const texts = [`${VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`];
-    if (reanimation) texts.push(VILLAGE.rymanOnReanimation);
+    if (fresh.biomedical) texts.push(VILLAGE.rymanOnBiomedical);
+    if (fresh.reanimation) texts.push(VILLAGE.rymanOnReanimation);
     showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
   }
 
@@ -911,6 +938,15 @@ async function start() {
       return;
     }
 
+    if (mode === 'ending') {
+      // It cannot be skipped or left. Once the epilogue has stopped on its
+      // last line, the primary button goes on.
+      ending.update();
+      if (ok && ending.finished) setMode(endingFrom);
+      input.jumpPressed = false;
+      return;
+    }
+
     if (mode === 'title') {
       const items = titleMenu(), n = items.length;
       if (pressed.up) titleChoice = (titleChoice + n - 1) % n;
@@ -1078,6 +1114,7 @@ async function start() {
     player.update(input, world);
     world.update(player, { x: cameraX, w: VIEW_W });
     crystal.raw += world.crystalFound; // whatever was picked up this tick
+    warnLowHealth();
     world.crystalFound = 0;
     if (world.terminalUsed && mode === 'level' && !player.dead) {
       // The terminal: its pages, then the area is cleared.
@@ -1614,6 +1651,7 @@ async function start() {
   function renderScene() {
     if (helpOpen) { renderHelp(); return; }
     if (mode === 'gameover') { renderGameOver(); return; }
+    if (mode === 'ending') { ending.draw(ctx); return; }
     if (mode === 'title') { renderTitle(); return; }
     if (mode === 'story') { renderStory(); return; }
     if (mode === 'village') { renderVillage(); return; }
@@ -1766,8 +1804,24 @@ async function start() {
     }
   }
 
+  // ---- the ending ----
+  // Nothing in the story leads to it yet. It is played from the dev panel,
+  // from any of its three parts, and goes back to wherever it was started
+  // from. Everyone alive stands on the hill, whether in the party or not.
+  const ending = new Ending({ map: overworld, tiles: owTiles, sprites, plate: scrap });
+  let endingFrom = 'overworld';
+  function playEnding(part = 0) {
+    if (mode !== 'ending') endingFrom = mode;
+    fade = null;
+    helpOpen = false;
+    letGoOfEverything();
+    ending.start(part, living());
+    setMode('ending');
+  }
+
   const dev = new DevTools({
     beats: BEATS,
+    ending: playEnding,
     jumpTo: devJumpTo,
     fillRoster: devFillRoster,
     healAll: devHealAll,
@@ -1797,6 +1851,9 @@ async function start() {
     get hubMenu() { return villageMenu().map(({ label, off }) => ({ label, off: off || '' })); },
     rosterPick: (id) => toggleMember(byId(id)),
     get hubNote() { return villageNote; },
+    identify: identifyCrystal,
+    ending, playEnding,
+    get pageCount() { return pages.length; }, // pages in the set being shown
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };

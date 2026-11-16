@@ -109,7 +109,7 @@ The loot and the healing economy in one.
 ### How it works
 
 1. Fallen foes sometimes drop **unidentified crystal**. The party picks it up. In the field it is all the same: a silver glob.
-2. At the Village, Ryman identifies each piece (on Molunis, Thomas does it at the concourse). Most turn out to be one of the kinds below.
+2. At the Village, Ryman identifies each piece (on Molunis, Thomas does it at the concourse). Most turn out to be one of the kinds below. The first time a kind turns up he explains what it is for, once, whichever of the two is asked.
 3. Identified crystal is spent at a hub: the Village, or the concourse while Thomas is there.
 
 | Kind | Rarity | Effect |

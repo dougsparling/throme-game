@@ -34,6 +34,9 @@ const MIX = {
   rush: 3.5,
   throb: 1,
   heal: 1,
+  lowHealth: 1,
+  crack: 0.9,
+  shatter: 2.2,
   choir: 1.2,
   hum: 0.4,
 };
@@ -167,7 +170,7 @@ const SOUNDS = {
     thump(ctx, out, t, 0.8, 140, 45, 0.18);
   },
 
-  // Malloc's needles: fifteen a second, so each is a small, quiet spit.
+  // Malloc's needles: twelve a second, so each is a small, quiet spit.
   needle(ctx, out, t) {
     burst(ctx, out, t, 0.12, 'bandpass', 5200 * jitter(0.15), 0.035, 3);
     const o = osc(ctx, 'sine', 2600 * jitter(0.1), t, t + 0.04);
@@ -332,6 +335,35 @@ const SOUNDS = {
     thump(ctx, out, t + 0.22, 0.55, 80, 40, 0.2);
     const tone = osc(ctx, 'triangle', 147, t, t + 0.6);
     tone.connect(filter(ctx, 'lowpass', 600)).connect(decay(ctx, t, 0.12, 0.45, 0.12)).connect(out);
+  },
+
+  // Whoever is on screen is nearly dead: two short square beeps, high enough
+  // to sit over the guns.
+  lowHealth(ctx, out, t) {
+    for (const at of [t, t + 0.13]) {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.16, at + 0.005);
+      g.gain.setValueAtTime(0.16, at + 0.07);
+      g.gain.linearRampToValueAtTime(0.0001, at + 0.08);
+      osc(ctx, 'square', 1175, at, at + 0.08).connect(g).connect(out);
+    }
+  },
+
+  // The ending. A crack opening in the Nightstar's shell: a dry snap, and
+  // something giving way under it.
+  crack(ctx, out, t) {
+    burst(ctx, out, t, 0.45, 'highpass', 3200 * jitter(0.2), 0.05);
+    burst(ctx, out, t + 0.03, 0.3, 'bandpass', 900 * jitter(0.3), 0.35, 2);
+    thump(ctx, out, t, 0.4, 160, 50, 0.3);
+  },
+
+  // The shell blowing apart: a long roar with two blows under it.
+  shatter(ctx, out, t) {
+    burst(ctx, out, t, 0.9, 'lowpass', 800, 3);
+    burst(ctx, out, t, 0.5, 'highpass', 2400, 0.6);
+    thump(ctx, out, t, 1, 110, 22, 1.6);
+    thump(ctx, out, t + 0.35, 0.7, 70, 20, 2);
   },
 
   // A biomedical crystal at the Village: the same heartbeat, steadier, and

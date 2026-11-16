@@ -185,6 +185,109 @@ test('Thomas keeps to the concourse and sees to crystal there until the raid', a
   assert.ok(r.joins, 'he would not go out after the raid');
 });
 
+test('each kind of crystal is explained the first time it is identified, and not again', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(1);
+    skip();
+    t.enterVillage();
+    const identify = () => { t.crystal.raw = 80; t.identify(); const n = t.pageCount; skip(); return n; }; // 80 pieces: both kinds turn up
+    const first = identify();
+    return { first, explained: { ...t.crystal.explained }, second: identify() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.explained, { biomedical: true, reanimation: true });
+  assert.equal(r.first, 3, 'the list, then a page for each kind');
+  assert.equal(r.second, 1, 'a kind was explained twice');
+});
+
+test('hurting one insect of a waiting swarm sets all of it on the party', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(1);
+    skip();
+    const ruin = t.overworld.cities.find((c) => c.kind === 'ruin' || /ruin/i.test(c.area));
+    t.enterCity(ruin);
+    t.step(40);
+    const insects = t.world.beasts.filter((b) => b.kind === 'insect');
+    const swarm = insects.filter((b) => b.swarm === insects[insects.length - 1].swarm); // the furthest: nobody has noticed the party
+    const others = insects.filter((b) => b.swarm !== swarm[0].swarm);
+    const waiting = swarm.every((b) => b.state === 'idle');
+    t.world.damageHunter(swarm[0], 1, false);
+    return {
+      size: swarm.length, waiting,
+      roused: swarm.every((b) => b.state !== 'idle'),
+      othersLeft: others.length > 0 && others.every((b) => b.state === 'idle'),
+    };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.size > 1 && r.waiting, 'no waiting swarm to test with');
+  assert.ok(r.roused, 'some of the swarm stayed where they were');
+  assert.ok(r.othersLeft, 'another swarm came too');
+});
+
+test("Cisguard's toasters and guns are up off the floor", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(5);
+    skip();
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(60);
+    const floor = t.level.pixelHeight - 2 * 16;
+    const guns = t.world.beasts.filter((b) => b.kind === 'turret').map((b) => floor - (b.y + b.h));
+    return { guns, toasters: t.world.beasts.filter((b) => b.kind === 'toaster' && b.state === 'idle').map((b) => floor - (b.y + b.h)) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.toasters.length > 0, 'no toasters waiting');
+  assert.ok(r.toasters.every((up) => up >= 16), `a toaster is on the floor: ${r.toasters}`);
+  assert.ok(r.guns.length > 0 && r.guns.every((up) => up >= 48), `a gun is missing or within reach of the floor: ${r.guns}`);
+});
+
+test('the ending plays through unskipped, with everyone alive on the hill', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(1);
+    skip();
+    t.dev.hooks.fillRoster(); // more than a party's worth
+    const from = t.mode;
+    t.playEnding(0);
+    const seen = [];
+    for (let i = 0; i < 4000 && t.ending.name !== 'hill'; i += 10) { t.step(10); if (seen[seen.length - 1] !== t.ending.name) seen.push(t.ending.name); }
+    t.step(400); // meteors falling
+    const onHill = { who: t.ending.party.map((c) => c.id), meteors: t.ending.meteors.length };
+    const press = () => { for (const b of ['attack', 'jump', 'cancel', 'menu']) { t.input.pressed = { [b]: true }; t.step(2); } return t.mode; };
+    const early = press(); // nothing skips it or leaves it
+    for (let i = 0; i < 6000 && !t.ending.finished; i += 20) t.step(20);
+    t.input.pressed = { jump: true };
+    t.step(2);
+    const jumped = t.mode;
+    t.input.pressed = { attack: true }; // the epilogue has stopped: the primary button goes on
+    t.step(2);
+    return { from, seen, onHill, early, part: t.ending.name, jumped, after: t.mode, alive: [...t.recruited].filter((c) => !t.fallen.has(c)).map((c) => c.id).sort() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.seen, ['star', 'map', 'hill']);
+  assert.ok(r.onHill.meteors > 0, 'nothing is happening on the hill');
+  assert.deepEqual([...r.onHill.who].sort(), r.alive, 'not everyone alive is on the hill');
+  assert.ok(r.onHill.who.length > 4, 'nobody from outside the party to test with');
+  assert.equal(r.early, 'ending', 'a button left it early');
+  assert.equal(r.part, 'hill');
+  assert.equal(r.jumped, 'ending', 'the secondary button left it');
+  assert.equal(r.after, r.from, 'leaving did not go back to where it was started from');
+});
+
 test('a saved game comes back as it was', async () => {
   const { page, errors, close } = await open();
   const before = await page.evaluate(() => {

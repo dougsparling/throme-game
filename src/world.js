@@ -81,7 +81,7 @@ const RUNNERS = {
 };
 const BEAST_GRAVITY = 0.38;
 
-// Insects fly. They drift toward whoever they notice (or whoever hurts one) and every so often
+// Insects fly. They drift toward whoever they notice (or whoever hurts one of their swarm) and every so often
 // dart at them. One sting each, then they pull back. They are what makes the
 // air unsafe for Jasper.
 const INSECT_W = 6, INSECT_H = 5, INSECT_SPRITE_W = 8, INSECT_SPRITE_H = 7;
@@ -163,7 +163,8 @@ const MACHINES = {
 //   soldier  A Returner on foot, in black armour. Keeps a middle distance:
 //            walks in if the party is further off than `far`, backs away
 //            if it is nearer than `near`, and stands to fire.
-//   turret   A gun on top of a tower at the spaceport. It does not move.
+//   turret   A gun on top of a tower at the spaceport, or on a bracket in
+//            Cisguard. It does not move.
 //   buggy    A raiding party's buggy, stopped for the fight. It does not
 //            move either. Its roof gun covers both sides; destroying the
 //            buggy wins the fight (main.js), and it takes a lot of hitting.
@@ -346,7 +347,7 @@ export class World {
     this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
     this.rescued = null; // set to who was just found; the game takes it from here
     this.terminalUsed = false; // the level's terminal was touched; the game takes it from here
-    for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack);
+    for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
     for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
@@ -380,8 +381,10 @@ export class World {
 
   // `x`, `y` is where its feet are (a bear) or where it hovers (an insect).
   // `pack` names the pack it belongs to, if it runs with one (see rousePacks).
-  addBeast(kind, x, y, pack = null) {
-    const common = { kind, pack, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
+  // `swarm` names a looser group: its members wait and notice the party each
+  // for themselves, but hurting any one of them sets all of them on the party.
+  addBeast(kind, x, y, pack = null, swarm = null) {
+    const common = { kind, pack, swarm, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
     const r = RUNNERS[kind];
     if (r) {
       const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
@@ -537,6 +540,10 @@ export class World {
     // from: there is no picking one off from out of its sight. A hunter
     // stays where it lies.
     if (hunter.kind !== 'hunter' && hunter.state === 'idle') this.rouse(hunter);
+    // And so does the rest of its swarm, even if the hit killed it outright.
+    if (hunter.swarm) {
+      for (const b of this.beasts) if (b.swarm === hunter.swarm && b.state === 'idle') this.rouse(b);
+    }
     this.spark(cx, cy, '#ff7a5a', 3);
     if (hunter.hp <= 0 && source === 'needle') this.wither(hunter);
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
@@ -1035,7 +1042,17 @@ export class World {
         // The bound: one arc aimed somewhere round its target, short of
         // them or past them, and never quite the same height twice.
         const up = m.leap * (1 + (Math.random() * 2 - 1) * m.leapSpread);
-        const ticks = (2 * -up) / BEAST_GRAVITY;
+        // How long the arc takes to come down to the height of its target's
+        // feet, which may be well below where it starts: it bounds off
+        // whatever it is standing on.
+        const drop = player.y + player.h - (b.y + b.h);
+        let ticks = 0;
+        for (let y = 0, vy = up; ticks < 240; ticks++) {
+          vy = Math.min(MAX_FALL, vy + BEAST_GRAVITY);
+          y += vy;
+          if (vy > 0 && y >= drop) break;
+        }
+        ticks = Math.max(1, ticks);
         const aim = dx + (Math.random() * 2 - 1) * m.wild;
         b.vy = up;
         b.leapVx = Math.max(-m.maxLeap, Math.min(m.maxLeap, aim / ticks));

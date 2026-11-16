@@ -10,6 +10,7 @@
 //   fillRoster  everyone joins, and the party is filled to four
 //   healAll     everyone who fell is raised, and everyone is at full health
 //   status()    { beat, world, mode, roster: [{ name, state, health, maxHealth }] }
+//   ending(i)   play the ending's cutscene from part `i` (0 to 2)
 
 const TOGGLE_KEY = 'Backquote';
 
@@ -62,6 +63,12 @@ export class DevTools {
       button.addEventListener('click', () => { run(); this.refresh(); });
       return button;
     };
+    // The ending plays on the canvas, so the panel gets out of the way.
+    const ending = (label, part) => {
+      const button = el('button', {}, label);
+      button.addEventListener('click', () => { hooks.ending(part); this.toggle(false); });
+      return button;
+    };
     this.panel = el('div', { id: 'dev', hidden: true },
       el('h1', {}, 'Dev tools'),
       this.status,
@@ -71,6 +78,11 @@ export class DevTools {
       act('Everyone joins, fill the party', hooks.fillRoster),
       act('Raise and fully heal everyone', hooks.healAll),
       this.roster,
+      el('h2', {}, 'Ending'),
+      ending('Play the ending', 0),
+      ending('From part 2: the map', 1),
+      ending('From part 3: the hilltop', 2),
+      el('p', {}, 'It cannot be skipped: use these to get to a part. Attack leaves once THE END is up.'),
       el('h2', {}, ''),
       el('p', {}, '` or Esc closes. The game is paused.'),
     );

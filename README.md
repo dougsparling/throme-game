@@ -29,6 +29,7 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/input.js` | Keyboard, mouse and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
 | `src/level.js` | Tile ids, the `Level` class, the street-building kit, one builder per area, the ruin layouts, the ambush streets, and `AREAS` (area id to builder) |
 | `src/title.js` | The title screen's logo: the letter shapes and the animated fill of each, drawn pixel by pixel every few ticks |
+| `src/ending.js` | The ending's cutscene: the Nightstar and its cracks as textures wrapped on a ball, the sweep across the map with daylight coming in, and the hilltop. Its timings are at the top, in ticks. |
 | `src/devtools.js` | The dev panel (see Debugging). Not part of the game. |
 | `src/save.js` | Reads and writes the one saved game in localStorage. What goes in a save, and when, is in `main.js` under "saving". |
 | `src/story.js` | The story track: the ordered beats, each with the places it reveals, where it puts the Village, who joins, and its objective. The fields are described at the top of the file. Its words are in `text.js`. |
@@ -39,7 +40,7 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/player.js` | Physics, animation and attacks for whoever is on screen, including swapping in place. Tuning constants are at the top. |
 | `src/world.js` | Everything else in a level. Every enemy is in one list, `beasts`, and does what its kind's entry in `BEHAVIOUR` says: loose debris and barricades, Protomac hunters, the bear, the rats, the shamblers and the insects, the machines of Cisguard, security drones, Squishy (Burke's golem), someone waiting to be rescued, shots in flight, sparks, dropped crystal, crystal caches. Enemy tuning constants are at the top. |
 | `src/menu.js` | The paused swap menu, a four-square of the party's portraits cropped from the idle frames. Also the forced pick after a death. |
-| `src/music.js` | The synth, the scores for both themes, and the `Music` player. |
+| `src/music.js` | The synth, the score for each theme, and the `Music` player. |
 | `src/sfx.js` | Sound effects: one function per sound, a `MIX` table of their volumes, and `sfx.play(name)` for the rest of the game to call. |
 | `src/font.js` | 3x5 pixel font. Use this for all in-game text; canvas text is anti-aliased and looks wrong. |
 | `tools/gen_assets.py` | Generates every PNG in `assets/` |
@@ -88,5 +89,6 @@ There is also a dev panel for testing by hand: the backquote key (`` ` ``) opens
 - **Jump to any beat.** Both maps are put back to how they start, every earlier beat is applied (places revealed, the Village moved, its objective cleared, the party moved to Molunis if the gate has been taken), and the beat's pages play as usual. Optional things (ruins, the laboratory, broken patrols) are reset; the party, its health and its crystal are kept.
 - **Have everyone join**, Judas and Burke included, and fill the party to four (Thomas only once he will go out).
 - **Raise and fully heal everyone.**
+- **Play the ending**, from the start or from its second or third part. It goes back to wherever it was started from.
 
-`throme.dev` is the panel object, and `throme.dev.hooks` has what its buttons call: `jumpTo(beat)`, `fillRoster()` and `healAll()`.
+`throme.dev` is the panel object, and `throme.dev.hooks` has what its buttons call: `jumpTo(beat)`, `fillRoster()`, `healAll()` and `ending(part)`. `throme.playEnding(part)` is the same as the last, and `throme.ending` is the cutscene itself (`name` is the part it is on, `t` the ticks into it).

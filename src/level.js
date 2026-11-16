@@ -147,7 +147,7 @@ class Level {
     this.npcs = [];           // people standing about: { who, x, y } with y at their feet
     this.kind = 'area';       // 'area' (cleared by reaching the far end), 'ruin', or 'ambush'
     this.mustKillAll = false; // the far end only clears the area once every enemy is dead
-    this.beastSpots = [];     // animals and drones: { kind, x, y, pack }; y is a bear's feet or where an insect or a drone hovers
+    this.beastSpots = [];     // animals and drones: { kind, x, y, pack, swarm }; y is a bear's feet or where an insect or a drone hovers
     this.cacheSpot = null;    // a crystal cache: { x, y, pieces }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
     this.exitLeftX = null;           // if set, walking back past this does too
@@ -314,9 +314,11 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     },
 
     // `count` insects hanging in the air `up` tiles above the street, round tile `tx`.
+    // One swarm: each notices the party for itself, but hurting one brings them all.
     insects(tx, up, count) {
+      const swarm = `insects${tx}`;
       for (let i = 0; i < count; i++) {
-        lv.beastSpots.push({ kind: 'insect', x: tx * TILE + (i - count / 2) * 10, y: (FLOOR - up) * TILE + (i % 2) * 8 });
+        lv.beastSpots.push({ kind: 'insect', x: tx * TILE + (i - count / 2) * 10, y: (FLOOR - up) * TILE + (i % 2) * 8, swarm });
       }
     },
 
@@ -895,7 +897,8 @@ function buildRoadNorth() {
 // Cisguard: the Scapers' facility, at the end of the road north. A dark,
 // ruined, high-tech place: screens that still flicker, windows with the
 // glass gone, cables hanging from the ceiling and heaped on the floor. Its
-// machines still walk the halls (world.js: toasters, rollers and robots).
+// machines still walk the halls (world.js: toasters, rollers and robots),
+// and two ceiling guns still work.
 // The last room is the Scapers themselves, thin as sticks, in tanks stacked
 // up the walls; the one working terminal there is the only way to speak to
 // them, and touching it is what clears the area. There is no way out at the
@@ -945,6 +948,7 @@ function buildCisguard() {
   k.solid(T.FAC_BLOCK, 12, 1, 2, 1);
   k.solid(T.FAC_BLOCK, 22, 2, 1, 2);
   k.solid(T.FAC_BLOCK, 23, 1);
+  k.solid(T.FAC_BLOCK, 27, 2, 3, 2);  // a toaster's perch
   k.solid(T.FAC_BLOCK, 33, 1, 3, 1);
   k.solid(T.FAC_BLOCK, 34, 2);
   k.solid(T.FAC_BLOCK, 38, 4, 4, 1);  // a gantry
@@ -958,32 +962,48 @@ function buildCisguard() {
   k.solid(T.FAC_BLOCK, 96, 1, 3, 1);
   k.solid(T.FAC_BLOCK, 105, 2, 1, 2);
   k.solid(T.FAC_BLOCK, 106, 1);
+  k.solid(T.FAC_BLOCK, 108, 2, 2, 2); // and another
   k.solid(T.FAC_BLOCK, 114, 1, 2, 1);
 
   k.debris([5, 10, 17, 26, 31, 41, 45, 52, 60, 67, 75, 80, 91, 99, 103, 110, 118]);
 
   // The machines. Rollers first, then toasters among them, then the robots.
-  const machine = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE, y: k.FLOOR * TILE });
+  // A toaster starts `up` tiles off the floor, on top of a dead machine or a
+  // gantry: from there its bound clears what is on the floor between it and
+  // the party.
+  const machine = (kind, tx, up = 0) => lv.beastSpots.push({ kind, x: tx * TILE, y: (k.FLOOR - up) * TILE });
   machine('roller', 16);
   machine('roller', 19);
-  machine('toaster', 28);
+  machine('toaster', 28, 2);
   machine('roller', 37);
   machine('robot', 43);
-  machine('toaster', 51);
+  machine('toaster', 47.5, 2);
   machine('roller', 55);
   machine('roller', 57);
-  machine('toaster', 66);
+  machine('toaster', 64, 4);     // on the gantry
   machine('robot', 69);
   machine('roller', 76);
-  machine('toaster', 79);
-  machine('toaster', 86);
+  machine('toaster', 82.5, 2);
+  machine('toaster', 89.5, 4);   // on the gantry
   machine('roller', 92);
   machine('roller', 94);
   machine('robot', 100);
-  machine('toaster', 108);
+  machine('toaster', 108.5, 2);
   machine('roller', 111);
   machine('robot', 117);
   machine('robot', 120);
+
+  // Two guns that still work, each on a bracket four tiles up, hung from
+  // the ceiling by its cables, over a stretch the robots hold: the first
+  // robot, and the pair before the last room. The same gun as the
+  // spaceport's towers: the bracket is cover from straight underneath.
+  const gun = (tx) => {
+    for (let y = CEILING + 1; y < k.FLOOR - 5; y++) lv.set(lv.bg, tx, y, T.CABLE_HANG);
+    k.solid(T.FAC_BLOCK, tx, 4);
+    lv.beastSpots.push({ kind: 'turret', x: tx * TILE + 2, y: (k.FLOOR - 4) * TILE });
+  };
+  gun(45);
+  gun(119);
 
   // The last room: tanks from floor to ceiling, in pairs with a strip of
   // wall between, and the terminal in the middle of the floor.
