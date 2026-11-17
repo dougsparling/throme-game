@@ -31,10 +31,10 @@ const KEYS = {
 //           and does nothing if they have none. Nowhere else does it do
 //           anything.
 //   menu    start. In an area it is the swap menu and nothing else; on the
-//           map it opens a menu with the swap, the help, mute and full screen.
+//           map it opens a menu with the swap, the help, music, sound and full screen.
 // The rest are extras the keyboard has and a pad does not: Escape goes back
 // as jump does, Enter and Tab (start) also choose in a menu, H is the help
-// from anywhere, M mutes, P changes party, and R reloads Thomas's shotgun
+// from anywhere, M mutes music and sound, P changes party, and R reloads Thomas's shotgun
 // early (it reloads by itself when it is empty).
 //
 // Held state per action, plus `pressed`: actions that went down since the

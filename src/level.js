@@ -177,6 +177,12 @@ class Level {
     // it shows its pages (text.js, TERMINALS, by area) and clears the area.
     this.terminal = null;
     this.emptied = null;     // a ruin with someone in it: the line shown on the map once they are out (default: the ruin's)
+    // The sides of buildings closing off each end, where a level has no way
+    // out: everything left of tile `wallLeft` and from `wallRight` on is
+    // solid, whatever tiles are drawn there (see buildStandoff).
+    this.wallLeft = 0;
+    this.wallRight = width;
+    this.lastKneels = false; // the last of the Epsilon here does not die: he falls to his knees (world.js, main.js)
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -193,7 +199,7 @@ class Level {
 
   // Walls at the left and right edges of the map; open above and below.
   solidAt(tx, ty) {
-    if (tx < 0 || tx >= this.width) return true;
+    if (tx < this.wallLeft || tx >= this.wallRight) return true;
     return SOLID.has(this.get(this.fg, tx, ty));
   }
 
@@ -1139,6 +1145,72 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
   return k.lv;
 }
 
+// The Epsilon have run the Orion down on the burning map (overworld.js,
+// the skiff). The same street as an ambush, under the same burning sky, but
+// with no way out: the side of a building stands at each end where an
+// ambush has its exits, and there are no pits, so nobody (the last of the
+// Epsilon included) can leave by falling. The party is in the middle and
+// the Epsilon are on both sides of it: two carriers, who close in, and
+// three scouts, who hang back unseen. It ends when the last of them is on
+// his knees, or the party is dead. Five Epsilon, two carriers and three
+// scouts, waiting for the party after the time skip is from the chapter 5
+// notes; where it happens, the street and the fight are invented.
+export function buildStandoff() {
+  const W = 34, EDGE = 2;
+  const k = streetKit(PLACES.standoff, W, 6644);
+  const lv = k.lv;
+  lv.kind = 'standoff';
+  lv.banner = PLACES.standoff;
+  lv.lastKneels = true;
+  lv.wallLeft = EDGE;
+  lv.wallRight = W - EDGE;
+
+  k.ruin(4, 7, 6);
+  k.ruin(14, 6, 9);
+  k.ruin(23, 7, 7);
+  k.deadLamp(12);
+  k.deadLamp(21);
+  // The buildings at each end: whole walls, right up off the top of the screen.
+  for (const x of [0, 1, W - 2, W - 1]) {
+    for (let y = 0; y < k.FLOOR; y++) lv.set(lv.fg, x, y, (x + y) % 3 === 0 && y % 2 ? T.WINDOW : y % 5 === 4 ? T.CRACKED : T.WALL);
+  }
+  // A little to stand on and get behind, the same either side.
+  k.solid(T.CRATE, 8, 1);
+  k.solid(T.CRATE, W - 9, 1);
+  k.solid(T.SLAB, 5, 3, 3, 1);
+  k.solid(T.SLAB, W - 8, 3, 3, 1);
+  k.debris([6, 11, 15, 18, 22, 27]);
+
+  const stand = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE + 3, y: k.FLOOR * TILE, pack: 'epsilon' });
+  stand('carrier', 9);
+  stand('carrier', W - 10);
+  stand('scout', 4);
+  stand('scout', W - 5);
+  stand('scout', W - 13);
+
+  lv.spawn = { x: (W / 2) * TILE - 5, y: (k.FLOOR - 2) * TILE };
+  lv.exitX = Infinity;  // no way out at either end
+  lv.exitLeftX = null;
+  return lv;
+}
+
+// A ruin on the passage to the Epsilon encampment, after the time skip:
+// optional, with a cache like any other, and on fire. Flame comes up
+// through cracks in the street on a cycle (Cisguard's jets, out of doors),
+// and bears and insects have not left. It works as the other ruins do.
+// Invented.
+function buildBurningRuin() {
+  const lv = buildRuin(1, 5527);
+  const FLOOR = lv.height - 2;
+  lv.banner = AREA.burningRuinBanner;
+  lv.hazards = [];
+  // Never beside a pit, a step or the cache, and never one right after another.
+  for (const [i, tx] of [9, 21, 29, 46, 57].entries()) {
+    lv.hazards.push({ kind: 'jet', from: 'floor', x: tx * TILE + TILE / 2, top: 0, bottom: FLOOR * TILE, reach: 4 * TILE, every: 200, on: 70, warn: 36, phase: i * 67 });
+  }
+  return lv;
+}
+
 // A drone patrol has caught the hauler out on Molunis. The same shape as an
 // ambush on Throme: a short stretch, two screens long, with the party in
 // the middle and a way out at each end. Here it is open red sand under the
@@ -1455,6 +1527,8 @@ export const AREAS = {
   ruin4: () => buildRuin(0, 6203),
   ruin5: buildMallocRuin,
   ruin6: buildJudasRuin,
+  ruin7: buildBurningRuin,   // on the passage to the Epsilon encampment, after the time skip
+  standoff: buildStandoff,   // the Epsilon's ambush on the burning map; no place on the map of its own
   road: buildRoadNorth,
   cisguard: () => buildCisguard(),
   cisguardAfter: () => buildCisguard(true), // Cisguard again, after the time skip: entered from the same place on the map

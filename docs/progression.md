@@ -118,6 +118,7 @@ The loot and the healing economy in one.
 | Reanimation | Rare | Raises a fallen ally at half health |
 | Worn kinds | About 1 in 5 | A boon for whoever wears it. One piece each, handed out at a hub. See below. |
 | Kinds that give an ability | Not built | To be decided: which abilities, and what button they go on. |
+| Story crystal | Given by the story | The anti-crystal (from Thomas's scene at the Forge) and the beacon (taken off the Epsilon). Never found among unidentified crystal, never made by the Forge, and nobody can wear it. Listed in yellow with what the party holds, and among the kinds on the ASSIGN CRYSTAL screen. The beacon is what points the party at the Epsilon encampment. |
 
 ### Crystal that is worn
 
@@ -220,6 +221,8 @@ The Molunis map gets its own track and a second leitmotif.
 
 - **The machine motif:** D A D Eb in even eighths, then D held: level and climbing where the ruin motif is uneven and falling. D phrygian, for the flat second's cold edge. On Eb chords it is played Eb Bb Eb F, to stay in the mode.
 - **Molunis overworld** (`molunis`, 72 bpm, 8 bars, twice round): the machine motif as a clanking ostinato on D that ignores the chords, over a resonant machine hum, a low pedal and the storm, with ticking sixteenths. The first time a glass bell plays the motif slowly; the second time the ruin motif rises out of it, bent into the mode (A F Eb D).
+- **The burning map** (`burning`, 44 bpm, 8 bars, twice round): Throme's map after the time skip. The ruin motif at half speed, an octave down, over the open fifth, a lot of wind, a boom every sixteen beats and a bell that sighs F to E after it. First time: the motif, then an answer that stops on C sharp over an A chord. Second time: the tune from a step higher, then the motif down to D over B flat.
+- **Fights on the burning map** (`burningArea`, 138 bpm, 16 bars, twice round): the ruin motif in two beats, as an ostinato, over a pedal bass and a kick on every beat. Four bars each on D, E flat and E, then two on F and two on A. Snare and hats come in at E flat, sixteenths and the motif at full length at E, and a snare roll over the A. Second time round a tremolo swells over the long tune. Any area entered from the burning map plays it unless its level sets `music`.
 - **Molunis destinations** (`molunisArea`, 112 bpm, 16 bars, twice round): the machine motif drives the bass in eighths without a break and is the lead's hook, over stamping kicks, anvil backbeats, ticks and steam. In the second half the bent ruin motif plays at full length on each chord over the same machine bass and comes home on D. The concourse hall plays it; any other area gets it by setting `music` to `'molunisArea'`.
 
 ## The time skip
@@ -236,7 +239,20 @@ Row 8 returns the party to the same map, changed. From the chapter 5 notes:
 
 In practice this is a second state of the same map: a different palette, more hazard tiles, a different set of things moving on it.
 
-**Built** (`burnThrome` in `src/overworld.js`): a red wash and falling red ash; 54 patches of flashfire south of the belt, thickest round Saigon, each lighting all at once on the belt's cycle; no patrols and no ruins (Doug's call: the chance at their crystal and people has passed); the Regan camp off the map; the gate in Saigon dead; the burning sky behind any fight entered from the map; and the Village abandoned where the story last put it, with a beat on going in and a hub with no Ryman (Thomas sees to crystal there). **Not built:** eddies, the Epsilon at Saigon, a burning Saigon area, and anything on the map that starts a fight.
+**Built** (`burnThrome` in `src/overworld.js`): a red wash and falling red ash; 54 patches of flashfire south of the belt, thickest round Saigon, each lighting all at once on the belt's cycle; no patrols and no ruins (Doug's call: the chance at their crystal and people has passed); the Regan camp off the map; the gate in Saigon dead; the burning sky behind any fight entered from the map; and the Village abandoned where the story last put it, with a beat on going in and a hub with no Ryman (Thomas sees to crystal there). **Not built:** eddies and a burning Saigon area.
+
+**The Epsilon** (Doug's brief, 2026-11-16) are not at Saigon. They catch the party on the map instead:
+
+1. After Cisguard the objective is to go back to the Village. Four rows south of the belt a red skiff appears off the screen and runs the Orion down at 4 pixels a tick (the Orion does 1.6). There is no avoiding it.
+2. Pages: the Epsilon's offer (go free, if the quest is called off), which is refused without a word.
+3. The fight: the ambush street under the burning sky, walled at both ends, no pits, two carriers and three scouts. It ends with the party dead or the last of the Epsilon on his knees. A party lost with others waiting at the Village is hunted down again at once.
+4. The last one kneels, the view sweeps to him, and the screen fades out slowly. Pages: he talks until whoever was on screen kills him.
+5. The objective is the Village again, and nothing says why it matters. One piece of their crystal is a beacon, and the player first hears of it when Thomas identifies crystal there: it is listed with the rest, and his pages follow. (If Thomas has fallen, going in is enough, and the party works it out.) From then it is story crystal. It puts two places on the map, both in a district of ruin in the north-east that only exists in the burning state: the Epsilon encampment at the end of a winding passage one tile wide, and a burning ruin with a cache down a spur off it. Four patches of flashfire burn along the way.
+6. Going into the encampment is a page of text and the end of what is built.
+
+Two or three of the five Epsilon carry crystal, by count and not by chance, and whatever is left lying is picked up when the fight ends, so the party comes away with two or three pieces, one of which turns out to be the beacon.
+
+Open: what the encampment is as an area, and whether Walter is there.
 
 ## What has to exist first
 
@@ -255,5 +271,6 @@ In practice this is a second state of the same map: a different palette, more ha
 7. The larger map, the burning belt, and the shut-down line. **Done.**
 8. Molunis, with its track. **Done**: the raid on the concourse, the Forge, and the gate home, which is the time skip.
 9. The time-skip state of the map. **Done** as far as the list under The time skip.
+10. The Epsilon's ambush, the beacon and the passage. **Done.** The encampment itself is a place with no area.
 
 Steps 1 to 4 make the existing game into a loop that can be played and tuned. The rest is content.

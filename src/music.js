@@ -40,6 +40,22 @@
 //               minor and the open fifth under everything keep it from being
 //               simply happy.
 //
+//   burning     44 bpm. Throme's map after the time skip. The ruin motif at
+//               half speed, low and alone, with nothing warm under it: the
+//               open fifth, wind, a boom that tolls every sixteen beats, and
+//               a bell high up that only ever plays the motif's falling half
+//               step, F to E. Its answering phrase stops on C sharp, the
+//               note under D, and is left there. The second time round the
+//               tune starts a step higher and comes down to D over a B flat
+//               chord instead of its own, so it lands and is not home.
+//   burningArea 138 bpm. Any fight entered from that map. The ruin motif
+//               at four times its speed, round and round as an ostinato,
+//               over a pedal bass. Every four bars the whole thing moves up
+//               a half step (D, E flat, E, F) and another layer comes in:
+//               snare and hats, then the motif at full length over the top,
+//               then a tremolo and a roll on A, the chord that wants D.
+//               The loop gives it D and starts climbing again.
+//
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
 
@@ -463,7 +479,118 @@ function endingTheme() {
   return { bpm: 60, length: LENGTH, cycle: 4, echo: 0.75, events: s.sorted() };
 }
 
-const THEMES = { overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
+function burningTheme() {
+  const s = new Score();
+  const LENGTH = 32;
+  const FIRST = [0], SECOND = [1];
+
+  // Always there: the open fifth, more wind than the overworld has, and
+  // nothing in the middle.
+  s.add(0, LENGTH, 'D1', 'sub', 0.11);
+  s.add(0, LENGTH, 'D2', 'drone', 0.06);
+  s.add(0, LENGTH, 'A2', 'drone', 0.035);
+  s.add(0, LENGTH, 'D4', 'wind', 0.085);
+  // A boom that tolls, and the bell's sigh after each: the motif's F to E.
+  for (const t of [0, 16]) {
+    s.add(t, 1, 'D1', 'boom', 0.3);
+    s.add(t + 9, 2, 'F5', 'bell', 0.045);
+    s.add(t + 11, 4, 'E5', 'bell', 0.04);
+  }
+
+  // The tune at half speed, an octave down. First the motif, and an answer
+  // that stops a half step short of home.
+  s.line(0, RUIN, 'soft', 0.22, { passes: FIRST, scale: 2, shift: -12 });
+  s.line(16, [['G4', 3], ['E4', 1], ['D4', 2], ['C#4', 2]], 'soft', 0.2, { passes: FIRST, scale: 2, shift: -12 });
+  // Then from a step higher, and down to D over the wrong chord.
+  s.line(0, PHRASES[1], 'soft', 0.22, { passes: SECOND, scale: 2, shift: -12 });
+  s.line(16, RUIN, 'soft', 0.2, { passes: SECOND, scale: 2, shift: -12 });
+  s.line(16, RUIN, 'bell', 0.03, { passes: SECOND, scale: 2, shift: 12 });
+
+  // What little harmony there is: bare fifths, a third only where it hurts.
+  const first = [
+    [0, 16, 'D2', ['D3', 'A3']],
+    [16, 8, 'G2', ['G3', 'Bb3', 'D4']],
+    [24, 8, 'A1', ['A2', 'E3', 'C#4']],
+  ];
+  const second = [
+    [0, 8, 'Bb1', ['Bb2', 'F3']],
+    [8, 8, 'D2', ['D3', 'A3', 'F4']],
+    [16, 8, 'G2', ['G3', 'Bb3', 'D4']],
+    [24, 8, 'Bb1', ['Bb2', 'F3', 'A3', 'D4']],
+  ];
+  for (const [chords, passes] of [[first, FIRST], [second, SECOND]]) {
+    for (const [t, dur, root, notes] of chords) {
+      s.chord(t, dur, notes, 'pad', 0.028, passes);
+      s.add(t, dur * 0.98, root, 'bass', 0.17, passes);
+    }
+  }
+
+  return { bpm: 44, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
+}
+
+function burningAreaTheme() {
+  const s = new Score();
+  const LENGTH = 64; // 16 bars
+  const SECOND = [1];
+
+  // The ruin motif in two beats: the ostinato.
+  const CELL = RUIN.map(([note, beats]) => [note, beats / 4]);
+  // Four bars on each step up, then the last four split: F, and A to turn it round.
+  // Each entry: the bar it starts, how many bars, semitones above D, the pad's chord.
+  const steps = [
+    [0, 4, 0, ['D3', 'A3', 'F4']],
+    [4, 4, 1, ['Eb3', 'Bb3', 'Gb4']],
+    [8, 4, 2, ['E3', 'B3', 'G4']],
+    [12, 2, 3, ['F3', 'C4', 'Ab4']],
+    [14, 2, 7, ['A2', 'E3', 'C#4']],
+  ];
+  for (const [from, count, up, pad] of steps) {
+    const stage = Math.min(3, Math.floor(from / 4)); // how much has come in by now
+    for (let bar = from; bar < from + count; bar++) {
+      const t = bar * 4;
+      // Pedal bass in eighths, with the octave on the off-beats of the last two.
+      [0, 0, 0, 0, 0, 0, 12, 12].forEach((oct, i) => s.add(t + i / 2, 0.4, midi('D2') + up + oct, 'bass', i % 2 ? 0.2 : 0.27));
+      // The ostinato, twice a bar, louder at each stage.
+      for (const half of [0, 2]) s.line(t + half, CELL, 'pluck', 0.07 + 0.02 * stage, { shift: up, gate: 0.8 });
+      s.chord(t, 4, pad, 'pad', 0.02 + 0.006 * stage);
+      // Drums: a kick on every beat from the start, then the rest.
+      for (let beat = 0; beat < 4; beat++) s.add(t + beat, 0.5, 'D1', 'kick', beat % 2 ? 0.38 : 0.5);
+      if (stage >= 1) {
+        s.add(t + 1, 0.5, 'D3', 'snare', 0.13);
+        s.add(t + 3, 0.5, 'D3', 'snare', 0.15);
+        for (let i = 0; i < 8; i++) s.add(t + i / 2, 0.1, 'D6', 'hat', i % 2 ? 0.03 : 0.05);
+      }
+      if (stage >= 2) for (let i = 0; i < 8; i++) s.add(t + i / 2 + 0.25, 0.08, 'D6', 'hat', 0.022); // sixteenths
+    }
+  }
+  s.add(0, 1, 'D1', 'boom', 0.4);
+
+  // Over the third and fourth steps, the motif at its own length, sung out.
+  // On E: the motif, then its second phrase. On F: the motif once more. On
+  // A: a fall that stops on E, a step above where it has to go.
+  const over = [
+    [32, RUIN, 2],
+    [40, PHRASES[1], 2],
+    [48, RUIN, 3],
+    [56, [['A4', 3], ['G4', 1], ['F4', 2], ['E4', 2]], 0],
+  ];
+  for (const [t, notes, up] of over) {
+    s.line(t, notes, 'lead', 0.12, { shift: up + 12, gate: 0.9 });
+    s.line(t, notes, 'soft', 0.16, { shift: up });
+    // Second time round, a tremolo on it an octave higher again, swelling.
+    let at = t;
+    for (const [note, beats] of notes) {
+      for (let k = 0; k < beats * 4; k++) s.add(at + k / 4, 0.2, midi(note) + up + 24, 'pluck', 0.03 + 0.05 * ((at + k / 4 - 32) / 32), SECOND);
+      at += beats;
+    }
+  }
+  // The roll into the repeat, over the A.
+  for (let k = 0; k < 16; k++) s.add(60 + k / 4, 0.2, 'D3', 'snare', 0.04 + 0.011 * k);
+
+  return { bpm: 138, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
+}
+
+export const THEMES = { burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -715,7 +842,7 @@ const FADE = 1.2;        // seconds to fade a theme out when another takes over
 const MASTER_LEVEL = 0.6;
 
 // One theme playing into `dest`, starting at `startTime` on the context's clock.
-class ThemePlayer {
+export class ThemePlayer {
   constructor(ctx, name, dest, startTime) {
     this.ctx = ctx;
     this.name = name;
@@ -769,7 +896,7 @@ class ThemePlayer {
   }
 }
 
-function masterChain(ctx) {
+export function masterChain(ctx) {
   const master = ctx.createGain();
   master.gain.value = MASTER_LEVEL;
   const limiter = ctx.createDynamicsCompressor();
@@ -784,7 +911,7 @@ export class Music {
     this.ctx = null;
     this.player = null;
     this.wanted = null; // theme asked for; it may not have started yet
-    this.muted = false;
+    this.muted = false; // the music alone: sound effects have their own (sfx.js)
   }
 
   // Browsers only allow sound after a key press or click. Call this from one.
@@ -793,8 +920,13 @@ export class Music {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
       this.ctx = new Ctx();
+      // Everything goes out through `master`. The themes go into it through
+      // `bus`, which is what muting the music turns down; the sound effects
+      // join at `master`, past it.
       this.master = masterChain(this.ctx);
-      if (this.muted) this.master.gain.value = 0;
+      this.bus = this.ctx.createGain();
+      this.bus.gain.value = this.muted ? 0 : 1;
+      this.bus.connect(this.master);
       setInterval(() => this.tick(), TICK_MS);
       // A hidden tab throttles timers, which would starve the scheduler.
       document.addEventListener('visibilitychange', () => {
@@ -811,7 +943,7 @@ export class Music {
     this.wanted = name;
     if (!this.ctx || (this.player && this.player.name === name) || (!this.player && !name)) return;
     if (this.player) this.player.fadeOut();
-    this.player = name ? new ThemePlayer(this.ctx, name, this.master, this.ctx.currentTime + 0.1) : null;
+    this.player = name ? new ThemePlayer(this.ctx, name, this.bus, this.ctx.currentTime + 0.1) : null;
     this.tick();
   }
 
@@ -819,9 +951,15 @@ export class Music {
     if (this.player && this.ctx.state === 'running') this.player.schedule(this.ctx.currentTime + LOOKAHEAD);
   }
 
+  // Music on or off. The theme goes on playing, unheard, so it is in the
+  // same place when it comes back.
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.ctx) this.bus.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.05);
+  }
+
   toggleMute() {
-    this.muted = !this.muted;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_LEVEL, this.ctx.currentTime, 0.05);
+    this.setMuted(!this.muted);
     return this.muted;
   }
 }

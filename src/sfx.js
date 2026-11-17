@@ -1,6 +1,7 @@
 // Sound effects, synthesised with the Web Audio API like the music: no
 // samples. They share the music's audio context and go out through its
-// master gain, so muting (M) silences both.
+// master gain, past the point where the music is muted: music and sound
+// effects are turned off separately (`music.muted`, `sfx.muted`).
 //
 // Game code calls `sfx.play(name)` at the moment something happens. Before
 // the first key press or click there is no audio context yet and calls do
@@ -49,6 +50,18 @@ class Sfx {
     this.out = null;
     this.humVoice = null;
     this.humLast = 0;
+    this.muted = false; // the effects alone: the music has its own
+  }
+
+  // Sound effects on or off.
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.ctx) this.out.gain.setTargetAtTime(muted ? 0 : LEVEL, this.ctx.currentTime, 0.02);
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
   }
 
   // Use the music's context once it exists. Called whenever sound is unlocked.
@@ -56,20 +69,20 @@ class Sfx {
     if (this.ctx || !music.ctx) return;
     this.ctx = music.ctx;
     this.out = this.ctx.createGain();
-    this.out.gain.value = LEVEL;
+    this.out.gain.value = this.muted ? 0 : LEVEL;
     this.out.connect(music.master);
     setInterval(() => this.checkHum(), 50);
   }
 
   play(name, ...args) {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted) return;
     SOUNDS[name](this.ctx, mixed(this.ctx, this.out, name), this.ctx.currentTime + 0.005, ...args);
   }
 
   // ---- Jasper's hum ----
 
   hum() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted) return;
     this.humLast = this.ctx.currentTime;
     if (!this.humVoice) this.humVoice = startHum(this.ctx, mixed(this.ctx, this.out, 'hum'));
   }

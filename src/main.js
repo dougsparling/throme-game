@@ -13,7 +13,7 @@ import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
-import { POWERS, POWER_IDS, POWER_CHANCE } from './crystal.js';
+import { POWERS, POWER_IDS, POWER_CHANCE, STORY_CRYSTAL } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
@@ -51,7 +51,8 @@ function loadImage(src) {
 const music = new Music();
 initInput(canvas, { w: VIEW_W, h: VIEW_H }, {
   gesture: () => { music.unlock(); sfx.attach(music); },
-  mute: () => music.toggleMute(),
+  // M: both off if either is on, and both back on if both are off.
+  mute: () => { const off = !(music.muted && sfx.muted); music.setMuted(off); sfx.setMuted(off); },
   layout: fitCanvas,
 });
 
@@ -123,7 +124,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -152,10 +153,13 @@ async function start() {
     loadImage('assets/buggy_map.png'),
     loadImage('assets/ship.png'),
     loadImage('assets/redman.png'),
+    loadImage('assets/skiff.png'),
+    loadImage('assets/carrier.png'),
+    loadImage('assets/scout.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
-  const portraits = { ryman, woman, red: redman, thomas: sprites.thomas }; // sheets of people who are not playable, by story speaker or by who they are in a level
+  const portraits = { ryman, woman, red: redman, epsilon: scout, thomas: sprites.thomas }; // sheets of people who are not playable, by story speaker or by who they are in a level
 
   // The game is in one of eight modes:
   //   title      continue or new game; only shown when there is a saved game
@@ -171,7 +175,7 @@ async function start() {
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
   // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
   // `map` is whichever the party is on.
-  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike });
+  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff });
   const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
   molunis.gateOpen = true; // from that side the gate always leads home
   let map = overworld;
@@ -273,7 +277,7 @@ async function start() {
   };
 
   // Each mode has its theme. Off the levels it is the world's: Throme's
-  // overworld theme, or Molunis's. A level plays its own `music` if it has
+  // overworld theme (after the time skip, the burning map's), or Molunis's. A level plays its own `music` if it has
   // one, otherwise the area theme, which plays on through the "cleared"
   // banner. The game over screen is silent.
   const themeFor = (m) => {
@@ -281,7 +285,7 @@ async function start() {
     if (m === 'title') return 'title';
     if (m === 'ending') return 'ending';
     if (m === 'level' || m === 'clear') return level.music || 'area';
-    return map === molunis ? 'molunis' : 'overworld';
+    return map === molunis ? 'molunis' : overworld.burning ? 'burning' : 'overworld';
   };
   const setMode = (next) => {
     mode = next;
@@ -379,6 +383,12 @@ async function start() {
     }
   }
   let pagesRead = false; // the current beat's pages have been read to the end
+
+  // Crystal that only the story gives (crystal.js): the party holds one of
+  // a kind once the pages of the beat that `gives` it have been read. It
+  // follows from where the story is, so it is not saved.
+  const beatRead = (i) => i >= 0 && (story.index > i || (story.index === i && pagesRead));
+  const storyCrystal = () => STORY_CRYSTAL.filter((k) => beatRead(BEATS.findIndex((b) => (b.gives || []).includes(k))));
 
   function save() {
     const tile = overworld.vehicleTile(), haulerTile = molunis.vehicleTile();
@@ -511,7 +521,11 @@ async function start() {
     };
     // Thomas saying he will stay, under his own portrait, if he is alive to.
     const thomasStays = () => showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.stays, afterPages);
-    showPages(beat, beat.pages, beat.forge ? () => thomasAtForge(afterPages)
+    // A page that is a function is filled in with whoever is on screen.
+    // A beat Thomas speaks has other pages, under another title, if he has fallen.
+    const alone = beat.speaker === 'thomas' && beat.pagesAlone && fallen.has(THOMAS);
+    const texts = (alone ? beat.pagesAlone : beat.pages).map((page) => (typeof page === 'function' ? page(player.character.name) : page));
+    showPages(alone ? { title: beat.titleAlone } : beat, texts, beat.forge ? () => thomasAtForge(afterPages)
       : beat.thomasStays && recruited.has(THOMAS) && !fallen.has(THOMAS) ? thomasStays : afterPages);
     save();
   }
@@ -612,7 +626,7 @@ async function start() {
       const away = thomasAway(), wounded = mostWounded();
       return [
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
-        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
+        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw || beaconPending() ? '' : VILLAGE.identifyOff) },
         { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
         {
           label: VILLAGE.heal, run: openHeal,
@@ -661,6 +675,7 @@ async function start() {
     // there is nobody to speak to.
     const next = abandoned() && story.reached('village');
     if (next) beginBeat(next, 'village');
+    else if (beaconPending() && fallen.has(THOMAS)) findBeaconAlone();
   }
 
   // The roster: everyone who has joined, in roster order. Picking someone
@@ -701,6 +716,9 @@ async function start() {
   // Ryman tells the party what each unidentified piece is. The first time a
   // kind turns up he (or Thomas) adds a page on what it is for.
   function identifyCrystal() {
+    // One piece of what the Epsilon carried is the beacon (see "the beacon").
+    const beacon = beaconPending();
+    if (beacon && crystal.raw > 0) crystal.raw--;
     let biomedical = 0, reanimation = 0;
     const powers = noPowers(); // the kinds that are worn
     for (let i = 0; i < crystal.raw; i++) {
@@ -722,12 +740,34 @@ async function start() {
     if (biomedical) found.push(VILLAGE.found(VILLAGE.biomedical, biomedical));
     if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
     for (const k of worn) found.push(VILLAGE.found(CRYSTAL_KINDS[k].name, powers[k]));
+    if (beacon) found.push(VILLAGE.found(CRYSTAL_KINDS.beacon.name, 1));
     const thomas = thomasHub();
     const says = (k) => k === 'biomedical' ? (thomas ? THOMAS_LINES.onBiomedical : VILLAGE.rymanOnBiomedical)
       : k === 'reanimation' ? (thomas ? THOMAS_LINES.onReanimation : VILLAGE.rymanOnReanimation)
       : CRYSTAL_KINDS[k][thomas ? 'thomas' : 'ryman'];
     const texts = [`${thomas ? nextLine(THOMAS_LINES.identifies) : VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`, ...fresh.map(says)];
-    showPages(thomas ? { title: THOMAS_LINES.title, speaker: 'thomas' } : { title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => setMode('village'));
+    showPages(thomas ? { title: THOMAS_LINES.title, speaker: 'thomas' } : { title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => {
+      const next = beacon && story.reached('identify');
+      if (next) beginBeat(next, 'village'); else setMode('village');
+    });
+  }
+
+  // ---- the beacon ----
+  // After the fight with the Epsilon the party knows nothing about what it
+  // picked up: the objective is only to go back to the Village. One piece
+  // of that crystal is a beacon, and it is Thomas who finds it, the next
+  // time he identifies crystal there: it is listed with whatever else he
+  // finds, and then the next beat is his, which gives the beacon as story
+  // crystal and puts the Epsilon's encampment on the map. While that is
+  // pending he can be asked to identify even if the party holds no
+  // unidentified crystal at all (a game saved before this was so). If he
+  // has fallen there is nobody to ask: going into the Village is enough,
+  // and the party finds it out for itself.
+  const beaconPending = () => story.beat.at === 'identify' && pagesRead && abandoned();
+  function findBeaconAlone() {
+    if (crystal.raw > 0) crystal.raw--;
+    const next = story.reached('identify');
+    if (next) beginBeat(next, 'village');
   }
 
   // Handing out the crystal that is worn: a list of everyone who has joined,
@@ -762,7 +802,9 @@ async function start() {
 
   // What `c` can be given: the kinds there is a spare of and the one they
   // wear, in the order of crystal.js, then none (null).
-  const kindsFor = (c) => [...POWER_IDS.filter((k) => crystal.powers[k] > 0 || crystal.equipped[c.id] === k), null];
+  // After those come the kinds the story has given, which are only listed: nobody can wear one.
+  const wearable = (c) => POWER_IDS.filter((k) => crystal.powers[k] > 0 || crystal.equipped[c.id] === k);
+  const kindsFor = (c) => [...wearable(c), null, ...storyCrystal()];
 
   // Picking `c` on the list: the list of kinds opens for them, on what they wear (or the first).
   function pickForCrystal(c) {
@@ -774,7 +816,7 @@ async function start() {
       return;
     }
     const kinds = kindsFor(c);
-    if (kinds.length === 1) { villageNote = VILLAGE.assignNone; return; } // they wear none, and there is none spare
+    if (!wearable(c).length) { villageNote = VILLAGE.assignNone; return; } // they wear none, and there is none spare
     assignChoice = rosterList().indexOf(c);
     assignPicking = true;
     assignKind = old ? kinds.indexOf(old) : 0;
@@ -784,6 +826,7 @@ async function start() {
   // Choosing `kind` (or none) from that list, which closes it.
   function chooseCrystal(kind) {
     const c = rosterList()[assignChoice], old = crystal.equipped[c.id] || null;
+    if (STORY_CRYSTAL.includes(kind)) { villageNote = VILLAGE.notWorn(CRYSTAL_KINDS[kind].name); return; } // the list stays open
     assignPicking = false;
     if (kind === old || !kindsFor(c).includes(kind)) { villageNote = ''; return; }
     setCrystal(c, kind);
@@ -838,7 +881,11 @@ async function start() {
     // A fight on Throme's burning map is under the burning sky (the road
     // north's backdrop), wherever it used to be under the green one.
     if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy });
+    // And any area entered from it plays the burning map's own fight theme.
+    if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout });
+    standoffRaw = crystal.raw;
+    kneel = null;
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
     setMode('level');
@@ -846,6 +893,13 @@ async function start() {
   }
 
   function enterCity(target) {
+    if (target.storyOnly) {
+      // A place with no area: going in is a beat of the story, if it is the
+      // one the story is waiting for, and otherwise nothing.
+      const next = story.reached(target.area);
+      if (next) { map.markCleared(target); map.parkAt(target); beginBeat(next); } else setMode('overworld');
+      return;
+    }
     city = target;
     ambush = false;
     // After the time skip a place on Throme's map may be a different area
@@ -961,6 +1015,70 @@ async function start() {
     setMode('overworld');
   }
 
+  // ---- hunted ----
+  // After the party has spoken to the Scaper at Cisguard the second time,
+  // the Epsilon come for it on the way back to the Village. Once the Orion
+  // is a few rows south of the belt a skiff appears somewhere out of sight
+  // and runs it down (overworld.js, spawnChaser): that is the objective
+  // 'caught', and it starts the beat with the Epsilon's offer and then the
+  // fight in the street (level.js, buildStandoff). If the party is lost in
+  // the fight and another goes out from the Village, the objective is still
+  // the fight, and the skiff comes straight for the new party wherever it
+  // is. The skiff is not saved: it follows from the story.
+  const HUNT_ROWS_PAST_BELT = 4;
+  const hunted = () => pagesRead && map === overworld && overworld.burning && (story.beat.at === 'caught' || story.beat.at === 'standoff');
+  function updateHunt() {
+    if (!hunted()) { overworld.chaser = null; return; }
+    if (overworld.chaser) return;
+    const belt = overworld.spec.belt;
+    if (story.beat.at === 'caught' && overworld.vehicleTile().y < belt.top + belt.rows + HUNT_ROWS_PAST_BELT) return;
+    overworld.spawnChaser();
+    notice = { text: MAP.hunted, ticks: NOTICE_TICKS };
+  }
+  // The skiff has reached the Orion.
+  function caughtBySkiff() {
+    const next = story.reached('caught');
+    fadeThrough(() => { if (next) beginBeat(next); else enterCity(overworld.cityFor('standoff')); });
+  }
+
+  // ---- the last of the Epsilon ----
+  // The fight in the street has no way out and ends when the last of the
+  // Epsilon is beaten. He does not die: he falls to his knees (world.js,
+  // kneel). Then nobody is in control: whoever is on screen comes to rest,
+  // the view sweeps across to him and stays, and the screen fades out
+  // slowly. Whatever crystal is still lying in the street is picked up (the
+  // party has all the time it wants). One piece of what the Epsilon dropped
+  // is the beacon, but it stays in the count of unidentified crystal, and
+  // nothing says so, until Thomas sees it (see "the beacon"). If nothing
+  // was dropped at all, a piece is added, so that there is one for him to
+  // find. Then the next beat: he talks.
+  const KNEEL_SWEEP = 90, KNEEL_HOLD = 50, KNEEL_FADE = 150; // ticks: the view crossing to him, resting on him, and the fade
+  const KNEEL_FADE_STEPS = 10;
+  const NOBODY = { aim: null, aimScreen: null, pressed: {} }; // an input with nothing held
+  let kneel = null;        // { t } while that scene plays
+  let standoffRaw = 0;     // unidentified crystal held when the level began
+  function updateKneel() {
+    kneel.t++;
+    player.update(NOBODY, world);
+    world.update(player, { x: cameraX, w: VIEW_W });
+    crystal.raw += world.crystalFound;
+    world.crystalFound = 0;
+    const b = world.kneeler;
+    const to = Math.max(0, Math.min(level.pixelWidth - VIEW_W, b.x + b.w / 2 - VIEW_W / 2));
+    cameraX += (to - cameraX) * 0.06;
+    tick++;
+    if (player.dead) { kneel = null; characterDied(); return; } // it cannot happen, but nothing should hang on that
+    if (kneel.t < KNEEL_SWEEP + KNEEL_HOLD + KNEEL_FADE) return;
+    crystal.raw += world.crystals.length;
+    world.crystals = [];
+    if (crystal.raw === standoffRaw) crystal.raw++; // one of them is the beacon, though nobody knows it yet: there has to be one
+    kneel = null;
+    const next = story.reached(city.area);
+    if (next) beginBeat(next); else setMode('overworld');
+  }
+  // How dark the fade is, 0 to 1, in steps.
+  const kneelDark = () => (!kneel ? 0 : Math.ceil(Math.max(0, Math.min(1, (kneel.t - KNEEL_SWEEP - KNEEL_HOLD) / KNEEL_FADE)) * KNEEL_FADE_STEPS) / KNEEL_FADE_STEPS);
+
   // A flashfire caught the Orion in the burning belt. Everyone aboard loses
   // a point of health, but it never kills: nobody dies on the map.
   function flashfire() {
@@ -1041,11 +1159,17 @@ async function start() {
 
   // The menu start opens on the map.
   let pauseOpen = false, pauseChoice = 0;
+  // Music and sound effects, each turned on and off by itself: in this menu
+  // and in the title screen's options.
+  const soundItems = () => [
+    { label: music.muted ? PAUSE.musicOff : PAUSE.musicOn, run: () => music.toggleMute() },
+    { label: sfx.muted ? PAUSE.soundOff : PAUSE.soundOn, run: () => sfx.toggleMute() },
+  ];
   function pauseMenu() {
     const items = [
       { label: PAUSE.swap, run: () => { pauseOpen = false; menu.show(player.character); } },
       { label: PAUSE.help, run: () => { pauseOpen = false; helpOpen = true; helpScroll = 0; } },
-      { label: music.muted ? PAUSE.unmute : PAUSE.mute, run: () => music.toggleMute() },
+      ...soundItems(),
     ];
     if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
     return items;
@@ -1206,8 +1330,8 @@ async function start() {
       const list = rosterList(), n = list.length;
       if (assignPicking) {
         const kinds = kindsFor(list[assignChoice]), m = kinds.length;
-        if (pressed.up) assignKind = (assignKind + m - 1) % m;
-        if (pressed.down) assignKind = (assignKind + 1) % m;
+        if (pressed.up) { assignKind = (assignKind + m - 1) % m; villageNote = ''; }
+        if (pressed.down) { assignKind = (assignKind + 1) % m; villageNote = ''; }
         if (back) assignPicking = false;
         else if (ok) chooseCrystal(kinds[assignKind]);
         input.jumpPressed = false;
@@ -1261,6 +1385,12 @@ async function start() {
       input.jumpPressed = false; // the confirm key must not also jump
       return;
     }
+    // The last of the Epsilon is on his knees: nobody is in control.
+    if (kneel) {
+      updateKneel();
+      input.jumpPressed = false;
+      return;
+    }
     // Start on the map: a small menu, with the game waiting behind it.
     if (pauseOpen) {
       const items = pauseMenu(), n = items.length;
@@ -1294,6 +1424,7 @@ async function start() {
         input.jumpPressed = false;
         return;
       }
+      updateHunt();
       const event = map.update(input, pressed);
       if (notice && --notice.ticks <= 0) notice = null;
       if (defending() && map === molunis) {
@@ -1317,6 +1448,7 @@ async function start() {
       else if (event?.type === 'gate') takeGate();
       else if (event?.type === 'raid') fadeThrough(() => enterRaid(event.buggy));
       else if (event?.type === 'fallen') concourseFallen();
+      else if (event?.type === 'hunted') caughtBySkiff();
       else if (event?.type === 'enter' && event.city.hub) enterVillage(event.city);
       else if (event?.type === 'enter') fadeThrough(() => enterCity(event.city));
       input.jumpPressed = false;
@@ -1392,6 +1524,7 @@ async function start() {
     const raidWon = level.kind === 'raid' && !world.beasts.some((b) => b.kind === 'buggy');
     if (down) startLevel(AREAS[level.next]());
     else if (player.dead) characterDied();
+    else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
     else if (raidWon) setMode('clear');
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && ambush) fadeThrough(leaveAmbush);
@@ -1620,6 +1753,10 @@ async function start() {
       const text = AREA.protomacLeft(hunters);
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#ff8a6a');
     }
+    if (level.lastKneels && mode === 'level' && world.epsilonLeft() > 0) {
+      const text = AREA.epsilonLeft(world.epsilonLeft());
+      drawText(ctx, text, VIEW_W - 8 - textWidth(text), 26, '#ff8a6a');
+    }
     if (mode === 'clear') {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 100, VIEW_W, 28);
@@ -1829,10 +1966,17 @@ async function start() {
       drawCrystal(ctx, 176, 104 + i * 10, modeTicks + i * 13);
       drawText(ctx, `${label} ${count}`, 186, 104 + i * 10, count ? '#b8d8c8' : '#3a5a4c');
     }
+    // And under those, what the story has given it: one of each, in another colour.
+    for (const [i, k] of storyCrystal().entries()) {
+      const y = 104 + (held.length + i) * 10;
+      drawCrystal(ctx, 176, y, modeTicks + i * 29);
+      drawText(ctx, CRYSTAL_KINDS[k].name, 186, y, '#ffd866');
+    }
 
     // One line: what was just done, or that Ryman is waiting.
     if (villageNote) drawCentred(ctx, villageNote, VIEW_W / 2, 180, '#d8ffe0');
     else if (story.beat.at === 'village' && !thomasHub()) drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
+    else if (beaconPending()) drawCentred(ctx, VILLAGE.showThomas, VIEW_W / 2, 180, '#ffd866');
 
     // The party.
     for (const [i, c] of party.entries()) {
@@ -1893,9 +2037,11 @@ async function start() {
   function renderAssignKinds(pick, worn) {
     const kinds = kindsFor(pick), at = kinds[assignKind];
     drawText(ctx, VILLAGE.assignFor(pick.name), 92, 104, '#d8ffe0');
+    const pitch = kinds.length > 9 ? 8 : 9; // eleven rows at most, clear of the line under them
     for (const [i, k] of kinds.entries()) {
-      const y = 115 + i * 9, chosen = i === assignKind; // nine rows at most, clear of the line under them
-      drawText(ctx, k ? CRYSTAL_KINDS[k].name : VILLAGE.assignNothing, 92, y, chosen ? '#ffffff' : k ? '#7ae8ff' : '#7ab890');
+      const y = 115 + i * pitch, chosen = i === assignKind;
+      const given = STORY_CRYSTAL.includes(k); // the story's: listed, in another colour, and not to be worn
+      drawText(ctx, k ? CRYSTAL_KINDS[k].name : VILLAGE.assignNothing, 92, y, chosen ? '#ffffff' : given ? '#ffd866' : k ? '#7ae8ff' : '#7ab890');
       if (k && crystal.powers[k] > 0) drawText(ctx, VILLAGE.spareCount(crystal.powers[k]), 140, y, '#b8d8c8');
       if (k === (worn || null) && k) drawText(ctx, VILLAGE.worn, 160, y, '#5a8a70');
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
@@ -1903,7 +2049,7 @@ async function start() {
         ctx.fillRect(84, y + 2, 3, 1);
       }
     }
-    drawCentred(ctx, at ? CRYSTAL_KINDS[at].does : '', VIEW_W / 2, 206, '#7ae8ff');
+    drawCentred(ctx, villageNote || (at ? CRYSTAL_KINDS[at].does : ''), VIEW_W / 2, 206, villageNote ? '#d8ffe0' : STORY_CRYSTAL.includes(at) ? '#ffd866' : '#7ae8ff');
     drawCentred(ctx, VILLAGE.assignKindHint, VIEW_W / 2, 218, '#5a8a70');
   }
 
@@ -2010,7 +2156,8 @@ async function start() {
       // going to Saigon, and the hall inside the concourse is reached from
       // the concourse (or, from Throme, by way of the gate in Saigon).
       const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null)
-        : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse') : story.beat.at;
+        : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse')
+        : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' : story.beat.at; // back to the Village (the first time, the party only thinks so)
       // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
       const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
       map.draw(ctx, goal || null);
@@ -2042,6 +2189,11 @@ async function start() {
     }
     if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character);
     if (pauseOpen) drawPause();
+    if (kneel && mode === 'level' && kneelDark() > 0) {
+      // The slow fade out over the last of the Epsilon, on his knees.
+      ctx.fillStyle = `rgba(0, 0, 0, ${kneelDark()})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
   }
 
   // The game opens on the title screen: carry on (with a saved game), start
@@ -2050,7 +2202,7 @@ async function start() {
   let titleChoice = 0, titleOptions = false;
   function titleMenu() {
     if (titleOptions) {
-      const items = [{ label: music.muted ? PAUSE.unmute : PAUSE.mute, run: () => music.toggleMute() }];
+      const items = soundItems();
       if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
       items.push({ label: PAUSE.help, run: () => { helpOpen = true; helpScroll = 0; } });
       items.push({ label: TITLE.back, run: closeTitleOptions });
@@ -2114,6 +2266,7 @@ async function start() {
     ambush = false;
     ambushBike = null;
     raidBuggy = null;
+    kneel = null;
     recallSquad();
     menu.open = false;
     devStandUp();
@@ -2192,7 +2345,7 @@ async function start() {
 
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, molunis, dev, get map() { return map; }, fallen, recruited, music, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, molunis, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, characters: CHARACTERS,
     get party() { return party; },
     recruit: (id) => recruit(byId(id)),
     get level() { return level; },
@@ -2211,6 +2364,8 @@ async function start() {
     get forgeLeft() { return mode === 'forge' ? forgeLeft : 0; },
     forgeMake,
     get timeSkipped() { return timeSkipped(); },
+    get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
+    get kneeling() { return !!kneel; },            // the scene over the last of the Epsilon is playing
     takeGate,
     // Picking someone on the assignment screen, the kinds then listed for
     // them (null is none; empty when the list is not open), and choosing one.
@@ -2220,6 +2375,7 @@ async function start() {
     openAssign,
     ending, playEnding,
     get pageCount() { return pages.length; }, // pages in the set being shown
+    get pageWords() { return pages.map((lines) => lines.join(' ')); }, // and what they say
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };

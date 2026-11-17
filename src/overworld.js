@@ -77,6 +77,17 @@ const CITIES = [
   // The road the party walks from the shut-down line to Cisguard. It is
   // never shown on the map; it is here so that having walked it is saved.
   { area: 'road', name: PLACES.road, x: 24, y: LINE_Y, leadsTo: 'cisguard' },
+  // After the time skip (burnThrome's passage, and story.js). `late`: the
+  // map as first built knows nothing of these.
+  // A ruin on the passage: optional, with a cache, and it is still there
+  // when the others are gone.
+  { area: 'ruin7', name: PLACES.burningRuins, x: 34, y: 5, ruin: true, late: true },
+  // The Epsilon encampment at the end of the passage. Going in is a beat of
+  // the story and nothing else (`storyOnly`): it has no area yet.
+  { area: 'camp', name: PLACES.camp, x: 43, y: 5, tents: true, late: true, storyOnly: true },
+  // The street where the Epsilon catch the party. Never on the map: it is
+  // here, like the road, so that the story can send the party into it.
+  { area: 'standoff', name: PLACES.standoff, x: 43, y: 5, late: true, inside: true },
 ];
 
 // The ruined city: everything south of the belt except the desert in the
@@ -157,6 +168,11 @@ const RAID_DESCENT = 1;       // pixels a tick it comes down the screen
 const RAID_DEPLOY = 60;       // ticks after landing before its buggy drives out
 const RAID_SPEED = 0.13;      // a buggy: about two seconds a tile
 export const RAID_FLED_COOL = 240; // ticks a buggy cannot be caught again after the party leaves a fight with it
+
+// The Epsilon's skiff (see spawnChaser). The Orion does 1.6.
+const SKIFF_SPEED = 4;        // it cannot be outrun, and it turns as fast as it flies
+const SKIFF_FROM = 9;         // tiles from the Orion it appears, at least: off the screen
+const SKIFF_SIZE = 10;
 
 const ASH = 46;               // flecks of red ash in the air over the burning map
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
@@ -251,7 +267,7 @@ function buildThrome(map) {
   };
   const sites = new Set();
   for (const c of map.cities) {
-    if (!c.ruin && c.area !== 'saigon') continue;
+    if (c.late || (!c.ruin && c.area !== 'saigon')) continue;
     const options = [];
     for (let oy = -SITE_SHIFT; oy <= SITE_SHIFT; oy++) {
       for (let ox = -SITE_SHIFT; ox <= SITE_SHIFT; ox++) {
@@ -286,7 +302,7 @@ function buildThrome(map) {
 
   // Every other place stands in a little square of bare ground, three tiles
   // by three, so that it shows up among the buildings.
-  const places = [...map.cities.filter((c) => !sites.has(c)).map((c) => [c.x, c.y]), ...VILLAGE_STOPS, [START.x, START.y]];
+  const places = [...map.cities.filter((c) => !sites.has(c) && !c.late).map((c) => [c.x, c.y]), ...VILLAGE_STOPS, [START.x, START.y]];
   for (const [x, y] of places) {
     for (let j = -1; j <= 1; j++) {
       for (let i = -1; i <= 1; i++) {
@@ -367,6 +383,27 @@ const FIRE_PATCHES = 54;      // how many patches of flashfire
 const FIRE_NEAR = 26;         // tiles from Saigon within which they are thickest
 const FIRE_FAR_CHANCE = 0.3;  // of a patch far from Saigon being kept
 
+// The passage: a district of ruin in the north-east, past the belt and
+// east of Cisguard, with one narrow way wound through it. It is only there
+// in the burning state, where nothing was before but open ground and one
+// block of ruin (nobody has had a reason to look). At its far end is the
+// Epsilon encampment; half way along, down a short spur, a ruin that is
+// still burning. Both are put on the map by the story (story.js). Flashfire
+// burns in the passage itself, and across the spur. Invented.
+//   #  ruin    .  the way through    R  the ruin    E  the encampment
+const PASSAGE_AT = { x: 31, y: 2 };
+const PASSAGE = [
+  '#################',
+  '#.......##......#',
+  '#.#####.##.####.#',
+  '#.#R....##.#E.#.#',
+  '#.#####.##.##.#.#',
+  '#.#####....##...#',
+  '#.###############',
+];
+// Its flashfire, as [x, y, length, dx, dy, phase]: each a patch like any other.
+const PASSAGE_FIRES = [[34, 3, 3, 1, 0, 0], [36, 5, 2, 1, 0, 140], [41, 4, 2, 0, 1, 70], [46, 5, 2, 0, 1, 30]];
+
 function burnThrome(map) {
   const rand = makeRng(2023);
   const W = map.width, H = map.height;
@@ -378,7 +415,7 @@ function burnThrome(map) {
   // The ruins: the chance to search them has passed. One that was a way
   // into a building (its door is in the middle of one wall) is walled up;
   // one out on open ground is just gone.
-  for (const c of map.cities.filter((c) => c.ruin)) {
+  for (const c of map.cities.filter((c) => c.ruin && !c.late)) {
     const inWall = (map.solidAt(c.x - 1, c.y) && map.solidAt(c.x + 1, c.y)) || (map.solidAt(c.x, c.y - 1) && map.solidAt(c.x, c.y + 1));
     map.set(c.x, c.y, inWall ? O.RUIN_B : map.spec.ground);
     c.revealed = false;
@@ -404,6 +441,24 @@ function burnThrome(map) {
     }
     placed++;
   }
+
+  // The passage, with its own run of numbers so that nothing above changes.
+  const crumble = makeRng(4107);
+  for (const [j, row] of PASSAGE.entries()) {
+    for (const [i, ch] of [...row].entries()) {
+      const r = crumble();
+      map.set(PASSAGE_AT.x + i, PASSAGE_AT.y + j, ch === '#' ? (r < 0.45 ? O.RUIN : r < 0.75 ? O.RUIN_B : O.RUIN_C) : map.spec.ground);
+    }
+  }
+  map.set(PASSAGE_AT.x + 1, PASSAGE_AT.y + PASSAGE.length, map.spec.ground); // outside the way in
+  for (const [x, y, length, dx, dy, phase] of PASSAGE_FIRES) {
+    for (let i = 0; i < length; i++) {
+      map.set(x + dx * i, y + dy * i, O.BURN);
+      map.patch[(y + dy * i) * W + x + dx * i] = phase;
+    }
+  }
+  // Whatever of it the story has already put on the map.
+  for (const c of map.cities) if (c.revealed && !c.gone) map.set(c.x, c.y, map.tileFor(c));
 }
 
 // Throme, as a spec for the Overworld class.
@@ -420,7 +475,7 @@ export const THROME = {
   lineUp: (map) => !map.burning && !map.cityFor('cisguard').cleared,
   build: buildThrome,
   burn: burnThrome,
-  tileFor: (city) => city.hub ? O.VILLAGE : city.camp ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
+  tileFor: (city) => city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
   // The belt's tiles show where each is in its cycle of fire.
   animate(map, tx, ty, id) {
     if (id !== O.BURN) return id;
@@ -431,7 +486,8 @@ export const THROME = {
 };
 
 // A world's map. `spec` is THROME or MOLUNIS; `sprites` has images for:
-// tiles, vehicle, and bike (what patrols it: a bike, or a group of drones).
+// tiles, vehicle, and bike (what patrols it: a bike, or a group of drones);
+// Throme has `skiff` as well, and Molunis `raider` and `ship`.
 export class Overworld {
   constructor(spec, sprites) {
     this.spec = spec;
@@ -464,6 +520,7 @@ export class Overworld {
     this.wanted = 0; // index into DIRS of the direction pressed most recently
     this.safe = null; // the last tile the vehicle rested on outside the belt
     this.raid = null; // ships landing and buggies on their way: see startRaid
+    this.chaser = null; // the Epsilon's skiff, running the vehicle down: see spawnChaser
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
     this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir } in tiles (main.js, the second party)
@@ -738,6 +795,62 @@ export class Overworld {
     return null;
   }
 
+  // ---- the skiff -----------------------------------------------------------
+  // Throme, after the time skip: when the story says so (main.js, "hunted")
+  // an Epsilon skiff appears somewhere out of sight of the Orion and comes
+  // straight for it by the shortest way, at two and a half times its speed.
+  // There is no getting away from it. Flashfire does nothing to it (the
+  // chapter 5 notes give the Epsilon waiting for the party crystal against
+  // heat and fire). When it touches the Orion the game is told, and it is
+  // gone. Not saved: the story puts it back. The skiff itself is invented.
+
+  // Put the skiff on the map: on an open tile off the screen that has a way
+  // to the vehicle, one of the nearest of those by road.
+  spawnChaser(rand = Math.random) {
+    const at = this.vehicleTile(), options = [];
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const away = Math.max(Math.abs(x - at.x), Math.abs(y - at.y));
+        if (away < SKIFF_FROM || away > SKIFF_FROM + 3 || this.solidAt(x, y)) continue;
+        const n = this.route({ x, y }, at).length;
+        if (n) options.push({ x, y, n });
+      }
+    }
+    if (!options.length) options.push({ ...this.nearestOpen(at), n: 0 }); // nowhere else: on top of it
+    const least = Math.min(...options.map((o) => o.n));
+    const near = options.filter((o) => o.n <= least + 4);
+    const from = near[Math.floor(rand() * near.length)];
+    this.chaser = { x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, dir: 0, route: [] };
+  }
+
+  // One tick of the skiff. Returns true when it has reached the vehicle.
+  updateChaser(vehicleTile) {
+    const b = this.chaser, o = this.vehicle;
+    let left = SKIFF_SPEED;
+    while (left > 0) {
+      if (b.route.length === 0) {
+        // The Orion moves, so it plans one tile at a time.
+        b.route = this.route({ x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) }, vehicleTile).slice(0, 1);
+        if (b.route.length === 0) break; // on the Orion's tile
+      }
+      const next = b.route[0];
+      const dx = next.x * TILE + TILE / 2 - b.x, dy = next.y * TILE + TILE / 2 - b.y;
+      if (dx !== 0) {
+        const step = Math.min(Math.abs(dx), left);
+        b.x += Math.sign(dx) * step;
+        b.dir = dx > 0 ? 1 : 3;
+        left -= step;
+      } else if (dy !== 0) {
+        const step = Math.min(Math.abs(dy), left);
+        b.y += Math.sign(dy) * step;
+        b.dir = dy > 0 ? 2 : 0;
+        left -= step;
+      } else b.route.shift();
+    }
+    const half = SKIFF_SIZE / 2;
+    return b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y;
+  }
+
   // The city the Orion is sitting on, if any.
   cityUnderVehicle() {
     const tile = this.vehicleTile();
@@ -753,6 +866,7 @@ export class Overworld {
   //   { type: 'line' }           the Orion tried to cross the shut-down line
   //   { type: 'raid', buggy }    the vehicle ran into a raiding party's buggy
   //   { type: 'fallen' }         a buggy reached what the raiders were after
+  //   { type: 'hunted' }         the Epsilon's skiff ran the Orion down
   update(input, pressed) {
     this.tick++;
     if (this.watching) { this.updateShow(pressed); return null; }
@@ -807,6 +921,11 @@ export class Overworld {
       }
     }
     if (event) return event;
+    if (this.chaser && this.updateChaser(vehicleTile)) {
+      this.chaser = null;
+      o.moving = false; // stopped dead, wherever it was
+      return { type: 'hunted' };
+    }
     const raided = this.raid && this.updateRaid();
     if (raided) return raided;
 
@@ -1042,6 +1161,20 @@ export class Overworld {
       this.drawTurned(ctx, this.sprites.bike, x, y, b.dir);
     }
 
+    if (this.chaser) {
+      // The skiff, with its light on the ground ahead of it: red, like a bike that has seen the Orion.
+      const b = this.chaser, x = b.x - cam.x, y = b.y - cam.y;
+      const [dx, dy] = DIRS[b.dir];
+      ctx.fillStyle = 'rgba(255, 110, 80, 0.3)';
+      for (let d = LIGHT_NEAR; d < LIGHT_FAR; d += 2) {
+        const half = Math.round(LIGHT_NEAR_HALF + (LIGHT_FAR_HALF - LIGHT_NEAR_HALF) * (d - LIGHT_NEAR) / (LIGHT_FAR - LIGHT_NEAR));
+        const cx = Math.round(x + dx * (d + 1)), cy = Math.round(y + dy * (d + 1));
+        if (dx) ctx.fillRect(cx - 1, cy - half, 2, half * 2);
+        else ctx.fillRect(cx - half, cy - 1, half * 2, 2);
+      }
+      this.drawTurned(ctx, this.sprites.skiff, x, y, b.dir);
+    }
+
     if (this.raid) {
       for (const ship of this.raid.ships) {
         if (ship.t <= 0 || ship.landed) continue; // not yet on its way down, or down
@@ -1085,6 +1218,8 @@ export class Overworld {
     }
 
     if (goal && goal.revealed) this.drawGoalArrow(ctx, goal, cam, viewW, viewH);
+    // A red one to the skiff, while it is out of sight.
+    if (this.chaser) this.drawGoalArrow(ctx, { x: Math.floor(this.chaser.x / TILE), y: Math.floor(this.chaser.y / TILE) }, cam, viewW, viewH, '#ff8a6a');
     // And a red one to every buggy that is out of sight.
     if (this.raid) {
       for (const b of this.raid.buggies) {

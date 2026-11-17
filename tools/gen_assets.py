@@ -930,6 +930,28 @@ RED_TORSO = [
 RED_MAN = Character(RED_PAL, RED_HEAD, RED_TORSO)
 
 
+# The Epsilon: enemies, after the time skip. The same red robes with grey
+# skin under the hood (factions/epsilion.txt: "grey-skinned men [in] red
+# robes"). Two sheets. The scout is the robe alone, one hand glowing when
+# the attack arm is out. The carrier wears armour under the robe (a steel
+# sash here) and carries a quarterstaff, upright in front of him.
+EPSILON_PAL = dict(RED_PAL, F=rgb("6c727c"), E=rgb("d8f4ff"), S=rgb("9aa0a8"))
+SCOUT_PAL = dict(EPSILON_PAL, S=rgb("ffb0a0"))
+CARRIER_PAL = dict(EPSILON_PAL, Y=rgb("8a94a8"), R=rgb("9a1c1a"), r=rgb("c83a30"))
+
+
+def carrier_staff(frame, pal):
+    for y in range(3, 29):
+        frame.set(13, y, rgb("c8a040") if y % 7 else rgb("fff0b0"))
+        frame.set(14, y, pal["K"])
+    frame.set(13, 2, pal["K"])
+    frame.set(13, 29, pal["K"])
+
+
+SCOUT = Character(SCOUT_PAL, RED_HEAD, RED_TORSO)
+CARRIER = Character(CARRIER_PAL, RED_HEAD, RED_TORSO, in_front=carrier_staff, attack_arm=ARM_FORWARD)
+
+
 # A Returner soldier: black armour, a sealed helmet, a rifle (the notes on
 # the Returners have black-armoured marines). Built like the playable
 # characters so that it walks and levels its rifle the same way; the game
@@ -3322,6 +3344,35 @@ BIKE = [
 ]
 
 
+# The Epsilon's skiff, seen from above, nose up: what runs the Orion down
+# on the burning map. Invented.
+SKIFF_PAL = {
+    "K": rgb("16121f"),
+    "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),
+    "Y": rgb("ffd27a"),  # its crystal light
+    "G": rgb("3a1a1a"),
+}
+
+SKIFF = [
+    "................",
+    ".......KK.......",
+    "......KYYK......",
+    "......KrrK......",
+    ".....KrRRrK.....",
+    ".....KRGGRK.....",
+    "....KRRGGRRK....",
+    "....KRdRRdRK....",
+    "...KRRdRRdRRK...",
+    "...KRddRRddRK...",
+    "...KdKdRRdKdK...",
+    "...KK.KddK.KK...",
+    "......KYYK......",
+    ".......KK.......",
+    "................",
+    "................",
+]
+
+
 def main():
     ow_tiles = overworld_sheet()
     orion, bike = from_grid(ORION, ORION_PAL, 16), from_grid(BIKE, BIKE_PAL, 16)
@@ -3338,6 +3389,9 @@ def main():
     drone_patrol_sprite().save(os.path.join(ROOT, "assets", "drone_patrol.png"))
     RED_MAN.sheet().save(os.path.join(ROOT, "assets", "redman.png"))
     SOLDIER.sheet().save(os.path.join(ROOT, "assets", "soldier.png"))
+    SCOUT.sheet().save(os.path.join(ROOT, "assets", "scout.png"))
+    CARRIER.sheet().save(os.path.join(ROOT, "assets", "carrier.png"))
+    from_grid(SKIFF, SKIFF_PAL, 16).save(os.path.join(ROOT, "assets", "skiff.png"))
     turret_sheet().save(os.path.join(ROOT, "assets", "turret.png"))
     buggy_sheet().save(os.path.join(ROOT, "assets", "buggy.png"))
     from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16).save(os.path.join(ROOT, "assets", "buggy_map.png"))

@@ -29,6 +29,8 @@
 //             level.js, cisguardAfter)
 //   thomasStays  after the pages, Thomas (if he is alive) says he is staying
 //             at this hub, and leaves the party (main.js, "Thomas")
+//   gives     kinds of story crystal (crystal.js, STORY_CRYSTAL) the party
+//             holds once this beat's pages are read
 //   timeSkip  the time skip happens as this beat begins: months go by in the gate (main.js: `timeSkipped`)
 //   at        the objective: an area to clear ('hall' is inside the concourse
 //             on Molunis, and is entered from its menu), 'village' to report to Ryman
@@ -36,7 +38,16 @@
 //             'gate' to go through the gate to Molunis, 'defend' to destroy
 //             every raiding party on the Molunis map before one of them
 //             reaches the concourse, 'home' to take the gate back to Saigon,
-//             or null when there is nothing further
+//             'caught' to be run down by the Epsilon's skiff on the way back
+//             to the Village (main.js, "hunted"; the map points at the
+//             Village), 'standoff' to win the fight that follows, 'identify'
+//             to have Thomas identify crystal at the Village (main.js,
+//             "the beacon"; just to go in, if he has fallen), 'camp' to
+//             go into the Epsilon encampment (a place with no area: going
+//             in is the beat), or null when there is nothing further
+//
+// A beat's page can be a function of a name: it is filled in with whoever
+// is on screen when the pages start.
 //
 // A place in `reveals` can be on either map.
 //
@@ -50,6 +61,9 @@
 // (chapters 5 and 6). Thomas being the one to do it, and the Forge making
 // other crystal from what is left of the vial, are invented.
 // The old woman lying about where the pages came from is from the session log.
+// The Epsilon waiting for the party after the time skip is from the chapter
+// 5 notes (there, outside the cube in Saigon); the skiff, the street, the
+// beacon and the passage are invented, to Doug's brief (2026-11-16).
 
 import { BEATS as WORDS, LINE_PAGES, RESCUES, TERMINALS } from './text.js';
 
@@ -73,15 +87,28 @@ const TRACK = [
   // The raid is beaten. The party means to go home and warn the Village;
   // first Thomas has the Forge make the anti-crystal, then three pieces of
   // the party's choosing. Then the gate.
-  { id: 'held', reveals: [], forge: true, at: 'home' },
+  { id: 'held', reveals: [], forge: true, gives: ['anti'], at: 'home' },
   // The gate takes months (the time skip), and the party looks for the Village.
   { id: 'after', reveals: [], timeSkip: true, at: 'village' },
   // Going into it is enough: there is nobody there to speak to.
   // Thomas stays to run the hub and see what can be salvaged. The party
   // goes to ask the Scapers what happened: Cisguard can be gone into again.
   { id: 'abandoned', reveals: [], thomasStays: true, reopens: ['cisguard'], at: 'cisguard' },
-  // One of the Scapers who are left tells them it has been months. The end of what is built.
-  { id: 'months', reveals: [], at: null },
+  // One of the Scapers who are left tells them it has been months. The party
+  // heads back to the Village, and does not get there: the Epsilon's skiff
+  // runs the Orion down on the way.
+  { id: 'months', reveals: [], at: 'caught' },
+  // The Epsilon make their offer, and then the fight, which cannot be left.
+  { id: 'epsilon', speaker: 'epsilon', reveals: [], startsIn: 'standoff', at: 'standoff' },
+  // The last of them talks, on his knees, until whoever is on screen stops
+  // him. Nothing seems to have come of it but their crystal, which goes
+  // back to the Village with the party.
+  { id: 'kneeling', reveals: [], at: 'identify' },
+  // Thomas finds that one piece of it is a beacon: it leads to the
+  // Epsilon's encampment, by a narrow passage with a burning ruin along it.
+  { id: 'beaconFound', speaker: 'thomas', reveals: ['camp', 'ruin7'], gives: ['beacon'], at: 'camp' },
+  // Going into the encampment. The end of what is built.
+  { id: 'camp', reveals: [], at: null },
 ];
 
 // Each beat with its words filled in from text.js.

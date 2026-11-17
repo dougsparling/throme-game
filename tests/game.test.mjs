@@ -593,7 +593,163 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
   assert.ok(r.blast.fused && r.blast.gone && r.blast.lost > 0, `a crazed robot did not blow up on the party: ${JSON.stringify(r.blast)}`);
   assert.deepEqual(r.atTerminal, { mode: 'story', pages: 5 });
   assert.equal(r.beat, 'months');
-  assert.deepEqual(r.end, { mode: 'overworld', cleared: true, goal: null });
+  assert.deepEqual(r.end, { mode: 'overworld', cleared: true, goal: 'caught' });
+});
+
+test('the Epsilon run the Orion down: a fight with no way out, the last of them kneels, and a beacon leads to their encampment', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const until = (done, most = 900) => { let n = 0; while (n < most && !done()) { t.step(1); n++; } return n; };
+    t.dev.hooks.jumpTo(13); // out of Cisguard for the second time
+    skip();
+    t.step(30);
+    const start = { goal: t.story.beat.at, skiff: !!o.chaser, held: t.storyCrystal, music: t.music.wanted };
+    // South of the belt the skiff appears, out of sight, and nothing gets away from it.
+    o.parkAt({ x: 24, y: 32 });
+    until(() => !!o.chaser, 10);
+    const at = o.vehicleTile(), from = o.chaser ? { x: Math.floor(o.chaser.x / 16), y: Math.floor(o.chaser.y / 16) } : null;
+    const far = from ? Math.max(Math.abs(from.x - at.x), Math.abs(from.y - at.y)) : 0;
+    t.input.down = true;
+    const ran = until(() => t.mode === 'story', 600);
+    t.input.down = false;
+    const caught = { far, ran, mode: t.mode, beat: t.story.beat.id, words: t.pageWords.join(' ') };
+    skip();
+    until(() => t.mode === 'level', 60);
+    t.step(20);
+    let lv = t.level, w = t.world, p = t.player;
+    // No pits, no exits: the floor is whole between the walls, and the walls stop everyone.
+    const floor = lv.height - 2;
+    let whole = true;
+    for (let x = lv.wallLeft; x < lv.wallRight; x++) whole = whole && lv.solidAt(x, floor);
+    p.x = lv.wallLeft * 16 + 6; t.input.left = true; t.step(60); t.input.left = false;
+    const leftEnd = t.mode === 'level' && p.x >= lv.wallLeft * 16;
+    p.x = lv.wallRight * 16 - p.w - 6; t.input.right = true; t.step(60); t.input.right = false;
+    const rightEnd = t.mode === 'level' && p.x + p.w <= lv.wallRight * 16;
+    const kinds = {};
+    for (const b of w.beasts) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
+    const arena = { kind: lv.kind, sky: lv.backdrop, music: t.music.wanted, whole, leftEnd, rightEnd, kinds, carrying: w.beasts.filter((b) => b.crystal).length };
+    // The party is lost with someone waiting at the Village: the new party is hunted down at once, with no more talk.
+    const other = t.characters.find((c) => c.id !== 'thomas' && !t.party.includes(c));
+    t.recruited.add(other);
+    t.fallen.delete(other);
+    for (const c of t.party.slice(1)) t.fallen.add(c);
+    t.party.splice(1);
+    p.hurt(99, 1);
+    until(() => t.mode === 'village', 400);
+    const lost = { mode: t.mode, party: t.party.map((c) => c.id), other: other.id };
+    t.input.pressed.jump = true; // leave the Village
+    t.step(2);
+    until(() => t.mode !== 'overworld', 600);
+    const again = { mode: t.mode, beat: t.story.beat.id };
+    until(() => t.mode === 'level', 60);
+    t.step(20);
+    lv = t.level; w = t.world; p = t.player;
+    again.kind = lv.kind;
+    // Kill them all. The last one does not die.
+    const raw = t.crystal.raw;
+    for (const b of [...w.beasts]) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+    t.step(2);
+    const last = w.kneeler;
+    if (last) { w.damageHunter(last, 999, true); t.step(2); }
+    const knelt = { left: w.beasts.length, alive: !!last && last.hp > 0 && w.beasts.includes(last), scene: t.kneeling, fighting: w.epsilonLeft() };
+    // Nobody is in control until the fade is done.
+    const px = p.x;
+    t.input.right = true; t.step(60); t.input.right = false;
+    knelt.frozen = Math.abs(p.x - px) < 2 && t.mode === 'level';
+    until(() => t.mode === 'story', 600);
+    const talk = { beat: t.story.beat.id, words: t.pageWords.join(' '), name: p.character.name };
+    skip();
+    t.step(60);
+    const camp = o.cityFor('camp'), ruin = o.cityFor('ruin7');
+    // Nothing is known about the crystal yet: the objective is only to go back to the Village.
+    const unknown = { mode: t.mode, goal: t.story.beat.at, gained: t.crystal.raw - raw, held: t.storyCrystal, shown: camp.revealed || ruin.revealed, told: talk.words.includes('BEACON') };
+    // Thomas identifies it there, and that is the next beat.
+    t.enterVillage(o.cityFor('village'));
+    const canAsk = t.hubMenu.find((m) => m.label === 'IDENTIFY CRYSTAL').off;
+    t.identify();
+    const found = { mode: t.mode, listed: t.pageWords.join(' ').includes('BEACON: 1') };
+    t.input.pressed.cancel = true; // past what he found, and no further
+    t.step(2);
+    found.beat = t.story.beat.id;
+    found.his = t.mode === 'story' && t.pageWords.join(' ').includes('BEACON');
+    skip();
+    found.back = t.mode;
+    found.raw = t.crystal.raw;
+    t.input.pressed.jump = true; // leave the Village
+    t.step(60);
+    const after = {
+      mode: t.mode, goal: t.story.beat.at, canAsk, held: t.storyCrystal, skiff: !!o.chaser,
+      shown: camp.revealed && ruin.revealed, wayToCamp: o.route(o.vehicleTile(), camp).length > 0, wayToRuin: o.route(o.vehicleTile(), ruin).length > 0,
+      // The way in is one tile wide: with the tile outside the encampment walled up, there is no other.
+      narrow: (() => { const tile = o.get(44, 5); o.set(44, 5, 4); const none = o.route(o.vehicleTile(), camp).length === 0; o.set(44, 5, tile); return none; })(),
+    };
+    // Story crystal is listed among the kinds on the assignment screen, and cannot be worn.
+    t.dev.hooks.giveCrystal();
+    t.enterVillage(o.cityFor('village'));
+    t.openAssign();
+    t.assignPick(t.party[0].id);
+    const listed = t.assignKinds.filter((k) => k === 'anti' || k === 'beacon');
+    t.assignChoose('beacon');
+    const worn = { listed, note: t.hubNote.length > 0, open: t.assignKinds.length > 0, wears: t.crystal.equipped[t.party[0].id] || null };
+    // The ruin on the passage: a cache, fire, and the burning sky.
+    t.enterCity(ruin);
+    t.step(10);
+    const burning = { kind: t.level.kind, cache: !!t.world.cache, jets: (t.level.hazards || []).length, sky: t.level.backdrop };
+    // The encampment: going in is the beat, and the end of what is built.
+    t.enterCity(camp);
+    const end = { mode: t.mode, beat: t.story.beat.id };
+    skip();
+    end.goal = t.story.beat.at;
+    end.cleared = camp.cleared;
+    return { start, caught, arena, lost, again, knelt, talk, unknown, found, after, worn, burning, end };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.start, { goal: 'caught', skiff: false, held: ['anti'], music: 'burning' }, 'the skiff was out before the Orion was south of the belt');
+  assert.equal(r.arena.music, 'burningArea', 'a fight on the burning map does not play its theme');
+  assert.ok(r.caught.far >= 9, `the skiff appeared in sight: ${r.caught.far} tiles off`);
+  assert.deepEqual({ mode: r.caught.mode, beat: r.caught.beat }, { mode: 'story', beat: 'epsilon' }, `the skiff did not catch the Orion (${r.caught.ran} ticks)`);
+  assert.ok(r.caught.words.includes('WALTER') && !r.caught.words.includes('MAN IN RED'), 'the Epsilon do not name Walter, or say who he is');
+  assert.deepEqual({ kind: r.arena.kind, sky: r.arena.sky, whole: r.arena.whole, leftEnd: r.arena.leftEnd, rightEnd: r.arena.rightEnd },
+    { kind: 'standoff', sky: 'burning', whole: true, leftEnd: true, rightEnd: true }, 'the street has a pit or a way out');
+  assert.deepEqual(r.arena.kinds, { carrier: 2, scout: 3 });
+  assert.ok(r.arena.carrying >= 2 && r.arena.carrying <= 3, `${r.arena.carrying} of the Epsilon carry crystal`);
+  assert.deepEqual(r.lost, { mode: 'village', party: [r.lost.other], other: r.lost.other }, 'a new party did not go out');
+  assert.deepEqual(r.again, { mode: 'level', beat: 'epsilon', kind: 'standoff' }, 'the new party was not hunted down');
+  assert.deepEqual(r.knelt, { left: 1, alive: true, scene: true, fighting: 0, frozen: true }, 'the last of the Epsilon did not kneel');
+  assert.equal(r.talk.beat, 'kneeling');
+  assert.ok(r.talk.words.includes(`${r.talk.name} HAS HEARD ENOUGH`), 'whoever is on screen does not deal the blow');
+  assert.ok(r.unknown.gained >= 2 && r.unknown.gained <= 3, `the party came away with ${r.unknown.gained} pieces`);
+  assert.deepEqual({ ...r.unknown, gained: 0 }, { mode: 'overworld', goal: 'identify', gained: 0, held: ['anti'], shown: false, told: false }, 'the beacon is known before Thomas has seen it');
+  assert.deepEqual(r.found, { mode: 'story', listed: true, beat: 'beaconFound', his: true, back: 'village', raw: 0 }, 'Thomas did not find the beacon');
+  assert.deepEqual(r.after, { mode: 'overworld', goal: 'camp', canAsk: '', held: ['anti', 'beacon'], skiff: false, shown: true, wayToCamp: true, wayToRuin: true, narrow: true });
+  assert.deepEqual(r.worn, { listed: ['anti', 'beacon'], note: true, open: true, wears: null }, 'story crystal is not listed, or can be worn');
+  assert.ok(r.burning.kind === 'ruin' && r.burning.cache && r.burning.jets > 0 && r.burning.sky === 'burning', `the ruin on the passage: ${JSON.stringify(r.burning)}`);
+  assert.deepEqual(r.end, { mode: 'story', beat: 'camp', goal: null, cleared: true });
+});
+
+test('with Thomas fallen, going into the Village is enough to find the beacon', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(15); // the last of the Epsilon has had his say
+    skip();
+    t.step(5);
+    const before = { goal: t.story.beat.at, held: t.storyCrystal };
+    t.fallen.add(t.characters.find((c) => c.id === 'thomas'));
+    t.enterVillage(o.cityFor('village'));
+    const pages = { mode: t.mode, beat: t.story.beat.id, beacon: t.pageWords.join(' ').includes('BEACON'), thomas: t.pageWords.join(' ').includes('THOMAS') };
+    skip();
+    return { before, pages, after: { mode: t.mode, goal: t.story.beat.at, held: t.storyCrystal, shown: o.cityFor('camp').revealed } };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.before, { goal: 'identify', held: ['anti'] });
+  assert.deepEqual(r.pages, { mode: 'story', beat: 'beaconFound', beacon: true, thomas: false });
+  assert.deepEqual(r.after, { mode: 'village', goal: 'camp', held: ['anti', 'beacon'], shown: true });
 });
 
 test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {
@@ -655,6 +811,31 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
   assert.deepEqual(r.barrier, { worn: 'barrier', stopped: true, hitWithout: true });
   assert.ok(r.slow.on && r.slow.ticks === 10, `the level ran ${r.slow.ticks} ticks in 30`);
   assert.deepEqual({ right, key, up }, { right: true, key: true, up: false });
+});
+
+test('music and sound effects are turned off separately, and M does both', async () => {
+  const { page, errors, close } = await open();
+  const state = () => page.evaluate(() => [window.throme.music.muted, window.throme.sfx.muted]);
+  // The map's menu: swap, help, music, sound.
+  const choose = (row) => page.evaluate((n) => {
+    const t = window.throme;
+    t.input.pressed.menu = true; t.step(1);
+    for (let i = 0; i < n; i++) { t.input.pressed.down = true; t.step(1); }
+    t.input.pressed.attack = true; t.step(1);
+    t.input.pressed.jump = true; t.step(1);
+  }, row);
+  await page.evaluate(() => { const t = window.throme; t.dev.hooks.jumpTo(1); for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } t.step(40); });
+  const mode = await page.evaluate(() => window.throme.mode);
+  const seen = [await state()];
+  await choose(2); seen.push(await state()); // music off
+  await choose(3); seen.push(await state()); // sound off as well
+  await choose(2); seen.push(await state()); // music back on
+  await page.keyboard.press('m'); seen.push(await state()); // one is on: M turns both off
+  await page.keyboard.press('m'); seen.push(await state()); // both off: M turns both on
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(mode, 'overworld');
+  assert.deepEqual(seen, [[false, false], [true, false], [true, true], [false, true], [true, true], [false, false]]);
 });
 
 test('a saved game comes back as it was', async () => {

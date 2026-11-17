@@ -39,6 +39,9 @@ export const PLACES = {
   lab: 'LABORATORY',          // on Molunis: optional, with Burke in it
   spaceport: 'THE SPACEPORT', // on Molunis, in the south-east corner
   raid: 'RAIDING PARTY',      // a buggy caught on the Molunis map
+  standoff: 'THE RED ROBES',  // the street where the Epsilon catch the party, after the time skip
+  burningRuins: 'BURNING RUINS', // on the passage to the encampment
+  camp: 'ENCAMPMENT',         // the Epsilon's, at the end of the passage
 };
 
 // ---- the story ----------------------------------------------------------------
@@ -223,9 +226,74 @@ export const BEATS = {
     pages: [
       "MONTHS.\n\nTHE PARTY STEPPED INTO THE GATE AND OUT OF IT AGAIN, AND THE WORLD WENT ON WITHOUT THEM FOR MONTHS.",
       "THE SCAPER DOES NOT KNOW WHERE THE OTHERS WENT. SOMEBODY DOES.",
+      "THOMAS SHOULD HEAR THIS. THE PARTY TURNS THE ORION SOUTH, FOR WHAT IS LEFT OF THE VILLAGE.",
+    ],
+    goal: "RETURN TO THE VILLAGE",
+    reminder: "IT HAS BEEN MONTHS. GO BACK TO THE VILLAGE.",
+  },
+  // On the way back the Epsilon run the Orion down (overworld.js, the
+  // skiff). These pages come when they do, and the fight follows. The
+  // Epsilon waiting for the party after the time skip because Walter told
+  // them the Toloways might come back, and making an offer first, are from
+  // the chapter 5 notes; the offer here (give up the quest and go free) and
+  // the words are Doug's brief (2026-11-16). Walter is the man in red, and
+  // nothing here says so: the player is left to work it out. Keep it that way.
+  epsilon: {
+    title: "THE RED ROBES",
+    pages: [
+      "THE SKIFF CUTS ACROSS THE ORION'S BOW AND STOPS IT DEAD.\n\nFIGURES IN RED ROBES STEP DOWN INTO THE ASH, GREY-SKINNED UNDER THEIR HOODS. EPSILON. MORE OF THEM STAND IN THE STREET BEHIND, WHERE A MOMENT AGO THERE WAS NOBODY.",
+      "THE ONE IN FRONT LOOKS THE PARTY OVER FOR A LONG TIME.\n\n'TOLOWAYS. HERE, AND ALIVE. I DID NOT THINK TO SEE IT. BUT EVERYTHING ELSE WALTER FORETOLD HAS COME TO PASS, SO WHY NOT THIS?'",
+      "'YOU ARE FREE TO GO. WE HAVE NO QUARREL WITH YOU. ONLY CALL OFF THIS SILLY QUEST OF YOURS, AND THE ROAD IS OPEN.'\n\nNOBODY IN THE PARTY ANSWERS. NOBODY LOWERS A WEAPON.",
+      "'NO. I THOUGHT NOT.'\n\nHE RAISES ONE HAND, AND IT BEGINS TO GLOW.\n\n'THEN WE HAVE NO CHOICE. WALTER LEFT A THREAD HANGING, AND WE MUST CLIP IT.'",
+    ],
+    goal: "SURVIVE THE EPSILON",
+    reminder: "THE EPSILON ARE HUNTING THE PARTY.",
+  },
+  // The last of them, on his knees. A page written as (name) => ... is
+  // filled in with whoever is on screen. The Protomac turning on the
+  // Village is from the chapter 5 notes (docs/plot.md, chapter 6); that the
+  // survivors scattered into the ruins and the Epsilon watched, the killing
+  // blow are Doug's brief (2026-11-16). Nothing here says that any of the
+  // crystal is out of the ordinary: that waits for Thomas (beaconFound).
+  kneeling: {
+    title: "THE LAST OF THEM",
+    pages: [
+      "THE LAST OF THE RED ROBES IS ON HIS KNEES IN THE ASH, AND HE IS LAUGHING.\n\n'YOU HAVE SEEN YOUR VILLAGE, THEN. DID YOU WONDER WHO DID IT?'",
+      "'THE PROTOMAC. THEY DID NOT LIKE BEING BETRAYED, AND THEY CAME FOR YOUR VILLAGE WITH EVERYTHING THEY HAD.\n\nTHOSE WHO LIVED SCATTERED INTO THE RUINS LIKE ROACHES.'",
+      "'WE WATCHED ALL OF IT. WE HAD FOLLOWED YOU TOLOWAYS FOR SO LONG, AND SO QUIETLY.\n\nYOU CANNOT KNOW WHAT A PLEASURE IT WAS, AT LAST, TO SIT AND...'",
+      (name) => `${name} HAS HEARD ENOUGH.\n\nONE BLOW, WITH EVERYTHING BEHIND IT, AND THE LAUGHING STOPS.`,
+      "THE RED ROBES LIE DEAD IN THE ASH, AND THERE IS NOTHING TO SHOW FOR IT BUT THE CRYSTAL THEY CARRIED.\n\nTHE PARTY GATHERS IT UP AND TURNS THE ORION FOR THE VILLAGE AGAIN.",
+    ],
+    goal: "RETURN TO THE VILLAGE",
+    reminder: "TAKE WHAT THE RED ROBES CARRIED BACK TO THE VILLAGE.",
+  },
+  // At the Village, when Thomas identifies the crystal: one piece is a
+  // beacon, a kind that only the story gives (crystal.js). This is the
+  // first the player hears of it. `pagesAlone` is for a game in which
+  // Thomas has fallen: nobody identifies anything, and the party finds it
+  // out for itself on going in. The beacon is Doug's brief (2026-11-16).
+  beaconFound: {
+    title: "THOMAS ZACKARY",
+    pages: [
+      "THOMAS PICKS OUT ONE PIECE AND HOLDS IT UP BY HIS FINGERTIPS. IT SWINGS LIKE A WEIGHT ON A STRING, AND STOPS, LEANING.\n\n'THIS ONE IS NOT FOR MENDING ANYBODY. IT IS A BEACON. IT WANTS TO GO HOME.'",
+      "'WHEREVER THE RED ROBES MADE IT, THAT IS THE WAY IT PULLS. NORTH AND EAST. PAST THE BURNING BELT, WHERE THE OLD BUILDINGS STAND SO CLOSE THAT ONLY ONE NARROW WAY RUNS BETWEEN THEM.\n\nFOLLOW IT. I WOULD COME, BUT I HAVE ONLY JUST GOT THE KETTLE WORKING.'",
+    ],
+    titleAlone: "THE VILLAGE",
+    pagesAlone: [
+      "THERE IS NOBODY LEFT AT THE VILLAGE TO LOOK AT CRYSTAL. THE PARTY LAYS IT OUT ON WHAT REMAINS OF RYMAN'S TABLE.\n\nONE PIECE WILL NOT LIE STILL. IT CREEPS ACROSS THE WOOD, STEADILY, ALWAYS THE SAME WAY.",
+      "A BEACON. IT IS CALLING TO WHEREVER IT WAS MADE.\n\nIT PULLS NORTH AND EAST, BACK ACROSS THE BURNING BELT, TO WHERE THE OLD BUILDINGS STAND SO CLOSE THAT ONLY ONE NARROW WAY RUNS BETWEEN THEM.",
+    ],
+    goal: "FOLLOW THE BEACON",
+    reminder: "THE BEACON PULLS NORTH AND EAST, PAST THE BURNING BELT.",
+  },
+  // The end of what is built: the encampment has no area yet. A placeholder.
+  camp: {
+    title: "THE ENCAMPMENT",
+    pages: [
+      "THE PASSAGE OPENS ON A RING OF RED TENTS AMONG THE RUINS, LIT FROM WITHIN BY CRYSTAL.\n\nIN THE HAND THE BEACON GOES STILL. THIS IS WHERE IT WAS MADE, AND WHERE THE EPSILON HAVE BEEN WATCHING FROM.",
     ],
     goal: "TO BE CONTINUED",
-    reminder: "IT HAS BEEN MONTHS.\n\nTHAT PART OF THE STORY IS NOT BUILT YET.",
+    reminder: "THAT PART OF THE STORY IS NOT BUILT YET.",
   },
 };
 
@@ -332,9 +400,9 @@ export function help(touch) {
     'AIM|MOUSE',
     'LOOK AHEAD|MOUSE TOWARD EITHER SIDE',
   ]),
-  'IN AN AREA, MENU SWAPS CHARACTER, ON THE GROUND. ON THE MAP IT OPENS A MENU: SWAP, HELP, MUTE, FULL SCREEN.',
+  'IN AN AREA, MENU SWAPS CHARACTER, ON THE GROUND. ON THE MAP IT OPENS A MENU: SWAP, HELP, MUSIC, SOUND, FULL SCREEN.',
   'EVERYWHERE ELSE, ATTACK CHOOSES AND JUMP GOES BACK. IN STORY TEXT, ATTACK GOES ON AND JUMP SKIPS THE REST. ON THE MAP IN A RAID, JUMP CHANGES PARTY.',
-  ...(touch ? [] : ['KEYBOARD ONLY|H HELP, M MUTE, ESCAPE BACK, R RELOADS THOMAS EARLY']),
+  ...(touch ? [] : ['KEYBOARD ONLY|H HELP, M MUTES MUSIC AND SOUND, ESCAPE BACK, R RELOADS THOMAS EARLY']),
   ':THE PARTY',
   'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE. ON MOLUNIS, THOMAS SEES TO CRYSTAL AT THE CONCOURSE.',
   'SOME CRYSTAL IS WORN: ONE PIECE EACH, HANDED OUT AT THE VILLAGE AND CHANGED THERE AS OFTEN AS YOU LIKE. IT MAKES ITS WEARER TOUGHER, FASTER OR HARDER TO HIT, OR GIVES THEM AN ABILITY. THE FALLEN KEEP THEIRS UNTIL IT IS TAKEN BACK.',
@@ -345,6 +413,7 @@ export function help(touch) {
   'REACH THE FAR END OF AN AREA TO CLEAR IT. AT THE CAMP, KILL EVERY RAIDER FIRST. SAIGON GOES ON UNDERGROUND: DROP DOWN THE STAIRWELL. RUINS ARE OPTIONAL: GRAB THE CACHE, OR FIND WHO IS INSIDE.',
   'OUT ON THE RED SAND, THE LABORATORY IS OPTIONAL TOO: SOMEONE IS INSIDE, PAST A GREAT MANY SLOW THINGS THAT TAKE A LOT OF KILLING.',
   'CISGUARD HAS NO FAR END. USE THE TERMINAL IN THE LAST ROOM. ITS MACHINES: THE BOX BOUNCES AS SOON AS IT SEES YOU, LEAPS WILDLY, AND HAS TO COOL AFTER. THE WHEELED ONE CLIMBS ANYTHING AND SHOCKS FROM CLOSE BY. THE BIG ONE IS SLOW: DO NOT STAND UNDER ITS ARM.',
+  'THE RED ROBES OF EPSILON: THE ONES WITH STAVES WALK IN AND STRIKE, AND ARE SLOW TO RAISE THE STAFF. THE OTHERS HANG BACK, FADE FROM SIGHT AND THROW SLOW RED BOLTS. A FADED ONE CAN STILL BE HIT, AND EACH HAS A FORCE FIELD THAT STOPS ONE HIT. THERE IS NO WAY OUT OF THAT FIGHT BUT TO WIN IT.',
   'DRONES HANG BACK AND SHOOT. THEIR EMITTERS LIGHT UP JUST BEFORE THEY FIRE: MOVE.',
   'THE SPACEPORT IS HARD. ITS TOWER GUNS FIRE BURSTS AT WHOEVER THEY CAN SEE: A DECK OVERHEAD IS COVER, AND SO IS THE FOOT OF THE TOWER. DRONES KEEP COMING FROM BOTH SIDES UNTIL YOU REACH THE PAD, SO KEEP MOVING.',
   'RAIDERS: RUN THEIR BUGGIES DOWN ON THE MAP BEFORE ONE REACHES THE CONCOURSE. RED ARROWS POINT TO THEM. A FIGHT IS WON BY DESTROYING THE BUGGY. THE SOLDIERS KEEP THEIR DISTANCE AND FIRE IN BURSTS OF THREE. EACH HAS A FORCE FIELD THAT STOPS ONE HIT AND COMES BACK IN TWO SECONDS: HIT THEM AGAIN QUICKLY. NOW AND THEN ONE JETS UP OVER YOUR HEAD AND FIRES DOWN: KEEP MOVING. THE BUGGY ALSO LOBS SHELLS, FROM ANY DISTANCE. THE GROUND GLOWS RED WHERE ONE WILL LAND: GET OFF IT.',
@@ -409,6 +478,16 @@ export const CRYSTAL_KINDS = {
     ryman: "A RARE ONE. IT DOES NOT SLOW THE WORLD. IT QUICKENS THE ONE WHO CARRIES IT, FOR A FEW BREATHS, UNTIL THE WORLD SEEMS TO WADE.\n\nTHE THIRD BUTTON WAKES IT. THEN IT MUST REST A LONG WHILE.",
     thomas: "TIME SENSE. FOR A MOMENT EVERYTHING ELSE GOES SLOWLY AND YOU DO NOT.\n\nI HAVE ONE OF MY OWN. I USE IT MOSTLY TO WATCH MYSELF MAKE MISTAKES IN GREATER DETAIL.",
   },
+  // Crystal that only the story gives (crystal.js, STORY_CRYSTAL): listed
+  // with the rest, and not to be worn. Only `name` and `does` are used.
+  anti: {
+    name: 'ANTI-CRYSTAL',
+    does: 'UNMAKES CRYSTAL. THOMAS HAS IT SEALED AWAY.',
+  },
+  beacon: {
+    name: 'BEACON',
+    does: 'PULLS TOWARD WHERE IT WAS MADE.',
+  },
   evasion: {
     name: 'EVASION',
     does: 'ONE HIT IN FOUR MISSES',
@@ -459,6 +538,8 @@ export const AREA = {
   subwayBanner: 'THE SUBWAY',
   spaceportBanner: 'THE SPACEPORT',
   protomacLeft: (n) => `PROTOMAC LEFT: ${n}`,
+  epsilonLeft: (n) => `EPSILON LEFT: ${n}`,   // in the fight that cannot be left
+  burningRuinBanner: 'BURNING RUINS',
   landFirst: 'LAND FIRST',          // over someone who tried to swap in the air
 };
 
@@ -473,8 +554,11 @@ export const PAUSE = {
   title: 'PAUSED',
   swap: 'SWAP CHARACTER',
   help: 'HELP',
-  mute: 'MUTE SOUND',
-  unmute: 'UNMUTE SOUND',
+  // Music and sound effects, each as it stands; choosing one changes it.
+  musicOn: 'MUSIC: ON',
+  musicOff: 'MUSIC: OFF',
+  soundOn: 'SOUND: ON',
+  soundOff: 'SOUND: OFF',
   full: 'FULL SCREEN',
   window: 'LEAVE FULL SCREEN',
   hint: 'ATTACK TO CHOOSE, JUMP TO GO BACK',
@@ -509,6 +593,7 @@ export const MAP = {
   thomasGoes: 'THOMAS TAKES UP HIS SHOTGUN AND GOES WITH THEM', // the second party, with Thomas in it
   otherParty: 'THE OTHER PARTY',
   otherCarriesOn: 'THE PARTY IS LOST. THE OTHER CARRIES ON.',
+  hunted: 'SOMETHING IS COMING, FAST',          // the Epsilon's skiff has appeared
 };
 
 // ---- the Village ------------------------------------------------------------------
@@ -541,6 +626,7 @@ export const VILLAGE = {
   takenBack: (name, kind) => `${kind} TAKEN BACK FROM ${name}`,
   nowWears: (name, kind) => `${name} NOW WEARS ${kind}`,
   nowBare: (name) => `${name} WEARS NO CRYSTAL`,
+  notWorn: (kind) => `${kind} IS NOT A CRYSTAL TO WEAR`,   // choosing one the story gave
   heal: 'HEAL',
   healNoCrystal: 'NO BIOMEDICAL CRYSTAL',
   healNobody: 'NOBODY IS WOUNDED',
@@ -559,6 +645,7 @@ export const VILLAGE = {
   thomasFallen: 'THOMAS HAS FALLEN',
   thomasOut: 'THOMAS IS WITH THE OTHER PARTY',
   waiting: 'DEBRIEF WITH RYMAN',
+  showThomas: 'HAVE THOMAS LOOK AT THE CRYSTAL',   // at the abandoned Village, with the Epsilon's crystal
   // What the party holds.
   unidentified: 'UNIDENTIFIED',
   biomedical: 'BIOMEDICAL',

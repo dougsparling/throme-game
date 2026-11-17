@@ -244,6 +244,43 @@ const RETURNERS = {
 const JET_ALOFT = 2;          // soldiers in the air at once, at most
 const SHELL_BOOM = 14;        // ticks the blast is drawn for
 
+// The Epsilon: crystal users in red robes, grey-skinned under the hood. Two
+// kinds, from the two stat blocks in the faction notes; what each does
+// here is invented.
+//   carrier  Armour under the robe and a quarterstaff. He walks straight
+//            in, and in reach raises the staff for `windup` ticks and
+//            brings it down on whatever is in front of him, then needs
+//            `recover` before he comes on again.
+//   scout    Keeps a middle distance (`near` to `far`) and casts: his hand
+//            glows for `tell` ticks, then a slow red bolt goes where his
+//            target was standing. The gun code is the Returners' (one shot
+//            to a burst). He has their force field too (`shield`: the
+//            sheet's "force field, ablative"), and he is hard to see: he
+//            fades from sight `cloak` ticks after he last cast or was hit
+//            (the sheet's "Crystal Invisibility"). He can still be hit.
+// Where a level says so (`lastKneels`) the last of them left does not die:
+// see kneel.
+const EPSILON = {
+  carrier: {
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 20, armour: 1,
+    notice: 400, speed: 1.25, accel: 0.12, hop: -5.2,
+    reach: 20, windup: 22, recover: 45, damage: 3,
+  },
+  scout: {
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 9, armour: 0,
+    notice: 400, speed: 1.3, accel: 0.1, hop: -5, near: 70, far: 110,
+    shield: 150, cloak: 45,
+    range: 200, every: 150, tell: 34, burst: 1, gap: 1, spread: 0.05, shotSpeed: 2.6, damage: 2,
+    shot: 'hex', color: '#ff5a6a', tellSfx: 'charge', fireSfx: 'zap',
+  },
+};
+// How many of the Epsilon in a fight carry crystal, at least and at most.
+// Where the last of them kneels, he drops his as he does, so the party
+// comes away with this many.
+const EPSILON_CRYSTAL = [2, 3];
+// Everything with a table of numbers: its width, sprite, health and so on.
+const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind];
+
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
 // `hits` is what one does to an enemy it is thrown into, and it takes
@@ -264,6 +301,8 @@ const MAGNETIC = {
   turret: { fixed: true },
 };
 const FIELD_FLASH = 10;       // ticks a force field flares as it goes down
+const CLOAK_FADE = 20;        // ticks a scout takes to fade from sight
+const KNEEL_SINK = 7;         // how far down the last of the Epsilon is drawn, on his knees
 const THROWN_IMPACT = 3;
 const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, before knock scales it
 
@@ -272,7 +311,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier', 'crazed']);
+const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -355,10 +394,12 @@ const BEHAVIOUR = {
   soldier: (w, b, p) => w.updateSoldier(b, p),
   turret: (w, b, p) => w.updateTurret(b, p),
   buggy: (w, b, p) => w.updateBuggy(b, p),
+  carrier: (w, b, p) => w.updateCarrier(b, p),
+  scout: (w, b, p) => w.updateScout(b, p),
 };
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -379,7 +420,16 @@ export class World {
     this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
     this.rescued = null; // set to who was just found; the game takes it from here
     this.terminalUsed = false; // the level's terminal was touched; the game takes it from here
+    this.kneeler = null; // the last of the Epsilon, on his knees (see kneel); the game takes it from here
     for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
+    // Some of the Epsilon carry crystal: which of them is chance, how many is not.
+    const robes = this.beasts.filter((b) => EPSILON[b.kind]);
+    const carrying = Math.min(robes.length, EPSILON_CRYSTAL[0] + Math.floor(Math.random() * (EPSILON_CRYSTAL[1] - EPSILON_CRYSTAL[0] + 1)));
+    for (let i = robes.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [robes[i], robes[j]] = [robes[j], robes[i]];
+    }
+    for (const b of robes.slice(0, carrying)) b.crystal = true;
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
     for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
@@ -421,11 +471,12 @@ export class World {
     if (r) {
       const speed = r.speed * (1 + (Math.random() * 2 - 1) * r.spread);
       this.beasts.push({ ...common, x, y: y - r.h, w: r.w, h: r.h, hp: r.hp, maxHp: r.hp, speed, onGround: false, stride: 0 });
-    } else if (MACHINES[kind] || RETURNERS[kind]) {
-      const m = MACHINES[kind] || RETURNERS[kind];
+    } else if (specOf(kind)) {
+      const m = specOf(kind);
       this.beasts.push({ ...common, x, y: y - m.h, w: m.w, h: m.h, pad: m.pad || 0, hp: m.hp, maxHp: m.hp, armour: m.armour, onGround: false, stride: 0, timer: 0 });
       // A gun starts some way into its wait, so that a row of them is out of step.
-      if (RETURNERS[kind]) Object.assign(this.beasts[this.beasts.length - 1], { gunTimer: Math.floor(Math.random() * m.every), burstLeft: 0, telling: false, shieldDown: 0 });
+      if (m.burst) Object.assign(this.beasts[this.beasts.length - 1], { gunTimer: Math.floor(Math.random() * m.every), burstLeft: 0, telling: false, shieldDown: 0 });
+      if (m.cloak) this.beasts[this.beasts.length - 1].seen = m.cloak * 2; // in plain sight to begin with
       if (m.jetEvery) Object.assign(this.beasts[this.beasts.length - 1], { jet: 0, jetWait: Math.floor(m.jetEvery * (0.4 + Math.random())), stuck: 0 });
       if (m.shellEvery) this.beasts[this.beasts.length - 1].shellTimer = m.shellFirst;
     } else if (kind === 'drone') {
@@ -443,6 +494,28 @@ export class World {
   // people cannot be reached, until there are none.
   huntersLeft() {
     return this.beasts.filter((b) => b.kind === 'hunter').length;
+  }
+
+  // How many of the Epsilon are still fighting.
+  epsilonLeft() {
+    return this.beasts.filter((b) => EPSILON[b.kind] && !b.kneeling).length;
+  }
+
+  // The last of the Epsilon does not die (where the level says so): he
+  // falls to his knees where he is, and nothing more can be done to him
+  // here. Whatever was in the air on its way to the party is gone, and if
+  // he carried crystal he has dropped it. The game takes it from there
+  // (main.js, "the last of the Epsilon").
+  kneel(b) {
+    b.hp = 1;
+    b.kneeling = true;
+    b.crystal = false;
+    b.grip = null;
+    b.telling = false;
+    b.burstLeft = 0;
+    b.state = 'kneel';
+    this.shots = this.shots.filter((s) => !s.hostile);
+    this.kneeler = b;
   }
 
   // Whether a rectangle overlaps what can be hit of a target: its body, plus
@@ -570,8 +643,9 @@ export class World {
   // Returns the damage that got through. `source` is what did it: a shot's
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
+    if (hunter.kneeling) return 0; // he is beaten: see kneel
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
-    const field = hunter.kind && RETURNERS[hunter.kind] && RETURNERS[hunter.kind].shield;
+    const field = hunter.kind && specOf(hunter.kind) && specOf(hunter.kind).shield;
     if (field && hunter.shieldDown === 0) {
       // The force field takes it, whatever it was, and goes down.
       hunter.shieldDown = field;
@@ -664,6 +738,7 @@ export class World {
       if (b.fieldFlash > 0) b.fieldFlash--;
       if (b.thrown) this.updateThrown(b);
       else if (b.grip) this.updateGripped(b);
+      else if (b.kneeling) { b.vx *= 0.8; this.moveBeast(b); }
       else BEHAVIOUR[b.kind](this, b, player);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
       // The dead drop whatever crystal they carried.
@@ -685,6 +760,10 @@ export class World {
         this.spark(cx, cy, '#7ae8ff', 6);
         sfx.play('pop');
       }
+    }
+    if (level.lastKneels && !this.kneeler) {
+      const robes = this.beasts.filter((b) => EPSILON[b.kind]);
+      if (robes.length && robes.every((b) => b.hp <= 0)) this.kneel(robes[robes.length - 1]);
     }
     this.beasts = this.beasts.filter((b) => b.hp > 0);
     this.streamDrones(player, view);
@@ -1313,11 +1392,11 @@ export class World {
       if (--b.gunTimer <= 0) {
         const angle = b.aimAngle + (Math.random() * 2 - 1) * g.spread;
         this.addShot({
-          kind: 'bullet', hostile: true, damage: g.damage,
+          kind: g.shot || 'bullet', hostile: true, damage: g.damage,
           x: mx, y: my, vx: Math.cos(angle) * g.shotSpeed, vy: Math.sin(angle) * g.shotSpeed,
-          life: Math.ceil(g.range / g.shotSpeed) + 20, color: '#ffd070',
+          life: Math.ceil(g.range / g.shotSpeed) + 20, color: g.color || '#ffd070',
         });
-        sfx.play('hunterShot');
+        sfx.play(g.fireSfx || 'hunterShot');
         b.burstLeft--;
         b.gunTimer = b.burstLeft ? g.gap : Math.floor(g.every * (0.8 + Math.random() * 0.4));
       }
@@ -1336,8 +1415,57 @@ export class World {
     if (player.dead || Math.hypot(tx - mx, ty - my) > g.range || !this.lineOfSight(mx, my, tx, ty)) return false;
     b.telling = true;
     b.gunTimer = g.tell;
-    sfx.play('rack');
+    sfx.play(g.tellSfx || 'rack');
     return true;
+  }
+
+  // ---- the Epsilon ----------------------------------------------------------
+
+  updateCarrier(b, player) {
+    const m = EPSILON.carrier;
+    const { dx, dy } = this.offset(b, player);
+    let want = 0;
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < m.notice && !player.dead) this.rouse(b);
+    } else if (b.state === 'chase') {
+      b.facing = Math.sign(dx) || b.facing;
+      if (Math.abs(dx) < m.reach && Math.abs(dy) < 30 && !player.dead) {
+        b.state = 'windup';
+        b.timer = m.windup;
+      } else want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
+    } else if (b.state === 'windup') {
+      if (--b.timer <= 0) {
+        // The staff comes down on whatever is in front of him.
+        const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
+        const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 4;
+        if (hit && player.hurt(m.damage, b.facing)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
+        this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
+        sfx.play('punch');
+        b.state = 'recover';
+        b.timer = m.recover;
+      }
+    } else if (b.state === 'recover') {
+      if (--b.timer <= 0) b.state = 'chase';
+    }
+    if (this.atEdge(b, want)) want = 0;
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  updateScout(b, player) {
+    const m = EPSILON.scout;
+    const { dx } = this.offset(b, player);
+    if (b.state === 'idle' && Math.abs(dx) < m.notice && !player.dead) this.rouse(b);
+    let want = 0;
+    if (b.state === 'chase') {
+      b.facing = Math.sign(dx) || b.facing;
+      const busy = this.gun(b, m, player, b.facing > 0 ? b.x + b.w + 4 : b.x - 4, b.y + 12);
+      // Not while he is casting: he stands to do it.
+      if (!busy) want = Math.abs(dx) > m.far ? Math.sign(dx) : Math.abs(dx) < m.near ? -Math.sign(dx) : 0;
+      // Casting or being hit shows him; then he fades again.
+      b.seen = busy || b.hurtFlash > 0 || b.fieldFlash > 0 ? m.cloak : Math.max(0, b.seen - 1);
+    }
+    if (this.atEdge(b, want)) want = 0;
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }
 
   updateSoldier(b, player) {
@@ -1951,8 +2079,9 @@ export class World {
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
-      const m = MACHINES[b.kind] || RETURNERS[b.kind];
-      const firing = b.telling || b.burstLeft > 0; // a Returner's gun is up
+      const m = specOf(b.kind);
+      const robed = !!EPSILON[b.kind];
+      const firing = b.telling || b.burstLeft > 0 || (robed && b.state === 'windup'); // a Returner's gun is up, or an Epsilon's hand or staff
       const sw = r || m ? (r || m).spriteW : drone ? DRONE_SPRITE_W : INSECT_SPRITE_W, sh = r || m ? (r || m).spriteH : drone ? DRONE_SPRITE_H : INSECT_SPRITE_H;
       // A gun in Jasper's grip shakes on its mounting.
       const shake = b.grip === 'pinned' ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
@@ -1963,12 +2092,26 @@ export class World {
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 5) % 2)
         : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
-        : b.kind === 'soldier' ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
+        : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+      if (b.kneeling) {
+        // On his knees: the idle frame sunk into the ground to the shins.
+        ctx.drawImage(this.sprites[b.kind], 0, 0, sw, sh - KNEEL_SINK, 0, KNEEL_SINK, sw, sh - KNEEL_SINK);
+        ctx.restore();
+        continue;
+      }
+      // A scout nobody has seen lately is a shimmer, and now and then not that.
+      if (m && m.cloak && b.seen < CLOAK_FADE && b.state !== 'idle') ctx.globalAlpha = Math.max(Math.floor(this.tick / 6 + b.x) % 5 ? 0.1 : 0.22, b.seen / CLOAK_FADE);
       ctx.drawImage(this.sprites[(m && m.sprite) || b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      ctx.globalAlpha = 1;
+      if (robed && firing) {
+        // The scout's hand, or the head of the carrier's staff, lit.
+        ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : m.color || '#ffd27a';
+        if (b.kind === 'scout') ctx.fillRect(sw - 4, 13, 3, 3); else ctx.fillRect(sw - 4, 2, 3, 3);
+      }
       if (b.kind === 'crazed' && (b.state === 'fuse' ? Math.floor(this.tick / 2) % 2 : Math.floor(this.tick / 9 + b.x) % 3 === 0)) {
         // Something in it is burning: it flickers red, and flashes as it goes off.
         ctx.globalAlpha = b.state === 'fuse' ? 0.75 : 0.4;
@@ -1982,7 +2125,7 @@ export class World {
         ctx.fillRect(2, sh - b.h, sw - 4, b.h - 4);
       }
       ctx.restore();
-      if (m && m.shield && (b.shieldDown === 0 || b.fieldFlash > 0)) {
+      if (m && m.shield && (b.shieldDown === 0 || b.fieldFlash > 0) && !(m.cloak && b.seen === 0 && !b.fieldFlash)) {
         // The force field: an unbroken shell of light round him while it is
         // up, with a glint running round it. As it goes down it flares
         // white, filled, and swells for a moment.
@@ -2113,6 +2256,14 @@ export class World {
         ctx.fillRect(Math.round(x - s.vx * 0.8) - 1, Math.round(y - s.vy * 0.8) - 1, 3, 3);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(x - 1, y - 1, 2, 2);
+      } else if (s.kind === 'hex') {
+        // A scout's bolt: a slow red knot of light with a tail.
+        ctx.fillStyle = '#6e1216';
+        ctx.fillRect(Math.round(x - s.vx * 2) - 1, Math.round(y - s.vy * 2) - 1, 3, 3);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(Math.round(x - s.vx) - 2, Math.round(y - s.vy) - 2, 4, 4);
+        ctx.fillStyle = this.tick % 4 < 2 ? '#ffffff' : '#ffd0c0';
+        ctx.fillRect(x - 1, y - 1, 3, 3);
       } else if (s.kind === 'bullet') {
         ctx.fillStyle = '#a02a20';
         ctx.fillRect(Math.round(x - s.vx) - 1, Math.round(y - s.vy) - 1, 2, 2);

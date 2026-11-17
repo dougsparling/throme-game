@@ -45,3 +45,12 @@ export const POWER_IDS = Object.keys(POWERS);
 // Of an unidentified piece turning out to be one of these (each kind as
 // likely as the next). Reanimation is rolled first; the rest are biomedical.
 export const POWER_CHANCE = 0.2;
+
+// Crystal that only the story gives. It never turns up among unidentified
+// crystal, the Forge does not make it and nobody wears it, but it is listed
+// with what the party holds, and among the kinds on the assignment screen.
+// The party has one of a kind from the beat that `gives` it on (story.js),
+// so none of it is saved.
+//   anti    the anti-crystal the Forge makes from the schematic (docs/plot.md)
+//   beacon  taken off the Epsilon: it pulls toward their encampment (invented)
+export const STORY_CRYSTAL = ['anti', 'beacon'];
