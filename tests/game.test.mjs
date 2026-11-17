@@ -76,6 +76,43 @@ test('every area loads and runs', async () => {
   assert.ok(Object.keys(areas).length >= 14, `only ${Object.keys(areas)}`);
 });
 
+test("Michael's arrowhead flies while attack is held, and burns out when it is let go", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    t.player.setCharacter(t.characters.find((c) => c.id === 'michael'), t.world);
+    const w = t.world;
+    w.beasts = []; // nothing for it to hit
+    const arrows = () => w.shots.filter((s) => s.kind === 'arrow').length;
+    t.input.aim = { x: t.player.x + 40, y: t.player.y - 60 }; // up into open air, where it circles
+    t.input.attack = true;
+    t.step(60);
+    const held = arrows();
+    t.input.attack = false;
+    t.step(2);
+    const released = arrows();
+    // A new one can go at once.
+    t.input.attack = true;
+    t.step(2);
+    const again = arrows();
+    t.input.attack = false;
+    return { held, released, again };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { held: 1, released: 0, again: 1 });
+});
+
+test('Malloc has 10 health', async () => {
+  const { page, close } = await open();
+  const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);
+  await close();
+  assert.equal(health, 10);
+});
+
 test("Atlas's blade knocks a bear back, and it comes again", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
@@ -172,7 +209,7 @@ test('Thomas keeps to the concourse and sees to crystal there until the raid', a
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
     for (let i = 0; i < 3; i++) t.forgeMake('biomedical'); // the Forge's three pieces, to get past it
-    t.enterVillage();
+    skip(); // straight through the gate
     if (!inParty()) t.rosterPick('thomas'); // the jump may have put him in already
     return { recruited: [...t.recruited].some((c) => c.id === 'thomas'), menu, refused, joins: inParty() };
   });
@@ -393,8 +430,8 @@ test('after the raid the Forge makes three pieces of crystal, once, and the gate
     const twoIn = { mode: t.mode, left: t.forgeLeft };
     press('down'); press('attack');  // vitality, the first kind that is worn
     const made = { biomedical: t.crystal.biomedical - before.biomedical, reanimation: t.crystal.reanimation - before.reanimation, vitality: t.crystal.powers.vitality - before.vitality };
-    const after = { mode: t.mode, left: t.forgeLeft, world: t.map === t.molunis, skipped: t.timeSkipped, goal: t.story.beat.at };
-    t.takeGate();
+    // No roaming Molunis after the Forge: straight on through the gate.
+    const after = { mode: t.mode, left: t.forgeLeft, world: t.map === t.overworld, skipped: t.timeSkipped, beat: t.story.beat.id };
     skip();
     const home = { mode: t.mode, world: t.map === t.overworld, skipped: t.timeSkipped, last: t.story.beat.at };
     return { opened, back, stayed, twoIn, made, after, home };
@@ -406,7 +443,7 @@ test('after the raid the Forge makes three pieces of crystal, once, and the gate
   assert.deepEqual(r.stayed, { mode: 'forge', left: 3 }, 'the Forge screen can be left');
   assert.deepEqual(r.twoIn, { mode: 'forge', left: 1 });
   assert.deepEqual(r.made, { biomedical: 1, reanimation: 1, vitality: 1 });
-  assert.deepEqual(r.after, { mode: 'overworld', left: 0, world: true, skipped: false, goal: 'home' });
+  assert.deepEqual(r.after, { mode: 'story', left: 0, world: true, skipped: true, beat: 'after' }, 'the Forge did not go straight on through the gate');
   assert.deepEqual(r.home, { mode: 'overworld', world: true, skipped: true, last: 'village' });
 });
 
@@ -417,11 +454,10 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
-    for (let i = 0; i < 3; i++) t.forgeMake('biomedical');
     const ruins = () => o.cities.filter((c) => c.ruin && c.revealed).length;
     const was = { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: ruins() };
-    t.takeGate();
-    skip();
+    for (let i = 0; i < 3; i++) t.forgeMake('biomedical');
+    skip(); // the Forge goes straight on through the gate
     t.step(2);
     const now = { mode: t.mode, burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: ruins(), gateOpen: o.gateOpen, broken: o.gateBroken };
     // Attack on Saigon's tile no longer takes the gate.
@@ -451,9 +487,12 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
     const goal = t.story.beat.at;
     const thomas = t.characters.find((c) => c.id === 'thomas');
     if (!t.party.includes(thomas)) { if (t.party.length > 3) t.party.pop(); t.party.push(thomas); }
+    const held = { biomedical: t.crystal.biomedical, reanimation: t.crystal.reanimation };
     t.enterVillage(o.cityFor('village'));
     const pages = t.mode;
     skip();
+    // He finds Ryman's emergency crystal, already identified.
+    const found = { biomedical: t.crystal.biomedical - held.biomedical, reanimation: t.crystal.reanimation - held.reanimation };
     const left = !t.party.includes(thomas) && t.party.length > 0 && t.party.includes(t.player.character);
     t.rosterPick('thomas');
     const refusedNote = t.hubNote;
@@ -478,7 +517,7 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
       for (let i = 0; i < 400 && t.mode === 'level'; i++) t.step(1);
       return { mode: t.mode, thomasAlive: !t.fallen.has(thomas) };
     };
-    const village = { goal, pages, mode: t.mode, last: t.story.beat.at, menu: t.hubMenu.map((m) => m.label), left, refused: !t.party.includes(thomas) && refusedNote.length > 0,
+    const village = { goal, pages, found, mode: t.mode, last: t.story.beat.at, menu: t.hubMenu.map((m) => m.label), left, refused: !t.party.includes(thomas) && refusedNote.length > 0,
       heals: t.hubMenu.find((m) => m.label === 'HEAL').off };
     t.save();
     const saved = localStorage.getItem('throme-save');
@@ -502,6 +541,7 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
   assert.equal(before.sky, 'burning', 'a fight on the burning map is not under the burning sky');
   assert.equal(before.village.goal, 'village');
   assert.equal(before.village.pages, 'story', 'going into the Village did not start its beat');
+  assert.deepEqual(before.village.found, { biomedical: 4, reanimation: 2 }, 'Thomas did not find the emergency crystal');
   assert.deepEqual({ mode: before.village.mode, last: before.village.last }, { mode: 'village', last: 'cisguard' });
   assert.ok(!before.village.menu.includes('SPEAK TO RYMAN'), 'Ryman is still at the abandoned Village');
   assert.ok(before.wipe.others.length > 0 && before.wipe.others.every((id) => before.wipe.party.includes(id)), `a new party did not go out: ${JSON.stringify(before.wipe)}`);
@@ -836,6 +876,50 @@ test('music and sound effects are turned off separately, and M does both', async
   assert.deepEqual(errors, []);
   assert.equal(mode, 'overworld');
   assert.deepEqual(seen, [[false, false], [true, false], [true, true], [false, true], [true, true], [false, false]]);
+});
+
+test('Saigon can be left by the way in, from the street or the subway, and gone into again', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const until = (done, most = 600) => { let n = 0; while (n < most && !done()) { t.step(1); n++; } return n; };
+    t.dev.hooks.jumpTo(2); // sent to Saigon
+    skip();
+    const saigon = o.cityFor('saigon'), beat = t.story.beat.id;
+    const flee = () => {
+      t.step(40); // the fade in, which lets go of anything held
+      t.input.down = true; // Jasper flies: down out of the stairwell first, below the subway's low roof
+      t.step(150);
+      t.input.down = false;
+      const stayed = t.mode === 'level'; // it does not throw the party out as it arrives
+      t.input.left = true;
+      until(() => t.mode !== 'level');
+      t.input.left = false;
+      t.step(40);
+      const at = o.vehicleTile();
+      return { stayed, mode: t.mode, cleared: saigon.cleared, beat: t.story.beat.id === beat, parked: at.x === saigon.x && at.y === saigon.y };
+    };
+    t.enterCity(saigon);
+    const street = flee();
+    // In again, down the stairwell, and out from under it.
+    t.enterCity(saigon);
+    t.step(10);
+    const hunters = t.world.huntersLeft();
+    t.player.x = (t.level.drop.x0 + t.level.drop.x1) / 2; t.player.y = t.level.pixelHeight - t.player.h - 2; // at the bottom of the stairwell (Jasper would hover over it)
+    until(() => t.level.backdrop === 'subway', 20);
+    const below = t.level.backdrop;
+    t.world.beasts.length = 0; // the rats would have him before he was out: this is about the way out
+    const subway = flee();
+    return { street, hunters, below, subway };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  const out = { stayed: true, mode: 'overworld', cleared: false, beat: true, parked: true };
+  assert.deepEqual(r.street, out, 'the street cannot be left by its near end');
+  assert.ok(r.hunters > 0, 'Saigon did not start again');
+  assert.equal(r.below, 'subway');
+  assert.deepEqual(r.subway, out, 'the subway cannot be left by its near end');
 });
 
 test('a saved game comes back as it was', async () => {

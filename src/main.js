@@ -469,7 +469,10 @@ async function start() {
   // Pick up the story where it stands. A game saved part-way through a
   // beat's pages shows them again from the start.
   function resume() {
-    if (pagesRead) setMode('overworld');
+    // A game saved on Molunis after the Forge, from before the party was
+    // sent straight on through the gate.
+    if (pagesRead && story.beat.at === 'home' && map === molunis) takeGate();
+    else if (pagesRead) setMode('overworld');
     else beginBeat(story.beat);
   }
 
@@ -498,6 +501,9 @@ async function start() {
   const mapOf = (area) => (overworld.cityFor(area) ? overworld : molunis.cityFor(area) ? molunis : null);
   const reveal = (area) => mapOf(area).reveal(area);
 
+  // What Ryman kept hidden at the Village for an emergency, which Thomas finds.
+  const HIDDEN_CRYSTAL = { biomedical: 4, reanimation: 2 };
+
   function beginBeat(beat, back = 'overworld') {
     pagesRead = false;
     // Time passes in the gate (months: the time skip), and it is damaged behind the party.
@@ -517,10 +523,19 @@ async function start() {
       else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
       if (back === 'village') { save(); setMode('village'); }
       else if (beat.startsIn) { save(); enterCity(map.cityFor(beat.startsIn)); }
+      // After the Forge there is no roaming Molunis: straight through the gate. Doug's call (2026-11-17).
+      else if (beat.at === 'home' && map === molunis) takeGate();
       else setMode('overworld');
     };
     // Thomas saying he will stay, under his own portrait, if he is alive to.
-    const thomasStays = () => showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.stays, afterPages);
+    // Going through Ryman's hiding places he finds the crystal kept back for
+    // an emergency, already known, and it goes into what the party holds. Doug's brief (2026-11-17).
+    const thomasStays = () => showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.stays, () => {
+      crystal.biomedical += HIDDEN_CRYSTAL.biomedical;
+      crystal.reanimation += HIDDEN_CRYSTAL.reanimation;
+      crystal.explained.biomedical = crystal.explained.reanimation = true; // his pages say what they are
+      afterPages();
+    });
     // A page that is a function is filled in with whoever is on screen.
     // A beat Thomas speaks has other pages, under another title, if he has fallen.
     const alone = beat.speaker === 'thomas' && beat.pagesAlone && fallen.has(THOMAS);
@@ -998,6 +1013,15 @@ async function start() {
   function concourseFallen() {
     gameOverCaption = GAME_OVER.concourse;
     setMode('gameover');
+  }
+
+  // Out of an area by the way the party came in (Saigon, from either of its
+  // stages). Nothing is cleared and the story does not move: the party is
+  // back on the map at the place, and going in again starts it from the
+  // beginning, with everyone in it back.
+  function leaveArea() {
+    if (!city.inside) map.parkAt(city);
+    setMode('overworld');
   }
 
   // Out of a ruin, by either end. If the cache was opened the ruin is done:
@@ -1516,7 +1540,9 @@ async function start() {
     const centre = player.x + player.w / 2;
     // An area that has to be fought clear has no way out until it is.
     const open = !level.mustKillAll || world.huntersLeft() === 0;
-    const out = open && ((centre >= level.exitX && farExitOpen()) || (level.exitLeftX !== null && centre <= level.exitLeftX));
+    // The near end, where a level has one, and the far end.
+    const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX;
+    const out = nearEnd || (open && centre >= level.exitX && farExitOpen());
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
       && player.y + player.h >= level.pixelHeight - 4;
@@ -1529,6 +1555,7 @@ async function start() {
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && ambush) fadeThrough(leaveAmbush);
     else if (out && level.kind === 'ruin') fadeThrough(leaveRuin);
+    else if (nearEnd) fadeThrough(leaveArea); // an area's near end: out, with nothing cleared
     else if (out) setMode('clear');
   }
 

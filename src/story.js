@@ -86,7 +86,7 @@ const TRACK = [
   { id: 'beacon', reveals: [], at: 'defend' },
   // The raid is beaten. The party means to go home and warn the Village;
   // first Thomas has the Forge make the anti-crystal, then three pieces of
-  // the party's choosing. Then the gate.
+  // the party's choosing. Then straight through the gate.
   { id: 'held', reveals: [], forge: true, gives: ['anti'], at: 'home' },
   // The gate takes months (the time skip), and the party looks for the Village.
   { id: 'after', reveals: [], timeSkip: true, at: 'village' },

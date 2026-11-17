@@ -22,8 +22,9 @@ import { POWERS } from './crystal.js';
 //           with them heals him a point (the draining is in world.js).
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
 //   Michael a slow arrowhead that steers toward the mouse for as long as it
-//           flies, so it can be guided round cover. One in the air at a time,
-//           and half a second's wait after one hits.
+//           flies, so it can be guided round cover. It flies only while
+//           attack is held: letting go burns it out. One in the air at a
+//           time, and half a second's wait after one hits.
 //   Judas   rifle. Holding attack aims, the way a Protomac hunter does: a red
 //           glow, then a sight line, then one fast, heavy shot. He also
 //           sticks to any wall he jumps at, and can jump off it again.
@@ -414,7 +415,10 @@ export class Player {
       case 'needles': if (input.attack && this.cooldown === 0) this.fireNeedle(input, world); break;
       case 'shotgun': if (input.attack && this.cooldown === 0 && this.reload === 0 && this.ammo > 0) this.fireShotgun(input, world); break;
       case 'sword': this.updateSwing(input, world); break;
-      case 'arrow': if (input.attack && this.cooldown === 0) this.fireArrow(input, world); break;
+      case 'arrow':
+        if (!input.attack) this.dropArrow(world);
+        else if (this.cooldown === 0) this.fireArrow(input, world);
+        break;
       case 'rifle': this.updateRifle(input, world); break;
     }
   }
@@ -434,6 +438,16 @@ export class Player {
     this.cooldown = 20;
     this.aimTimer = 14;
     sfx.play('launch');
+  }
+
+  // Letting go of attack burns the arrowhead out where it is: it flies
+  // only for as long as he holds it. Doug's call (2026-11-17).
+  dropArrow(world) {
+    for (const s of world.shots) {
+      if (s.kind !== 'arrow' || s.life <= 0) continue;
+      world.spark(s.x, s.y, s.color, 4);
+      s.life = 0;
+    }
   }
 
   // Hold to aim; the shot goes when the aim is complete. Letting go first

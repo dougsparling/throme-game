@@ -63,7 +63,7 @@ export const CHARACTERS = [
     name: NAMES.malloc,
     sheet: 'assets/malloc.png',
     attack: 'needles',     // hold for a long-range stream that ignores armour
-    maxHealth: 12,
+    maxHealth: 10,
     ...STANDARD,
   },
   {

@@ -150,7 +150,7 @@ class Level {
     this.beastSpots = [];     // animals and drones: { kind, x, y, pack, swarm }; y is a bear's feet or where an insect or a drone hovers
     this.cacheSpot = null;    // a crystal cache: { x, y, pieces }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
-    this.exitLeftX = null;           // if set, walking back past this does too
+    this.exitLeftX = null;           // if set, walking back past this is a way out too. From a ruin or an ambush it is the same as the far end; from an area it is only leaving, with nothing cleared (Saigon)
     // A way down into the next stage of the same area: dropping into this
     // stretch, { x0, x1 } in pixels, goes on to `next` (an id in AREAS)
     // instead of falling to death. The area is cleared at the end of the last stage.
@@ -469,6 +469,9 @@ function buildSaigonStreet() {
   k.lv.drop = { x0: 90 * TILE, x1: 93 * TILE };
   k.lv.next = 'subway';
   k.lv.exitX = Infinity;
+  // The way the party came in is a way back out: nothing keeps it here.
+  k.lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
+  k.lv.exitLeftX = 2 * TILE;
 
   k.debris([6, 9, 11, 15, 18, 26, 40, 45, 55, 61, 66, 78, 83]);
 
@@ -489,6 +492,7 @@ function buildSaigonStreet() {
 // fallen in. The giant rats are invented for the game; the
 // notes have beetles swarming out of the walls instead. The layout is
 // invented too. Reaching the far end, where the roof is open, clears Saigon.
+// Going back past the stairwell leaves it, as the near end of the street does.
 function buildSaigonSubway() {
   const W = 84;
   const k = streetKit(PLACES.subway, W, 4471, [T.TRACK, T.GROUND]);
@@ -518,7 +522,7 @@ function buildSaigonSubway() {
   roof(0, W, LOW);
   roof(24, 34, HIGH);
   roof(50, 60, HIGH);
-  open(1, 2, false);   // the stairwell the party dropped down
+  open(3, 2, false);   // the stairwell the party dropped down
   open(20, 2);         // fallen in
   open(44, 3);
   open(66, 2);
@@ -540,7 +544,10 @@ function buildSaigonSubway() {
   k.rats(68, 4);
   k.rats(75, 5);
 
-  lv.spawn = { x: 1 * TILE + 11, y: 0 };
+  // Under the stairwell. Back past it the tunnel comes up to the street
+  // again: a way out of Saigon, like the near end of the street above.
+  lv.spawn = { x: 3 * TILE + 11, y: 0 };
+  lv.exitLeftX = 2 * TILE;
   return lv;
 }
 
