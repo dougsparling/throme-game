@@ -3,7 +3,7 @@ import { NAMES } from './text.js';
 // Everyone who can be in the party. Up to four go out at a time, chosen at
 // the Village; the rest wait there (main.js keeps track of who has joined
 // and who is in the party). The game starts with Jasper, Michael and Atlas.
-// Malloc and Judas are rescued from ruins; Burke is found in the laboratory on Molunis; Thomas has no way in yet (see docs/roster.md).
+// Malloc and Judas are rescued from ruins; Burke is found in the laboratory on Molunis; Thomas is sent by Ryman; Alan is in the Epsilon's jail (see docs/roster.md).
 //
 // Movement numbers are pixels and 60 Hz ticks. Each character has one attack
 // so far, on the attack button; player.js implements them. See docs/roster.md.
@@ -83,6 +83,15 @@ export const CHARACTERS = [
     attack: null,          // he does not fight; Squishy does (world.js)
     golem: true,           // Squishy is with him while he is on screen
     maxHealth: 3,          // very fragile
+    ...STANDARD,
+  },
+  {
+    // Rescued from the Epsilon's jail, in their encampment after the time skip.
+    id: 'alan',
+    name: NAMES.alan,
+    sheet: 'assets/alan.png',
+    attack: 'wrench',      // his omnitool, thrown: it spins out and comes back to his hand
+    maxHealth: 9,
     ...STANDARD,
   },
 ];

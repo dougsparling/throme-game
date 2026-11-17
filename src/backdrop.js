@@ -16,6 +16,7 @@ export function drawLevelBackdrop(ctx, level, backdrop, camX, tick) {
     case 'concourse': drawConcourseBackdrop(ctx, level, camX, tick); break;
     case 'molunis': drawMolunisSurface(ctx, camX, tick); break;
     case 'burning': drawBurningBackdrop(ctx, backdrop, camX, tick); break;
+    case 'camp': drawCampBackdrop(ctx, backdrop, camX, tick); break;
     default: drawBackdrop(ctx, backdrop, camX, tick, cubeOnScreen(level, camX));
   }
 }
@@ -26,6 +27,7 @@ export function drawLevelLight(ctx, level, camX, tick) {
     case 'desert': drawLights(ctx, level, camX, tick); break;
     case 'subway': drawBeams(ctx, level, camX, tick); break;
     case 'burning': drawFireCast(ctx, tick); break;
+    case 'camp': drawFireCast(ctx, tick); break;
     case 'molunis': break; // the green glow is Throme's: not out on the red sand
     default: drawGlowCast(ctx);
   }
@@ -327,6 +329,64 @@ function drawBurningBackdrop(ctx, backdrop, camX, tick) {
           ctx.fillStyle = n > 0.5 ? '#ffd060' : '#ff9a3a';
           ctx.fillRect(x, top, 2, Math.max(1, Math.round(h / 3)));
         }
+      }
+    }
+  }
+}
+
+// ---- the Epsilon encampment ----
+// Inside the camouflage field (camp.js): the burning land outside, as on
+// the road north, seen through the field, which hangs over the whole camp
+// like a dome of shimmer. Bands of pale light crawl up it, and its rim
+// shows where it meets the sky. In front of that, rows of tents, dark
+// against it, with crystal light showing through a seam here and there.
+// Invented, to Doug's brief (2026-11-17).
+const FIELD_RIM = 26;         // how far below the top of the screen the dome's rim is at its highest
+const TENT_ROWS = [
+  // parallax, how far back from the horizon the row stands, tent width and height, gap, colour, seed
+  { parallax: 0.2, base: 16, w: 26, h: 20, gap: 10, colour: '#1a0608', seed: 17 },
+  { parallax: 0.45, base: 0, w: 40, h: 30, gap: 18, colour: '#2a080a', seed: 41 },
+];
+
+function drawCampBackdrop(ctx, backdrop, camX, tick) {
+  drawBurningBackdrop(ctx, backdrop, camX, tick);
+
+  // The field: a violet tint over everything beyond it, under a rim.
+  const rim = (x) => FIELD_RIM + 0.0022 * (x - VIEW_W / 2) ** 2;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let x = 0; x < VIEW_W; x += 2) {
+    const top = Math.round(rim(x));
+    ctx.fillStyle = 'rgba(70, 40, 90, 0.35)';
+    ctx.fillRect(x, top, 2, HORIZON - top);
+    // Bands of shimmer crawling up it, broken up along their length.
+    for (let y = top + 2; y < HORIZON; y += 3) {
+      const n = noise(Math.floor((y + tick * 0.4) / 9), Math.floor((x + camX * 0.1) / 6));
+      if (n < 0.86) continue;
+      ctx.fillStyle = n > 0.96 ? 'rgba(230, 210, 255, 0.5)' : 'rgba(150, 110, 190, 0.35)';
+      ctx.fillRect(x, y, 2, 1);
+    }
+    ctx.fillStyle = `rgba(200, 170, 240, ${0.45 + 0.25 * Math.sin(tick / 9 + x / 13)})`;
+    ctx.fillRect(x, top, 2, 1);
+  }
+  ctx.restore();
+
+  // The tents, a row far back and a row nearer, each a peak on poles.
+  for (const row of TENT_ROWS) {
+    const span = row.w + row.gap;
+    const off = Math.floor(camX * row.parallax);
+    for (let i = Math.floor(off / span) - 1; i * span - off < VIEW_W + span; i++) {
+      const x = i * span - off, foot = HORIZON - row.base;
+      const h = row.h + Math.round(noise(i, row.seed) * 6);
+      ctx.fillStyle = row.colour;
+      for (let c = 0; c < row.w; c += 2) {
+        const up = Math.round(h * (1 - Math.abs(c - row.w / 2) / (row.w / 2)) ** 0.6);
+        ctx.fillRect(x + c, foot - up, 2, up);
+      }
+      if (noise(i, row.seed + 3) > 0.6) {
+        // Crystal light through the seam.
+        ctx.fillStyle = noise(i, Math.floor(tick / 30)) > 0.2 ? '#6a2a2a' : '#8a3a34';
+        ctx.fillRect(x + Math.floor(row.w / 2), foot - Math.round(h * 0.6), 1, Math.round(h * 0.6));
       }
     }
   }

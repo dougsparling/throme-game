@@ -31,6 +31,7 @@ const MIX = {
   whistle: 0.8,
   boom: 1.8,
   launch: 2.5,
+  whoosh: 1.6,
   grunt: 2.5,
   rush: 3.5,
   throb: 1,
@@ -273,6 +274,17 @@ const SOUNDS = {
     const band = filter(ctx, 'bandpass', 900, 1.5);
     band.frequency.exponentialRampToValueAtTime(4000, t + 0.3);
     air.connect(band).connect(decay(ctx, t, 0.12, 0.3, 0.05)).connect(out);
+  },
+
+  // Alan's omnitool leaving his hand: a short whirr of air, the wrench
+  // turning over in it, and a little ring of metal.
+  whoosh(ctx, out, t) {
+    const air = noise(ctx, t, t + 0.22);
+    const band = filter(ctx, 'bandpass', 1800, 3);
+    band.frequency.exponentialRampToValueAtTime(700, t + 0.2);
+    air.connect(band).connect(decay(ctx, t, 0.35, 0.2, 0.01)).connect(out);
+    const ring = osc(ctx, 'triangle', 1320, t, t + 0.12);
+    ring.connect(decay(ctx, t, 0.06, 0.12)).connect(out);
   },
 
   // A soldier's jet lighting: a roar of air that climbs and thins out.

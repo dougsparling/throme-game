@@ -44,7 +44,10 @@
 //             to have Thomas identify crystal at the Village (main.js,
 //             "the beacon"; just to go in, if he has fallen), 'camp' to
 //             go into the Epsilon encampment (a place with no area: going
-//             in is the beat), or null when there is nothing further
+//             in is the beat), 'command' to reach the command post inside
+//             it (the same), or null when there is nothing further
+//   campPrompt  after the pages, the choice to raid the encampment now or
+//             wait (main.js, "the encampment"), as going into it again does
 //
 // A beat's page can be a function of a name: it is filled in with whoever
 // is on screen when the pages start.
@@ -107,8 +110,13 @@ const TRACK = [
   // Thomas finds that one piece of it is a beacon: it leads to the
   // Epsilon's encampment, by a narrow passage with a burning ruin along it.
   { id: 'beaconFound', speaker: 'thomas', reveals: ['camp', 'ruin7'], gives: ['beacon'], at: 'camp' },
-  // Going into the encampment. The end of what is built.
-  { id: 'camp', reveals: [], at: null },
+  // Going into the encampment shows what the beacon reveals: a camp behind
+  // a camouflage field. Then the party raids it now or comes back later
+  // (main.js, "the encampment"); raiding it is crossing a map of its own
+  // (camp.js) to the command post in the middle.
+  { id: 'camp', reveals: [], campPrompt: true, at: 'command' },
+  // Reaching the command post. The end of what is built.
+  { id: 'command', reveals: [], at: null },
 ];
 
 // Each beat with its words filled in from text.js.

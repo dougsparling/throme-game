@@ -30,6 +30,9 @@ import { POWERS } from './crystal.js';
 //           sticks to any wall he jumps at, and can jump off it again.
 //   Burke   no attack of his own. Squishy, his golem, fights for him
 //           (world.js).
+//   Alan    his omnitool, thrown at the aim. It spins out a few tiles and
+//           comes back to his hand, hurting whatever it passes through
+//           each way. One in the air at a time.
 //
 // Aiming is with the mouse: `input.aim` is the point under the cursor in
 // level pixels. Guns fire at it from any angle, and whoever is attacking
@@ -88,6 +91,15 @@ const RIFLE_COOLDOWN = 36;
 const RIFLE_SPEED = 9;
 const RIFLE_DAMAGE = 14;      // kills a hunter outright, through their armour
 const RIFLE_RANGE = 260;
+
+// Alan's omnitool. It is in world.js once thrown; these set its flight.
+// It goes out WRENCH_OUT ticks (or until it hits a wall) and then comes back
+// to him; it hurts whatever it passes through, once each way.
+const WRENCH_SPEED = 4.2;
+const WRENCH_OUT = 22;        // about five and a half tiles out
+const WRENCH_DAMAGE = 6;
+const WRENCH_LIFE = 240;      // if it somehow cannot get back to him
+const WRENCH_COOLDOWN = 8;
 
 // Judas on a wall
 const WALL_KICK = 2.2;        // sideways speed when he jumps off a wall
@@ -420,7 +432,26 @@ export class Player {
         else if (this.cooldown === 0) this.fireArrow(input, world);
         break;
       case 'rifle': this.updateRifle(input, world); break;
+      case 'wrench': if (input.attack && this.cooldown === 0) this.throwWrench(input, world); break;
     }
+  }
+
+  // Alan's omnitool: thrown at the aim, it spins out and comes back to his
+  // hand (world.js, updateWrench). One in the air at a time.
+  throwWrench(input, world) {
+    if (world.shots.some((s) => s.kind === 'wrench')) return;
+    const m = this.muzzle();
+    const angle = this.shotAngle(input, m);
+    world.addShot({
+      kind: 'wrench',
+      x: m.x, y: m.y,
+      vx: Math.cos(angle) * WRENCH_SPEED, vy: Math.sin(angle) * WRENCH_SPEED,
+      speed: WRENCH_SPEED, out: WRENCH_OUT, back: false, struck: new Set(), spin: 0,
+      life: WRENCH_LIFE, color: '#b0b8c4', damage: WRENCH_DAMAGE,
+    });
+    this.cooldown = WRENCH_COOLDOWN;
+    this.aimTimer = 14;
+    sfx.play('whoosh');
   }
 
   // One arrowhead in the air at a time: steering it is the point.

@@ -737,10 +737,11 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
     t.enterCity(ruin);
     t.step(10);
     const burning = { kind: t.level.kind, cache: !!t.world.cache, jets: (t.level.hazards || []).length, sky: t.level.backdrop };
-    // The encampment: going in is the beat, and the end of what is built.
+    // The encampment: going in is the beat, and then the choice to raid it.
     t.enterCity(camp);
     const end = { mode: t.mode, beat: t.story.beat.id };
     skip();
+    end.after = t.mode;
     end.goal = t.story.beat.at;
     end.cleared = camp.cleared;
     return { start, caught, arena, lost, again, knelt, talk, unknown, found, after, worn, burning, end };
@@ -767,7 +768,175 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.deepEqual(r.after, { mode: 'overworld', goal: 'camp', canAsk: '', held: ['anti', 'beacon'], skiff: false, shown: true, wayToCamp: true, wayToRuin: true, narrow: true });
   assert.deepEqual(r.worn, { listed: ['anti', 'beacon'], note: true, open: true, wears: null }, 'story crystal is not listed, or can be worn');
   assert.ok(r.burning.kind === 'ruin' && r.burning.cache && r.burning.jets > 0 && r.burning.sky === 'burning', `the ruin on the passage: ${JSON.stringify(r.burning)}`);
-  assert.deepEqual(r.end, { mode: 'story', beat: 'camp', goal: null, cleared: true });
+  assert.deepEqual(r.end, { mode: 'story', beat: 'camp', after: 'choice', goal: 'command', cleared: false });
+});
+
+test('the encampment: raid or wait, foot patrols that alert the camp, the armoury, the infirmary and the jail', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld, cm = t.campMap;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(17); // the encampment's pages, then the choice
+    const pages = t.pageWords.join(' ');
+    skip();
+    const first = { mode: t.mode, choice: t.choice, field: pages.includes('FIELD'), post: pages.includes('TENT LARGER') };
+    // Waiting leaves the party on Throme's map; going in again asks again, with no pages.
+    t.choose(1);
+    const waited = { mode: t.mode, onThrome: t.map === o };
+    t.enterCity(o.cityFor('camp'));
+    waited.again = t.choice;
+    t.choose(0);
+    t.step(40);
+    // Inside: on foot, among the tents, with a way to every place and patrols on clear loops.
+    const inside = {
+      mode: t.mode, onCamp: t.map === cm, music: t.music.wanted, patrols: cm.bikes.length,
+      reach: cm.cities.every((c) => c.x === cm.vehicleTile().x && c.y === cm.vehicleTile().y || cm.route(cm.vehicleTile(), c).length > 0),
+      loops: cm.bikes.every((b) => b.path.every((p) => !cm.solidAt(Math.floor(p.x / 16), Math.floor(p.y / 16)))),
+    };
+    // The armoury: three unidentified, all of the kinds that are worn. The infirmary: seven, all healing.
+    const raw = t.crystal.raw;
+    t.enterCity(cm.cityFor('armoury')); skip();
+    t.enterCity(cm.cityFor('infirmary')); skip();
+    const loot = { gained: t.crystal.raw - raw, sorted: { ...t.crystal.sorted }, done: cm.cityFor('armoury').cleared && cm.cityFor('infirmary').cleared };
+    // A patrol that gets away alerts the camp: one more of them, and all faster.
+    const speed = cm.patrolSpeed;
+    t.enterAmbush(cm.bikes[0]);
+    t.step(20);
+    const kinds = new Set(t.world.beasts.map((b) => b.kind));
+    const fight = { mode: t.mode, sky: t.level.backdrop, music: t.music.wanted, epsilon: [...kinds].every((k) => k === 'carrier' || k === 'scout'), exits: t.level.exitLeftX !== null };
+    t.player.x = 20; t.input.left = true; t.step(40); t.input.left = false; t.step(30);
+    const alerted = { mode: t.mode, alert: t.campAlert, patrols: cm.bikes.length, faster: cm.patrolSpeed > speed, said: t.notice };
+    // A patrol broken there stays broken.
+    const target = cm.bikes[1];
+    t.enterAmbush(target);
+    t.step(20);
+    for (const b of [...t.world.beasts]) { t.world.damageHunter(b, 999, true); t.world.damageHunter(b, 999, true); }
+    t.step(2);
+    t.player.x = 20; t.input.left = true; t.step(40); t.input.left = false; t.step(30);
+    const broken = { alert: t.campAlert, gone: !cm.bikes.includes(target) };
+    // The jail: no way out until both guards are down; then Alan, who takes the place of whoever fell on the way.
+    t.enterCity(cm.cityFor('jail'));
+    t.step(30);
+    const w = t.world;
+    const guards = w.beasts.map((b) => b.kind);
+    t.player.x = 4 * 16; t.input.left = true; t.step(40); t.input.left = false;
+    const shut = t.mode;
+    t.player.x = 20 * 16; // off the way out, which opens when the guards are down
+    const lost = t.party[t.party.length - 1];
+    t.player.setCharacter(lost, w); t.player.hurt(99, 1); t.step(5);
+    t.input.pressed.attack = true; t.step(80); // pick who carries on
+    for (const b of [...w.beasts]) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+    t.step(3);
+    t.player.x = 25 * 16; t.step(10);
+    const rescue = { mode: t.mode, last: t.pageWords[t.pageWords.length - 1], lost: lost.name };
+    skip();
+    rescue.party = t.party.map((c) => c.id);
+    t.input.right = true;
+    for (let i = 0; i < 200 && t.mode === 'level'; i++) t.step(1);
+    t.input.right = false;
+    t.step(40);
+    const jail = { guards, shut, mode: t.mode, onCamp: t.map === cm, done: cm.cityFor('jail').cleared };
+    // Alan throws his omnitool, and it comes back.
+    t.enterAmbush(cm.bikes[0]);
+    t.step(20);
+    t.player.setCharacter(t.characters.find((c) => c.id === 'alan'), t.world);
+    t.input.attack = true; t.step(2); t.input.attack = false;
+    const thrown = t.world.shots.filter((s) => s.kind === 'wrench').length;
+    t.step(80);
+    const wrench = { thrown, back: t.world.shots.filter((s) => s.kind === 'wrench').length };
+    t.player.x = 20; t.input.left = true; t.step(40); t.input.left = false; t.step(30);
+    wrench.said = t.notice === 'THE CAMP IS ALERTED'; // alerted again, but it is not said again
+    // It all comes back from a save, on the encampment's map.
+    t.save();
+    return { first, waited, inside, loot, fight, alerted, broken, rescue, jail, wrench, saved: JSON.parse(localStorage.getItem('throme-save')) };
+  });
+  // Identifying the camp's crystal at the Village: the armoury's are all worn kinds, the infirmary's all healing.
+  const id = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const raw = t.crystal.raw, before = { bio: t.crystal.biomedical, rean: t.crystal.reanimation, worn: Object.values(t.crystal.powers).reduce((a, b) => a + b, 0) };
+    t.enterVillage(o.cityFor('village'));
+    t.identify();
+    skip();
+    const worn = Object.values(t.crystal.powers).reduce((a, b) => a + b, 0) + Object.keys(t.crystal.equipped).length;
+    return { raw, worn: worn - before.worn, healing: t.crystal.biomedical + t.crystal.reanimation - before.bio - before.rean, left: t.crystal.raw };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.first, { mode: 'choice', choice: ['STAGE A RAID', 'WAIT'], field: true, post: true });
+  assert.deepEqual(r.waited, { mode: 'overworld', onThrome: true, again: ['STAGE A RAID', 'WAIT'] });
+  assert.deepEqual(r.inside, { mode: 'overworld', onCamp: true, music: 'burning', patrols: 5, reach: true, loops: true });
+  assert.deepEqual(r.loot, { gained: 10, sorted: { worn: 3, medical: 7 }, done: true });
+  assert.deepEqual(r.fight, { mode: 'level', sky: 'camp', music: 'burningArea', epsilon: true, exits: true });
+  assert.deepEqual(r.alerted, { mode: 'overworld', alert: 1, patrols: 6, faster: true, said: 'THE CAMP IS ALERTED' });
+  assert.deepEqual(r.broken, { alert: 1, gone: true });
+  assert.equal(r.rescue.mode, 'story');
+  assert.equal(r.rescue.last, `ALAN TAKES ${r.rescue.lost}'S PLACE IN THE PARTY. ${r.rescue.lost} IS CARRIED BACK TO THE VILLAGE.`);
+  assert.ok(r.rescue.party.includes('alan'), 'Alan did not join the party');
+  assert.deepEqual(r.jail, { guards: ['carrier', 'carrier'], shut: 'level', mode: 'overworld', onCamp: true, done: true });
+  assert.deepEqual(r.wrench, { thrown: 1, back: 0, said: false });
+  assert.equal(r.saved.world, 'camp');
+  // Alerted twice: the first patrol, and the one Alan's throw was tried out on.
+  assert.deepEqual({ alert: r.saved.camp.alert, gone: r.saved.camp.gone.length, cleared: r.saved.camp.cleared.sort() }, { alert: 2, gone: 1, cleared: ['armoury', 'infirmary', 'jail'] });
+  assert.equal(id.left, 0);
+  assert.ok(id.worn >= 3, `the armoury's crystal was not all worn kinds: ${JSON.stringify(id)}`);
+  assert.ok(id.healing >= 7, `the infirmary's crystal was not all healing: ${JSON.stringify(id)}`);
+  assert.equal(id.worn + id.healing, id.raw);
+});
+
+test('the command post alerts the encampment, the way out is then held, and leaving clears it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld, cm = t.campMap;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(17);
+    skip();
+    t.choose(0);
+    t.step(40);
+    // Not alerted: the way out is just the way out.
+    t.enterCity(cm.cityFor('campOut'));
+    t.step(40);
+    const quiet = { mode: t.mode, onThrome: t.map === o, cleared: o.cityFor('camp').cleared };
+    t.enterCity(o.cityFor('camp'));
+    t.choose(0);
+    t.step(40);
+    // The command post rouses the camp.
+    t.enterCity(cm.cityFor('command'));
+    const post = { mode: t.mode, beat: t.story.beat.id, alert: t.campAlert };
+    skip();
+    t.step(5);
+    post.said = t.notice;
+    // Now the way out is a fight that has to be won.
+    t.enterCity(cm.cityFor('campOut'));
+    t.step(30);
+    const lv = t.level, w = t.world, p = t.player;
+    const held = { mode: t.mode, kind: lv.kind, epsilon: w.epsilonLeft() };
+    p.x = lv.wallLeft * 16 + 4; t.input.left = true; t.step(40); t.input.left = false;
+    held.noBack = t.mode === 'level' && p.x >= lv.wallLeft * 16;
+    p.x = lv.exitX - 20; p.y = 100; t.input.right = true; t.step(60); t.input.right = false;
+    held.noForward = t.mode === 'level';
+    for (const b of [...w.beasts]) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+    t.step(3);
+    t.input.right = true;
+    for (let i = 0; i < 200 && t.mode === 'level'; i++) t.step(1);
+    t.input.right = false;
+    t.step(40);
+    // Out, and the encampment is done with.
+    const camp = o.cityFor('camp');
+    const out = { mode: t.mode, onThrome: t.map === o, cleared: camp.cleared };
+    o.parkAt(camp);
+    t.input.pressed.attack = true;
+    t.step(5);
+    out.again = t.mode;
+    return { quiet, post, held, out };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.quiet, { mode: 'overworld', onThrome: true, cleared: false });
+  assert.deepEqual(r.post, { mode: 'story', beat: 'command', alert: 1, said: 'THE CAMP IS ALERTED' });
+  assert.ok(r.held.kind === 'breakout' && r.held.mode === 'level' && r.held.epsilon >= 4, `the way out is not held: ${JSON.stringify(r.held)}`);
+  assert.ok(r.held.noBack && r.held.noForward, `the held way out can be left: ${JSON.stringify(r.held)}`);
+  assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, cleared: true, again: 'overworld' });
 });
 
 test('with Thomas fallen, going into the Village is enough to find the beacon', async () => {

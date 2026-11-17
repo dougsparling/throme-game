@@ -1,6 +1,6 @@
 import { TILE, makeRng } from './level.js';
 import { drawText, textWidth, drawCentred } from './font.js';
-import { PLACES, MAP } from './text.js';
+import { PLACES, MAP, CAMP } from './text.js';
 
 // The overworld: a top-down map the party crosses in a vehicle, one tile at
 // a time. Places on it are the way into the side-scrolling areas. There are
@@ -82,9 +82,12 @@ const CITIES = [
   // A ruin on the passage: optional, with a cache, and it is still there
   // when the others are gone.
   { area: 'ruin7', name: PLACES.burningRuins, x: 34, y: 5, ruin: true, late: true },
-  // The Epsilon encampment at the end of the passage. Going in is a beat of
-  // the story and nothing else (`storyOnly`): it has no area yet.
-  { area: 'camp', name: PLACES.camp, x: 43, y: 5, tents: true, late: true, storyOnly: true },
+  // The Epsilon encampment at the end of the passage. It has no area: going
+  // in is a beat of the story the first time (`storyOnly`), and then the
+  // choice to raid it, which is a map of its own (camp.js; main.js, "the
+  // encampment"). It can be gone into again and again (`again`) until it is
+  // cleared, by leaving it after reaching its command post.
+  { area: 'camp', name: PLACES.camp, x: 43, y: 5, tents: true, late: true, storyOnly: true, again: true },
   // The street where the Epsilon catch the party. Never on the map: it is
   // here, like the road, so that the story can send the party into it.
   { area: 'standoff', name: PLACES.standoff, x: 43, y: 5, late: true, inside: true },
@@ -546,9 +549,10 @@ export class Overworld {
   }
 
   // A bike circling `path` (corner points in pixels), `start` ticks round it.
-  addBike(path, start) {
+  // `id` names it for saving which are broken; by default it is the next in turn.
+  addBike(path, start, id = this.bikes.length) {
     // state: patrol (on its loop) | chase (after the vehicle) | return (heading back)
-    const bike = { id: this.bikes.length, path, seg: 0, x: path[0].x, y: path[0].y, dir: 0, state: 'patrol', chase: 0, cool: 0, route: [] };
+    const bike = { id, path, seg: 0, x: path[0].x, y: path[0].y, dir: 0, state: 'patrol', chase: 0, cool: 0, route: [] };
     for (let t = 0; t < start; t++) this.moveBike(bike);
     this.bikes.push(bike);
   }
@@ -931,7 +935,7 @@ export class Overworld {
 
     if (pressed.attack) {
       const city = this.cityUnderVehicle();
-      if (city && city.hub) return { type: 'enter', city };
+      if (city && (city.hub || (city.again && !city.cleared))) return { type: 'enter', city };
       if (city && city.gate && this.gateOpen) return { type: 'gate', city };
       if (city && !city.cleared) return { type: 'enter', city };
     }
@@ -1119,9 +1123,10 @@ export class Overworld {
       }
     }
 
-    if (this.burning) {
+    const firelit = this.burning || !!this.spec.wash;
+    if (firelit) {
       // After the time skip, everything is lit by fire: the ground is drawn
-      // under a red wash.
+      // under a red wash. So is the Epsilon encampment (camp.js).
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = '#ff8c6c';
       ctx.fillRect(0, 0, viewW, viewH);
@@ -1133,7 +1138,7 @@ export class Overworld {
     for (const c of this.cities) {
       if (!c.revealed) continue;
       const x = c.x * TILE - cam.x, y = c.y * TILE - cam.y;
-      if (!c.cleared || (c.gate && this.gateOpen)) {
+      if ((!c.cleared || (c.gate && this.gateOpen)) && !c.exit) {
         // A slow pulse round anywhere still to be explored.
         // Two pixels thick and bright, to stand out among the city's buildings.
         ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
@@ -1205,7 +1210,7 @@ export class Overworld {
     const hidden = o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1;
     if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
 
-    if (this.burning) {
+    if (firelit) {
       // Red ash, falling like rain and drifting a little. It falls on the
       // map, not the screen, so it slides as the view moves.
       for (let i = 0; i < ASH; i++) {
@@ -1229,8 +1234,9 @@ export class Overworld {
 
     const city = this.cityUnderVehicle();
     if (city) {
-      const prompt = city.hub ? MAP.visit : city.gate && this.gateBroken ? MAP.gateBroken : city.gate && this.gateOpen ? MAP.gate
-        : city.cleared ? (city.ruin ? MAP.pickedClean : MAP.cleared) : city.hub ? MAP.visit : MAP.enter;
+      // `done` is what a place says once it is finished with, where it says something of its own.
+      const prompt = city.hub ? MAP.visit : city.exit ? CAMP.leave : city.gate && this.gateBroken ? MAP.gateBroken : city.gate && this.gateOpen ? MAP.gate
+        : city.cleared ? (city.done || (city.ruin ? MAP.pickedClean : MAP.cleared)) : city.hub ? MAP.visit : MAP.enter;
       const lines = [city.name, prompt];
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, viewH - 30, viewW, 22);

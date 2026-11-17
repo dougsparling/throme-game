@@ -496,6 +496,13 @@ export class World {
     return this.beasts.filter((b) => b.kind === 'hunter').length;
   }
 
+  // How many are left that keep a way shut or someone pinned down: Protomac
+  // hunters and the Epsilon (the jail in their encampment). Animals and
+  // machines do not count.
+  foesLeft() {
+    return this.huntersLeft() + this.epsilonLeft();
+  }
+
   // How many of the Epsilon are still fighting.
   epsilonLeft() {
     return this.beasts.filter((b) => EPSILON[b.kind] && !b.kneeling).length;
@@ -823,7 +830,7 @@ export class World {
     // their head. Where Protomac have them pinned down, the Protomac have to
     // be dealt with first.
     const r = this.rescue;
-    if (r && !r.done && !player.dead && (!r.needsClear || this.huntersLeft() === 0)
+    if (r && !r.done && !player.dead && (!r.needsClear || this.foesLeft() === 0)
       && player.x < r.x + 18 && player.x + player.w > r.x - 2 && player.y < r.y && player.y + player.h > r.y - 56) {
       r.done = true;
       this.rescued = r.who;
@@ -865,7 +872,40 @@ export class World {
     this.motes = this.motes.filter((m) => !m.done);
   }
 
+  // Alan's omnitool (player.js, throwWrench). It spins out the way it was
+  // thrown for its `out` ticks, or until it hits a wall, then turns and
+  // flies straight back to whoever is on screen, through anything in the
+  // way, and is caught. It hurts each enemy it passes through, once on the
+  // way out and once on the way back, and nothing stops it. Invented: the
+  // omnitool is from Alan's notes, throwing it is not.
+  updateWrench(s, player) {
+    s.spin++;
+    s.life--;
+    if (!s.back) {
+      s.x += s.vx;
+      s.y += s.vy;
+      if (--s.out <= 0 || this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE))) {
+        if (s.out > 0) this.spark(s.x, s.y, '#ffffff', 3); // it rang off a wall
+        s.back = true;
+        s.struck.clear();
+      }
+    } else {
+      const tx = player.x + player.w / 2, ty = player.y + player.h / 2 - 4;
+      const dx = tx - s.x, dy = ty - s.y, far = Math.hypot(dx, dy);
+      if (far <= s.speed + 2 || player.dead) { s.life = 0; return; } // caught
+      s.x += (dx / far) * s.speed * 1.1;
+      s.y += (dy / far) * s.speed * 1.1;
+    }
+    for (const t of this.targets()) {
+      if (s.struck.has(t) || !this.hits(t, s.x - 4, s.y - 4, 8, 8)) continue;
+      s.struck.add(t);
+      this.damageHunter(t, s.damage, false, 'wrench');
+      this.spark(s.x, s.y, '#e8f0ff', 4);
+    }
+  }
+
   updateShot(s, player) {
+    if (s.kind === 'wrench') { this.updateWrench(s, player); return; }
     if (s.guided && player.aimPoint) {
       // Michael's arrowhead turns toward the mouse, a little at a time.
       const want = Math.atan2(player.aimPoint.y - s.y, player.aimPoint.x - s.x);
@@ -2241,6 +2281,23 @@ export class World {
             ctx.fillRect(Math.round(x - ux * i - uy * j), Math.round(y - uy * i + ux * j), 1, 1);
           }
         }
+        continue;
+      }
+      if (s.kind === 'wrench') {
+        // The omnitool, turning end over end: a handle with a jaw at one end.
+        const a = s.spin * 0.45, ux = Math.cos(a), uy = Math.sin(a);
+        for (let i = -4; i <= 4; i++) {
+          ctx.fillStyle = i >= 3 ? '#e8f0ff' : '#16121f';
+          ctx.fillRect(Math.round(x + ux * i) - 1, Math.round(y + uy * i) - 1, 2, 2);
+        }
+        for (let i = -3; i <= 3; i++) {
+          ctx.fillStyle = s.color;
+          ctx.fillRect(Math.round(x + ux * i), Math.round(y + uy * i), 1, 1);
+        }
+        // The jaw: two prongs across the end.
+        ctx.fillStyle = s.color;
+        ctx.fillRect(Math.round(x + ux * 5 - uy * 2), Math.round(y + uy * 5 + ux * 2), 1, 1);
+        ctx.fillRect(Math.round(x + ux * 5 + uy * 2), Math.round(y + uy * 5 - ux * 2), 1, 1);
         continue;
       }
       if (s.kind === 'needle') {

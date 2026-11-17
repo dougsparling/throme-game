@@ -1,7 +1,7 @@
 // Tile maps. Two layers: `bg` is decoration, `fg` is what the player collides with.
 // Tile ids match the column order in tools/gen_assets.py (id = column + 1).
 
-import { PLACES, AREA, MAP } from './text.js';
+import { PLACES, AREA, MAP, CAMP } from './text.js';
 
 export const TILE = 16;
 const DEBRIS_VARIANTS = 6; // pieces in assets/debris.png (tools/gen_assets.py, DEBRIS)
@@ -111,6 +111,12 @@ export const T = {
   PAD: 93,
   BEACON_MAST: 94,
   BEACON_LAMP: 95,
+  // The Epsilon encampment
+  E_TENT: 96,
+  E_TENT_LIT: 97,
+  E_TENT_PEAK: 98,
+  BARS: 99,
+  BARS_TOP: 100,
 };
 
 const SOLID = new Set([
@@ -377,6 +383,22 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     // barricade goes): -1 left, 1 right.
     hunter(tx, cover, facing = -1) {
       lv.hunterSpots.push({ x: tx * TILE, y: top(tx) * TILE - 10, facing, cover });
+    },
+
+    // An Epsilon tent: red cloth `h` tiles high under a sloping top, `w`
+    // tiles wide, with crystal light showing through a seam here and there.
+    // Decoration: nothing stands on cloth.
+    redTent(x, w, h) {
+      for (let i = 0; i < w; i++) {
+        for (let up = 1; up <= h; up++) lv.set(lv.bg, x + i, FLOOR - up, rand() < 0.15 ? T.E_TENT_LIT : T.E_TENT);
+        lv.set(lv.bg, x + i, FLOOR - h - 1, T.E_TENT_PEAK);
+      }
+    },
+
+    // One of the Epsilon standing on the floor at tile `tx`: 'carrier' or 'scout'.
+    // They are one pack: when one goes for the party, they all do.
+    epsilon(kind, tx) {
+      lv.beastSpots.push({ kind, x: tx * TILE + 3, y: FLOOR * TILE, pack: 'epsilon' });
     },
   };
 }
@@ -1218,6 +1240,126 @@ function buildBurningRuin() {
   return lv;
 }
 
+// An Epsilon foot patrol has caught the party inside the encampment
+// (camp.js). The same shape as an ambush on Throme: a short lane, two
+// screens long, with the party in the middle and a way out at each end.
+// Here it is a lane between red tents, inside the camouflage field, with
+// the fire beyond it (backdrop.js, 'camp'), and what comes at the party is
+// the Epsilon: three or four, more the more the camp is alerted (`alert`,
+// 0 to camp.js's ALERT_MOST), at least one of them with a staff. Stacked
+// crates are the cover. Invented, to Doug's brief (2026-11-17): the same
+// armaments as the Epsilon who ran the party down.
+const CAMP_SPOTS = [4, 7, 10, 22, 25, 28]; // where an Epsilon can stand
+const CAMP_PATROL_MOST = 6;
+export function buildCampAmbush(rand = Math.random, alert = 0) {
+  const W = 32;
+  const k = streetKit(PLACES.campAmbush, W, 7301, [T.DIRT, T.DIRT_DEEP]);
+  const lv = k.lv;
+  lv.kind = 'ambush';
+  lv.backdrop = 'camp';
+  lv.music = 'burningArea';
+  k.redTent(1, 5, 4);
+  k.redTent(8, 4, 5);
+  k.redTent(19, 5, 4);
+  k.redTent(26, 5, 5);
+  k.solid(T.CRATE, 12, 1, 2, 1);
+  k.solid(T.CRATE, 12, 2);
+  k.solid(T.CRATE, 18, 1, 2, 1);
+  k.solid(T.CRATE, 19, 2);
+  k.solid(T.CRATE, 6, 1);
+  k.solid(T.CRATE, 25, 1);
+  k.debris([9, 14, 17, 23]);
+
+  const spots = [...CAMP_SPOTS];
+  for (let i = spots.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [spots[i], spots[j]] = [spots[j], spots[i]];
+  }
+  const count = Math.min(CAMP_PATROL_MOST, 3 + Math.floor(rand() * 2) + alert);
+  for (const [i, tx] of spots.slice(0, count).entries()) k.epsilon(i === 0 || rand() < 0.4 ? 'carrier' : 'scout', tx);
+
+  lv.spawn = ambushSpawn(lv);
+  lv.exitLeftX = 2 * TILE;
+  return lv;
+}
+
+// Leaving the encampment once it is alerted: the way out is barricaded, and
+// the Epsilon hold it. The party comes in at the left with the camp at its
+// back (the end is shut: there is no going back in this way) and has to
+// fight through three barricades of stacked crates, each with Epsilon
+// behind it, to the gap in the field at the far end. That end only lets
+// the party out once every one of them is down. Three or four of them, and
+// one more for each time the camp has been alerted, at most seven; each
+// barricade's lot comes on together. Doug's brief (2026-11-17); the layout
+// and the numbers are invented.
+const BREAKOUT_SPOTS = [[15, 0], [17, 0], [25, 1], [27, 1], [34, 2], [36, 2], [30, 1]]; // [tile, which barricade's lot]
+const BREAKOUT_MOST = 7;
+export function buildCampBreakout(rand = Math.random, alert = 1) {
+  const W = 42, EDGE = 2;
+  const k = streetKit(PLACES.campWayOut, W, 7419, [T.DIRT, T.DIRT_DEEP]);
+  const lv = k.lv;
+  lv.kind = 'breakout';
+  lv.banner = CAMP.breakoutBanner;
+  lv.backdrop = 'camp';
+  lv.music = 'burningArea';
+  lv.mustKillAll = true;
+  lv.wallLeft = EDGE;
+  k.redTent(0, 6, 7);  // the camp behind, shut
+  k.redTent(8, 4, 4);
+  k.redTent(19, 4, 5);
+  k.redTent(29, 3, 4);
+  // The barricades: crates two high, the last three high with a step up to it.
+  k.solid(T.CRATE, 12, 2, 1, 2);
+  k.solid(T.CRATE, 13, 1);
+  k.solid(T.CRATE, 22, 2, 1, 2);
+  k.solid(T.CRATE, 21, 1);
+  k.solid(T.CRATE, 32, 3, 1, 3);
+  k.solid(T.CRATE, 31, 2, 1, 2);
+  k.solid(T.CRATE, 30, 1);
+  k.debris([7, 10, 18, 24, 29]);
+  const count = Math.min(BREAKOUT_MOST, 3 + Math.floor(rand() * 2) + alert);
+  for (const [i, [tx, lot]] of BREAKOUT_SPOTS.slice(0, count).entries()) {
+    lv.beastSpots.push({ kind: i % 3 === 1 ? 'scout' : 'carrier', x: tx * TILE + 3, y: k.FLOOR * TILE, pack: `breakout${lot}` });
+  }
+  lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = null;
+  return lv;
+}
+
+// The jail in the encampment: a long tent, two Epsilon guards with staves,
+// and at the far end a cage with Alan Zackary in it. There is no way out
+// until both guards are down (`mustKillAll` stops both ends), and then he
+// is let out. Otherwise it works as a ruin with someone in it. Invented,
+// to Doug's brief (2026-11-17).
+function buildCampJail() {
+  const W = 32;
+  const k = streetKit(PLACES.jail, W, 7377, [T.DIRT, T.DIRT_DEEP]);
+  const lv = k.lv;
+  lv.kind = 'ruin';
+  lv.banner = CAMP.jailBanner;
+  lv.backdrop = 'camp';
+  lv.music = 'burningArea';
+  lv.mustKillAll = true;
+  k.redTent(0, W, 7);
+  // The cage: bars from the floor, three tiles high, in front of the cloth.
+  // They are on the foreground layer to be drawn over it, but nothing stops
+  // on them.
+  for (let x = 23; x <= 27; x++) {
+    lv.set(lv.fg, x, k.FLOOR - 3, T.BARS_TOP);
+    for (let up = 1; up <= 2; up++) lv.set(lv.fg, x, k.FLOOR - up, T.BARS);
+  }
+  k.solid(T.CRATE, 9, 1);
+  k.solid(T.CRATE, 20, 1);
+  k.debris([7, 11, 17, 21]);
+  k.epsilon('carrier', 13);
+  k.epsilon('carrier', 17);
+  lv.rescue = { who: 'alan', x: 25 * TILE, y: k.FLOOR * TILE, needsClear: true };
+  lv.emptied = CAMP.jailEmptied;
+  lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;
+  return lv;
+}
+
 // A drone patrol has caught the hauler out on Molunis. The same shape as an
 // ambush on Throme: a short stretch, two screens long, with the party in
 // the middle and a way out at each end. Here it is open red sand under the
@@ -1535,6 +1677,7 @@ export const AREAS = {
   ruin5: buildMallocRuin,
   ruin6: buildJudasRuin,
   ruin7: buildBurningRuin,   // on the passage to the Epsilon encampment, after the time skip
+  jail: buildCampJail,       // inside the Epsilon encampment (camp.js): Alan, behind two guards
   standoff: buildStandoff,   // the Epsilon's ambush on the burning map; no place on the map of its own
   road: buildRoadNorth,
   cisguard: () => buildCisguard(),

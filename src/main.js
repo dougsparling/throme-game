@@ -1,4 +1,4 @@
-import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid } from './level.js';
+import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
@@ -7,6 +7,7 @@ import { SwapMenu } from './menu.js';
 import { World, drawCrystal } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
+import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
 import { sfx } from './sfx.js';
 import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
@@ -17,7 +18,7 @@ import { POWERS, POWER_IDS, POWER_CHANCE, STORY_CRYSTAL } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -124,7 +125,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, campTiles, walker, footPatrol, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -156,6 +157,9 @@ async function start() {
     loadImage('assets/skiff.png'),
     loadImage('assets/carrier.png'),
     loadImage('assets/scout.png'),
+    loadImage('assets/tiles_camp.png'),
+    loadImage('assets/walker.png'),
+    loadImage('assets/foot_patrol.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -178,6 +182,10 @@ async function start() {
   const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff });
   const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
   molunis.gateOpen = true; // from that side the gate always leads home
+  // The Epsilon encampment is a map of its own as well, crossed on foot
+  // (camp.js; see "the encampment"). It is not a world: the party goes
+  // into it from Throme's map and comes out onto Throme's map.
+  const campMap = new Overworld(CAMP_MAP, { tiles: campTiles, vehicle: walker, bike: footPatrol });
   let map = overworld;
   const GATE_BEAT = BEATS.findIndex((b) => b.opensGate);
   const story = new Story();
@@ -251,6 +259,13 @@ async function start() {
   const nextLine = (lines) => lines[thomasLine++ % lines.length];
   // Someone a beat assigns to the party waits at the hub instead of joining it.
   const assign = (c) => { recruited.add(c); };
+
+  // Who in the party has fallen since it last set out from a hub, last to
+  // fall last. Someone rescued on the way takes the place of the last of
+  // them, and the body goes back to the hub (see `world.rescued` in
+  // update): they would have had room anyway, but this way it is said.
+  // Doug's brief (2026-11-17), to make long stretches less punishing.
+  let fellOnTheWay = [];
 
   // Someone joins: into the party if there is room, otherwise to wait at the
   // Village. Returns true if they went into the party.
@@ -358,6 +373,8 @@ async function start() {
   // puts the party on the map. Losing everyone erases the save.
   const bikesGone = []; // ids of bikes removed for good
   const dronesGone = []; // and of Molunis's drone patrols
+  const campGone = [];   // and of the encampment's foot patrols
+  let campAlert = 0;     // how many times the encampment has been alerted (see "the encampment")
 
   // Crystal the party holds, in common. `raw` is unidentified: it has to go
   // to Ryman before it is any use. See docs/progression.md.
@@ -369,7 +386,14 @@ async function start() {
   // character id. Someone who falls keeps theirs until it is taken back at a
   // hub. The player object reads `equipped` for the effects.
   const noPowers = () => Object.fromEntries(POWER_IDS.map((k) => [k, 0]));
-  const crystal = { raw: 0, biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {} };
+  //
+  // `sorted` is how many of the unidentified pieces (they are counted in
+  // `raw` too) are known to be of one sort, by where they were found: `worn`
+  // from the Epsilon's armoury turn out to be kinds that are worn, and
+  // `medical` from their infirmary biomedical or reanimation (see "the
+  // encampment").
+  const noSorted = () => ({ worn: 0, medical: 0 });
+  const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {} };
   player.equipped = crystal.equipped;
   for (const c of CHARACTERS) c.baseMaxHealth = c.maxHealth;
 
@@ -401,7 +425,15 @@ async function start() {
       dronesGone,
       orion: { x: tile.x, y: tile.y, dir: overworld.vehicle.dir },
       hauler: { x: haulerTile.x, y: haulerTile.y, dir: molunis.vehicle.dir },
-      world: map === molunis ? 'molunis' : 'throme',
+      world: map === molunis ? 'molunis' : map === campMap ? 'camp' : 'throme',
+      // The encampment: how alerted it is, which patrols are broken, which
+      // places in it are done with, and where in it the party is.
+      camp: {
+        alert: campAlert,
+        gone: campGone,
+        cleared: campMap.cities.filter((c) => c.cleared).map((c) => c.area),
+        at: { ...campMap.vehicleTile(), dir: campMap.vehicle.dir },
+      },
       fallen: [...fallen].map((c) => c.id),
       recruited: [...recruited].map((c) => c.id),
       party: party.map((c) => c.id),
@@ -446,7 +478,17 @@ async function start() {
     overworld.vehicle.dir = data.orion.dir;
     molunis.parkAt(data.hauler);
     molunis.vehicle.dir = data.hauler.dir;
-    map = data.world === 'molunis' ? molunis : overworld;
+    // A save from before there was an encampment to go into has none of this.
+    const camp = data.camp || { alert: 0, gone: [], cleared: [], at: { ...CAMP_MAP.start, dir: 0 } };
+    campAlert = camp.alert;
+    campGone.push(...camp.gone);
+    for (const area of camp.cleared) campMap.markCleared(campMap.cityFor(area));
+    // A game saved when going into the encampment cleared it, before it had a map to raid.
+    if (!camp.cleared.includes('command') && overworld.cityFor('camp').cleared) overworld.reopen('camp');
+    campMap.parkAt(camp.at);
+    campMap.vehicle.dir = camp.at.dir;
+    putOutPatrols();
+    map = data.world === 'molunis' ? molunis : data.world === 'camp' ? campMap : overworld;
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);
     recruited.clear();
     for (const id of data.recruited) recruited.add(byId(id));
@@ -458,6 +500,7 @@ async function start() {
     Object.assign(crystal, data.crystal);
     // A save from before there was crystal to wear has none of this.
     crystal.powers = { ...noPowers(), ...data.crystal.powers };
+    crystal.sorted = { ...noSorted(), ...data.crystal.sorted };
     crystal.equipped = { ...data.crystal.equipped };
     player.equipped = crystal.equipped;
     applyCrystal();
@@ -498,7 +541,7 @@ async function start() {
   // map, move the Village if the beat says so, and hand over to the player
   // in `back` (the map, or the Village if that is where the beat began).
   // A place is on one map or the other.
-  const mapOf = (area) => (overworld.cityFor(area) ? overworld : molunis.cityFor(area) ? molunis : null);
+  const mapOf = (area) => [overworld, molunis, campMap].find((m) => m.cityFor(area)) || null;
   const reveal = (area) => mapOf(area).reveal(area);
 
   // What Ryman kept hidden at the Village for an emergency, which Thomas finds.
@@ -525,6 +568,7 @@ async function start() {
       else if (beat.startsIn) { save(); enterCity(map.cityFor(beat.startsIn)); }
       // After the Forge there is no roaming Molunis: straight through the gate. Doug's call (2026-11-17).
       else if (beat.at === 'home' && map === molunis) takeGate();
+      else if (beat.campPrompt) { save(); openCampChoice(); }
       else setMode('overworld');
     };
     // Thomas saying he will stay, under his own portrait, if he is alive to.
@@ -602,7 +646,8 @@ async function start() {
   // there is no Ryman: only the roster, and the gate home. A lost party
   // starts again from the hub of the world it was lost on.
   let hub = null; // the hub the party is at, or was last at
-  const hubOf = (m) => m.cities.find((c) => c.hub);
+  // The encampment has none: Throme's Village is the hub there.
+  const hubOf = (m) => (m === campMap ? overworld : m).cities.find((c) => c.hub);
   const atConcourse = () => hub && hub.area === 'concourse';
   // The Village after the time skip: abandoned. No Ryman; Thomas sees
   // to crystal there as he does at the concourse, if he is alive. Invented.
@@ -680,6 +725,7 @@ async function start() {
   // Visit a hub: the one given, or the hub of the map the party is on.
   function enterVillage(city = hubOf(map)) {
     hub = city;
+    fellOnTheWay = []; // the party sets out afresh from here
     villageChoice = 0;
     villageNote = '';
     rosterOpen = false;
@@ -736,13 +782,20 @@ async function start() {
     if (beacon && crystal.raw > 0) crystal.raw--;
     let biomedical = 0, reanimation = 0;
     const powers = noPowers(); // the kinds that are worn
+    // What came from the Epsilon's armoury is all of the kinds that are
+    // worn, and what came from their infirmary all of the healing kinds, in
+    // the usual proportion. Anything else is anything.
+    const armoury = Math.min(crystal.sorted.worn, crystal.raw);
+    const infirmary = Math.min(crystal.sorted.medical, crystal.raw - armoury);
     for (let i = 0; i < crystal.raw; i++) {
       const roll = Math.random();
-      if (roll < REANIMATION_CHANCE) reanimation++;
-      else if (roll < REANIMATION_CHANCE + POWER_CHANCE) powers[POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)]]++;
+      if (i < armoury) powers[POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)]]++;
+      else if (roll < REANIMATION_CHANCE) reanimation++;
+      else if (i >= armoury + infirmary && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)]]++;
       else biomedical++;
     }
     crystal.raw = 0;
+    crystal.sorted = noSorted();
     crystal.biomedical += biomedical;
     crystal.reanimation += reanimation;
     const worn = POWER_IDS.filter((k) => powers[k] > 0);
@@ -908,6 +961,11 @@ async function start() {
   }
 
   function enterCity(target) {
+    if (target.area === 'camp' && map === overworld) { enterCamp(target); return; }
+    if (target.exit) { if (campAlert > 0) breakOut(target); else leaveCamp(); return; }
+    if (target.loot) { takeLoot(target); return; }
+    // The command post rouses the camp, if nothing has yet.
+    if (target.area === 'command' && map === campMap && !target.cleared && campAlert === 0) alertCamp();
     if (target.storyOnly) {
       // A place with no area: going in is a beat of the story, if it is the
       // one the story is waiting for, and otherwise nothing.
@@ -930,7 +988,8 @@ async function start() {
   function enterAmbush(bike = null, street = undefined) {
     ambush = true;
     ambushBike = bike;
-    startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
+    if (map === campMap) startLevel(buildCampAmbush(Math.random, campAlert)); // a foot patrol, in the encampment
+    else startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
     ambushSize = ambushLeft();
   }
   const ambushLeft = () => world.beasts.length;
@@ -941,11 +1000,117 @@ async function start() {
     const killed = ambushSize - ambushLeft();
     if (ambushBike && killed > ambushSize / 2) {
       map.removeBike(ambushBike);
-      (map === molunis ? dronesGone : bikesGone).push(ambushBike.id);
+      (map === molunis ? dronesGone : map === campMap ? campGone : bikesGone).push(ambushBike.id);
       notice = { text: MAP.patrolBroken, ticks: NOTICE_TICKS };
-    }
+    } else if (ambushBike && map === campMap) alertCamp(); // it got away, and raises the alarm
     ambushBike = null;
+    if (map === campMap) campMap.vehicle.invulnerable = CAMP_GRACE;
     setMode('overworld');
+  }
+
+  // ---- the encampment ----
+  // Going into the Epsilon's encampment on Throme's map is first a beat of
+  // the story (what the beacon shows: a camp behind a camouflage field).
+  // After its pages, and every time it is gone into after that, the party
+  // chooses: stage a raid, which is crossing the encampment's own map on
+  // foot (camp.js), or wait, which is staying on Throme's map to come back
+  // later. Inside, the way out leads back to Throme's map at the encampment.
+  // The objective is the command post in the middle. Off the narrow ways
+  // are the armoury and the infirmary, each gone into once for a page and
+  // some unidentified crystal, and the jail (level.js, buildCampJail).
+  //
+  // A foot patrol that catches the party starts a fight in a lane between
+  // the tents. Breaking it (killing more than half) takes it off the map
+  // for good, as with the bikes. Getting away without breaking it alerts the
+  // camp: another patrol comes out, up to all of them, and every patrol
+  // jogs faster. The alert, the broken patrols and the places done with
+  // are saved. Doug's brief (2026-11-17); the numbers are invented.
+  const CAMP_GRACE = 90; // ticks the patrols leave the party alone after it comes out of somewhere
+  const LOOT = { worn: 3, medical: 7 }; // the armoury's pieces, and the infirmary's
+  const CAMP_BEAT = BEATS.findIndex((b) => b.campPrompt);
+
+  // The patrols out at the camp's alert level, less those broken, all at the
+  // speed the alert gives them. Each comes out where its loop starts.
+  function putOutPatrols() {
+    campMap.bikes = [];
+    for (const p of campPatrols(campAlert, campGone)) campMap.addBike(p.path, p.start, p.id);
+    campMap.patrolSpeed = CAMP_MAP.patrolSpeed + campAlert * ALERT_SPEED;
+  }
+
+  // A patrol got away: one more comes out (where there is one left to), and
+  // they all go faster. The camp is only said to be alerted the first time.
+  function alertCamp() {
+    if (campAlert === 0) notice = { text: CAMP.alerted, ticks: NOTICE_TICKS };
+    campAlert = Math.min(ALERT_MOST, campAlert + 1);
+    const out = new Set(campMap.bikes.map((b) => b.id));
+    for (const p of campPatrols(campAlert, campGone)) if (!out.has(p.id)) campMap.addBike(p.path, p.start, p.id);
+    campMap.patrolSpeed = CAMP_MAP.patrolSpeed + campAlert * ALERT_SPEED;
+  }
+
+  // The encampment on Throme's map: the beat the first time, then the choice.
+  function enterCamp(target) {
+    const next = story.reached(target.area);
+    overworld.parkAt(target);
+    if (next) beginBeat(next);
+    else if (beatRead(CAMP_BEAT)) openCampChoice();
+    else setMode('overworld');
+  }
+
+  // Raid now, or wait. Going back (the secondary button) is waiting.
+  let choice = null; // { title, text, items: [{ label, run }], at } while the choice is up
+  function openCampChoice() {
+    choice = {
+      title: CAMP.title, text: CAMP.question, at: 0,
+      items: [{ label: CAMP.raid, run: () => fadeThrough(enterCampMap) }, { label: CAMP.wait, run: () => setMode('overworld') }],
+    };
+    setMode('choice');
+  }
+
+  // Into the encampment by the gap in its field, with its patrols where their loops start.
+  function enterCampMap() {
+    map = campMap;
+    campMap.parkAt(CAMP_MAP.start);
+    campMap.vehicle.dir = 0;
+    campMap.vehicle.invulnerable = CAMP_GRACE;
+    putOutPatrols();
+    setMode('overworld');
+  }
+
+  // Out by the gap, onto Throme's map at the encampment. Once the command
+  // post has been reached the encampment is done with: it is cleared on the
+  // map, and cannot be gone into again.
+  function leaveCamp() {
+    fadeThrough(leaveCampNow);
+  }
+  function leaveCampNow() {
+    map = overworld;
+    const camp = overworld.cityFor('camp');
+    if (campMap.cityFor('command').cleared) overworld.markCleared(camp);
+    overworld.parkAt(camp);
+    setMode('overworld');
+  }
+
+  // Once the camp is alerted, the way out is held (level.js,
+  // buildCampBreakout): a fight that cannot be left except by its far end,
+  // once every Epsilon in it is down, and that end is out of the camp.
+  function breakOut(target) {
+    city = target;
+    ambush = false;
+    startLevel(buildCampBreakout(Math.random, campAlert));
+  }
+
+  // The armoury or the infirmary: a page, and its crystal, once.
+  function takeLoot(target) {
+    const pieces = LOOT[target.loot];
+    crystal.raw += pieces;
+    crystal.sorted[target.loot] += pieces;
+    campMap.markCleared(target);
+    campMap.parkAt(target);
+    save();
+    showPages({ title: PLACES[target.area] }, CAMP[target.area], () => { // the map only calls it a marked tent
+      campMap.vehicle.invulnerable = CAMP_GRACE;
+      setMode('overworld');
+    });
   }
 
   // The hauler ran into a raiding party's buggy on the Molunis map (see
@@ -1036,6 +1201,7 @@ async function start() {
       notice = { text: MAP.ruinPickedClean, ticks: NOTICE_TICKS };
     }
     map.parkAt(city);
+    if (map === campMap) campMap.vehicle.invulnerable = CAMP_GRACE; // out of the jail, not straight into a patrol
     setMode('overworld');
   }
 
@@ -1147,14 +1313,16 @@ async function start() {
     const dead = player.character;
     fallen.add(dead);
     party = party.filter((c) => c !== dead);
+    fellOnTheWay.push(dead);
     if (party.length) {
       save();
       menu.show(dead, true);
     } else if (replacements().length) {
       // The whole party is lost, but there are others on the roster. A new
-      // party goes out from this world's hub.
+      // party goes out from this world's hub (Throme's, from the encampment).
       party = replacements().slice(0, PARTY_SIZE);
       player.revive(party[0], world);
+      if (map === campMap) map = overworld;
       map.parkAt(hubOf(map));
       notice = null;
       enterVillage();
@@ -1327,6 +1495,18 @@ async function start() {
         else if (pageIndex < pages.length - 1) { pageIndex++; pageTicks = 0; }
         else pagesDone();
       }
+      input.jumpPressed = false;
+      return;
+    }
+
+    if (mode === 'choice') {
+      // A question with a few answers (the encampment: raid or wait). Going
+      // back is the last of them.
+      const n = choice.items.length;
+      if (pressed.up) choice.at = (choice.at + n - 1) % n;
+      if (pressed.down) choice.at = (choice.at + 1) % n;
+      if (back) choice.items[n - 1].run();
+      else if (ok) choice.items[choice.at].run();
       input.jumpPressed = false;
       return;
     }
@@ -1524,9 +1704,15 @@ async function start() {
       // Someone found in a ruin joins. Their pages, then back to the level.
       const c = byId(world.rescued);
       world.rescued = null;
+      // If someone in the party fell on the way here, the one found takes
+      // their place, and the body goes back to the hub.
+      const hubName = map === molunis ? PLACES.concourse : undefined;
+      const lost = fellOnTheWay.filter((f) => fallen.has(f) && !party.includes(f)).pop();
       const joined = recruit(c);
+      if (joined && lost) fellOnTheWay = fellOnTheWay.filter((f) => f !== lost);
       const rescue = RESCUES[c.id];
-      const last = joined ? VILLAGE.joinsAfterRescue(c.name) : VILLAGE.waitsAfterRescue(c.name, map === molunis ? PLACES.concourse : undefined);
+      const last = joined && lost ? VILLAGE.replacesAfterRescue(c.name, lost.name, hubName)
+        : joined ? VILLAGE.joinsAfterRescue(c.name) : VILLAGE.waitsAfterRescue(c.name, hubName);
       input.jumpPressed = false;
       showPages({ title: rescue.title }, [...rescue.pages, last], () => setMode('level'));
       return;
@@ -1539,7 +1725,7 @@ async function start() {
 
     const centre = player.x + player.w / 2;
     // An area that has to be fought clear has no way out until it is.
-    const open = !level.mustKillAll || world.huntersLeft() === 0;
+    const open = !level.mustKillAll || world.foesLeft() === 0;
     // The near end, where a level has one, and the far end.
     const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX;
     const out = nearEnd || (open && centre >= level.exitX && farExitOpen());
@@ -1553,6 +1739,7 @@ async function start() {
     else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
     else if (raidWon) setMode('clear');
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
+    else if (out && level.kind === 'breakout') fadeThrough(leaveCampNow); // through the held way out, and out of the camp
     else if (out && ambush) fadeThrough(leaveAmbush);
     else if (out && level.kind === 'ruin') fadeThrough(leaveRuin);
     else if (nearEnd) fadeThrough(leaveArea); // an area's near end: out, with nothing cleared
@@ -1724,7 +1911,7 @@ async function start() {
     drawLevelBackdrop(ctx, level, backdrop, camX, tick);
     drawLayer(tiles, level, level.bg, camX, tick);
     drawLayer(tiles, level, level.fg, camX);
-    const exitOpen = !level.mustKillAll || world.huntersLeft() === 0;
+    const exitOpen = !level.mustKillAll || world.foesLeft() === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
       if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
       if (level.terminal) drawText(ctx, AREA.terminal, level.terminal.x + 8 - textWidth(AREA.terminal) / 2 - camX, level.terminal.y - 3 * TILE, '#d8ffe0');
@@ -1780,7 +1967,9 @@ async function start() {
       const text = AREA.protomacLeft(hunters);
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#ff8a6a');
     }
-    if (level.lastKneels && mode === 'level' && world.epsilonLeft() > 0) {
+    // And how many of the Epsilon: in the fight that cannot be left, and where they keep the way shut (the jail).
+    const guarded = level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done);
+    if ((level.lastKneels || guarded) && mode === 'level' && world.epsilonLeft() > 0) {
       const text = AREA.epsilonLeft(world.epsilonLeft());
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 26, '#ff8a6a');
     }
@@ -1822,7 +2011,7 @@ async function start() {
       ctx.restore();
       ctx.fillStyle = Math.floor(tick / 6) % 2 ? '#c8f0ff' : '#6a8aa0'; // where he meets the stone
       for (let i = 0; i < 4; i++) ctx.fillRect(tx * TILE - camX, y + 6 + ((i * 7 + tick) % 24), 1, 2);
-    } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.huntersLeft() === 0)) {
+    } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.foesLeft() === 0)) {
       drawText(ctx, AREA.help, x + 1, y - 9, '#d8ffe0');
     }
   }
@@ -2170,6 +2359,32 @@ async function start() {
     if (fade) drawFade();
   }
 
+  // A question over the map, as the pause menu is: its title, the question, and the answers.
+  function renderChoice() {
+    map.draw(ctx);
+    const lines = wrapText(choice.text, 30);
+    const w = 160, h = 34 + lines.length * 8 + choice.items.length * 11;
+    const x = Math.floor((VIEW_W - w) / 2), y = Math.floor((VIEW_H - h) / 2);
+    ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = '#4a2a3c';
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = '#100709';
+    ctx.fillRect(x, y, w, h);
+    drawCentred(ctx, choice.title, VIEW_W / 2, y + 6, '#ff8a6a');
+    drawCentred(ctx, lines, VIEW_W / 2, y + 17, '#d8c8c0');
+    const top = y + 22 + lines.length * 8;
+    for (const [i, item] of choice.items.entries()) {
+      const chosen = i === choice.at;
+      drawText(ctx, item.label, x + 30, top + i * 11, chosen ? '#ffe0d0' : '#8a6a64');
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
+        ctx.fillStyle = '#ffe0d0';
+        ctx.fillRect(x + 22, top + 2 + i * 11, 3, 1);
+      }
+    }
+    drawCentred(ctx, CAMP.hint, VIEW_W / 2, y + h + 6, '#8a6a64');
+  }
+
   function renderScene() {
     if (helpOpen) { renderHelp(); return; }
     if (mode === 'gameover') { renderGameOver(); return; }
@@ -2178,13 +2393,15 @@ async function start() {
     if (mode === 'story') { renderStory(); return; }
     if (mode === 'forge') { renderForge(); return; }
     if (mode === 'village') { renderVillage(); return; }
+    if (mode === 'choice') { renderChoice(); return; }
     if (mode === 'overworld') {
       // The objective's place, if it is on this map. Taking the gate means
       // going to Saigon, and the hall inside the concourse is reached from
       // the concourse (or, from Throme, by way of the gate in Saigon).
       const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null)
         : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse')
-        : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' : story.beat.at; // back to the Village (the first time, the party only thinks so)
+        : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' // back to the Village (the first time, the party only thinks so)
+        : story.beat.at === 'command' && map === overworld ? 'camp' : story.beat.at; // the command post is inside the encampment
       // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
       const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
       map.draw(ctx, goal || null);
@@ -2260,9 +2477,13 @@ async function start() {
   function devJumpTo(index) {
     overworld.reset();
     molunis.reset();
+    campMap.reset();
     molunis.gateOpen = true;
     bikesGone.length = 0;
     dronesGone.length = 0;
+    campGone.length = 0;
+    campAlert = 0;
+    choice = null;
     map = overworld;
     for (const beat of BEATS.slice(0, index)) {
       for (const area of beat.reveals) reveal(area);
@@ -2277,7 +2498,7 @@ async function start() {
       }
       const goal = beat.at && map.cityFor(beat.at);
       if (!goal) continue;
-      if (!goal.hub) {
+      if (!goal.hub && !goal.again) {
         map.markCleared(goal);
         // And the stages that lead into it (the road north, into Cisguard).
         for (const c of map.cities) if (c.leadsTo === goal.area) map.markCleared(c);
@@ -2379,6 +2600,12 @@ async function start() {
     get world() { return world; },
     get mode() { return mode; },
     enterCity, enterAmbush, enterVillage,
+    // The encampment: its map, how alerted it is, and the choice to raid it
+    // or wait while that is up (its labels, and taking one by index).
+    campMap, get campAlert() { return campAlert; }, enterCampMap,
+    get notice() { return notice ? notice.text : null; }, // the line shown on the map, if any
+    get choice() { return mode === 'choice' ? choice.items.map((i) => i.label) : null; },
+    choose: (i) => { if (mode === 'choice') choice.items[i].run(); },
     // The hub's menu as it stands ({ label, off }), picking someone on its
     // roster, and the line saying what that did.
     get hubMenu() { return villageMenu().map(({ label, off }) => ({ label, off: off || '' })); },

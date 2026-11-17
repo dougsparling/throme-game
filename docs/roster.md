@@ -12,9 +12,10 @@ Doug's design: a party of up to four is chosen from a roster at the Village, and
 | Malloc | Optional. Found half phased into a wall in a ruin (revealed with Saigon); the party pulls him free. |
 | Judas | Optional. Pinned down in a warehouse by Protomac in another ruin (revealed with Cisguard); once they are dead he joins. This was Thomas's rescue until Doug swapped them (2026-11-14). |
 | Burke | Optional. Found in a laboratory on the Molunis map, behind a barricade at the far end of a room full of shamblers, with Squishy beside him. If the party is full he waits at the concourse. |
+| Alan | Optional, after the time skip. In the jail in the Epsilon encampment, behind two guards with staves; once they are down he is let out. From the campaign notes, someone who would have been at the Village and is not otherwise in the game (Doug's brief, 2026-11-17, to find one): a crystal engineer who saw to the tribe's grav vehicles (chapter 1 notes, session log). |
 | Thomas | Ryman sends him through the gate in his last briefing, to look after the party (Doug, 2026-11-14; the wording is invented). He is on the roster from then, but keeps to the concourse: he identifies crystal, heals and raises the fallen there, as Ryman does at the Village, and refuses to go out (a different joke each time). When the ships land in the raid he goes with the second party, and from then on he goes where he is taken. Judas took his old place in the warehouse (Doug, 2026-11-14). Doug's earlier note for Judas (2026-11-11), that he is one of the Returner group on Molunis and turns on them at a critical moment, is set aside by the swap. It had replaced the earlier idea of an optional encounter on the Molunis map. After the time skip, at the abandoned Village, he leaves the party again to run the hub and see what can be salvaged, and will not go out, even in the new party after a whole party is lost; a party lost with only him left alive is game over. If he fell on Molunis the story raises him with one health just before his scene at the Forge (Doug, 2026-11-16; the wording is invented). |
 
-The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the Village. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
+The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the Village. Someone rescued after a member of the party has fallen since it set out from a hub takes that member's place, and the rescue's last page says so and that the body is carried back to the hub (Doug's brief, 2026-11-17). The fallen leave the party when they fall, so there was always room; the page makes it plain. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
 
 ## What is built
 
@@ -28,6 +29,7 @@ One attack each, on a single attack button. There is no fatigue yet.
 | Atlas | Greatsword | A slow overhead swing with a wide arc. He cannot walk, turn, or jump until it finishes. Knocks debris flying. |
 | Michael | Steered arrowhead | Click to loose a slow, fiery arrowhead toward the mouse. It keeps turning toward the mouse for as long as it flies (five seconds), so it can be steered round cover and onto targets. It flies only while attack is held: letting go burns it out. One in the air at a time. Doug's design. |
 | Judas | Rifle, clinging | Hold to aim, the way a Protomac hunter does: the muzzle glows, then a sight line runs to the mouse (or the first wall), then one fast shot that kills a hunter outright. Letting go early wastes the aim. Jumping at a wall sticks him to it; jumping again kicks him off it up and away, and steering back sticks him higher, about a tile a kick. Down or away lets go. Clinging is on his sheet; the controls are Doug's design. |
+| Alan | Thrown omnitool | Click to throw his wrench at the mouse. It spins out about five tiles (or until it hits a wall), turns, and flies straight back to his hand through anything in its way, hurting each enemy it passes through once on the way out and once on the way back (6 a hit, less armour). One in the air at a time. 9 health. The omnitool is from his notes; throwing it is invented. |
 | Burke | Squishy | Burke has no attack and only 3 health. Squishy, his flesh golem, comes with him: he cannot be hurt, shambles toward the mouse (or after Burke, with no mouse), hops anything a tile high, and clubs whatever is within reach for medium damage, knocking barricades over. Shots fired at the party (Protomac bullets, drone bolts) stop in him and do nothing to him: sending him in first is Burke's whole way of fighting (Doug, from the table). Animals do not stop for him, they go for Burke, but each takes 1 damage for pushing past him, and again every third of a second it stays in him. If he falls off the map he reassembles beside Burke out of red motes. He leaves when Burke is swapped out and is summoned back when Burke returns. Doug's design. |
 
 ### Health and damage
@@ -182,6 +184,15 @@ A doctor from the campaign's second party, and Squishy's maker.
 - **Fragile (built):** 3 health.
 - **Not built, from his sheet:** a dart rifle with tranquilliser and poison darts (self-made ammo; set aside for now by Doug), Detect, Healer talent. Upgrading Squishy with harvested parts is a candidate.
 - **Look:** balding, white skin, blue eyes, short and skinny, nearsighted (so spectacles), from his sheet. The stained surgeon's coat is invented.
+
+## Alan Zackary
+
+From `allies/Alan Zackary.txt`: son of Elder Lyman Zackary, a young crystal engineer who carries talking equipment, a communicator and an intelligent wrench among it, and has been building an intelligent system from stolen grav parts. The chapter 1 notes have him arranging grav transport for the party, and the session log has him painting a vehicle and being scolded by Regis over missing sensor parts.
+
+- **Thrown omnitool (built):** his wrench, thrown and coming back. Invented, from the omnitool on his notes.
+- **Talking wrench (in his pages):** it speaks for him in his rescue.
+- **Not built, from his notes:** Talent (Crystal) and his crystal engineering; Attractive.
+- **Look:** fair hair, goggles, mechanic's coveralls and a tool belt, all invented. Why the Epsilon held him (to tune their beacons) is invented.
 
 ## Known gaps
 

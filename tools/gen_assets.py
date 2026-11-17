@@ -3373,6 +3373,357 @@ SKIFF = [
 ]
 
 
+# --------------------------------------------------------------------------
+# The Epsilon encampment, in an area: their tents, red cloth on poles, and
+# the jail's bars. The tents are decoration (nothing stands on cloth).
+# Invented, after the red robes.
+# --------------------------------------------------------------------------
+
+def etent_panel(rng, lit):
+    t = Image(16, 16, rgb("6a1414"))
+    t.rect(0, 0, 1, 16, rgb("8a2420"))
+    t.rect(15, 0, 1, 16, rgb("4a0c0e"))
+    t.rect(7, 0, 1, 16, rgb("4a0c0e"))
+    for _ in range(3):
+        x, y = rng.randrange(1, 13), rng.randrange(1, 14)
+        t.rect(x, y, 3, 1, rgb("7a1c1a"))
+    if lit:
+        # Crystal light inside, showing through a seam.
+        t.rect(6, 4, 3, 8, rgb("b04a3a"))
+        t.rect(7, 2, 1, 12, rgb("ffb0a0"))
+        t.rect(7, 5, 1, 6, rgb("ffe0c8"))
+    return t
+
+
+def tile_etent(rng):
+    return etent_panel(rng, False)
+
+
+def tile_etent_lit(rng):
+    return etent_panel(rng, True)
+
+
+def tile_etent_peak(rng):
+    """The sloping top of a tent: cloth below the slope, open sky above."""
+    t = Image(16, 16)
+    for y in range(16):
+        for x in range(16):
+            if y >= abs(x - 7.5) * 1.6 - 4:
+                t.set(x, y, rgb("6a1414"))
+    for x in range(16):
+        t.set(x, max(0, int(abs(x - 7.5) * 1.6 - 4)), rgb("a83a30"))
+    t.rect(7, 0, 2, 3, rgb("c8a040"))  # the pole through the top
+    return t
+
+
+def tile_bars(rng):
+    """A cell's bars: dark iron, the space between them clear."""
+    t = Image(16, 16)
+    for x in (1, 6, 11):
+        t.rect(x, 0, 2, 16, rgb("2a2a30"))
+        t.rect(x, 0, 1, 16, rgb("6a6a74"))
+    return t
+
+
+def tile_bars_top(rng):
+    t = tile_bars(rng)
+    t.rect(0, 0, 16, 3, rgb("2a2a30"))
+    t.rect(0, 0, 16, 1, rgb("6a6a74"))
+    return t
+
+
+TILES += [tile_etent, tile_etent_lit, tile_etent_peak, tile_bars, tile_bars_top]
+
+
+# --------------------------------------------------------------------------
+# Alan Zackary, rescued from the Epsilon's jail. From his notes: a young
+# man, attractive, a crystal engineer who carries talking equipment, an
+# omnitool among it (the intelligent wrench). Fair hair, the mechanic's
+# coveralls, the goggles and the tool belt are invented.
+# --------------------------------------------------------------------------
+
+ALAN_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("c8a050"), "h": rgb("e4c470"),
+    "S": rgb("e4b896"), "s": rgb("b48a6a"),
+    "E": rgb("4a8a6a"),
+    "G": rgb("7ae8ff"),  # goggle lenses
+    "g": rgb("3a4450"),  # goggle strap
+    "U": rgb("3e6a74"), "u": rgb("5a8e96"),  # coveralls
+    "B": rgb("6a4a2a"),  # tool belt
+    "W": rgb("b0b8c4"),  # tools
+    "t": rgb("34595f"),
+    "P": rgb("3e6a74"), "p": rgb("2c4e56"),
+    "O": rgb("3a2c22"), "o": rgb("2a201a"),
+}
+
+ALAN_HEAD = [
+    ".....KKKKK......",
+    "...KKhHHhHKK....",
+    "..KHhHHHhHHHK...",
+    "..KgGGgggGGgK...",
+    "..KHHHSSSSSSK...",
+    "..KHHSSSESSSK...",
+    "...KHSSSSSSSK...",
+    "...KKsSSSSSK....",
+    "....KKsSSSK.....",
+    ".....KKSSK......",
+]
+
+ALAN_TORSO = [
+    "...KKUUUUUKK....",
+    "..KuUUUUUUUuK...",
+    "..KuUUuUUUUuK...",
+    "...KUUuUUUUUK...",
+    "...KUUuUUUUUK...",
+    "...KUUuUUUUK....",
+    "...KBWBBBWBK....",
+    "...KUUUUUUUK....",
+    "...KUuUUUuUK....",
+    "...KUUUUUUUK....",
+]
+
+# Throwing: the arm out, the omnitool leaving his hand.
+ARM_THROW = ARM_FORWARD + [(12, 14, "W"), (13, 13, "W"), (13, 12, "K"), (12, 12, "W"), (14, 13, "K")]
+
+ALAN = Character(ALAN_PAL, ALAN_HEAD, ALAN_TORSO, attack_arm=ARM_THROW)
+
+
+# --------------------------------------------------------------------------
+# The encampment from above. Tiles for its map (src/camp.js); the order is
+# part of the contract with it (tile id = column + 1). Red tents in rows
+# with trodden ways between them, the shimmering field round the whole,
+# and fire outside it. Invented.
+# --------------------------------------------------------------------------
+
+def cp_ground(rng):
+    t = Image(16, 16, rgb("2a1e1a"))
+    for _ in range(12):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("34261f"))
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("1e1512"))
+    return t
+
+
+def cp_ground_b(rng):
+    t = cp_ground(rng)
+    for x, y in ((3, 4), (4, 4), (10, 9), (11, 9), (12, 10), (6, 13)):  # footprints
+        t.set(x, y, rgb("181010"))
+    return t
+
+
+def cp_tent(rng, base, lit, shade, glow=None):
+    """A tent from above: a peaked roof, its ridge across the middle, and a
+    shadow on the ground under its south edge."""
+    t = cp_ground(rng)
+    t.rect(1, 2, 14, 13, shade)
+    t.rect(1, 1, 14, 12, base)
+    t.rect(1, 1, 14, 5, lit)
+    t.rect(1, 6, 14, 1, rgb("3a0a0c"))  # the ridge
+    t.rect(7, 1, 2, 12, rgb("4a0c0e"))  # the seam down the middle
+    t.set(1, 1, rgb("c8a040"))
+    t.set(14, 1, rgb("c8a040"))
+    if glow:
+        t.rect(7, 3, 2, 2, glow)
+        t.rect(7, 9, 2, 2, glow)
+    return t
+
+
+def cp_tent_a(rng):
+    return cp_tent(rng, rgb("7a1a18"), rgb("9a2a22"), rgb("140808"))
+
+
+def cp_tent_b(rng):
+    return cp_tent(rng, rgb("5e1416"), rgb("7a1e1c"), rgb("140808"))
+
+
+def cp_tent_lit(rng):
+    return cp_tent(rng, rgb("7a1a18"), rgb("9a2a22"), rgb("140808"), glow=rgb("ffb0a0"))
+
+
+def cp_field(rng, shift):
+    """The camouflage field: a wall of shimmer. Bands of pale light run
+    across it; two frames, the bands moved between them."""
+    t = Image(16, 16, rgb("2a1a2e"))
+    for y in range(16):
+        band = (y + shift * 4) % 8
+        if band < 2:
+            t.rect(0, y, 16, 1, rgb("6a4a7a") if band == 0 else rgb("4a3458"))
+    for _ in range(7):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("d8c8f0"))
+    return t
+
+
+def cp_field_a(rng):
+    return cp_field(rng, 0)
+
+
+def cp_field_b(rng):
+    return cp_field(rng, 1)
+
+
+def cp_fire(rng, shift):
+    """Outside the field: the burning land the passage came through."""
+    t = ow_flare(rng, shift)
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("6a1a0a"))
+    return t
+
+
+def cp_fire_a(rng):
+    return cp_fire(rng, 0)
+
+
+def cp_fire_b(rng):
+    return cp_fire(rng, 1)
+
+
+def cp_crates(rng):
+    t = cp_ground(rng)
+    for x, y in ((2, 2), (8, 3), (4, 8), (10, 9)):
+        t.rect(x, y + 1, 5, 5, rgb("120a08"))
+        t.rect(x, y, 5, 5, rgb("6a4a2a"))
+        t.rect(x, y, 5, 1, rgb("8e6a3e"))
+        t.rect(x + 2, y, 1, 5, rgb("4a321e"))
+    return t
+
+
+def cp_post(rng):
+    """The command post's roof: a great dark pavilion."""
+    t = Image(16, 16, rgb("3a0e10"))
+    t.rect(0, 0, 16, 1, rgb("5a1818"))
+    t.rect(0, 15, 16, 1, rgb("200608"))
+    t.rect(7, 0, 2, 16, rgb("2a080a"))
+    for x in (2, 12):
+        t.rect(x, 3, 2, 10, rgb("4a1214"))
+    return t
+
+
+def cp_post_flag(rng):
+    t = cp_post(rng)
+    t.rect(5, 4, 6, 8, rgb("c8a040"))
+    t.rect(6, 5, 4, 6, rgb("8a1a18"))
+    t.rect(7, 6, 2, 4, rgb("ffd27a"))
+    return t
+
+
+def cp_armoury(rng):
+    t = cp_tent(rng, rgb("5e1416"), rgb("7a1e1c"), rgb("140808"))
+    for i in range(9):  # two staves crossed on the roof
+        t.set(3 + i, 2 + i, rgb("c8a040"))
+        t.set(12 - i, 2 + i, rgb("c8a040"))
+    return t
+
+
+def cp_infirmary(rng):
+    t = cp_tent(rng, rgb("8a7a78"), rgb("b8aca8"), rgb("140808"))
+    t.rect(6, 3, 4, 8, rgb("7a1a18"))
+    t.rect(4, 5, 8, 4, rgb("7a1a18"))
+    return t
+
+
+def cp_jail(rng):
+    t = cp_ground(rng)
+    t.rect(1, 2, 14, 13, rgb("0c0808"))
+    t.rect(1, 1, 14, 13, rgb("2a2a30"))
+    for x in range(2, 15, 3):
+        t.rect(x, 1, 1, 13, rgb("6a6a74"))
+    t.rect(1, 1, 14, 1, rgb("8a8a94"))
+    return t
+
+
+def cp_door(rng):
+    """Where a tent is gone into: its flap open on the ground."""
+    t = cp_ground(rng)
+    t.rect(4, 0, 8, 7, rgb("100606"))
+    t.rect(4, 0, 2, 9, rgb("9a2a22"))
+    t.rect(10, 0, 2, 9, rgb("9a2a22"))
+    t.set(7, 3, rgb("ffb0a0"))
+    return t
+
+
+def cp_gap(rng):
+    """The way in and out: a gap in the field, its edges fraying."""
+    t = cp_ground(rng)
+    for y in range(16):
+        if y % 3:
+            t.set(0, y, rgb("6a4a7a"))
+            t.set(15, y, rgb("6a4a7a"))
+        t.set(1, y, rgb("4a3458") if y % 2 else rgb("2a1a2e"))
+        t.set(14, y, rgb("4a3458") if y % 2 else rgb("2a1a2e"))
+    return t
+
+
+CP_TILES = [cp_ground, cp_ground_b, cp_tent_a, cp_tent_b, cp_tent_lit, cp_field_a, cp_field_b,
+            cp_fire_a, cp_fire_b, cp_crates, cp_post, cp_post_flag, cp_armoury, cp_infirmary,
+            cp_jail, cp_door, cp_gap]
+
+
+def camp_sheet():
+    rng = random.Random(6611)
+    sheet = Image(16 * len(CP_TILES), 16)
+    for i, fn in enumerate(CP_TILES):
+        sheet.blit(fn(rng), i * 16, 0)
+    return sheet
+
+
+# The party on foot in the encampment, from above, nose up: whoever leads,
+# a head and shoulders. And an Epsilon foot patrol: a red hood, with a
+# staff over the shoulder. Both invented.
+WALKER_PAL = {
+    "K": rgb("16121f"),
+    "H": rgb("6a4526"), "h": rgb("8e6238"),
+    "C": rgb("4e8a5c"), "c": rgb("356446"),
+    "S": rgb("e8c09a"),
+}
+
+WALKER = [
+    "................",
+    "................",
+    "................",
+    "......KKKK......",
+    ".....KhHHhK.....",
+    ".....KHHHHK.....",
+    "...KKKHHHHKKK...",
+    "..KCCCKHHKCCCK..",
+    "..KCcCCCCCCcCK..",
+    "..KSCcCCCCcCSK..",
+    "...KKCCCCCCKK...",
+    ".....KCCCCK.....",
+    "......KKKK......",
+    "................",
+    "................",
+    "................",
+]
+
+PATROL_PAL = {
+    "K": rgb("16121f"),
+    "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),
+    "Y": rgb("c8a040"),
+    "F": rgb("6c727c"),
+}
+
+PATROL = [
+    "................",
+    "...........Y....",
+    "..........Y.....",
+    "......KKKY......",
+    ".....KrRYRK.....",
+    ".....KRYFRK.....",
+    "...KKKYRRRKKK...",
+    "..KRRYdRRdRRRK..",
+    "..KRYRRRRRRrRK..",
+    "..KYRdRRRRdRRK..",
+    "..YKKRRRRRRKK...",
+    ".Y...KdRRdK.....",
+    "Y.....KKKK......",
+    "................",
+    "................",
+    "................",
+]
+
+
+
 def main():
     ow_tiles = overworld_sheet()
     orion, bike = from_grid(ORION, ORION_PAL, 16), from_grid(BIKE, BIKE_PAL, 16)
@@ -3396,6 +3747,9 @@ def main():
     buggy_sheet().save(os.path.join(ROOT, "assets", "buggy.png"))
     from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16).save(os.path.join(ROOT, "assets", "buggy_map.png"))
     ship_sprite().save(os.path.join(ROOT, "assets", "ship.png"))
+    camp_sheet().save(os.path.join(ROOT, "assets", "tiles_camp.png"))
+    from_grid(WALKER, WALKER_PAL, 16).save(os.path.join(ROOT, "assets", "walker.png"))
+    from_grid(PATROL, PATROL_PAL, 16).save(os.path.join(ROOT, "assets", "foot_patrol.png"))
     rat = rat_sheet()
     rat.save(os.path.join(ROOT, "assets", "rat.png"))
     sheets = {
@@ -3406,6 +3760,7 @@ def main():
         "michael": MICHAEL.sheet(),
         "judas": judas_sheet(),
         "burke": BURKE.sheet(),
+        "alan": ALAN.sheet(),
     }
     squishy_sheet().save(os.path.join(ROOT, "assets", "squishy.png"))
     shambler_sheet().save(os.path.join(ROOT, "assets", "shambler.png"))
