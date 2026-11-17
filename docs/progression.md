@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). Each section says what of it is built.
 
-**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. After the raid the Forge makes the anti-crystal and three pieces of the party's choosing, and the objective is the gate back to Saigon. Taking it is the time skip: the gate is damaged behind the party and the map is in its burning state (step 9; see The time skip). The last objective is to find the Village, which is abandoned; the track stops there.
+**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. After the raid the Forge makes the anti-crystal and three pieces of the party's choosing, and the objective is the gate back to Saigon. Taking it is the time skip: the gate is damaged behind the party and the map is in its burning state (step 9; see The time skip). The party finds the Village abandoned, then goes back to Cisguard, which can be entered again and is a different place (arcs, jets of fire, crazed robots; `cisguardAfter` in `src/level.js`). A Scaper there says it has been months, and the track stops.
 
 ## Decisions
 
@@ -15,7 +15,7 @@ Doug's calls, 2026-11-10:
 
 ## The shape of it
 
-- One map of Throme, used for the whole game, so that the fifteen-year skip shows the player a place they know.
+- One map of Throme, used for the whole game, so that the time skip shows the player a place they know.
 - The map starts mostly unknown. Places appear on it as the elders decipher the Book of Toloway. A place that is not on the map cannot be entered.
 - A story track decides what is on the map and where the party is meant to go next.
 - The Village is the hub between chapters.
@@ -34,7 +34,7 @@ One objective at a time. Each row reveals the next destination.
 | 5 | Report to Ryman | The Village | The town meeting; the schematic crystal |
 | 6 | Open the gate | Saigon: the crowd and the cube | Molunis |
 | 7 | Molunis | The Molunis overworld and its areas | The way home |
-| 8 | Get out of Saigon | Saigon, fifteen years on | The changed map |
+| 8 | Get out of Saigon | Saigon, after the time skip | The changed map |
 
 After row 8 the plot doc has no more story, so neither does this.
 
@@ -224,6 +224,8 @@ The Molunis map gets its own track and a second leitmotif.
 
 ## The time skip
 
+In the game the skip is months, not the campaign's fifteen years (Doug, 2026-11-16: fifteen years does not fit what is to come). Nothing in the game says how long it has been until a Scaper at Cisguard says so.
+
 Row 8 returns the party to the same map, changed. From the chapter 5 notes:
 
 - Saigon and hundreds of square kilometres round it are burning, under a rain of red ash.
@@ -251,7 +253,7 @@ In practice this is a second state of the same map: a different palette, more ha
 5. The Regan camp as the opening level. **Done.**
 6. Generic ruins, with the bear and the insects. **Done.**
 7. The larger map, the burning belt, and the shut-down line. **Done.**
-8. Molunis, with its track. **Done**: the raid on the concourse, the Forge, and the gate home, which is where the fifteen years pass.
+8. Molunis, with its track. **Done**: the raid on the concourse, the Forge, and the gate home, which is the time skip.
 9. The time-skip state of the map. **Done** as far as the list under The time skip.
 
 Steps 1 to 4 make the existing game into a loop that can be played and tuned. The rest is content.

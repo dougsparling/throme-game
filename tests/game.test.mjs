@@ -370,7 +370,7 @@ test('crystal that is worn: handed out at a hub, felt in an area, kept by the fa
   assert.ok(after.worn, 'the player does not see what is worn after loading');
 });
 
-test('after the raid the Forge makes three pieces of crystal, once, and the gate home costs fifteen years', async () => {
+test('after the raid the Forge makes three pieces of crystal, once, and the gate home is the time skip', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme;
@@ -410,7 +410,7 @@ test('after the raid the Forge makes three pieces of crystal, once, and the gate
   assert.deepEqual(r.home, { mode: 'overworld', world: true, skipped: true, last: 'village' });
 });
 
-test('fifteen years on: the gate is dead, the map burns, and it comes back that way from a save', async () => {
+test('after the time skip: the gate is dead, the map burns, and it comes back that way from a save', async () => {
   const { page, errors, close } = await open();
   const before = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
@@ -502,7 +502,7 @@ test('fifteen years on: the gate is dead, the map burns, and it comes back that 
   assert.equal(before.sky, 'burning', 'a fight on the burning map is not under the burning sky');
   assert.equal(before.village.goal, 'village');
   assert.equal(before.village.pages, 'story', 'going into the Village did not start its beat');
-  assert.deepEqual({ mode: before.village.mode, last: before.village.last }, { mode: 'village', last: null });
+  assert.deepEqual({ mode: before.village.mode, last: before.village.last }, { mode: 'village', last: 'cisguard' });
   assert.ok(!before.village.menu.includes('SPEAK TO RYMAN'), 'Ryman is still at the abandoned Village');
   assert.ok(before.wipe.others.length > 0 && before.wipe.others.every((id) => before.wipe.party.includes(id)), `a new party did not go out: ${JSON.stringify(before.wipe)}`);
   assert.ok(!before.wipe.thomasIn && before.wipe.thomasAlive, 'Thomas went out with the new party');
@@ -515,6 +515,85 @@ test('fifteen years on: the gate is dead, the map burns, and it comes back that 
   assert.deepEqual(before.thrown, { off: true, toSafe: true, hurt: true }, 'a patch of flashfire did not throw the Orion back');
   assert.ok(before.fires > 60, 'there is hardly any flashfire');
   assert.deepEqual(after, { burning: true, bikes: 0, camp: false, ruins: 0, gateOpen: false, fires: before.fires, beat: 'abandoned' });
+});
+
+test('Cisguard after the time skip: arcs and jets to time, crazed robots that blow up, and a Scaper who says months', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(12); // going into the abandoned Village
+    skip();
+    const cis = o.cityFor('cisguard');
+    const open = { goal: t.story.beat.at, cleared: cis.cleared, line: o.lineUp() };
+    t.enterCity(cis);
+    t.step(20);
+    const lv = t.level, w = t.world, p = t.player;
+    const kinds = {};
+    for (const b of w.beasts) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
+    const hazards = { arcs: lv.hazards.filter((h) => h.kind === 'arc').length, floor: lv.hazards.filter((h) => h.from === 'floor').length, ceiling: lv.hazards.filter((h) => h.from === 'ceiling').length };
+    const still = () => { p.vx = 0; p.vy = 0; p.invulnerable = 0; };
+    const stand = (x) => { p.x = x - p.w / 2; p.y = lv.hazards[0].bottom - p.h; p.vx = 0; p.vy = 0; };
+    const hp = () => p.hp;
+    // Take the robots away so the hazards can be tried alone.
+    const robots = w.beasts.splice(0, w.beasts.length);
+    // One robot, put down a little way off: it runs in, lights up and goes off.
+    const one = robots.find((b) => b.kind === 'crazed');
+    w.beasts.push(one);
+    stand(88); // near the way in: open floor, clear of every hazard
+    one.x = p.x + 80; one.y = p.y;
+    p.health[p.character.id] = p.character.maxHealth;
+    still();
+    const hpBefore = hp();
+    let fused = false;
+    for (let i = 0; i < 300 && w.beasts.includes(one); i++) { t.step(1); p.vx = 0; fused = fused || one.state === 'fuse'; }
+    const blast = { fused, gone: !w.beasts.includes(one), lost: hpBefore - hp() };
+    const tryHazard = (h) => {
+      for (let i = 0; i < 400 && w.hazardState(h).state !== null; i++) t.step(1); // quiet: standing in it is safe
+      p.health[p.character.id] = p.character.maxHealth;
+      still();
+      stand(h.x);
+      const before = hp();
+      for (let i = 0; i < 5; i++) { t.step(1); stand(h.x); }
+      const safe = hp() === before;
+      for (let i = 0; i < 400 && hp() === before; i++) { t.step(1); stand(h.x); }
+      const result = { safe, hurtWhen: w.hazardState(h).state, lost: before - hp() };
+      stand(88); // out of it, before it hits again
+      return result;
+    };
+    const arc = tryHazard(lv.hazards.find((h) => h.kind === 'arc'));
+    const floorJet = tryHazard(lv.hazards.find((h) => h.from === 'floor'));
+    // A jet from the ceiling leaves room to walk under.
+    const cj = lv.hazards.find((h) => h.from === 'ceiling' && !lv.hazards.some((g) => g !== h && Math.abs(g.x - h.x) < 40));
+    p.health[p.character.id] = p.character.maxHealth;
+    still();
+    stand(cj.x);
+    const under = hp();
+    for (let i = 0; i < 200; i++) { t.step(1); stand(cj.x); }
+    const walkUnder = hp() === under;
+    // The terminal: its pages, then out, and the next beat.
+    p.x = lv.terminal.x; p.y = lv.terminal.y - p.h; still();
+    t.step(2);
+    const atTerminal = { mode: t.mode, pages: t.pageCount };
+    skip();
+    for (let i = 0; i < 400 && t.mode !== 'story' && t.mode !== 'overworld'; i++) { t.input.pressed.attack = true; t.step(1); }
+    const beat = t.story.beat.id;
+    skip();
+    return { open, kinds, hazards, arc, floorJet, walkUnder, blast, atTerminal, beat, end: { mode: t.mode, cleared: cis.cleared, goal: t.story.beat.at } };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.open, { goal: 'cisguard', cleared: false, line: false }, 'Cisguard cannot be gone into again');
+  assert.deepEqual(Object.keys(r.kinds), ['crazed'], 'the old machines are still there');
+  assert.ok(r.hazards.arcs >= 5 && r.hazards.floor >= 5 && r.hazards.ceiling >= 5, `too few hazards: ${JSON.stringify(r.hazards)}`);
+  assert.deepEqual({ safe: r.arc.safe, hurtWhen: r.arc.hurtWhen }, { safe: true, hurtWhen: 'live' }, 'an arc does not go by its cycle');
+  assert.ok(r.arc.lost > 0);
+  assert.deepEqual({ safe: r.floorJet.safe, hurtWhen: r.floorJet.hurtWhen }, { safe: true, hurtWhen: 'live' }, 'a jet does not go by its cycle');
+  assert.ok(r.walkUnder, 'a jet from the ceiling reaches someone on the floor');
+  assert.ok(r.blast.fused && r.blast.gone && r.blast.lost > 0, `a crazed robot did not blow up on the party: ${JSON.stringify(r.blast)}`);
+  assert.deepEqual(r.atTerminal, { mode: 'story', pages: 5 });
+  assert.equal(r.beat, 'months');
+  assert.deepEqual(r.end, { mode: 'overworld', cleared: true, goal: null });
 });
 
 test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {

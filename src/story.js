@@ -24,12 +24,15 @@
 //   forge     after the pages, Thomas's scene at the Forge (he is alive
 //             again for it, with one health, if he had fallen) and the choice of
 //             what it makes (main.js, "the Forge"), before the map
+//   reopens   places that were cleared and can be gone into again once the
+//             pages are read (Cisguard, which is a different place by then:
+//             level.js, cisguardAfter)
 //   thomasStays  after the pages, Thomas (if he is alive) says he is staying
 //             at this hub, and leaves the party (main.js, "Thomas")
-//   timeSkip  the fifteen years pass as this beat begins (main.js: `timeSkipped`)
+//   timeSkip  the time skip happens as this beat begins: months go by in the gate (main.js: `timeSkipped`)
 //   at        the objective: an area to clear ('hall' is inside the concourse
 //             on Molunis, and is entered from its menu), 'village' to report to Ryman
-//             (after the fifteen years, just to go into the Village),
+//             (after the time skip, just to go into the Village),
 //             'gate' to go through the gate to Molunis, 'defend' to destroy
 //             every raiding party on the Molunis map before one of them
 //             reaches the concourse, 'home' to take the gate back to Saigon,
@@ -42,7 +45,8 @@
 // order of events: there, more Returner ships simply arrive. Parts of the plot that are not playable
 // yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
 // The Forge making an anti-crystal from the schematic crystal, and the trip
-// back through the gate costing fifteen years, are from docs/plot.md
+// back through the gate costing the party time (fifteen years there; months
+// here, by Doug's call), are from docs/plot.md
 // (chapters 5 and 6). Thomas being the one to do it, and the Forge making
 // other crystal from what is left of the vial, are invented.
 // The old woman lying about where the pages came from is from the session log.
@@ -70,11 +74,14 @@ const TRACK = [
   // first Thomas has the Forge make the anti-crystal, then three pieces of
   // the party's choosing. Then the gate.
   { id: 'held', reveals: [], forge: true, at: 'home' },
-  // The gate takes fifteen years, and the party looks for the Village.
+  // The gate takes months (the time skip), and the party looks for the Village.
   { id: 'after', reveals: [], timeSkip: true, at: 'village' },
-  // Going into it is enough: there is nobody there to speak to. The end of what is built.
-  // Thomas stays to run the hub and see what can be salvaged.
-  { id: 'abandoned', reveals: [], thomasStays: true, at: null },
+  // Going into it is enough: there is nobody there to speak to.
+  // Thomas stays to run the hub and see what can be salvaged. The party
+  // goes to ask the Scapers what happened: Cisguard can be gone into again.
+  { id: 'abandoned', reveals: [], thomasStays: true, reopens: ['cisguard'], at: 'cisguard' },
+  // One of the Scapers who are left tells them it has been months. The end of what is built.
+  { id: 'months', reveals: [], at: null },
 ];
 
 // Each beat with its words filled in from text.js.

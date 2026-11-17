@@ -909,7 +909,10 @@ function buildRoadNorth() {
 // notes' Cisguard is a walled prison under a shattered dome guarded by
 // silver crystal robots; this replaces that. The layout is invented. No
 // pits: none of the machines looks where it is going.
-function buildCisguard() {
+// `after` is Cisguard after the time skip: the same halls with nothing
+// lit, the machines gone but for crazed robots, arcs and jets of fire to be
+// timed, and nearly every tank in the last room broken. Invented.
+function buildCisguard(after = false) {
   const W = 150;
   const k = streetKit(PLACES.cisguard, W, 9103, [T.FAC_FLOOR, T.FAC_BASE]);
   const lv = k.lv;
@@ -931,7 +934,7 @@ function buildCisguard() {
     if (bank % 3 === 0 && x % 7 >= 1 && x % 7 <= 4) {
       for (const y of [6, 7]) {
         const roll = rand();
-        lv.set(lv.bg, x, y, roll < 0.3 ? T.SCREEN_ON : roll < 0.45 ? T.SCREEN_STATIC : T.SCREEN_DEAD);
+        lv.set(lv.bg, x, y, after ? (roll < 0.12 ? T.SCREEN_STATIC : T.SCREEN_DEAD) : roll < 0.3 ? T.SCREEN_ON : roll < 0.45 ? T.SCREEN_STATIC : T.SCREEN_DEAD);
       }
     } else if (bank % 3 === 1 && x % 7 >= 2 && x % 7 <= 4) {
       for (const y of [8, 9]) lv.set(lv.bg, x, y, T.GLASS_BROKEN);
@@ -972,6 +975,24 @@ function buildCisguard() {
   // gantry: from there its bound clears what is on the floor between it and
   // the party.
   const machine = (kind, tx, up = 0) => lv.beastSpots.push({ kind, x: tx * TILE, y: (k.FLOOR - up) * TILE });
+  if (after) {
+    // What is left walking: crazed robots, alone and in pairs.
+    for (const tx of [18, 36, 43, 51, 60, 61, 70, 77, 84, 92, 99, 102, 110, 116, 120]) machine('crazed', tx);
+    // Arcs across the whole height of the hall, clear of the dead machines,
+    // and vents in the floor and the ceiling. A pair of vents a tile apart
+    // (floor, then ceiling) goes off together, so the one in the floor
+    // cannot be flown over: it has to be timed by everyone.
+    const top = (CEILING + 1) * TILE, bottom = k.FLOOR * TILE;
+    lv.hazards = [];
+    const arc = (tx, phase) => lv.hazards.push({ kind: 'arc', x: tx * TILE + TILE / 2, top, bottom, every: 170, on: 50, warn: 36, phase });
+    const jet = (tx, from, phase) => lv.hazards.push({ kind: 'jet', from, x: tx * TILE + TILE / 2, top, bottom, reach: (from === 'floor' ? 5 : 6) * TILE, every: 180, on: 64, warn: 30, phase });
+    for (const [i, tx] of [20, 31, 53, 68, 86, 101, 121].entries()) arc(tx, i * 47);
+    for (const [i, tx] of [9, 25, 44, 56, 74, 79, 93, 103, 111, 117].entries()) {
+      jet(tx, 'floor', i * 61);
+      if (i % 2 === 0) jet(tx + 1, 'ceiling', i * 61);
+    }
+    for (const [i, tx] of [15, 49, 65, 97].entries()) jet(tx, 'ceiling', 90 + i * 53);
+  } else {
   machine('roller', 16);
   machine('roller', 19);
   machine('toaster', 28, 2);
@@ -1004,19 +1025,25 @@ function buildCisguard() {
   };
   gun(45);
   gun(119);
+  }
 
   // The last room: tanks from floor to ceiling, in pairs with a strip of
   // wall between, and the terminal in the middle of the floor.
+  // Afterwards all but a few are broken: glass gone, nobody in them.
+  const TERMINAL = PODS + 13;
+  const WHOLE = new Set([`${TERMINAL - 1},8`, `${TERMINAL},4`, `${TERMINAL + 2},6`, `${TERMINAL - 4},6`]);
   for (let x = PODS; x < W - 1; x++) {
     if ((x - PODS) % 3 === 2) continue;
     for (let y = CEILING + 1; y + 1 < k.FLOOR; y += 2) {
-      lv.set(lv.bg, x, y, T.POD_TOP);
-      lv.set(lv.bg, x, y + 1, T.POD_BOTTOM);
+      const broken = after && !WHOLE.has(`${x},${y}`);
+      lv.set(lv.bg, x, y, broken ? T.GLASS_BROKEN : T.POD_TOP);
+      lv.set(lv.bg, x, y + 1, broken ? T.GLASS_BROKEN : T.POD_BOTTOM);
     }
+    if (after && rand() < 0.6) lv.set(lv.bg, x, k.FLOOR - 1, T.SHARDS);
   }
-  const TERMINAL = PODS + 13;
   lv.set(lv.bg, TERMINAL, k.FLOOR - 1, T.TERMINAL);
   lv.terminal = { x: TERMINAL * TILE, y: k.FLOOR * TILE };
+  if (after) lv.terminalWords = 'cisguardAfter'; // what it says (text.js, TERMINALS), where that is not the area's own
   lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end: the terminal is the way
 
   return lv;
@@ -1429,7 +1456,8 @@ export const AREAS = {
   ruin5: buildMallocRuin,
   ruin6: buildJudasRuin,
   road: buildRoadNorth,
-  cisguard: buildCisguard,
+  cisguard: () => buildCisguard(),
+  cisguardAfter: () => buildCisguard(true), // Cisguard again, after the time skip: entered from the same place on the map
   hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own
   lab: buildBurkeLab,       // on Molunis: optional, with Burke in it
   spaceport: buildSpaceport, // on Molunis: where the man in red lights the beacon

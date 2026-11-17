@@ -128,6 +128,11 @@ const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 //            does not need to touch: the probe arcs across a short gap.
 //   robot    A shambling humanoid. Very slow, armoured, and it takes a great
 //            deal of killing. In reach it raises an arm, then brings it down.
+//   crazed   The same robot after the time skip, its armour gone and
+//            something in it burnt out. It runs straight at the party, and
+//            when it gets there it lights up for a moment and blows itself
+//            apart: that hurts anyone near. Destroyed first, it only falls
+//            to bits. It can be knocked back, and Jasper can throw it.
 const MACHINES = {
   toaster: {
     w: 14, h: 14, spriteW: 16, spriteH: 16, hp: 10, armour: 1,
@@ -154,6 +159,29 @@ const MACHINES = {
     reach: 20, windup: 36,         // in reach it raises its arm for this long, then
     damage: 5, recover: 55,        // brings it down, and takes this long to straighten up
   },
+  crazed: {
+    w: 14, h: 28, spriteW: 20, spriteH: 30, hp: 8, armour: 0, sprite: 'robot',
+    notice: 170,
+    speed: 1.7, accel: 0.12,       // faster than anyone but Jasper in the air
+    hop: -4.6,
+    near: 20, fuse: 18,            // this close it lights up, and this many ticks later it goes off
+    radius: 34, damage: 5,         // the blast, from its middle to the middle of whoever it catches
+  },
+};
+
+// What a level can have built into it to be got past (level.hazards). Each
+// goes round a cycle of `every` ticks, `phase` ticks into it at the start:
+// live for the first `on`, quiet, then showing it is about to go for the
+// last `warn`. Ruined Cisguard has both kinds. Invented.
+//   arc   lightning between a node in the ceiling and one in the floor at
+//         `x`: the whole height of the hall, so it has to be timed.
+//   jet   fire out of a vent at `x`, up from the floor or down from the
+//         ceiling (`from`), `reach` pixels long. A jet from the ceiling
+//         leaves room to walk under; one from the floor leaves room to fly over.
+// `top` and `bottom` are the ceiling's underside and the floor, in pixels.
+const HAZARDS = {
+  arc: { halfWidth: 4, damage: 4 },
+  jet: { halfWidth: 6, damage: 3, grow: 8 }, // it takes `grow` ticks to reach full length, and as long to die back
 };
 
 // The Returners, and the guns of the spaceport. All three shoot the same
@@ -230,6 +258,7 @@ const MAGNETIC = {
   roller: { hits: DEBRIS_DAMAGE },
   toaster: { hits: COVER_DAMAGE },
   robot: { heavy: true },
+  crazed: { hits: COVER_DAMAGE },
   // A tower's gun is bolted down. He cannot move it, but while he has hold
   // of it, it shakes on its mounting and cannot fire.
   turret: { fixed: true },
@@ -243,7 +272,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier']);
+const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier', 'crazed']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -322,6 +351,7 @@ const BEHAVIOUR = {
   toaster: (w, b, p) => w.updateToaster(b, p),
   roller: (w, b, p) => w.updateRoller(b, p),
   robot: (w, b, p) => w.updateRobot(b, p),
+  crazed: (w, b, p) => w.updateCrazed(b, p),
   soldier: (w, b, p) => w.updateSoldier(b, p),
   turret: (w, b, p) => w.updateTurret(b, p),
   buggy: (w, b, p) => w.updateBuggy(b, p),
@@ -658,6 +688,7 @@ export class World {
     }
     this.beasts = this.beasts.filter((b) => b.hp > 0);
     this.streamDrones(player, view);
+    this.updateHazards(player);
 
     // A cache spills its crystal when touched.
     const cache = this.cache;
@@ -1190,6 +1221,69 @@ export class World {
     }
 
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  // A crazed robot: straight at the party, and when it is on them it lights
+  // up and, a moment later, blows itself apart.
+  updateCrazed(b, player) {
+    const m = MACHINES.crazed;
+    const { dx, dy } = this.offset(b, player);
+    let want = 0;
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < m.notice && Math.abs(dy) < 100 && !player.dead) this.rouse(b);
+    } else {
+      b.facing = Math.sign(dx) || b.facing;
+      want = Math.abs(dx) > 4 ? Math.sign(dx) : 0;
+      if (b.state === 'chase' && Math.abs(dx) < m.near && Math.abs(dy) < 40 && !player.dead) {
+        b.state = 'fuse';
+        b.timer = m.fuse;
+        sfx.play('charge');
+      } else if (b.state === 'fuse' && --b.timer <= 0) {
+        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+        const px = player.x + player.w / 2, py = player.y + player.h / 2;
+        if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) player.hurt(m.damage, Math.sign(px - cx) || 1);
+        for (let i = 0; i < 4; i++) {
+          const ex = cx + (Math.random() * 2 - 1) * m.radius * 0.6, ey = cy + (Math.random() * 2 - 1) * m.radius * 0.6;
+          this.spark(ex, ey, '#ffffff', 6);
+          this.spark(ex, ey, '#ffb040', 12);
+          this.spark(ex, ey, '#c8302a', 8);
+        }
+        sfx.play('boom');
+        b.hp = 0;
+        return;
+      }
+    }
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  // Where a hazard is in its cycle: 'live', 'warning' or null (quiet). For
+  // a jet, `length` is how far the fire reaches just now, in pixels.
+  hazardState(h) {
+    const t = (this.tick + h.phase) % h.every;
+    if (t >= h.every - h.warn) return { state: 'warning', length: 0, t };
+    if (t >= h.on) return { state: null, length: 0, t };
+    const grow = HAZARDS.jet.grow;
+    const length = h.kind === 'jet' ? Math.round(h.reach * Math.min(1, (t + 1) / grow, (h.on - t) / grow)) : h.bottom - h.top;
+    return { state: 'live', length, t };
+  }
+
+  // The level's arcs and jets: whoever is in one while it is live is hurt.
+  updateHazards(player) {
+    const view = this.view;
+    for (const h of this.level.hazards || []) {
+      const { state, length, t } = this.hazardState(h);
+      const seen = !view || (h.x > view.x - 16 && h.x < view.x + view.w + 16);
+      if (seen && state === 'warning' && t === h.every - h.warn && h.kind === 'arc') sfx.play('charge');
+      if (state !== 'live') continue;
+      if (seen && t === 0) sfx.play(h.kind === 'arc' ? 'zap' : 'jet');
+      const half = HAZARDS[h.kind].halfWidth;
+      const y0 = h.kind === 'arc' || h.from === 'ceiling' ? h.top : h.bottom - length;
+      const y1 = h.kind === 'arc' || h.from === 'floor' ? h.bottom : h.top + length;
+      if (!player.dead && player.x < h.x + half && player.x + player.w > h.x - half && player.y < y1 && player.y + player.h > y0) {
+        const hit = player.hurt(HAZARDS[h.kind].damage, Math.sign(player.x + player.w / 2 - h.x) || 1);
+        if (hit && h.kind === 'arc') this.spark(player.x + player.w / 2, player.y + player.h / 2, '#e8fbff', 6);
+      }
+    }
   }
 
   // Where a level has drones that keep coming (`level.stream`): one more
@@ -1740,6 +1834,81 @@ export class World {
     }
   }
 
+  // The level's hazards (see HAZARDS): the node or vent each comes from,
+  // what it does while it warns, and the arc or the fire itself.
+  drawHazards(ctx, camX) {
+    const tick = this.tick;
+    const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+    for (const [n, h] of (this.level.hazards || []).entries()) {
+      const x = Math.round(h.x - camX);
+      if (x < -20 || x > ctx.canvas.width + 20) continue;
+      const { state, length } = this.hazardState(h);
+      if (h.kind === 'arc') {
+        // A node in the ceiling and one in the floor.
+        for (const y of [h.top, h.bottom - 3]) {
+          ctx.fillStyle = '#2a3440';
+          ctx.fillRect(x - 4, y, 8, 3);
+          ctx.fillStyle = state ? '#e8fbff' : '#3a6a7a';
+          ctx.fillRect(x - 1, y + 1, 2, 1);
+        }
+        if (state === 'warning') {
+          // They spit: short sparks from each node, more of them as it gets closer.
+          ctx.fillStyle = '#7ae8ff';
+          for (let i = 0; i < 3; i++) {
+            if (rnd(tick + i, n) < 0.5) continue;
+            ctx.fillRect(x - 5 + Math.floor(rnd(tick, i + n) * 10), h.top + 3 + Math.floor(rnd(i, tick + n) * 7), 1, 2);
+            ctx.fillRect(x - 5 + Math.floor(rnd(tick + 9, i + n) * 10), h.bottom - 12 + Math.floor(rnd(i + 5, tick + n) * 8), 1, 2);
+          }
+        } else if (state === 'live') {
+          // A jagged line from node to node, a new one every other tick.
+          const step = 8, seed = Math.floor(tick / 2);
+          let px = x;
+          for (let y = h.top + 3; y < h.bottom - 3; y += step) {
+            const last = y + step >= h.bottom - 3;
+            const nx = last ? x : x + Math.round((rnd(seed, y + n) * 2 - 1) * 5);
+            const lo = Math.min(px, nx), wide = Math.abs(nx - px) + 1;
+            ctx.fillStyle = 'rgba(122, 232, 255, 0.45)';
+            ctx.fillRect(lo - 1, y, wide + 2, step);
+            ctx.fillStyle = '#e8fbff';
+            ctx.fillRect(px, y, 1, step / 2);
+            ctx.fillRect(lo, y + step / 2 - 1, wide, 1);
+            ctx.fillRect(nx, y + step / 2, 1, step / 2);
+            px = nx;
+          }
+        }
+        continue;
+      }
+      // A jet: the vent, then the fire.
+      const up = h.from === 'floor';
+      const vy = up ? h.bottom - 2 : h.top;
+      ctx.fillStyle = '#16121f';
+      ctx.fillRect(x - 6, vy, 12, 2);
+      if (state === 'warning') {
+        // The vent glows, and spits an ember or two.
+        ctx.fillStyle = Math.floor(tick / 3) % 2 ? '#ff8a3a' : '#c8302a';
+        ctx.fillRect(x - 5, vy, 10, 2);
+        ctx.fillStyle = '#ffd27a';
+        for (let i = 0; i < 2; i++) {
+          const d = 3 + Math.floor(rnd(tick + i, n) * 10);
+          ctx.fillRect(x - 4 + Math.floor(rnd(tick, n + i) * 8), up ? h.bottom - 2 - d : h.top + 2 + d, 1, 1);
+        }
+      } else if (state === 'live') {
+        // Fire in slices, wide at the vent and ragged toward the tip.
+        for (let d = 0; d < length; d += 2) {
+          const along = d / Math.max(1, length);
+          const half = Math.max(1, Math.round(6 * (1 - along * 0.75) + (rnd(Math.floor(tick / 2) + d, n) * 2 - 1) * 2));
+          const y = up ? h.bottom - 2 - d - 2 : h.top + 2 + d;
+          ctx.fillStyle = along > 0.75 ? '#c8302a' : along > 0.45 ? '#ff8a3a' : '#ffb040';
+          ctx.fillRect(x - half, y, half * 2, 2);
+          if (along < 0.5 && half > 2) {
+            ctx.fillStyle = along < 0.2 ? '#ffffff' : '#ffe27a';
+            ctx.fillRect(x - half + 2, y, half * 2 - 4, 2);
+          }
+        }
+      }
+    }
+  }
+
   drawBeasts(ctx, camX) {
     const cache = this.cache;
     if (cache) {
@@ -1793,12 +1962,20 @@ export class World {
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 5) % 2)
+        : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
         : b.kind === 'soldier' ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
-      ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      ctx.drawImage(this.sprites[(m && m.sprite) || b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      if (b.kind === 'crazed' && (b.state === 'fuse' ? Math.floor(this.tick / 2) % 2 : Math.floor(this.tick / 9 + b.x) % 3 === 0)) {
+        // Something in it is burning: it flickers red, and flashes as it goes off.
+        ctx.globalAlpha = b.state === 'fuse' ? 0.75 : 0.4;
+        ctx.fillStyle = b.state === 'fuse' ? '#ffe27a' : '#ff3a20';
+        ctx.fillRect(4, sh - b.h + 1, sw - 8, b.h - 6);
+        ctx.globalAlpha = 1;
+      }
       if (b.hurtFlash > 0) {
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = '#ffffff';

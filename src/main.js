@@ -207,7 +207,7 @@ async function start() {
   // Invented (Doug's design, 2026-11-14).
   const THOMAS = byId('thomas');
   const BEACON_BEAT = BEATS.findIndex((b) => b.id === 'beacon');
-  // At the abandoned Village, fifteen years on, he stays behind again: to
+  // At the abandoned Village, after the time skip, he stays behind again: to
   // run the hub and see what can be salvaged. From the moment the pages of
   // that beat are read he will not go out, even if nobody else is alive to:
   // a party lost with only him left is the end of the game.
@@ -490,13 +490,14 @@ async function start() {
 
   function beginBeat(beat, back = 'overworld') {
     pagesRead = false;
-    // Fifteen years pass in the gate, and it is damaged behind the party.
+    // Time passes in the gate (months: the time skip), and it is damaged behind the party.
     // The map of Throme goes into its second state (overworld.js, burnThrome).
     if (beat.timeSkip) overworld.burn();
     const afterPages = () => {
       const fresh = beat.reveals.map(reveal);
       for (const id of beat.recruits || []) recruit(byId(id));
       for (const id of beat.assigns || []) assign(byId(id));
+      for (const area of beat.reopens || []) mapOf(area).reopen(area);
       if (beat.village) overworld.moveCity('village', ...beat.village);
       const goal = beat.at && mapOf(beat.at) && mapOf(beat.at).cityFor(beat.at);
       pagesRead = true;
@@ -515,7 +516,7 @@ async function start() {
     save();
   }
 
-  // The fifteen years have passed: the party has gone back through the gate
+  // The time skip has happened: the party has gone back through the gate
   // after Molunis. It follows from the story, so it is not saved. The map
   // of Throme is in its second state from then on, and the gate is dead.
   const SKIP_BEAT = BEATS.findIndex((b) => b.timeSkip);
@@ -574,7 +575,7 @@ async function start() {
   let hub = null; // the hub the party is at, or was last at
   const hubOf = (m) => m.cities.find((c) => c.hub);
   const atConcourse = () => hub && hub.area === 'concourse';
-  // The Village after the fifteen years: abandoned. No Ryman; Thomas sees
+  // The Village after the time skip: abandoned. No Ryman; Thomas sees
   // to crystal there as he does at the concourse, if he is alive. Invented.
   const abandoned = () => !!hub && !atConcourse() && timeSkipped();
   const thomasHub = () => atConcourse() || abandoned(); // a hub where crystal is Thomas's business
@@ -656,7 +657,7 @@ async function start() {
     healOpen = false;
     assignOpen = false;
     setMode('village');
-    // After the fifteen years, going in is what the story was waiting for:
+    // After the time skip, going in is what the story was waiting for:
     // there is nobody to speak to.
     const next = abandoned() && story.reached('village');
     if (next) beginBeat(next, 'village');
@@ -847,7 +848,10 @@ async function start() {
   function enterCity(target) {
     city = target;
     ambush = false;
-    startLevel(AREAS[city.area]());
+    // After the time skip a place on Throme's map may be a different area
+    // from the one it was (Cisguard): `<area>After` in level.js, if there is one.
+    const later = map === overworld && overworld.burning && AREAS[`${city.area}After`];
+    startLevel((later || AREAS[city.area])());
   }
 
   // A patrol caught the party's vehicle: a bike on Throme, a group of
@@ -989,7 +993,7 @@ async function start() {
     } else {
       map = overworld;
       overworld.parkAt(overworld.cityFor('saigon'));
-      const next = story.reached('home'); // the trip that costs fifteen years
+      const next = story.reached('home'); // the trip that is the time skip
       if (next) beginBeat(next);
       else showPages({ title: PLACES.saigon }, GATE.toThrome, () => setMode('overworld'));
     }
@@ -1353,7 +1357,7 @@ async function start() {
     world.crystalFound = 0;
     if (world.terminalUsed && mode === 'level' && !player.dead) {
       // The terminal: its pages, then the area is cleared.
-      const words = TERMINALS[city.area];
+      const words = TERMINALS[level.terminalWords || city.area];
       input.jumpPressed = false;
       world.terminalUsed = false;
       level.terminal = null; // used: it does not ask again
@@ -1576,6 +1580,7 @@ async function start() {
       ctx.restore();
     }
     drawRescue(camX);
+    world.drawHazards(ctx, camX);
     world.drawBeasts(ctx, camX);
     world.drawGolem(ctx, camX);
     world.drawDebris(ctx, camX);
@@ -1762,7 +1767,7 @@ async function start() {
   // The Village: the convoy at rest, side on: hulls off the ground, a
   // lantern on each, runes glowing underneath. The tall one is the Exernev.
   // The Village's vehicles in a row, hovering. `dead` is the Village after
-  // the fifteen years: the same hulls down on the ground and dark, under a
+  // the time skip: the same hulls down on the ground and dark, under a
   // red sky, with ash drifted against them and falling.
   function drawConvoy(dead = false) {
     const hulls = [[14, 22, 12], [44, 30, 16], [82, 26, 12], [116, 44, 30], [168, 28, 14], [204, 20, 10], [230, 16, 12]];

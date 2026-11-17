@@ -20,7 +20,7 @@ import { PLACES, MAP } from './text.js';
 //   the shut-down line   where the Scapers switch the Orion off. The party
 //                        walks the rest of the way.
 //
-// Fifteen years on (the party comes back through the gate from Molunis) the
+// After the time skip (the party comes back through the gate from Molunis) the
 // same map is in a second state, `burning`: see burnThrome.
 //
 // From the campaign: the Orion, Protomac bike teams flying circles round
@@ -345,7 +345,7 @@ function buildThrome(map) {
 }
 
 
-// Fifteen years on. The same map in a second state, put on by
+// After the time skip. The same map in a second state, put on by
 // `Overworld.burn()` when the party comes back through the gate:
 //   flashfires   patches of two to four tiles in the streets and on open
 //                ground south of the belt, thickest round Saigon. A patch
@@ -416,7 +416,8 @@ export const THROME = {
   ground: O.SAND,
   belt: { top: BELT_TOP, rows: BELT_ROWS },
   lineY: LINE_Y,
-  lineUp: (map) => !map.cityFor('cisguard').cleared, // the line stops the Orion until Cisguard is cleared
+  // The line stops the Orion until Cisguard is cleared. After the time skip there is nobody left to hold it.
+  lineUp: (map) => !map.burning && !map.cityFor('cisguard').cleared,
   build: buildThrome,
   burn: burnThrome,
   tileFor: (city) => city.hub ? O.VILLAGE : city.camp ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
@@ -455,7 +456,7 @@ export class Overworld {
     this.tick = 0;
     this.gateOpen = false; // the story has opened the gate between the worlds
     this.gateBroken = false; // and it has since been damaged: nothing goes through again
-    this.burning = false; // the map's second state, fifteen years on: see burn()
+    this.burning = false; // the map's second state, after the time skip: see burn()
     // Flashfire outside the belt, in the second state: for each tile, where
     // its patch is in the cycle at tick 0, or -1 for none.
     this.patch = new Int16Array(this.width * this.height).fill(-1);
@@ -471,7 +472,7 @@ export class Overworld {
     this.parkAt(spec.start);
   }
 
-  // Put the map into its second state, fifteen years on (the world's spec
+  // Put the map into its second state, after the time skip (the world's spec
   // says what that is). Once: doing it again changes nothing. reset() undoes it.
   burn() {
     if (this.burning || !this.spec.burn) return;
@@ -533,7 +534,7 @@ export class Overworld {
   // Put a city on the map.
   reveal(area) {
     const city = this.cityFor(area);
-    if (city.gone) return city; // it is not there any more (the Regan camp and the ruins, fifteen years on)
+    if (city.gone) return city; // it is not there any more (the Regan camp and the ruins, after the time skip)
     city.revealed = true;
     this.set(city.x, city.y, this.tileFor(city));
     return city;
@@ -584,6 +585,14 @@ export class Overworld {
   markCleared(city) {
     city.cleared = true;
     if (city.revealed) this.set(city.x, city.y, this.tileFor(city));
+  }
+
+  // A place that was cleared can be gone into again (the story says when).
+  reopen(area) {
+    const city = this.cityFor(area);
+    city.cleared = false;
+    if (city.revealed) this.set(city.x, city.y, this.tileFor(city));
+    return city;
   }
 
   // The tile under the middle of the Orion.
@@ -992,7 +1001,7 @@ export class Overworld {
     }
 
     if (this.burning) {
-      // Fifteen years on, everything is lit by fire: the ground is drawn
+      // After the time skip, everything is lit by fire: the ground is drawn
       // under a red wash.
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = '#ff8c6c';
