@@ -939,6 +939,40 @@ test('the command post alerts the encampment, the way out is then held, and leav
   assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, cleared: true, again: 'overworld' });
 });
 
+test('walkers get over a wall two tiles high and down the far side, or stand at it if they cannot climb that high', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = {};
+    for (const kind of ['carrier', 'scout', 'bear', 'robot']) {
+      t.enterAmbush(null, 0);
+      t.step(2);
+      const lv = t.level, w = t.world, floor = lv.height - 2;
+      for (let x = 0; x < lv.width; x++) for (let y = 0; y < floor; y++) lv.fg[y * lv.width + x] = 0;
+      for (let y = floor - 2; y < floor; y++) lv.fg[y * lv.width + 20] = 10; // a crate wall, two high
+      w.beasts = []; w.debris = []; w.shots = [];
+      w.addBeast(kind, 26 * 16 + 5, floor * 16, null);
+      const b = w.beasts[0];
+      b.state = kind === 'bear' ? 'charge' : 'chase';
+      t.player.x = 8 * 16;
+      let over = false, hops = 0, was = true;
+      for (let i = 0; i < 600 && !over; i++) {
+        t.player.invulnerable = 9999;
+        t.step(1);
+        if (was && !b.onGround) hops++;
+        was = b.onGround;
+        over = b.x + b.w < 20 * 16 && b.onGround;
+      }
+      out[kind] = { over, hops: Math.min(hops, 3) };
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  for (const kind of ['carrier', 'scout', 'bear']) assert.equal(r[kind].over, true, `a ${kind} did not get over: ${JSON.stringify(r[kind])}`);
+  assert.equal(r.robot.over, false, 'a robot got over two tiles');
+  assert.ok(r.robot.hops <= 1, `a robot bounced off the wall: ${JSON.stringify(r.robot)}`);
+});
+
 test('with Thomas fallen, going into the Village is enough to find the beacon', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

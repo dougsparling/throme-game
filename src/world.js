@@ -49,6 +49,7 @@ const RUNNERS = {
     recover: 50,     // ticks it backs off after a hit
     backOff: 0.5,    // how fast it backs off, as a fraction of its speed
     hop: -5.2, leap: -6.8,
+    climb: 2,        // tiles high it can get over (see HOP_SPARE)
     stride: 10,      // pixels run per frame of the run cycle
   },
   rat: {
@@ -81,6 +82,15 @@ const RUNNERS = {
   },
 };
 const BEAST_GRAVITY = 0.38;
+// Getting over things. Each walker's `climb` is how many tiles high it can
+// get over (1 if it does not say): it hops just hard enough to clear what
+// is in front of it with HOP_SPARE pixels to spare, so that it has a moment
+// over the top to get onto it. Nothing climbs more than CLIMB_MOST, and
+// nothing that walks steps off a drop of more than MAX_DROP (see atEdge),
+// so whatever gets up onto something can get down the far side.
+const HOP_SPARE = 5;
+const CLIMB_MOST = 2;
+const MAX_DROP = CLIMB_MOST;
 
 // Insects fly. They drift toward whoever they notice (or whoever hurts one of their swarm) and every so often
 // dart at them. One sting each, then they pull back. They are what makes the
@@ -224,7 +234,7 @@ const HAZARDS = {
 const RETURNERS = {
   soldier: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 14, armour: 1,
-    notice: 170, speed: 1.1, accel: 0.1, near: 70, far: 110, hop: -5,
+    notice: 170, speed: 1.1, accel: 0.1, near: 70, far: 110, hop: -5, climb: 2,
     shield: 120,
     range: 190, every: 120, tell: 22, burst: 3, gap: 7, spread: 0.3, shotSpeed: 3.6, damage: 1,
     jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 130, jetTell: 30, jetHeight: 58, jetReach: 44, jetSpeed: 2.2,
@@ -263,12 +273,12 @@ const SHELL_BOOM = 14;        // ticks the blast is drawn for
 const EPSILON = {
   carrier: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 20, armour: 1,
-    notice: 400, speed: 1.25, accel: 0.12, hop: -5.2,
+    notice: 400, speed: 1.25, accel: 0.12, hop: -5.2, climb: 2,
     reach: 20, windup: 22, recover: 45, damage: 3,
   },
   scout: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 9, armour: 0,
-    notice: 400, speed: 1.3, accel: 0.1, hop: -5, near: 70, far: 110,
+    notice: 400, speed: 1.3, accel: 0.1, hop: -5, climb: 2, near: 70, far: 110,
     shield: 150, cloak: 45,
     range: 200, every: 150, tell: 34, burst: 1, gap: 1, spread: 0.05, shotSpeed: 2.6, damage: 2,
     shot: 'hex', color: '#ff5a6a', tellSfx: 'charge', fireSfx: 'zap',
@@ -1071,13 +1081,33 @@ export class World {
   }
 
   // Whether `b`, on the ground and wanting to go `want` (-1 or 1, or a
-  // fraction), would step off an edge: no ground within two tiles under its
-  // front feet. Nothing that walks will.
+  // fraction), would step off an edge: a drop of more than MAX_DROP tiles
+  // in front of its feet, or a pit. Nothing that walks will. Two tiles is
+  // the most anything climbs (CLIMB_MOST), so whatever got up onto
+  // something can get down off the far side of it.
   atEdge(b, want) {
     if (!want || !b.onGround) return false;
     const front = want > 0 ? b.x + b.w + 4 : b.x - 4;
     const tx = Math.floor(front / TILE), ty = Math.floor((b.y + b.h) / TILE);
-    return !this.level.solidAt(tx, ty) && !this.level.solidAt(tx, ty + 1);
+    for (let d = 0; d <= MAX_DROP; d++) if (this.level.solidAt(tx, ty + d)) return false;
+    return true;
+  }
+
+  // How hard `b` hops when it walks into something going `want`: just hard
+  // enough to clear what is in front of it, if that is no more than `climb`
+  // tiles high (and never less hard than its own `hop`, which may be more).
+  // Taller than that, it does not hop at all: it stands, rather than
+  // bouncing off it for ever. The height is counted up from its feet in the
+  // column it is walking into.
+  hopFor(b, want, hop, climb) {
+    const front = want > 0 ? b.x + b.w + 1 : b.x - 1;
+    const tx = Math.floor(front / TILE), feet = Math.floor((b.y + b.h - 1) / TILE);
+    let high = 0;
+    while (high <= climb && this.level.solidAt(tx, feet - high)) high++;
+    if (high === 0) return hop;   // something else stopped it: a hop of its own
+    if (high > climb) return 0;   // too high to get over
+    const need = Math.sqrt(2 * BEAST_GRAVITY * (high * TILE + HOP_SPARE)) + BEAST_GRAVITY;
+    return Math.min(hop, -need);
   }
 
   // Walk `b` toward `want` (-1, 0 or 1, or a fraction): speed up or slow
@@ -1087,7 +1117,7 @@ export class World {
   walk(b, want, speed, accel, { hop = 0, brake = true } = {}) {
     b.vx += Math.max(-accel, Math.min(accel, want * speed - b.vx));
     if (!want && brake) b.vx *= 0.8;
-    if (want && hop && b.onGround && b.blocked) b.vy = hop;
+    if (want && hop && b.onGround && b.blocked) b.vy = this.hopFor(b, want, hop, (specOf(b.kind) && specOf(b.kind).climb) || 1);
     this.moveBeast(b);
     if (b.onGround) b.stride += Math.abs(b.vx);
   }
@@ -1193,7 +1223,7 @@ export class World {
     if (this.atEdge(b, want)) want = 0;
     if (b.onGround && b.state === 'charge') {
       // Over low obstacles, and up at anyone hanging in the air overhead.
-      if (b.blocked) b.vy = r.hop;
+      if (b.blocked) b.vy = this.hopFor(b, b.facing, r.hop, r.climb || 1);
       else if (Math.abs(dx) < 34 && above > 6 && above < 80) b.vy = r.leap;
     }
     this.walk(b, want, b.speed, r.accel, { brake: false });
