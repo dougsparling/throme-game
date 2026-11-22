@@ -17,6 +17,7 @@ export function drawLevelBackdrop(ctx, level, backdrop, camX, tick) {
     case 'molunis': drawMolunisSurface(ctx, camX, tick); break;
     case 'burning': drawBurningBackdrop(ctx, backdrop, camX, tick); break;
     case 'camp': drawCampBackdrop(ctx, backdrop, camX, tick); break;
+    case 'worm': drawWormBackdrop(ctx, camX, tick); break;
     default: drawBackdrop(ctx, backdrop, camX, tick, cubeOnScreen(level, camX));
   }
 }
@@ -28,9 +29,47 @@ export function drawLevelLight(ctx, level, camX, tick) {
     case 'subway': drawBeams(ctx, level, camX, tick); break;
     case 'burning': drawFireCast(ctx, tick); break;
     case 'camp': drawFireCast(ctx, tick); break;
+    case 'worm': drawWormLight(ctx, tick); break;
     case 'molunis': break; // the green glow is Throme's: not out on the red sand
     default: drawGlowCast(ctx);
   }
+}
+
+// Inside the sandworm: the wall of the gut all round, never still. Ribs of
+// muscle run up it, bending and crowding as it squeezes, the whole of it
+// swells and slackens like breathing, and slime crawls down it. Drawn in
+// blocks of four pixels, from four shades. Invented.
+const WORM_SHADES = ['#2a0a12', '#4a1420', '#6a2430', '#8a3a3a', '#a85048'];
+function drawWormBackdrop(ctx, camX, tick) {
+  const breathe = Math.sin(tick / 45);
+  const scroll = camX * 0.5;
+  for (let by = 0; by < VIEW_H; by += 4) {
+    const squeeze = Math.sin(by / 34 + tick / 28) * 7 + breathe * 3;
+    for (let bx = 0; bx < VIEW_W; bx += 4) {
+      const u = bx + scroll + squeeze;
+      const rib = Math.sin(u / 11 + Math.sin(u / 53) * 2);
+      const fold = Math.sin(by / 19 - tick / 60 + u / 70);
+      const v = rib * 0.55 + fold * 0.3 + breathe * 0.15;
+      ctx.fillStyle = WORM_SHADES[Math.max(0, Math.min(4, Math.floor((v + 1) * 2.5)))];
+      ctx.fillRect(bx, by, 4, 4);
+    }
+  }
+  // Slime crawling down.
+  ctx.fillStyle = 'rgba(200, 240, 150, 0.25)';
+  for (let i = 0; i < 9; i++) {
+    const x = (((i * 71 - scroll) % VIEW_W) + VIEW_W) % VIEW_W;
+    const y = (tick * (0.2 + (i % 3) * 0.1) + i * 53) % VIEW_H;
+    ctx.fillRect(Math.floor(x), Math.floor(y), 2, 6 + (i % 4) * 2);
+  }
+}
+
+// And over it: the light pulses with it, and the edges are dark.
+function drawWormLight(ctx, tick) {
+  ctx.fillStyle = `rgba(60, 0, 10, ${0.12 + 0.06 * Math.sin(tick / 45)})`;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.fillStyle = 'rgba(10, 0, 4, 0.35)';
+  ctx.fillRect(0, 0, VIEW_W, 10);
+  ctx.fillRect(0, VIEW_H - 10, VIEW_W, 10);
 }
 
 // A level with `landmark: 'cube'` has Saigon's cube in its backdrop. It

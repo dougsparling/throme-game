@@ -33,10 +33,11 @@ import { PLACES, MAP, CAMP } from './text.js';
 // Units are pixels and 60 Hz ticks. Tile ids match the column order of
 // tiles_overworld.png in tools/gen_assets.py (id = column + 1).
 
-export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16 };
+export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19 };
 const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE]);
 
 const W = 48, H = 72;
+const SODAM_ROWS = 36;        // the deep Sodam, south of the city: see buildSodam
 const ORION_SPEED = 1.6;      // ten ticks a tile
 
 // The burning belt: these rows, the whole width of the map.
@@ -91,6 +92,9 @@ const CITIES = [
   // The street where the Epsilon catch the party. Never on the map: it is
   // here, like the road, so that the story can send the party into it.
   { area: 'standoff', name: PLACES.standoff, x: 43, y: 5, late: true, inside: true },
+  // The ancient port, far down in the deep Sodam (buildSodam). It has no
+  // area yet: going in is the beat.
+  { area: 'port', name: PLACES.port, x: 31, y: H + 29, late: true, storyOnly: true, port: true },
 ];
 
 // The ruined city: everything south of the belt except the desert in the
@@ -177,6 +181,26 @@ const SKIFF_SPEED = 4;        // it cannot be outrun, and it turns as fast as it
 const SKIFF_FROM = 9;         // tiles from the Orion it appears, at least: off the screen
 const SKIFF_SIZE = 10;
 
+// The sandworm of the deep Sodam (see updateWorm). First the sign: a
+// patch of sand three tiles square churning as something moves fast under
+// it. It makes for where the vehicle will be when the worm comes up, going
+// by the way it is moving now, so driving straight on is driving into it.
+// WORM_LOCK ticks before it comes up it stops following and trembles; then
+// the worm bursts out of it, three tiles across, and anything in it is
+// swallowed. The vehicle only turns at the edge of a tile, so getting out
+// of the way in that moment is a near thing in the Orion as it was, and
+// easier once it is faster.
+const WORM_SIZE = 3 * TILE;     // the patch, and the worm's mouth
+const WORM_FROM = [5, 8];       // tiles from the vehicle the sign first shows, at least and at most
+const WORM_RISE = [120, 240];   // ticks from the first sign to the worm coming up: two to four seconds
+const WORM_LOCK = 24;           // ticks before it comes up that the sign stops following
+const WORM_SPEED = 4;           // pixels a tick the sign moves, at most (the Orion does 1.6, or 2), tile by tile
+const WORM_UP = 80;             // ticks the worm is out of the sand
+const WORM_BITE = 54;           // for the first so many of them it swallows what it touches
+const WORM_REACH = 24;          // pixels from its middle that it swallows, each way
+const WORM_REST = [240, 540];   // ticks after one goes down before the next sign
+const WORM_FIRST = 90;          // ticks into the desert before the first
+
 const ASH = 46;               // flecks of red ash in the air over the burning map
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
 const DIR_NAMES = ['up', 'right', 'down', 'left']; // the input action for each
@@ -199,7 +223,7 @@ function addLoop(map, spec) {
 
 function buildThrome(map) {
   const rand = makeRng(1568);
-  const W = map.width, H = map.height;
+  const W = map.width, H = map.spec.height; // the deep Sodam is built after, by buildSodam
   for (let i = 0; i < W * H; i++) map.tiles[i] = rand() < 0.22 ? O.SAND_B : O.SAND;
 
   // Tiles that must stay clear of rubble: bike loops, the cities, the
@@ -409,7 +433,7 @@ const PASSAGE_FIRES = [[34, 3, 3, 1, 0, 0], [36, 5, 2, 1, 0, 140], [41, 4, 2, 0,
 
 function burnThrome(map) {
   const rand = makeRng(2023);
-  const W = map.width, H = map.height;
+  const W = map.width, H = map.spec.height; // the city's rows, whether or not the Sodam is open
   const camp = map.cities.find((c) => c.camp);
   if (camp.revealed) map.set(camp.x, camp.y, map.spec.ground);
   camp.revealed = false;
@@ -464,6 +488,59 @@ function burnThrome(map) {
   for (const c of map.cities) if (c.revealed && !c.gone) map.set(c.x, c.y, map.tileFor(c));
 }
 
+// The deep Sodam: the desert south of the city, rows H to H + SODAM_ROWS.
+// It is off the map (the map ends at the city's last street) until Gan
+// says where Walter went (story.js, opensDesert), and then it is open for
+// good. Nearly empty: sand, long dunes, rock here and there and nothing
+// else, a long way to drive, and at the far end the ancient port, a hangar
+// and a tower over a landing field the sand has mostly taken back. It is
+// built along with the rest of the map, with its own run of numbers so
+// that nothing above changes, and kept out of sight by the map's height.
+// The Sodam is from the chapter 1 notes ("an expanse of land that holds
+// many forgotten treasures"); the deep Sodam, its size and the port's
+// layout are invented, and the port is Doug's brief (2026-11-22).
+const PORT_HANGAR = [-3, 1, 7, 3];    // the hangar, as [x, y, w, h] from the port's door
+const PORT_FIELD = [-11, 5, 23];      // the landing field, as [x, y, w] from the door: one row of old paving
+const SODAM_DUNES = 26;               // ridges, each a run of dune tiles
+const SODAM_ROCK = 34;                // pieces of rock, each on its own
+
+function buildSodam(map) {
+  const rand = makeRng(5150);
+  const W = map.width, top = map.spec.height, H = map.height;
+  for (let y = top; y < H; y++) for (let x = 0; x < W; x++) map.set(x, y, rand() < 0.22 ? O.SAND_B : O.SAND);
+  const port = map.cities.find((c) => c.port);
+  const nearPort = (x, y) => Math.abs(x - port.x) <= 13 && y >= port.y - 2 && y <= port.y + 7;
+  // Ridges run east or west across the sand along one row (the crest's
+  // wave meets itself at every tile's edge, so a ridge has no seams).
+  for (let i = 0; i < SODAM_DUNES; i++) {
+    let x = Math.floor(rand() * W);
+    const y = top + 2 + Math.floor(rand() * (SODAM_ROWS - 3));
+    const dx = rand() < 0.5 ? 1 : -1, length = 5 + Math.floor(rand() * 10);
+    for (let j = 0; j < length; j++, x += dx) {
+      const kind = rand() < 0.35 ? O.DUNE_B : O.DUNE_A;
+      if (y < H && !nearPort(x, y)) map.set(x, y, kind);
+    }
+  }
+  // Rock, never next to anything solid, so that nothing is ever closed off.
+  for (let placed = 0, tries = 0; placed < SODAM_ROCK && tries < 2000; tries++) {
+    const x = Math.floor(rand() * W), y = top + 2 + Math.floor(rand() * (SODAM_ROWS - 2));
+    if (nearPort(x, y)) continue;
+    let clear = true;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (map.solidAt(x + i, y + j)) clear = false;
+    if (!clear) continue;
+    map.set(x, y, O.RUBBLE);
+    placed++;
+  }
+  // The port: the hangar behind its door, the field in front of it.
+  const [hx, hy, hw, hh] = PORT_HANGAR;
+  for (let j = 0; j < hh; j++) {
+    for (let i = 0; i < hw; i++) map.set(port.x + hx + i, port.y + hy + j, rand() < 0.5 ? O.RUIN : rand() < 0.5 ? O.RUIN_B : O.RUIN_C);
+  }
+  const [fx, fy, fw] = PORT_FIELD;
+  for (let i = 0; i < fw; i++) if (rand() < 0.75) map.set(port.x + fx + i, port.y + fy, O.ROAD); // gaps where the sand has drifted over
+  map.set(port.x, port.y, O.SAND);
+}
+
 // Throme, as a spec for the Overworld class.
 export const THROME = {
   width: W, height: H,
@@ -478,7 +555,8 @@ export const THROME = {
   lineUp: (map) => !map.burning && !map.cityFor('cisguard').cleared,
   build: buildThrome,
   burn: burnThrome,
-  tileFor: (city) => city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
+  desert: { rows: SODAM_ROWS, build: buildSodam },
+  tileFor: (city) => city.port ? O.PORT : city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
   // The belt's tiles show where each is in its cycle of fire.
   animate(map, tx, ty, id) {
     if (id !== O.BURN) return id;
@@ -506,7 +584,13 @@ export class Overworld {
   // uses it, and so do the dev tools when they jump about in the story.
   reset() {
     const spec = this.spec;
-    this.tiles = new Uint8Array(this.width * this.height);
+    // A desert past the map's south edge (Throme's deep Sodam) is built
+    // with the rest, but the map is only `spec.height` high until it is
+    // opened (see openDesert): nothing goes there, and nothing is seen.
+    this.fullHeight = spec.height + (spec.desert ? spec.desert.rows : 0);
+    this.height = spec.height;
+    this.desertOpen = false;
+    this.tiles = new Uint8Array(this.width * this.fullHeight);
     // A city is not on the map, and cannot be entered, until the story reveals it.
     this.cities = spec.cities.map((c) => ({ ...c, cleared: false, revealed: !!c.alwaysShown }));
     // What patrols this map: Protomac bikes on Throme, groups of drones on
@@ -518,18 +602,33 @@ export class Overworld {
     this.burning = false; // the map's second state, after the time skip: see burn()
     // Flashfire outside the belt, in the second state: for each tile, where
     // its patch is in the cycle at tick 0, or -1 for none.
-    this.patch = new Int16Array(this.width * this.height).fill(-1);
+    this.patch = new Int16Array(this.width * this.fullHeight).fill(-1);
     this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
     this.wanted = 0; // index into DIRS of the direction pressed most recently
     this.safe = null; // the last tile the vehicle rested on outside the belt
     this.raid = null; // ships landing and buggies on their way: see startRaid
     this.chaser = null; // the Epsilon's skiff, running the vehicle down: see spawnChaser
+    this.worm = null; // the sandworm, under the sand or out of it: see updateWorm
+    this.wormRest = WORM_FIRST; // ticks until the next one, while the vehicle is out in the desert
+    this.boost = 1; // times the vehicle's speed (the Orion's salvaged grav unit: main.js, "back at the Village")
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
     this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir } in tiles (main.js, the second party)
     spec.build(this);
+    if (spec.desert) {
+      this.height = this.fullHeight;
+      spec.desert.build(this);
+      this.height = spec.height;
+    }
     for (const c of this.cities) if (c.revealed) this.set(c.x, c.y, spec.tileFor(c));
     this.parkAt(spec.start);
+  }
+
+  // The desert past the south edge is on the map from now on (story.js, opensDesert).
+  openDesert() {
+    if (!this.spec.desert) return;
+    this.height = this.fullHeight;
+    this.desertOpen = true;
   }
 
   // Put the map into its second state, after the time skip (the world's spec
@@ -562,7 +661,8 @@ export class Overworld {
   }
 
   set(x, y, id) {
-    if (x >= 0 && x < this.width && y >= 0 && y < this.height) this.tiles[y * this.width + x] = id;
+    // The whole of it, the desert included before it is open (see reset).
+    if (x >= 0 && x < this.width && y >= 0 && y < this.fullHeight) this.tiles[y * this.width + x] = id;
   }
 
   // The edge of the map is a wall.
@@ -888,7 +988,7 @@ export class Overworld {
         o.dir = dir;
         const tx = tile.x + DIRS[dir][0], ty = tile.y + DIRS[dir][1];
         if (ty === this.spec.lineY && tile.y > ty && this.lineUp()) event = { type: 'line' };
-        else this.driveTo(tx, ty, this.spec.speed);
+        else this.driveTo(tx, ty, this.spec.speed * this.boost);
       }
     }
     if (o.moving) {
@@ -930,6 +1030,10 @@ export class Overworld {
       o.moving = false; // stopped dead, wherever it was
       return { type: 'hunted' };
     }
+    if (this.spec.desert && this.updateWorm(vehicleTile)) {
+      o.moving = false;
+      return { type: 'worm' };
+    }
     const raided = this.raid && this.updateRaid();
     if (raided) return raided;
 
@@ -940,6 +1044,154 @@ export class Overworld {
       if (city && !city.cleared) return { type: 'enter', city };
     }
     return null;
+  }
+
+  // The sandworm (see WORM_SIZE). Only in the deep Sodam, once it is open,
+  // while the vehicle is out in it. Returns true when the worm swallows
+  // the vehicle. Invented, to Doug's brief (2026-11-22).
+  updateWorm(tile) {
+    const o = this.vehicle, top = this.spec.height;
+    const inDesert = this.desertOpen && tile.y >= top + 1;
+    if (!inDesert) { this.worm = null; this.wormRest = Math.max(this.wormRest, WORM_FIRST); return false; }
+    const ox = o.x + o.w / 2, oy = o.y + o.h / 2;
+    const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+    const w = this.worm;
+    if (!w) {
+      if (--this.wormRest > 0 || o.invulnerable > 0) return false;
+      // On a tile of open sand somewhere round the vehicle.
+      const away = rand(...WORM_FROM), a = Math.random() * Math.PI * 2;
+      const sx = Math.max(1, Math.min(this.width - 2, Math.round(tile.x + Math.cos(a) * away)));
+      const sy = Math.max(top + 2, Math.min(this.height - 2, Math.round(tile.y + Math.sin(a) * away)));
+      if (this.solidAt(sx, sy)) return false; // somewhere else, next tick
+      this.worm = { x: sx * TILE + TILE / 2, y: sy * TILE + TILE / 2, t: 0, rise: rand(...WORM_RISE), axis: 0, run: 1, hop: null, from: null };
+      return false;
+    }
+    w.t++;
+    const tracking = w.t < w.rise - WORM_LOCK;
+    if (tracking) {
+      // Where the vehicle will be when the worm comes up, if it keeps on as it is.
+      // Its way of going is measured, and smoothed, from where it has been:
+      // it rests for a tick between tiles, and that is no reason to think it stopped.
+      const left = w.rise - w.t;
+      if (w.seen) {
+        w.ovx = w.ovx * 0.8 + (ox - w.seen.x) * 0.2;
+        w.ovy = w.ovy * 0.8 + (oy - w.seen.y) * 0.2;
+      } else { w.ovx = 0; w.ovy = 0; }
+      w.seen = { x: ox, y: oy };
+      w.aim = {
+        x: Math.max(0, Math.min(this.width - 1, Math.floor((ox + w.ovx * left) / TILE))),
+        y: Math.max(top + 1, Math.min(this.height - 1, Math.floor((oy + w.ovy * left) / TILE))),
+      };
+      w.left = left;
+    }
+    // It goes tile by tile, as the vehicle does, and round what is solid,
+    // not under it. Between tiles it finishes the hop it is on, even once it
+    // has stopped following, so that it always comes up on a tile.
+    if (!w.hop && tracking) {
+      const at = { x: Math.floor(w.x / TILE), y: Math.floor(w.y / TILE) };
+      const dist = (p) => Math.abs(p.x - w.aim.x) + Math.abs(p.y - w.aim.y);
+      if (dist(at) > 0) {
+        const open = DIRS.map(([dx, dy], dir) => ({ x: at.x + dx, y: at.y + dy, dir }))
+          .filter((p) => p.y >= top + 1 && p.y < this.height && p.x >= 0 && p.x < this.width && !this.solidAt(p.x, p.y));
+        // Nearer if it can; round the side of whatever is in the way if not,
+        // and not straight back where it came from unless there is nothing else.
+        const ahead = open.filter((p) => !w.from || p.x !== w.from.x || p.y !== w.from.y);
+        const best = (ahead.length ? ahead : open).sort((p, q) => dist(p) - dist(q))[0];
+        if (best) {
+          w.hop = { x: best.x * TILE + TILE / 2, y: best.y * TILE + TILE / 2 };
+          w.from = at;
+          w.axis = best.dir % 2 === 1 ? 0 : 1; // which way the sand is churning
+          w.run = best.dir === 1 || best.dir === 2 ? 1 : -1;
+          // Steadily, so as to be there just as it stops following: it is seen coming.
+          w.speed = Math.min(WORM_SPEED, (dist(at) * TILE) / Math.max(1, w.left - WORM_LOCK) + 0.4);
+        }
+      }
+    }
+    if (w.hop) {
+      const speed = tracking ? w.speed : WORM_SPEED;
+      w.x += Math.sign(w.hop.x - w.x) * Math.min(Math.abs(w.hop.x - w.x), speed);
+      w.y += Math.sign(w.hop.y - w.y) * Math.min(Math.abs(w.hop.y - w.y), speed);
+      if (w.x === w.hop.x && w.y === w.hop.y) w.hop = null;
+    }
+    if (tracking || w.hop) {
+      if (w.t >= w.rise) w.rise = w.t + 1; // it comes up once it is on a tile
+      return false;
+    }
+    const up = w.t - w.rise;
+    if (up === 0) w.burst = true;
+    if (up >= 0 && up < WORM_BITE && o.invulnerable === 0 && !this.cityUnderVehicle()
+      && Math.abs(ox - w.x) < WORM_REACH + o.w / 2 && Math.abs(oy - w.y) < WORM_REACH + o.h / 2) {
+      this.worm = null;
+      this.wormRest = rand(...WORM_REST);
+      return true;
+    }
+    if (up >= WORM_UP) {
+      this.worm = null;
+      this.wormRest = rand(...WORM_REST);
+    }
+    return false;
+  }
+
+  // The worm, or the sign of it, at its place on the screen (`x`, `y` its middle).
+  drawWorm(ctx, cam) {
+    const w = this.worm, half = WORM_SIZE / 2;
+    const x = Math.round(w.x - cam.x), y = Math.round(w.y - cam.y);
+    const up = w.t - w.rise;
+    if (up < 0) {
+      // Churning sand: ridges racing across the patch the way it is going,
+      // and in the last moment before it comes up, shaking, with sand
+      // jumping off it.
+      const locked = w.t >= w.rise - WORM_LOCK;
+      const sx = locked ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
+      const run = w.run;
+      for (let k = 0; k < 6; k++) {
+        const along = ((k * 8 + this.tick * 3 * run) % WORM_SIZE + WORM_SIZE) % WORM_SIZE - half;
+        for (let across = -half + 2; across < half - 2; across += 2) {
+          const bend = Math.round(Math.sin((across + k * 7) / 6) * 2);
+          const px = w.axis === 0 ? x + along + bend + sx : x + across + sx;
+          const py = w.axis === 0 ? y + across : y + along + bend;
+          // Fewer at the corners, so that it reads as a patch, not a box.
+          if (Math.abs(along) + Math.abs(across) > half * 1.4) continue;
+          ctx.fillStyle = '#6a3424';
+          ctx.fillRect(px, py, w.axis === 0 ? 2 : 2, 2);
+          ctx.fillStyle = '#1a0a06';
+          ctx.fillRect(px + (w.axis === 0 ? -run * 2 : 0), py + (w.axis === 0 ? 0 : -run * 2), 2, 2);
+        }
+      }
+      if (locked) {
+        ctx.fillStyle = '#8a4a30';
+        for (let i = 0; i < 8; i++) ctx.fillRect(x + ((i * 13 + this.tick * 5) % WORM_SIZE) - half, y + ((i * 29 + this.tick * 3) % WORM_SIZE) - half, 1, 1);
+      }
+      return;
+    }
+    // Out of the sand: a ring of mouth, lined with teeth, round a black throat.
+    const grow = Math.min(1, up / 12, (WORM_UP - up) / 20);
+    const r = Math.max(2, Math.round(half * grow));
+    const ring = (radius, color) => {
+      ctx.fillStyle = color;
+      for (let j = -radius; j <= radius; j++) {
+        const span = Math.round(Math.sqrt(radius * radius - j * j));
+        ctx.fillRect(x - span, y + j, span * 2, 1);
+      }
+    };
+    ring(r + 3, '#2a1008');               // the sand thrown up round it
+    ring(r, '#9a5040');
+    ring(Math.round(r * 0.8), '#6a2a24');
+    ring(Math.round(r * 0.55), '#080202');
+    ctx.fillStyle = '#f0e0c0';
+    const teeth = 14, inner = r * 0.55;
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2 + up / 20;
+      ctx.fillRect(Math.round(x + Math.cos(a) * inner) - 1, Math.round(y + Math.sin(a) * inner) - 1, 2, 2);
+      ctx.fillRect(Math.round(x + Math.cos(a) * (inner - 3)), Math.round(y + Math.sin(a) * (inner - 3)), 1, 1);
+    }
+    if (up < 14) {
+      ctx.fillStyle = '#8a4a30';
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, d = r + 4 + up * 2;
+        ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), 2, 2);
+      }
+    }
   }
 
   // A bike circles its loop until the Orion comes within CHASE_TRIGGER tiles
@@ -1207,8 +1459,11 @@ export class Overworld {
     }
 
     const o = this.vehicle;
+    const wormUp = this.worm && this.worm.t >= this.worm.rise;
+    if (this.worm && !wormUp) this.drawWorm(ctx, cam); // the sign, under the vehicle
     const hidden = o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1;
     if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
+    if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
 
     if (firelit) {
       // Red ash, falling like rain and drifting a little. It falls on the

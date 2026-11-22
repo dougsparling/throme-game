@@ -117,6 +117,11 @@ export const T = {
   E_TENT_PEAK: 98,
   BARS: 99,
   BARS_TOP: 100,
+  // Inside the sandworm
+  FLESH: 101,
+  FLESH_DEEP: 102,
+  FLESH_ROOF: 103,
+  FLESH_WALL: 104,
 };
 
 const SOLID = new Set([
@@ -128,6 +133,7 @@ const SOLID = new Set([
   T.LAB_TABLE,
   T.FAC_FLOOR, T.FAC_BASE, T.FAC_CEILING, T.FAC_BLOCK,
   T.SCAFFOLD_DECK, T.TOWER_TOP, T.PAD,
+  T.FLESH, T.FLESH_DEEP, T.FLESH_ROOF, T.FLESH_WALL,
 ]);
 
 // Small deterministic generator, so a level looks the same on every load.
@@ -1360,6 +1366,84 @@ function buildCampJail() {
   return lv;
 }
 
+// The command post in the middle of the Epsilon encampment: Gan's tent,
+// and the fight with him (world.js, EPSILON.gan). One long room of red
+// cloth with the supplies stacked at each end, a table of maps in the
+// middle, and crates and a ledge to get up on, since he is out of reach in
+// the air most of the time. It cannot be left: it ends when he is on his
+// knees (`lastKneels`), and then he talks (story.js). Invented.
+function buildCommandTent() {
+  const W = 26, EDGE = 2;
+  const k = streetKit(PLACES.command, W, 8812, [T.DIRT, T.DIRT_DEEP]);
+  const lv = k.lv;
+  lv.kind = 'boss';
+  lv.banner = PLACES.command;
+  lv.backdrop = 'camp';
+  lv.music = 'burningArea';
+  lv.lastKneels = true;
+  lv.wallLeft = EDGE;
+  lv.wallRight = W - EDGE;
+  k.redTent(0, W, k.FLOOR - 1); // up off the top of the screen: inside, there is no sky
+  // The stores, stacked to the roof at each end.
+  for (const x of [0, 1, W - 2, W - 1]) k.solid(T.CRATE, x, k.FLOOR, 1, k.FLOOR);
+  k.stall(12);
+  k.stall(13);
+  // Somewhere to stand that is nearer him.
+  k.solid(T.CRATE, 5, 1);
+  k.solid(T.CRATE, W - 6, 1);
+  k.solid(T.SLAB, 8, 3, 2, 1);
+  k.solid(T.SLAB, W - 10, 3, 2, 1);
+  k.debris([4, 10, 15, 21]);
+  lv.beastSpots.push({ kind: 'gan', x: (W - 7) * TILE + 3, y: k.FLOOR * TILE });
+  lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 2) * TILE };
+  lv.exitX = Infinity;  // no way out at either end
+  lv.exitLeftX = null;
+  return lv;
+}
+
+// Inside the sandworm of the deep Sodam, after it swallows the Orion
+// (overworld.js, updateWorm). A long gut with a roof of hanging folds and
+// a ridged floor, humped here and there, and no way back out of the mouth.
+// Acid forms on the roof and drips (`drips`), polyps come up out of the
+// floor near the party and lash at it (`polyps`), and nodules hang on the
+// walls: a piece of crystal in one in four, acid in the rest. At the far
+// end a knot of muscle closes the way on (`sphincter`), with its weak spot
+// in front of it: break that and the way is open, and beyond is the way
+// out, back to the map. The pieces are in world.js (WORM, ACID). Invented,
+// to Doug's brief (2026-11-22).
+export function buildWorm(rand = Math.random) {
+  const W = 60, EDGE = 2;
+  const k = streetKit(PLACES.worm, W, 9091, [T.FLESH, T.FLESH_DEEP]);
+  const lv = k.lv;
+  lv.kind = 'worm';
+  lv.banner = PLACES.worm;
+  lv.backdrop = 'worm';
+  lv.wallLeft = EDGE;
+  for (let x = 0; x < W; x++) for (let y = 0; y < 2; y++) lv.set(lv.fg, x, y, T.FLESH_ROOF);
+  for (const x of [0, 1]) for (let y = 2; y < k.FLOOR; y++) lv.set(lv.fg, x, y, T.FLESH_WALL);
+  // Humps in the floor, a tile or two high.
+  for (const [x, w, up] of [[9, 3, 1], [17, 2, 2], [26, 4, 1], [33, 2, 1], [40, 3, 2]]) k.solid(T.FLESH, x, up, w, up);
+  // The knot at the far end, roof to floor, and what is beyond it.
+  const knot = W - 6;
+  for (const x of [knot, knot + 1]) for (let y = 2; y < k.FLOOR; y++) lv.set(lv.fg, x, y, T.FLESH_WALL);
+  lv.sphincter = { x0: knot, x1: knot + 1, y0: 2, y1: k.FLOOR - 1 };
+  lv.beastSpots.push({ kind: 'weakspot', x: knot * TILE - 12, y: (k.FLOOR - 1) * TILE }); // half sunk in the knot, not hanging in front of it
+  // Nodules on the walls, six to nine tiles apart. Most hang a jump up;
+  // about one in three hangs up by the roof, out of reach of any jump but
+  // a high one, for whoever can shoot or throw.
+  for (let x = 6; x < knot - 3; x += 6 + Math.floor(rand() * 4)) {
+    const up = rand() < 0.35 ? 9 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 2);
+    lv.beastSpots.push({ kind: 'nodule', x: x * TILE + 4, y: (k.FLOOR - up) * TILE });
+  }
+  lv.drips = { every: 75, top: 2 * TILE };
+  lv.polyps = { every: 170, most: 3, floor: k.FLOOR };
+  k.debris([5, 14, 22, 30, 37, 45]); // scrap it has swallowed before, for Jasper
+  lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 2) * TILE };
+  lv.exitLeftX = null;           // no way back out of the mouth
+  lv.exitX = (W - 2) * TILE;     // past the knot, once it is open
+  return lv;
+}
+
 // A drone patrol has caught the hauler out on Molunis. The same shape as an
 // ambush on Throme: a short stretch, two screens long, with the party in
 // the middle and a way out at each end. Here it is open red sand under the
@@ -1678,6 +1762,7 @@ export const AREAS = {
   ruin6: buildJudasRuin,
   ruin7: buildBurningRuin,   // on the passage to the Epsilon encampment, after the time skip
   jail: buildCampJail,       // inside the Epsilon encampment (camp.js): Alan, behind two guards
+  tent: buildCommandTent,    // the command post in the encampment: Gan
   standoff: buildStandoff,   // the Epsilon's ambush on the burning map; no place on the map of its own
   road: buildRoadNorth,
   cisguard: () => buildCisguard(),

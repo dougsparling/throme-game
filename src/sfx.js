@@ -42,6 +42,7 @@ const MIX = {
   slow: 1,
   shatter: 2.2,
   choir: 1.2,
+  squelch: 1.4,
   hum: 0.4,
 };
 
@@ -384,6 +385,13 @@ const SOUNDS = {
     const o = osc(ctx, 'triangle', 620, t, t + 0.25);
     o.frequency.exponentialRampToValueAtTime(240, t + 0.25);
     o.connect(decay(ctx, t, 0.15, 0.25)).connect(out);
+  },
+
+  // Inside the worm: something wet giving way (acid landing, a polyp
+  // breaking the floor, a nodule bursting). A low gulp under a soft splash.
+  squelch(ctx, out, t) {
+    thump(ctx, out, t, 0.4, 180 * jitter(0.2), 60, 0.16);
+    burst(ctx, out, t, 0.25, 'bandpass', 700 * jitter(0.3), 0.12, 1.5);
   },
 
   // Time slowing: a tone winding down, and the air going with it.

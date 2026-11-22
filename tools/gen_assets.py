@@ -8,6 +8,7 @@ and needs no image editor. Standard library only.
     python3 tools/gen_assets.py --preview out.png   # also writes an upscaled contact sheet
 """
 import os
+import math
 import random
 import struct
 import sys
@@ -949,6 +950,39 @@ def carrier_staff(frame, pal):
 
 
 SCOUT = Character(SCOUT_PAL, RED_HEAD, RED_TORSO)
+
+
+# Gan, who leads the scouts: the boss in the command post. A scout's robe
+# in a deeper red, a gold sash, and the front of it squared over with
+# badges of Epsil (the carriers' sleeves in the faction notes: square
+# symbols, badges of honour). Invented: how he looks.
+GAN_PAL = dict(SCOUT_PAL, R=rgb("801418"), r=rgb("b02a26"), d=rgb("4a0c10"), Y=rgb("e0b040"),
+               B=rgb("4a8aff"), W=rgb("ffd866"))
+GAN_TORSO = [
+    "..KKRRRRRRRKK...",
+    ".KRRrRRRRRRRRK..",
+    ".KRWRRRdRRRWRK..",
+    ".KdRRRRdRRRRdK..",
+    "..KRBRRdRRBRK...",
+    "..KdRRRdRRRdK...",
+    "..KYYYYYYYYYK...",
+    "..KRRdRRRdRRK...",
+    "..KRRdRRRdRRK...",
+    "..KKRRRRRRRKK...",
+]
+
+
+def gan_reservoir(frame, pal):
+    # The scouts' crystal reservoir, a cup hung from chains at his belt.
+    for y in (26, 27):
+        frame.set(3, y, rgb("8a94a8"))
+    frame.set(2, 28, pal["K"])
+    frame.set(3, 28, rgb("9ae8ff"))
+    frame.set(4, 28, pal["K"])
+    frame.set(3, 29, pal["K"])
+
+
+GAN = Character(GAN_PAL, RED_HEAD, GAN_TORSO, in_front=gan_reservoir)
 CARRIER = Character(CARRIER_PAL, RED_HEAD, RED_TORSO, in_front=carrier_staff, attack_arm=ARM_FORWARD)
 
 
@@ -2830,8 +2864,50 @@ def ow_flare_b(rng):
     return ow_flare(rng, 1)
 
 
+def ow_dune(rng, humps=1):
+    """The deep Sodam, south of the city: a dune crest running across the
+    tile, lit on its north face and in shadow on the south. The crest is a
+    wave that comes back to where it started at the tile's edge, so any of
+    them can sit beside any other. Two kinds, with one hump and with two, so
+    that a long ridge does not repeat."""
+    t = ow_sand(rng)
+    for x in range(16):
+        y = 6 + round(2.2 * math.sin(x * humps * math.pi / 8))
+        t.set(x, y - 1, rgb("34483f"))
+        t.set(x, y, rgb("3e5448"))
+        for d in range(1, 4):
+            if y + d < 16:
+                t.set(x, y + d, rgb("141e1c") if d < 3 else rgb("172220"))
+    return t
+
+
+def ow_dune_a(rng):
+    return ow_dune(rng)
+
+
+def ow_dune_b(rng):
+    return ow_dune(rng, humps=2)
+
+
+def ow_port(rng):
+    """The ancient port from far off: a long low hangar with its roof
+    fallen in, and a tower leaning over it. Invented."""
+    t = ow_sand(rng)
+    body, top, shade = rgb("46585a"), rgb("a6e8b8"), rgb("1c2927")
+    t.rect(1, 9, 14, 5, body)
+    t.rect(1, 9, 14, 1, top)
+    t.rect(5, 10, 6, 3, rgb("060a0a"))      # the roof gone
+    t.rect(1, 13, 14, 1, shade)
+    for i in range(8):                       # the tower, leaning east
+        t.rect(11 + i // 3, 8 - i, 2, 1, body)
+        t.set(12 + i // 3, 8 - i, shade)
+    t.rect(13, 0, 3, 1, top)
+    t.rect(0, 14, 16, 1, rgb("141c1a"))
+    return t
+
+
 OW_TILES = [ow_sand, ow_sand_b, ow_road, ow_ruin_a, ow_ruin_b, ow_rubble, ow_city, ow_city_clear, ow_village, ow_camp, ow_ruins,
-            ow_burn, ow_ember, ow_flare_a, ow_flare_b, ow_ruin_c]
+            ow_burn, ow_ember, ow_flare_a, ow_flare_b, ow_ruin_c, ow_dune_a, ow_dune_b, ow_port]
 
 
 def overworld_sheet():
@@ -3436,6 +3512,63 @@ TILES += [tile_etent, tile_etent_lit, tile_etent_peak, tile_bars, tile_bars_top]
 
 
 # --------------------------------------------------------------------------
+# Inside the sandworm of the deep Sodam: wet flesh. The floor is ridged and
+# glistening, the roof hangs in folds, and the wall at the far end is a
+# knot of muscle. Invented.
+# --------------------------------------------------------------------------
+
+FLESH, FLESH_LIT, FLESH_DARK, FLESH_WET = rgb("8a3a3a"), rgb("c86a5a"), rgb("4a1420"), rgb("f0b0a0")
+
+
+def tile_flesh(rng):
+    t = Image(16, 16, FLESH)
+    t.rect(0, 0, 16, 2, FLESH_LIT)
+    for x in range(0, 16, 5):                       # ridges across the floor
+        t.rect(x, 2, 1, 14, FLESH_DARK)
+    for _ in range(5):
+        t.set(rng.randrange(16), rng.randrange(3, 16), rgb("6a2a30"))
+    t.set(rng.randrange(1, 15), 0, FLESH_WET)       # a glint of wet
+    t.set(rng.randrange(1, 15), 1, FLESH_WET)
+    return t
+
+
+def tile_flesh_deep(rng):
+    t = Image(16, 16, rgb("5a1e28"))
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(16), FLESH_DARK)
+    for x in range(2, 16, 5):
+        t.rect(x, 0, 1, 16, rgb("4a1420"))
+    return t
+
+
+def tile_flesh_roof(rng):
+    """The roof: folds hanging down, wet on their lower edges."""
+    t = Image(16, 16, rgb("5a1e28"))
+    for x in range(16):
+        y = 11 + round(3 * math.sin(x * math.pi / 8))   # a fold, meeting itself at the tile's edge
+        t.rect(x, y, 1, 16 - y, rgb("2a0a12"))
+        t.set(x, y - 1, FLESH)
+        t.set(x, y - 2, FLESH_LIT if x % 4 else FLESH_WET)
+    for _ in range(6):
+        t.set(rng.randrange(16), rng.randrange(8), FLESH_DARK)
+    return t
+
+
+def tile_flesh_wall(rng):
+    """A knot of muscle: fibres in bands, bunched."""
+    t = Image(16, 16, rgb("7a2a34"))
+    for y in range(0, 16, 4):
+        for x in range(16):
+            t.set(x, y + round(math.sin((x + y) * 0.7)), rgb("4a1420"))
+            t.set(x, y + 1 + round(math.sin((x + y) * 0.7)), rgb("a84a4a"))
+    t.set(rng.randrange(16), rng.randrange(16), FLESH_WET)
+    return t
+
+
+TILES += [tile_flesh, tile_flesh_deep, tile_flesh_roof, tile_flesh_wall]
+
+
+# --------------------------------------------------------------------------
 # Alan Zackary, rescued from the Epsilon's jail. From his notes: a young
 # man, attractive, a crystal engineer who carries talking equipment, an
 # omnitool among it (the intelligent wrench). Fair hair, the mechanic's
@@ -3741,6 +3874,7 @@ def main():
     RED_MAN.sheet().save(os.path.join(ROOT, "assets", "redman.png"))
     SOLDIER.sheet().save(os.path.join(ROOT, "assets", "soldier.png"))
     SCOUT.sheet().save(os.path.join(ROOT, "assets", "scout.png"))
+    GAN.sheet().save(os.path.join(ROOT, "assets", "gan.png"))
     CARRIER.sheet().save(os.path.join(ROOT, "assets", "carrier.png"))
     from_grid(SKIFF, SKIFF_PAL, 16).save(os.path.join(ROOT, "assets", "skiff.png"))
     turret_sheet().save(os.path.join(ROOT, "assets", "turret.png"))

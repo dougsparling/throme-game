@@ -68,6 +68,10 @@ const START = { x: 16, y: 23 };
 const CITIES = [
   { area: 'campOut', name: PLACES.campWayOut, x: GAP.x, y: GAP.y, exit: true, alwaysShown: true },
   { area: 'command', name: PLACES.command, x: 14, y: 14, alwaysShown: true, storyOnly: true },
+  // Gan's tent, behind the command post's door: the fight with him
+  // (level.js, buildCommandTent). Never on the map: it is here so that the
+  // story can send the party into it.
+  { area: 'tent', name: PLACES.command, x: 14, y: 14, inside: true },
   // `loot`: going in is a page and some unidentified crystal, once (main.js).
   // `done` is what the map says on one that is finished with. On the map
   // all three are only a marked tent (Doug, 2026-11-17); what each is, is

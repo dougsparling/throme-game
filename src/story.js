@@ -45,9 +45,15 @@
 //             "the beacon"; just to go in, if he has fallen), 'camp' to
 //             go into the Epsilon encampment (a place with no area: going
 //             in is the beat), 'command' to reach the command post inside
-//             it (the same), or null when there is nothing further
+//             it (the same), 'tent' to beat Gan in the fight inside it
+//             (main.js, "Gan"), 'port' to reach the ancient port in the
+//             Sodam (a place with no area), or null when there is nothing further
 //   campPrompt  after the pages, the choice to raid the encampment now or
 //             wait (main.js, "the encampment"), as going into it again does
+//   standsDown  once the pages are read the encampment stands down and is
+//             cleared, and the party is back on Throme's map (main.js, "Gan")
+//   opensDesert  once the pages are read the Sodam south of the city is on
+//             Throme's map (overworld.js, buildSodam)
 //
 // A beat's page can be a function of a name: it is filled in with whoever
 // is on screen when the pages start.
@@ -67,6 +73,10 @@
 // The Epsilon waiting for the party after the time skip is from the chapter
 // 5 notes (there, outside the cube in Saigon); the skiff, the street, the
 // beacon and the passage are invented, to Doug's brief (2026-11-16).
+// Gan is a name from the Epsilon faction notes ("Gan - Scout leader"); the
+// fight with him, what he says, and Walter's trip to an ancient port in the
+// Sodam are Doug's brief (2026-11-22). The chapter 5 notes have the
+// Protomac launching a high-altitude grav vehicle from "an ancient port".
 
 import { BEATS as WORDS, LINE_PAGES, RESCUES, TERMINALS } from './text.js';
 
@@ -115,8 +125,17 @@ const TRACK = [
   // (main.js, "the encampment"); raiding it is crossing a map of its own
   // (camp.js) to the command post in the middle.
   { id: 'camp', reveals: [], campPrompt: true, at: 'command' },
-  // Reaching the command post. The end of what is built.
-  { id: 'command', reveals: [], at: null },
+  // Reaching the command post: Gan, who leads the Epsilon's scouts, will
+  // not give up Walter. The fight is in his tent (level.js,
+  // buildCommandTent), which cannot be left, and ends with him on his knees.
+  { id: 'command', speaker: 'gan', reveals: [], startsIn: 'tent', at: 'tent' },
+  // Gan beaten: he tells what he knows. Walter has gone to an ancient port
+  // in the Sodam, picked over long ago. The camp stands down, the party is
+  // back on Throme's map with the encampment cleared, and the desert south
+  // of the city opens with the port in it.
+  { id: 'gan', speaker: 'gan', reveals: ['port'], standsDown: true, opensDesert: true, at: 'port' },
+  // Reaching the port. The end of what is built.
+  { id: 'port', reveals: [], at: null },
 ];
 
 // Each beat with its words filled in from text.js.

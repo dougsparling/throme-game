@@ -1,4 +1,4 @@
-import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout } from './level.js';
+import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
@@ -14,11 +14,11 @@ import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
-import { POWERS, POWER_IDS, POWER_CHANCE, STORY_CRYSTAL } from './crystal.js';
+import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -125,7 +125,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, campTiles, walker, footPatrol, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -157,13 +157,14 @@ async function start() {
     loadImage('assets/skiff.png'),
     loadImage('assets/carrier.png'),
     loadImage('assets/scout.png'),
+    loadImage('assets/gan.png'),
     loadImage('assets/tiles_camp.png'),
     loadImage('assets/walker.png'),
     loadImage('assets/foot_patrol.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
-  const portraits = { ryman, woman, red: redman, epsilon: scout, thomas: sprites.thomas }; // sheets of people who are not playable, by story speaker or by who they are in a level
+  const portraits = { ryman, woman, red: redman, epsilon: scout, gan, thomas: sprites.thomas, alan: sprites.alan }; // sheets of people who are not playable, by story speaker or by who they are in a level
 
   // The game is in one of eight modes:
   //   title      continue or new game; only shown when there is a saved game
@@ -234,7 +235,11 @@ async function start() {
   // The story brings him back if he fell on Molunis, just before his scene
   // at the Forge: too much hangs on him at the abandoned Village to leave
   // it to chance. He comes back with one health, waiting at the hub, not
-  // in the party.
+  // in the party. After that he cannot fall again: straight through the
+  // gate, nothing on the burning map can hurt anyone on the way to the
+  // Village, and there he stays and will not go out (`refuses`), nor go
+  // out in a new party (`replacements`). So nothing after the Forge
+  // allows for his having fallen.
   function reviveForStory(c) {
     if (!fallen.has(c)) return;
     fallen.delete(c);
@@ -441,6 +446,7 @@ async function start() {
       character: player.character.id,
       ammo: player.ammo,
       crystal,
+      orionUpgraded: upgraded,
     });
   }
 
@@ -469,6 +475,7 @@ async function start() {
       dronesGone.push(id);
     }
     if (timeSkipped()) overworld.burn();
+    if (beatRead(DESERT_BEAT)) overworld.openDesert();
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
       if (b) overworld.removeBike(b);
@@ -485,6 +492,12 @@ async function start() {
     for (const area of camp.cleared) campMap.markCleared(campMap.cityFor(area));
     // A game saved when going into the encampment cleared it, before it had a map to raid.
     if (!camp.cleared.includes('command') && overworld.cityFor('camp').cleared) overworld.reopen('camp');
+    // Gan still to be beaten: the command post is open, and the encampment
+    // with it (a game saved when reaching the command post was the end).
+    if (story.beat.at === 'tent') {
+      campMap.reopen('command');
+      if (overworld.cityFor('camp').cleared) overworld.reopen('camp');
+    }
     campMap.parkAt(camp.at);
     campMap.vehicle.dir = camp.at.dir;
     putOutPatrols();
@@ -496,7 +509,11 @@ async function start() {
     for (const beat of BEATS.slice(0, story.index + (pagesRead ? 1 : 0))) for (const id of beat.assigns || []) assign(byId(id));
     party = data.party.map(byId);
     player.health = { ...data.health };
+    // A game saved when Thomas could still fall after the Forge: he is back, as the story now has it.
+    if (timeSkipped()) reviveForStory(THOMAS);
     player.ammo = data.ammo;
+    upgraded = !!data.orionUpgraded; // a save from before there was a grav unit to fit has none
+    overworld.boost = upgraded ? ORION_BOOST : 1;
     Object.assign(crystal, data.crystal);
     // A save from before there was crystal to wear has none of this.
     crystal.powers = { ...noPowers(), ...data.crystal.powers };
@@ -560,6 +577,8 @@ async function start() {
       if (beat.village) overworld.moveCity('village', ...beat.village);
       const goal = beat.at && mapOf(beat.at) && mapOf(beat.at).cityFor(beat.at);
       pagesRead = true;
+      if (beat.standsDown) standDown();
+      if (beat.opensDesert) overworld.openDesert();
       if (beat.thomasStays) thomasLeavesParty();
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
@@ -569,9 +588,12 @@ async function start() {
       // After the Forge there is no roaming Molunis: straight through the gate. Doug's call (2026-11-17).
       else if (beat.at === 'home' && map === molunis) takeGate();
       else if (beat.campPrompt) { save(); openCampChoice(); }
+      // Gan has talked: the fighting is over, and the party is back on Throme's map with the encampment done with.
+      else if (beat.standsDown && map === campMap) { leaveCampNow(); save(); }
       else setMode('overworld');
     };
-    // Thomas saying he will stay, under his own portrait, if he is alive to.
+    // Thomas saying he will stay, under his own portrait. He is always alive
+    // to: see reviveForStory.
     // Going through Ryman's hiding places he finds the crystal kept back for
     // an emergency, already known, and it goes into what the party holds. Doug's brief (2026-11-17).
     const thomasStays = () => showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.stays, () => {
@@ -581,11 +603,8 @@ async function start() {
       afterPages();
     });
     // A page that is a function is filled in with whoever is on screen.
-    // A beat Thomas speaks has other pages, under another title, if he has fallen.
-    const alone = beat.speaker === 'thomas' && beat.pagesAlone && fallen.has(THOMAS);
-    const texts = (alone ? beat.pagesAlone : beat.pages).map((page) => (typeof page === 'function' ? page(player.character.name) : page));
-    showPages(alone ? { title: beat.titleAlone } : beat, texts, beat.forge ? () => thomasAtForge(afterPages)
-      : beat.thomasStays && recruited.has(THOMAS) && !fallen.has(THOMAS) ? thomasStays : afterPages);
+    const texts = beat.pages.map((page) => (typeof page === 'function' ? page(player.character.name) : page));
+    showPages(beat, texts, beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages);
     save();
   }
 
@@ -605,7 +624,7 @@ async function start() {
   // of the beat's pages, so a game left part-way sees the pages and the
   // whole choice again, with nothing kept from the first time.
   const FORGE_PIECES = 3;
-  const FORGE_KINDS = ['biomedical', 'reanimation', ...POWER_IDS];
+  const FORGE_KINDS = ['biomedical', 'reanimation', ...RANDOM_POWER_IDS];
   let forgeLeft = 0, forgeChoice = 0, forgeNote = '', forgeDone = null;
   const forgeName = (k) => k === 'biomedical' ? VILLAGE.biomedical : k === 'reanimation' ? VILLAGE.reanimation : CRYSTAL_KINDS[k].name;
   const forgeHeld = (k) => POWERS[k] ? crystal.powers[k] : crystal[k];
@@ -683,14 +702,15 @@ async function start() {
       ];
     }
     if (abandoned()) {
-      const away = thomasAway(), wounded = mostWounded();
+      // Thomas is always here (see reviveForStory).
+      const wounded = mostWounded();
       return [
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
-        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw || beaconPending() ? '' : VILLAGE.identifyOff) },
+        { label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw || beaconPending() ? '' : VILLAGE.identifyOff },
         { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
         {
           label: VILLAGE.heal, run: openHeal,
-          off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
+          off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
         },
         { label: VILLAGE.leave, run: () => setMode('overworld') },
       ];
@@ -736,7 +756,34 @@ async function start() {
     // there is nobody to speak to.
     const next = abandoned() && story.reached('village');
     if (next) beginBeat(next, 'village');
-    else if (beaconPending() && fallen.has(THOMAS)) findBeaconAlone();
+    else if (visitPending()) villageVisit();
+  }
+
+  // ---- back at the Village ----
+  // Going back to the abandoned Village while the ancient port is the
+  // objective is a scene, once, and only if the party does. Thomas fits a
+  // grav unit he salvaged to the Orion, which is faster from then on. Then, if Alan is on
+  // the roster and alive, he finds a bauble in his old room with high jump
+  // crystal in it (crystal.js), which is found nowhere else: he wears it if
+  // he wears nothing, and otherwise it goes to the spares. Whether it has
+  // happened is saved. Doug's brief (2026-11-22).
+  const ORION_BOOST = 1.25;  // the Orion with the grav unit: eight ticks a tile instead of ten
+  let upgraded = false;      // the scene has happened
+  const visitPending = () => !upgraded && story.beat.at === 'port' && pagesRead && abandoned();
+  function villageVisit() {
+    upgraded = true;
+    overworld.boost = ORION_BOOST;
+    const alan = byId('alan'), alanHere = recruited.has(alan) && !fallen.has(alan);
+    const wears = alanHere && !crystal.equipped[alan.id];
+    if (alanHere) {
+      crystal.powers.leap++;
+      if (wears) setCrystal(alan, 'leap');
+    }
+    save();
+    const done = () => { villageNote = VILLAGE_VISIT.faster; setMode('village'); };
+    const alanFinds = !alanHere ? done : () => showPages({ title: VILLAGE_VISIT.alanTitle, speaker: 'alan' },
+      [...VILLAGE_VISIT.alan, wears ? VILLAGE_VISIT.alanWears : VILLAGE_VISIT.alanSpare], done);
+    showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, VILLAGE_VISIT.grav, alanFinds);
   }
 
   // The roster: everyone who has joined, in roster order. Picking someone
@@ -789,9 +836,9 @@ async function start() {
     const infirmary = Math.min(crystal.sorted.medical, crystal.raw - armoury);
     for (let i = 0; i < crystal.raw; i++) {
       const roll = Math.random();
-      if (i < armoury) powers[POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)]]++;
+      if (i < armoury) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
       else if (roll < REANIMATION_CHANCE) reanimation++;
-      else if (i >= armoury + infirmary && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)]]++;
+      else if (i >= armoury + infirmary && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
       else biomedical++;
     }
     crystal.raw = 0;
@@ -828,15 +875,8 @@ async function start() {
   // finds, and then the next beat is his, which gives the beacon as story
   // crystal and puts the Epsilon's encampment on the map. While that is
   // pending he can be asked to identify even if the party holds no
-  // unidentified crystal at all (a game saved before this was so). If he
-  // has fallen there is nobody to ask: going into the Village is enough,
-  // and the party finds it out for itself.
+  // unidentified crystal at all (a game saved before this was so).
   const beaconPending = () => story.beat.at === 'identify' && pagesRead && abandoned();
-  function findBeaconAlone() {
-    if (crystal.raw > 0) crystal.raw--;
-    const next = story.reached('identify');
-    if (next) beginBeat(next, 'village');
-  }
 
   // Handing out the crystal that is worn: a list of everyone who has joined,
   // the fallen included, with what each wears. Picking someone living opens
@@ -951,7 +991,7 @@ async function start() {
     if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
     // And any area entered from it plays the burning map's own fight theme.
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan });
     standoffRaw = crystal.raw;
     kneel = null;
     player.enterLevel(level.spawn);
@@ -962,15 +1002,18 @@ async function start() {
 
   function enterCity(target) {
     if (target.area === 'camp' && map === overworld) { enterCamp(target); return; }
-    if (target.exit) { if (campAlert > 0) breakOut(target); else leaveCamp(); return; }
+    if (target.exit) { if (campAlert > 0 && !stoodDown()) breakOut(target); else leaveCamp(); return; }
     if (target.loot) { takeLoot(target); return; }
     // The command post rouses the camp, if nothing has yet.
     if (target.area === 'command' && map === campMap && !target.cleared && campAlert === 0) alertCamp();
+    // Back to Gan, after a party was lost to him: straight into the fight.
+    if (target.area === 'command' && map === campMap && story.beat.at === 'tent' && pagesRead) { enterCity(campMap.cityFor('tent')); return; }
     if (target.storyOnly) {
       // A place with no area: going in is a beat of the story, if it is the
-      // one the story is waiting for, and otherwise nothing.
+      // one the story is waiting for, and otherwise nothing. The command
+      // post stays open until Gan has talked (see standDown).
       const next = story.reached(target.area);
-      if (next) { map.markCleared(target); map.parkAt(target); beginBeat(next); } else setMode('overworld');
+      if (next) { if (target.area !== 'command') map.markCleared(target); map.parkAt(target); beginBeat(next); } else setMode('overworld');
       return;
     }
     city = target;
@@ -1033,6 +1076,7 @@ async function start() {
   // speed the alert gives them. Each comes out where its loop starts.
   function putOutPatrols() {
     campMap.bikes = [];
+    if (stoodDown()) return;
     for (const p of campPatrols(campAlert, campGone)) campMap.addBike(p.path, p.start, p.id);
     campMap.patrolSpeed = CAMP_MAP.patrolSpeed + campAlert * ALERT_SPEED;
   }
@@ -1046,6 +1090,27 @@ async function start() {
     for (const p of campPatrols(campAlert, campGone)) if (!out.has(p.id)) campMap.addBike(p.path, p.start, p.id);
     campMap.patrolSpeed = CAMP_MAP.patrolSpeed + campAlert * ALERT_SPEED;
   }
+
+  // ---- Gan ----
+  // Reaching the command post is a beat: Gan, who leads the scouts, will
+  // not give up Walter, and the fight with him is in his tent (level.js,
+  // buildCommandTent; world.js, EPSILON.gan). It cannot be left. He does
+  // not die: he goes to his knees, as the last of the Epsilon in the street
+  // did (see "the last of the Epsilon"), and the next beat is him talking.
+  // A party lost to him goes out from the Village again, and going into the
+  // command post again is straight back into the fight. Once he has talked
+  // the camp stands down and the party is put back on Throme's map, with
+  // the encampment cleared (nothing left to do there once the fighting
+  // stops: Doug, 2026-11-22). The command post is done with then, and not
+  // before. Standing down follows from the story, so it is not saved.
+  const GAN_BEAT = BEATS.findIndex((b) => b.standsDown);
+  const stoodDown = () => beatRead(GAN_BEAT);
+  function standDown() {
+    campMap.bikes = [];
+    campMap.markCleared(campMap.cityFor('command'));
+  }
+  // The Sodam south of the city is on Throme's map once Gan has said where Walter went.
+  const DESERT_BEAT = BEATS.findIndex((b) => b.opensDesert);
 
   // The encampment on Throme's map: the beat the first time, then the choice.
   function enterCamp(target) {
@@ -1231,6 +1296,41 @@ async function start() {
     fadeThrough(() => { if (next) beginBeat(next); else enterCity(overworld.cityFor('standoff')); });
   }
 
+  // ---- the sandworm ----
+  // Out in the deep Sodam a worm hunts the Orion (overworld.js,
+  // updateWorm). The first time the sign of one shows in a session, the map
+  // says so. If it swallows the Orion the party fights its way out of it on
+  // foot (level.js, buildWorm): there is no way back out of the mouth, and
+  // the way out is through the knot of muscle at the far end, which opens
+  // when its weak spot is broken. Out of that, the party is back on the
+  // sand where it was swallowed, with a moment's grace. Nothing of it is
+  // saved: a game saved inside goes back on the map, as every area does.
+  const WORM_GRACE = 180;   // ticks the worm leaves the Orion alone after
+  let wormNoticed = false;
+  function watchForWorm() {
+    const w = overworld.worm;
+    if (map !== overworld || !w) return;
+    if (!wormNoticed && !notice) { wormNoticed = true; notice = { text: MAP.wormSign, ticks: NOTICE_TICKS }; }
+    if (w.burst) { w.burst = false; sfx.play('boom'); }
+  }
+  function swallowed() {
+    sfx.play('rush');
+    fadeThrough(enterWorm);
+  }
+  function enterWorm() {
+    ambush = false;
+    ambushBike = null;
+    city = { area: 'worm' };
+    startLevel(buildWorm());
+  }
+  function leaveWorm() {
+    map = overworld;
+    overworld.vehicle.invulnerable = WORM_GRACE;
+    overworld.worm = null;
+    notice = { text: MAP.wormOut, ticks: NOTICE_TICKS };
+    setMode('overworld');
+  }
+
   // ---- the last of the Epsilon ----
   // The fight in the street has no way out and ends when the last of the
   // Epsilon is beaten. He does not die: he falls to his knees (world.js,
@@ -1261,7 +1361,7 @@ async function start() {
     if (kneel.t < KNEEL_SWEEP + KNEEL_HOLD + KNEEL_FADE) return;
     crystal.raw += world.crystals.length;
     world.crystals = [];
-    if (crystal.raw === standoffRaw) crystal.raw++; // one of them is the beacon, though nobody knows it yet: there has to be one
+    if (level.kind === 'standoff' && crystal.raw === standoffRaw) crystal.raw++; // one of them is the beacon, though nobody knows it yet: there has to be one
     kneel = null;
     const next = story.reached(city.area);
     if (next) beginBeat(next); else setMode('overworld');
@@ -1646,7 +1746,9 @@ async function start() {
         }
       }
       if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving) save();
+      watchForWorm();
       if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike));
+      else if (event?.type === 'worm') swallowed();
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
       else if (event?.type === 'gate') takeGate();
@@ -1740,6 +1842,7 @@ async function start() {
     else if (raidWon) setMode('clear');
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && level.kind === 'breakout') fadeThrough(leaveCampNow); // through the held way out, and out of the camp
+    else if (out && level.kind === 'worm') fadeThrough(leaveWorm); // out through the knot, and back onto the sand
     else if (out && ambush) fadeThrough(leaveAmbush);
     else if (out && level.kind === 'ruin') fadeThrough(leaveRuin);
     else if (nearEnd) fadeThrough(leaveArea); // an area's near end: out, with nothing cleared
@@ -1969,7 +2072,7 @@ async function start() {
     }
     // And how many of the Epsilon: in the fight that cannot be left, and where they keep the way shut (the jail).
     const guarded = level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done);
-    if ((level.lastKneels || guarded) && mode === 'level' && world.epsilonLeft() > 0) {
+    if ((level.lastKneels || guarded) && mode === 'level' && !world.boss() && world.epsilonLeft() > 0) {
       const text = AREA.epsilonLeft(world.epsilonLeft());
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 26, '#ff8a6a');
     }
@@ -2401,7 +2504,8 @@ async function start() {
       const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null)
         : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse')
         : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' // back to the Village (the first time, the party only thinks so)
-        : story.beat.at === 'command' && map === overworld ? 'camp' : story.beat.at; // the command post is inside the encampment
+        : (story.beat.at === 'command' || story.beat.at === 'tent') && map === overworld ? 'camp' // the command post is inside the encampment
+        : story.beat.at === 'tent' ? 'command' : story.beat.at; // and Gan's tent is behind its door
       // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
       const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
       map.draw(ctx, goal || null);
@@ -2424,6 +2528,16 @@ async function start() {
       }
     } else renderLevel();
     drawHud(player);
+    // A boss's health, along the bottom of the screen (Gan).
+    const boss = mode === 'level' && world && world.boss();
+    if (boss) {
+      const name = BOSSES[boss.kind], barW = 120, x = (VIEW_W - barW) / 2, y = VIEW_H - 14;
+      drawText(ctx, name, x - textWidth(name) - 6, y - 1, '#ffb0a0');
+      ctx.fillStyle = '#2a2030';
+      ctx.fillRect(x, y, barW, 4);
+      ctx.fillStyle = '#ff5a6a';
+      ctx.fillRect(x, y, Math.ceil(barW * boss.hp / boss.maxHp), 4);
+    }
     // Crystal held, top right, under the objective.
     const held = crystal.raw + crystal.biomedical + crystal.reanimation;
     if (held > 0) {
@@ -2476,6 +2590,7 @@ async function start() {
   // as usual, and drop the party wherever the beat starts.
   function devJumpTo(index) {
     overworld.reset();
+    overworld.boost = upgraded ? ORION_BOOST : 1; // the party keeps what it has, the faster Orion included
     molunis.reset();
     campMap.reset();
     molunis.gateOpen = true;
@@ -2519,6 +2634,14 @@ async function start() {
     menu.open = false;
     devStandUp();
     if (timeSkipped()) overworld.burn();
+    if (beatRead(DESERT_BEAT)) overworld.openDesert();
+    // From reaching the command post until Gan has talked, the party is inside the encampment.
+    if (index > CAMP_BEAT && index <= GAN_BEAT) {
+      map = campMap;
+      campMap.parkAt(campMap.cityFor('command'));
+      campAlert = 1;
+      putOutPatrols();
+    }
     beginBeat(story.beat);
   }
 
@@ -2599,7 +2722,7 @@ async function start() {
     get level() { return level; },
     get world() { return world; },
     get mode() { return mode; },
-    enterCity, enterAmbush, enterVillage,
+    enterCity, enterAmbush, enterVillage, enterWorm,
     // The encampment: its map, how alerted it is, and the choice to raid it
     // or wait while that is up (its labels, and taking one by index).
     campMap, get campAlert() { return campAlert; }, enterCampMap,
@@ -2619,7 +2742,8 @@ async function start() {
     forgeMake,
     get timeSkipped() { return timeSkipped(); },
     get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
-    get kneeling() { return !!kneel; },            // the scene over the last of the Epsilon is playing
+    get kneeling() { return !!kneel; },
+    get orionUpgraded() { return upgraded; },       // the grav unit is in the Orion (see "back at the Village")            // the scene over the last of the Epsilon is playing
     takeGate,
     // Picking someone on the assignment screen, the kinds then listed for
     // them (null is none; empty when the list is not open), and choosing one.

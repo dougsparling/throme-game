@@ -884,11 +884,22 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   assert.equal(id.worn + id.healing, id.raw);
 });
 
-test('the command post alerts the encampment, the way out is then held, and leaving clears it', async () => {
+test('the command post alerts the encampment and starts the fight with Gan; the way out is held until he talks', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, o = t.overworld, cm = t.campMap;
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    // Win the fight in front of the party: down every enemy (a hit for a force field first), and walk on out.
+    const winOut = () => {
+      const lv = t.level, w = t.world, p = t.player;
+      for (const b of [...w.beasts]) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+      t.step(3);
+      p.x = lv.exitX - 20; p.y = 100;
+      t.input.right = true;
+      for (let i = 0; i < 200 && t.mode === 'level'; i++) t.step(1);
+      t.input.right = false;
+      t.step(40);
+    };
     t.dev.hooks.jumpTo(17);
     skip();
     t.choose(0);
@@ -900,43 +911,227 @@ test('the command post alerts the encampment, the way out is then held, and leav
     t.enterCity(o.cityFor('camp'));
     t.choose(0);
     t.step(40);
-    // The command post rouses the camp.
+    // The command post rouses the camp, and Gan is inside.
     t.enterCity(cm.cityFor('command'));
     const post = { mode: t.mode, beat: t.story.beat.id, alert: t.campAlert };
     skip();
     t.step(5);
-    post.said = t.notice;
-    // Now the way out is a fight that has to be won.
+    post.fight = { mode: t.mode, kind: t.level.kind, boss: t.world.boss() && t.world.boss().kind };
+    // Out of the camp before he is beaten (as a party lost to him would be):
+    // the way out is a fight that has to be won, and the encampment is not done with.
     t.enterCity(cm.cityFor('campOut'));
     t.step(30);
-    const lv = t.level, w = t.world, p = t.player;
-    const held = { mode: t.mode, kind: lv.kind, epsilon: w.epsilonLeft() };
+    const lv = t.level, p = t.player;
+    const held = { mode: t.mode, kind: lv.kind, epsilon: t.world.epsilonLeft() };
     p.x = lv.wallLeft * 16 + 4; t.input.left = true; t.step(40); t.input.left = false;
     held.noBack = t.mode === 'level' && p.x >= lv.wallLeft * 16;
     p.x = lv.exitX - 20; p.y = 100; t.input.right = true; t.step(60); t.input.right = false;
     held.noForward = t.mode === 'level';
-    for (const b of [...w.beasts]) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
-    t.step(3);
-    t.input.right = true;
-    for (let i = 0; i < 200 && t.mode === 'level'; i++) t.step(1);
-    t.input.right = false;
+    winOut();
+    const early = { mode: t.mode, onThrome: t.map === o, cleared: o.cityFor('camp').cleared };
+    // Back in, and the command post is straight back into the fight.
+    t.enterCity(o.cityFor('camp'));
+    t.choose(0);
     t.step(40);
-    // Out, and the encampment is done with.
+    t.enterCity(cm.cityFor('command'));
+    t.step(40); // past the fade in
+    const again = { mode: t.mode, kind: t.level.kind };
+    // Gan does not die: he kneels, the scene plays, and he talks.
+    const gan = t.world.boss();
+    t.world.damageHunter(gan, 999, true);
+    t.world.damageHunter(gan, 999, true);
+    t.step(3);
+    const knelt = { kneeler: t.world.kneeler && t.world.kneeler.kind, kneeling: t.kneeling };
+    for (let i = 0; i < 400 && t.mode === 'level'; i++) t.step(1);
+    knelt.beat = t.story.beat.id;
+    knelt.mode = t.mode;
+    skip();
+    t.step(5);
+    // The party is back on Throme's map with the encampment done with, the Sodam opens, and the port is on the map.
+    const after = { mode: t.mode, inCamp: t.map === cm, height: o.height, port: o.cityFor('port').revealed, goal: t.story.beat.at };
     const camp = o.cityFor('camp');
-    const out = { mode: t.mode, onThrome: t.map === o, cleared: camp.cleared };
+    const out = { mode: t.mode, onThrome: t.map === o, cleared: camp.cleared, at: o.cityUnderVehicle() === camp };
     o.parkAt(camp);
     t.input.pressed.attack = true;
     t.step(5);
     out.again = t.mode;
-    return { quiet, post, held, out };
+    // The Orion can drive down into the desert now.
+    o.parkAt({ x: 24, y: 75 });
+    out.parked = o.vehicleTile().y;
+    return { quiet, post, held, early, again, knelt, after, out };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.quiet, { mode: 'overworld', onThrome: true, cleared: false });
-  assert.deepEqual(r.post, { mode: 'story', beat: 'command', alert: 1, said: 'THE CAMP IS ALERTED' });
+  assert.deepEqual(r.post, { mode: 'story', beat: 'command', alert: 1, fight: { mode: 'level', kind: 'boss', boss: 'gan' } });
   assert.ok(r.held.kind === 'breakout' && r.held.mode === 'level' && r.held.epsilon >= 4, `the way out is not held: ${JSON.stringify(r.held)}`);
   assert.ok(r.held.noBack && r.held.noForward, `the held way out can be left: ${JSON.stringify(r.held)}`);
-  assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, cleared: true, again: 'overworld' });
+  assert.deepEqual(r.early, { mode: 'overworld', onThrome: true, cleared: false });
+  assert.deepEqual(r.again, { mode: 'level', kind: 'boss' });
+  assert.deepEqual(r.knelt, { kneeler: 'gan', kneeling: true, beat: 'gan', mode: 'story' });
+  assert.ok(r.after.mode === 'overworld' && !r.after.inCamp && r.after.port && r.after.goal === 'port', `the party is not back on the map: ${JSON.stringify(r.after)}`);
+  assert.ok(r.after.height > 72, `the Sodam did not open: ${JSON.stringify(r.after)}`);
+  assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, cleared: true, at: true, again: 'overworld', parked: 75 });
+});
+
+test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop heals him', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.healAll();
+    t.dev.hooks.jumpTo(18); // the command post: Gan
+    skip();
+    t.step(40);
+    const w = t.world, g = w.boss(), p = t.player, floor = t.level.pixelHeight - 2 * 16;
+    let shots = 0, highest = Infinity;
+    p.x = 12 * 16; // out in the middle, on open floor
+    t.step(1);
+    g.swoopTimer = 9999; // no swoop yet
+    for (let i = 0; i < 150; i++) {
+      t.step(1);
+      p.invulnerable = 60; // nothing he does counts yet
+      shots = Math.max(shots, w.shots.filter((s) => s.hostile).length);
+      highest = Math.min(highest, floor - (g.y + g.h));
+    }
+    const hover = { state: g.state, above: floor - (g.y + g.h), shots };
+    // Make him swoop now, at someone standing still, who can be hurt.
+    g.hp = 50;
+    g.swoopTimer = 0;
+    g.telling = false; g.burstLeft = 0; g.blink = 0;
+    const states = new Set();
+    let lowest = Infinity;
+    const hpBefore = p.hp;
+    for (let i = 0; i < 260 && g.state !== 'hover' || i < 5; i++) {
+      p.invulnerable = g.state === 'swoop' ? 0 : 60;
+      t.step(1);
+      states.add(g.state);
+      lowest = Math.min(lowest, floor - (g.y + g.h));
+    }
+    return { hover, states: [...states], lowest, hp: g.hp, hurt: hpBefore - p.hp, mode: t.mode };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.hover.state, 'hover');
+  assert.ok(r.hover.above > 24, `Gan is not in the air: ${JSON.stringify(r.hover)}`);
+  assert.ok(r.hover.shots > 0, `Gan threw no bolts: ${JSON.stringify(r.hover)}`);
+  for (const s of ['rise', 'swoop', 'spent', 'hover']) assert.ok(r.states.includes(s), `no ${s} in ${r.states}`);
+  assert.ok(r.lowest <= 2, `the swoop did not come down to the floor: ${r.lowest}`);
+  assert.ok(r.hurt > 0 && r.hp > 50, `the swoop did not take health and give it to him: ${JSON.stringify(r)}`);
+});
+
+test('back at the Village before the port: the Orion is upgraded, and Alan finds the high jump crystal, which springs higher the longer jump is held', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.jumpTo(19); // Gan talking: then the objective is the port
+    skip();
+    const before = { boost: o.boost, onThrome: t.map === o, goal: t.story.beat.at };
+    t.enterVillage();
+    const speakers = [];
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { speakers.push(t.pageWords[0].slice(0, 12)); t.input.pressed.cancel = true; t.step(40); }
+    const visit = { mode: t.mode, upgraded: t.orionUpgraded, boost: o.boost, alan: t.crystal.equipped.alan, pages: speakers.length };
+    // Only once.
+    t.input.pressed.cancel = true; t.step(5);
+    t.enterVillage();
+    visit.again = t.mode;
+    // Alan, with it on, in an area: a tap is an ordinary jump, a full hold far higher.
+    const alan = t.characters.find((c) => c.id === 'alan');
+    if (!t.party.includes(alan)) t.party[0] = alan;
+    t.enterCity(o.cityFor('regan'));
+    t.player.setCharacter(alan, t.world);
+    t.step(40);
+    const p = t.player;
+    const peak = (hold) => {
+      for (let i = 0; i < 60 && !p.onGround; i++) t.step(1);
+      const floor = p.y;
+      t.input.jump = true; t.input.jumpPressed = true; t.step(1); t.input.jumpPressed = false;
+      t.step(hold);
+      const charging = p.leapCharge;
+      t.input.jump = false;
+      let top = floor;
+      for (let i = 0; i < 120; i++) { t.step(1); p.invulnerable = 60; top = Math.min(top, p.y); }
+      return { rise: Math.round(floor - top), charging };
+    };
+    const tap = peak(2), full = peak(70);
+    return { before, visit, tap, full };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.before, { boost: 1, onThrome: true, goal: 'port' });
+  assert.ok(r.visit.upgraded && r.visit.boost > 1 && r.visit.alan === 'leap' && r.visit.pages === 2, `no visit: ${JSON.stringify(r.visit)}`);
+  assert.equal(r.visit.again, 'village');
+  assert.ok(r.tap.rise > 30 && r.tap.rise < 70, `a tap is not an ordinary jump: ${JSON.stringify(r.tap)}`);
+  assert.ok(r.full.charging > 0 && r.full.rise > 140, `a full hold does not spring high: ${JSON.stringify(r.full)}`);
+});
+
+test('a sandworm in the deep Sodam runs down an Orion that drives straight on, and the way out of it is through its weak spot', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } t.step(60); };
+    t.dev.hooks.healAll();
+    t.dev.hooks.jumpTo(19); // Gan talking: afterwards the deep Sodam is open
+    skip();
+    for (let y = 72; y < 108; y++) for (let x = 0; x < 48; x++) if (o.get(x, y) === 6) o.set(x, y, 1); // no rock in the way
+    // Never in the city.
+    o.parkAt({ x: 20, y: 60 });
+    o.wormRest = 1;
+    t.step(30);
+    const city = !!o.worm;
+    // Out on the sand, driving straight on.
+    o.parkAt({ x: 3, y: 88 });
+    o.vehicle.invulnerable = 0;
+    o.wormRest = 1;
+    t.input.right = true;
+    let sign = false;
+    for (let i = 0; i < 400 && t.mode === 'overworld'; i++) { t.step(1); if (o.worm && o.worm.t < o.worm.rise) sign = true; }
+    t.input.right = false;
+    t.step(40); // through the fade
+    const swallowed = { sign, mode: t.mode, kind: t.level && t.level.kind };
+    // Inside: acid forms, polyps come up, the nodules burst.
+    const w = t.world, p = t.player;
+    for (let i = 0; i < 400; i++) { t.step(1); p.invulnerable = 60; }
+    // Standing still brings acid down right overhead.
+    p.vx = 0;
+    const px = p.x + p.w / 2;
+    let overhead = false;
+    for (let i = 0; i < 140; i++) { t.step(1); p.invulnerable = 60; if (w.drips.some((d) => Math.abs(d.x - px) < 3)) overhead = true; }
+    const nodules = w.beasts.filter((b) => b.kind === 'nodule');
+    const inside = { polyps: w.beasts.filter((b) => b.kind === 'polyp').length, nodules: nodules.length, overhead };
+    for (const b of nodules) w.damageHunter(b, 1, true);
+    t.step(2);
+    inside.burst = w.beasts.filter((b) => b.kind === 'nodule').length;
+    inside.dropped = w.crystals.length;
+    inside.sprayed = w.drips.some((d) => d.spray);
+    // The knot at the far end is shut until its weak spot is broken.
+    const lv = t.level, spot = w.beasts.find((b) => b.kind === 'weakspot');
+    p.x = spot.x - 30; p.y = 150;
+    t.input.right = true; t.step(90); t.input.right = false;
+    const shut = { mode: t.mode, short: p.x + p.w <= lv.sphincter.x0 * 16 + 1 };
+    w.damageHunter(spot, 999, true);
+    t.step(3);
+    shut.opened = w.opened;
+    t.input.right = true;
+    for (let i = 0; i < 300 && t.mode === 'level'; i++) { t.step(1); p.invulnerable = 60; }
+    t.input.right = false;
+    t.step(40);
+    const out = { mode: t.mode, onThrome: t.map === o, graced: o.vehicle.invulnerable > 0, worm: o.worm, notice: t.notice };
+    return { city, swallowed, inside, shut, out };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.city, false);
+  assert.deepEqual(r.swallowed, { sign: true, mode: 'level', kind: 'worm' });
+  assert.ok(r.inside.polyps > 0, `no polyps came up: ${JSON.stringify(r.inside)}`);
+  assert.ok(r.inside.overhead, 'no acid over someone standing still');
+  assert.equal(r.inside.burst, 0);
+  assert.ok(r.inside.dropped + (r.inside.sprayed ? 1 : 0) > 0, `the nodules did nothing: ${JSON.stringify(r.inside)}`);
+  assert.ok(r.inside.dropped < r.inside.nodules, `every nodule held crystal: ${JSON.stringify(r.inside)}`);
+  assert.deepEqual(r.shut, { mode: 'level', short: true, opened: true });
+  assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, graced: true, worm: null, notice: 'OUT OF THE WORM' });
 });
 
 test('walkers get over a wall two tiles high and down the far side, or stand at it if they cannot climb that high', async () => {
@@ -973,26 +1168,28 @@ test('walkers get over a wall two tiles high and down the far side, or stand at 
   assert.ok(r.robot.hops <= 1, `a robot bounced off the wall: ${JSON.stringify(r.robot)}`);
 });
 
-test('with Thomas fallen, going into the Village is enough to find the beacon', async () => {
+test('a game saved after the time skip with Thomas fallen (as older games could be) loads with him back', async () => {
   const { page, errors, close } = await open();
-  const r = await page.evaluate(() => {
-    const t = window.throme, o = t.overworld;
-    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+  await page.evaluate(() => {
+    const t = window.throme;
     t.dev.hooks.jumpTo(15); // the last of the Epsilon has had his say
-    skip();
-    t.step(5);
-    const before = { goal: t.story.beat.at, held: t.storyCrystal };
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
     t.fallen.add(t.characters.find((c) => c.id === 'thomas'));
-    t.enterVillage(o.cityFor('village'));
-    const pages = { mode: t.mode, beat: t.story.beat.id, beacon: t.pageWords.join(' ').includes('BEACON'), thomas: t.pageWords.join(' ').includes('THOMAS') };
-    skip();
-    return { before, pages, after: { mode: t.mode, goal: t.story.beat.at, held: t.storyCrystal, shown: o.cityFor('camp').revealed } };
+    t.save();
+  });
+  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true;
+    t.step(2);
+    const thomas = t.characters.find((c) => c.id === 'thomas');
+    return { fallen: t.fallen.has(thomas), health: t.player.health.thomas };
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.before, { goal: 'identify', held: ['anti'] });
-  assert.deepEqual(r.pages, { mode: 'story', beat: 'beaconFound', beacon: true, thomas: false });
-  assert.deepEqual(r.after, { mode: 'village', goal: 'camp', held: ['anti', 'beacon'], shown: true });
+  assert.deepEqual(r, { fallen: false, health: 1 });
 });
 
 test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {
@@ -1148,6 +1345,47 @@ test('a saved game comes back as it was', async () => {
   assert.deepEqual(errors, []);
   assert.equal(after.mode, 'overworld');
   assert.deepEqual({ ...after, mode: undefined }, { ...before, mode: undefined });
+});
+
+test('a game saved during the fight with Gan, or after it, comes back with the command post open or the Sodam open', async () => {
+  const { page, errors, close } = await open();
+  const reload = async () => {
+    await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+    await page.reload();
+    await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+    return page.evaluate(() => { const t = window.throme; t.input.pressed.attack = true; t.step(2); });
+  };
+  await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(18); // reaching the command post: the pages, then the fight
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+  });
+  await reload();
+  const during = await page.evaluate(() => {
+    const t = window.throme, cm = t.campMap;
+    const r = { mode: t.mode, inCamp: t.map === cm, open: !cm.cityFor('command').cleared, height: t.overworld.height };
+    cm.parkAt(cm.cityFor('command'));
+    t.input.pressed.attack = true;
+    t.step(40); // through the fade
+    r.fight = t.mode === 'level' && t.level.kind;
+    return r;
+  });
+  await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(19); // Gan talking
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.overworld.parkAt({ x: 20, y: 90 });
+    t.save();
+  });
+  await reload();
+  const after = await page.evaluate(() => {
+    const t = window.throme;
+    return { mode: t.mode, onThrome: t.map === t.overworld, at: t.overworld.vehicleTile(), port: t.overworld.cityFor('port').revealed, camp: t.overworld.cityFor('camp').cleared };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(during, { mode: 'overworld', inCamp: true, open: true, height: 72, fight: 'boss' });
+  assert.deepEqual(after, { mode: 'overworld', onThrome: true, at: { x: 20, y: 90 }, port: true, camp: true });
 });
 
 test('on a touch screen, a tap on the stick attacks briefly and aims at the nearest enemy', async () => {

@@ -283,13 +283,71 @@ const EPSILON = {
     range: 200, every: 150, tell: 34, burst: 1, gap: 1, spread: 0.05, shotSpeed: 2.6, damage: 2,
     shot: 'hex', color: '#ff5a6a', tellSfx: 'charge', fireSfx: 'zap',
   },
+  // Gan, who leads the scouts: the fight in the command post. Only his name
+  // and rank are in the notes ("Gan - Scout leader"). What he does is the
+  // scout's sheet, and more of it: Crystal Flight (he hangs in the air and
+  // only comes down at the end of a swoop), the force field (it is back
+  // sooner than a scout's), invisibility (when the field goes down he fades
+  // and comes back on the far side of the party) and the innate attack
+  // (bolts that do little). The swoop's blood theft is the carriers' and
+  // Walter's (the notes' Blood Theft): what it takes he gains. Invented:
+  // the pattern and the numbers.
+  //   hover    `hoverRange` to one side of his target and `hoverHeight`
+  //            over their feet: in reach of a jump, just. Every
+  //            `boltEvery` his hand glows for `boltTell`, then `bolts`
+  //            bolts, `boltGap` apart.
+  //   rise     every `swoopEvery`, he pulls up and back for `swoopTell`,
+  //            his robes lit, then
+  //   swoop    dives at where his target was standing, and slides on
+  //            along the floor for `swoopSlide` ticks. Whoever it hits
+  //            takes `swoopDamage`, and he heals by `theft`.
+  //   spent    on the floor for `spent` ticks: the time to get at him.
+  // At `rage` of his health or less he is quicker to fire, his bolts come
+  // in fans of `rageFan`, and he swoops `rageSwoops` times running.
+  gan: {
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 90, armour: 0,
+    notice: 600, shield: 210, blink: 36,
+    hoverRange: 88, hoverHeight: 52, hoverSpeed: 1.7, first: 70,
+    boltEvery: 80, boltTell: 24, bolts: 2, boltGap: 12, boltSpeed: 2.4, damage: 1, fanSpread: 0.24, color: '#ff5a6a',
+    swoopEvery: 300, swoopTell: 42, swoopSpeed: 5, swoopDamage: 4, theft: 3, swoopSlide: 24, spent: 60,
+    rage: 0.5, rageBoltEvery: 56, rageFan: 3, rageSwoops: 2, rageSwoopEvery: 240,
+  },
 };
 // How many of the Epsilon in a fight carry crystal, at least and at most.
 // Where the last of them kneels, he drops his as he does, so the party
 // comes away with this many.
 const EPSILON_CRYSTAL = [2, 3];
 // Everything with a table of numbers: its width, sprite, health and so on.
-const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind];
+// Inside the sandworm of the deep Sodam (level.js, buildWorm). Invented,
+// to Doug's brief (2026-11-22).
+//   polyp     comes up out of the floor near the party: the floor bulges
+//             for `bulge` ticks, it rises over `rise`, and then whips at
+//             anyone within `reach` (it draws back for `windup` first, and
+//             needs `cool` after). It sinks back after `life` ticks if it
+//             has not been cut down. They come one every `every` ticks or
+//             so, no more than `most` at once, and faster with the weak
+//             spot on the screen (level.polyps).
+//   nodule    hangs on the wall, and bursts at a touch: `crystalChance` of
+//             it holding a piece of crystal, and otherwise it sprays acid
+//             (ACID).
+//   weakspot  the knot of muscle at the far end. It does nothing but take
+//             a great deal of hitting; when it bursts the wall behind it
+//             opens (level.sphincter), and the way out is beyond.
+const WORM = {
+  polyp: { w: 10, h: 26, hp: 6, armour: 0, bulge: 36, rise: 16, reach: 30, windup: 22, cool: 55, damage: 2, life: 480 },
+  nodule: { w: 8, h: 8, hp: 1, armour: 0, pad: 2, crystalChance: 0.25 },
+  weakspot: { w: 22, h: 46, hp: 110, armour: 0 },
+};
+// Acid: drips form on the roof and fall (level.drips), over whoever has
+// stood still too long as well as anywhere on the screen, and a nodule that
+// held no crystal bursts into a spray of drops. Any of it that lands on
+// someone hurts, and so does the splash where it lands, close by.
+// Whoever stands still for `still` ticks (moving less than `stillSlack`
+// pixels sideways) has one form right over them, and another every
+// `stillEvery` while they stay.
+const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, spray: 5, nearSpotEvery: 0.5, still: 120, stillEvery: 90, stillSlack: 6 };
+
+const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || WORM[kind];
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -404,8 +462,12 @@ const BEHAVIOUR = {
   soldier: (w, b, p) => w.updateSoldier(b, p),
   turret: (w, b, p) => w.updateTurret(b, p),
   buggy: (w, b, p) => w.updateBuggy(b, p),
+  polyp: (w, b, p) => w.updatePolyp(b, p),
+  nodule: () => {},
+  weakspot: () => {},
   carrier: (w, b, p) => w.updateCarrier(b, p),
   scout: (w, b, p) => w.updateScout(b, p),
+  gan: (w, b, p) => w.updateGan(b, p),
 };
 
 export class World {
@@ -431,7 +493,13 @@ export class World {
     this.rescued = null; // set to who was just found; the game takes it from here
     this.terminalUsed = false; // the level's terminal was touched; the game takes it from here
     this.kneeler = null; // the last of the Epsilon, on his knees (see kneel); the game takes it from here
+    this.drips = [];     // acid on the roof and in the air, inside the worm: { x, y, vx, vy, t, spray }
+    this.polypWait = level.polyps ? level.polyps.every : 0;
+    this.dripWait = level.drips ? level.drips.every : 0;
+    this.opened = false; // inside the worm: the weak spot has burst and the wall behind it is open
     for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
+    // A nodule in the worm holds a piece of crystal, or acid.
+    for (const b of this.beasts) if (b.kind === 'nodule') b.crystal = Math.random() < WORM.nodule.crystalChance;
     // Some of the Epsilon carry crystal: which of them is chance, how many is not.
     const robes = this.beasts.filter((b) => EPSILON[b.kind]);
     const carrying = Math.min(robes.length, EPSILON_CRYSTAL[0] + Math.floor(Math.random() * (EPSILON_CRYSTAL[1] - EPSILON_CRYSTAL[0] + 1)));
@@ -486,6 +554,7 @@ export class World {
       this.beasts.push({ ...common, x, y: y - m.h, w: m.w, h: m.h, pad: m.pad || 0, hp: m.hp, maxHp: m.hp, armour: m.armour, onGround: false, stride: 0, timer: 0 });
       // A gun starts some way into its wait, so that a row of them is out of step.
       if (m.burst) Object.assign(this.beasts[this.beasts.length - 1], { gunTimer: Math.floor(Math.random() * m.every), burstLeft: 0, telling: false, shieldDown: 0 });
+      if (m.shield && !m.burst) this.beasts[this.beasts.length - 1].shieldDown = 0; // a field, and no gun to go with it (Gan)
       if (m.cloak) this.beasts[this.beasts.length - 1].seen = m.cloak * 2; // in plain sight to begin with
       if (m.jetEvery) Object.assign(this.beasts[this.beasts.length - 1], { jet: 0, jetWait: Math.floor(m.jetEvery * (0.4 + Math.random())), stuck: 0 });
       if (m.shellEvery) this.beasts[this.beasts.length - 1].shellTimer = m.shellFirst;
@@ -511,6 +580,14 @@ export class World {
   // machines do not count.
   foesLeft() {
     return this.huntersLeft() + this.epsilonLeft();
+  }
+
+  // The enemy whose health is shown along the bottom of the screen, if
+  // there is one still fighting (Gan, or the worm's weak spot).
+  boss() {
+    // The worm's weak spot only once it is in sight.
+    return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling)
+      || (b.kind === 'weakspot' && this.view && b.x < this.view.x + this.view.w)) || null;
   }
 
   // How many of the Epsilon are still fighting.
@@ -647,6 +724,7 @@ export class World {
   knock(b, vx, vy) {
     if (b.hp <= 0 || b.grip === 'held' || b.grip === 'pinned') return;
     if (b.jet > 0) { b.vx = vx; b.vy = vy; return; } // on his jet he is shoved, and flies back
+    if (b.kind === 'gan') { b.vx = vx * KNOCK_HEAVY; b.vy = vy * KNOCK_HEAVY; return; } // and Gan, who is always flying, though less
     if (b.kind === 'robot') { b.vx = vx * KNOCK_HEAVY; return; }
     if (!RUNNERS[b.kind] && !KNOCKED_MACHINES.has(b.kind)) return;
     b.vx = vx * KNOCK_X;
@@ -760,6 +838,8 @@ export class World {
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
       // The dead drop whatever crystal they carried.
       if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
+      else if (b.hp <= 0 && b.kind === 'nodule') this.acidSpray(b.x + b.w / 2, b.y + b.h / 2);
+      if (b.hp <= 0 && WORM[b.kind] && !b.sank) this.burstFlesh(b);
       if (b.hp <= 0 && b.kind === 'buggy') {
         // The buggy goes up properly.
         for (let i = 0; i < 5; i++) {
@@ -785,6 +865,7 @@ export class World {
     this.beasts = this.beasts.filter((b) => b.hp > 0);
     this.streamDrones(player, view);
     this.updateHazards(player);
+    this.updateWormGut(player, view);
 
     // A cache spills its crystal when touched.
     const cache = this.cache;
@@ -1538,6 +1619,394 @@ export class World {
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }
 
+  // ---- inside the worm (see WORM and ACID) ---------------------------------
+
+  updateWormGut(player, view) {
+    const level = this.level;
+    if (!level.drips && !level.polyps) return;
+    const spot = this.beasts.find((b) => b.kind === 'weakspot');
+    const spotSeen = spot && view && spot.x < view.x + view.w + 8;
+    // The weak spot gone: the wall behind it opens.
+    if (level.sphincter && !spot && !this.opened) {
+      this.opened = true;
+      const s = level.sphincter;
+      for (let x = s.x0; x <= s.x1; x++) {
+        for (let y = s.y0; y <= s.y1; y++) {
+          level.set(level.fg, x, y, 0);
+          if ((x + y) % 2 === 0) this.spark(x * TILE + 8, y * TILE + 8, '#c86a5a', 3);
+        }
+      }
+      sfx.play('boom');
+    }
+    // Drips forming on the roof, wherever is on the screen.
+    const d = level.drips;
+    if (d && view && !player.dead && --this.dripWait <= 0) {
+      this.dripWait = Math.round(d.every * (spotSeen ? ACID.nearSpotEvery : 1) * (0.6 + Math.random() * 0.8));
+      const x = view.x + 8 + Math.random() * (view.w - 16);
+      if (!level.solidAt(Math.floor(x / TILE), Math.floor(d.top / TILE))) this.drips.push({ x, y: d.top, vx: 0, vy: 0, t: 0 });
+    }
+    // And over anyone who stands still.
+    if (d && !player.dead) {
+      const px = player.x + player.w / 2;
+      if (this.stillAt === undefined || Math.abs(px - this.stillAt) > ACID.stillSlack) { this.stillAt = px; this.stillFor = 0; }
+      else if (++this.stillFor >= ACID.still && (this.stillFor - ACID.still) % ACID.stillEvery === 0
+        && !level.solidAt(Math.floor(px / TILE), Math.floor(d.top / TILE))) this.drips.push({ x: px, y: d.top, vx: 0, vy: 0, t: 0 });
+    }
+    for (const drop of this.drips) {
+      drop.t++;
+      if (!drop.spray && drop.t < ACID.form) continue; // still swelling on the roof
+      drop.vy += ACID.gravity;
+      drop.x += drop.vx;
+      drop.y += drop.vy;
+      const hit = !player.dead && drop.x > player.x && drop.x < player.x + player.w && drop.y > player.y && drop.y < player.y + player.h;
+      const landed = level.solidAt(Math.floor(drop.x / TILE), Math.floor(drop.y / TILE));
+      if (hit || landed) {
+        drop.done = true;
+        const damage = drop.spray ? ACID.sprayDamage : ACID.damage;
+        const near = !player.dead && Math.abs(player.x + player.w / 2 - drop.x) < ACID.splash + player.w / 2 && Math.abs(player.y + player.h - drop.y) < ACID.splash;
+        if (hit || near) player.hurt(damage, Math.sign(player.x + player.w / 2 - drop.x) || 1);
+        this.spark(drop.x, drop.y - 2, '#a8f060', 5);
+        this.spark(drop.x, drop.y - 2, '#e8ffb0', 2);
+        if (!drop.spray) sfx.play('squelch');
+      }
+    }
+    this.drips = this.drips.filter((drop) => !drop.done && drop.y < level.pixelHeight);
+    // Polyps coming up out of the floor near the party.
+    const pp = level.polyps;
+    if (pp && view && !player.dead && --this.polypWait <= 0) {
+      this.polypWait = Math.round(pp.every * (spotSeen ? ACID.nearSpotEvery : 1) * (0.6 + Math.random() * 0.8));
+      if (this.beasts.filter((b) => b.kind === 'polyp').length < pp.most + (spotSeen ? 1 : 0)) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        for (let tries = 0; tries < 6; tries++) {
+          const x = player.x + player.w / 2 + side * (36 + Math.random() * 80) * (tries % 2 ? -1 : 1);
+          const tx = Math.floor(x / TILE);
+          if (x < view.x + 8 || x > view.x + view.w - 8 || level.solidAt(tx, pp.floor - 1) || !level.solidAt(tx, pp.floor)) continue;
+          if (spot && x > spot.x - 12) continue;
+          this.addBeast('polyp', x - WORM.polyp.w / 2, pp.floor * TILE);
+          const b = this.beasts[this.beasts.length - 1];
+          b.floor = pp.floor * TILE;
+          b.state = 'bulge';
+          b.timer = 0;
+          b.y = b.floor; // under the floor, to begin with
+          sfx.play('squelch');
+          break;
+        }
+      }
+    }
+  }
+
+  // A polyp (see WORM.polyp). It does not walk, and nothing moves it.
+  updatePolyp(b, player) {
+    const m = WORM.polyp;
+    b.timer++;
+    const { dx } = this.offset(b, player);
+    if (b.state !== 'lash') b.facing = Math.sign(dx) || b.facing;
+    if (b.state === 'bulge') {
+      if (b.timer >= m.bulge) { b.state = 'rise'; b.timer = 0; }
+    } else if (b.state === 'rise') {
+      b.y = b.floor - m.h * Math.min(1, b.timer / m.rise);
+      if (b.timer >= m.rise) { b.state = 'idle'; b.timer = 0; }
+    } else if (b.state === 'idle') {
+      b.life = (b.life || 0) + 1;
+      if (b.life > m.life) { b.state = 'sink'; b.timer = 0; }
+      else if (!player.dead && Math.abs(dx) < m.reach + b.w / 2 + player.w / 2 && player.y < b.y + b.h && player.y + player.h > b.y - 6) { b.state = 'windup'; b.timer = 0; }
+    } else if (b.state === 'windup') {
+      if (b.timer >= m.windup) {
+        // The lash: a stroke out to `reach` the way it faces.
+        const x0 = b.facing > 0 ? b.x + b.w : b.x - m.reach, y0 = b.y + 2;
+        if (!player.dead && player.x < x0 + m.reach && player.x + player.w > x0 && player.y < y0 + 12 && player.y + player.h > y0) {
+          if (player.hurt(m.damage, b.facing)) this.spark(player.x + player.w / 2, player.y + 10, '#ff7a5a', 5);
+        }
+        sfx.play('whoosh');
+        b.state = 'lash';
+        b.timer = 0;
+      }
+    } else if (b.state === 'lash') {
+      if (b.timer >= 10) { b.state = 'cool'; b.timer = 0; }
+    } else if (b.state === 'cool') {
+      if (b.timer >= m.cool) { b.state = 'idle'; b.timer = 0; }
+    } else if (b.state === 'sink') {
+      b.y = b.floor - m.h * Math.max(0, 1 - b.timer / m.rise);
+      if (b.timer >= m.rise) { b.sank = true; b.hp = 0; }
+    }
+  }
+
+  // A nodule that held no crystal bursts into a spray of acid.
+  acidSpray(x, y) {
+    for (let i = 0; i < ACID.spray; i++) {
+      const a = -Math.PI / 2 + (i - (ACID.spray - 1) / 2) * 0.55;
+      this.drips.push({ x, y, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 2.2, t: 0, spray: true });
+    }
+    sfx.play('squelch');
+  }
+
+  // Anything of the worm's that is cut down bursts.
+  burstFlesh(b) {
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const big = b.kind === 'weakspot';
+    this.spark(cx, cy, '#c86a5a', big ? 30 : 8);
+    this.spark(cx, cy, '#f0b0a0', big ? 14 : 3);
+    if (big) this.spark(cx, cy, '#a8f060', 12);
+  }
+
+  // The worm's things, drawn in code: there are no sheets for them.
+  drawWormThing(ctx, b, camX) {
+    const x = Math.round(b.x - camX), y = Math.round(b.y);
+    if (x < -40 || x > ctx.canvas.width + 40) return;
+    const flash = b.hurtFlash > 0;
+    if (b.kind === 'nodule') {
+      // A swollen sac on a stalk, throbbing.
+      const swell = Math.floor(this.tick / 12 + b.x) % 3 === 0 ? 1 : 0;
+      ctx.fillStyle = '#4a1420';
+      ctx.fillRect(x + 3, y - 4, 2, 5);
+      ctx.fillStyle = flash ? '#ffffff' : '#8aa048';
+      ctx.fillRect(x - swell, y + 1 - swell, b.w + swell * 2, b.h - 1 + swell * 2);
+      ctx.fillRect(x + 1 - swell, y - swell, b.w - 2 + swell * 2, b.h + swell * 2);
+      ctx.fillStyle = '#c8e070';
+      ctx.fillRect(x + 2, y + 2, 2, 2);
+      return;
+    }
+    if (b.kind === 'weakspot') {
+      // A raw knot of muscle on the wall, beating: an oval, swelling and
+      // slackening, with a hot core and veins crawling over it.
+      const beat = Math.abs(Math.sin(this.tick / 14));
+      const cx = x + b.w / 2, cy = y + b.h / 2;
+      const oval = (rx, ry, color) => {
+        ctx.fillStyle = color;
+        for (let j = -ry; j <= ry; j++) {
+          const half = Math.round(rx * Math.sqrt(1 - (j * j) / (ry * ry)));
+          ctx.fillRect(Math.round(cx - half), Math.round(cy + j), half * 2, 1);
+        }
+      };
+      const g = Math.round(beat * 2);
+      oval(b.w / 2 + 3 + g, b.h / 2 + 3 + g, '#2a0a12');
+      oval(b.w / 2 + g, b.h / 2 + g, flash ? '#ffffff' : '#a83a40');
+      oval(b.w / 2 - 4 + g, b.h / 2 - 7 + g, flash ? '#ffffff' : '#d85a50');
+      oval(4 + g, 9 + g * 2, flash ? '#ffffff' : `rgb(255, ${150 + Math.round(beat * 80)}, 120)`);
+      ctx.fillStyle = '#4a1420';
+      for (let i = 0; i < 5; i++) {
+        const vy = (i * 9 + Math.floor(this.tick / 5)) % (b.h - 10);
+        ctx.fillRect(Math.round(cx - b.w / 2 + 4 + ((i * 7) % (b.w - 8))), y + 5 + vy, 1, 5);
+      }
+      return;
+    }
+    // A polyp: a fleshy stalk with a hooked head, coming up out of the floor.
+    if (b.state === 'bulge') {
+      // Only the floor bulging, more as it comes.
+      const n = Math.ceil(4 * b.timer / WORM.polyp.bulge);
+      ctx.fillStyle = Math.floor(this.tick / 4) % 2 ? '#c86a5a' : '#8a3a3a';
+      ctx.fillRect(x + 5 - n * 2, b.floor - n, n * 4, n);
+      return;
+    }
+    const h = Math.max(0, Math.round(b.floor - b.y));
+    const sway = b.state === 'windup' ? -b.facing * 4 : b.state === 'lash' ? b.facing * 10 : Math.round(Math.sin(this.tick / 10 + b.x) * 2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 30, 0, b.w + 60, b.floor); // nothing of it shows below the floor
+    ctx.clip();
+    for (let i = 0; i < h; i += 2) {
+      const bend = Math.round(sway * (i / WORM.polyp.h) ** 2);
+      ctx.fillStyle = flash ? '#ffffff' : i % 6 < 2 ? '#a04a4a' : '#7a2a34';
+      ctx.fillRect(x + 2 + bend, b.floor - i - 2, b.w - 4, 2);
+    }
+    const tip = Math.round(sway);
+    ctx.fillStyle = flash ? '#ffffff' : '#d87a6a';
+    ctx.fillRect(x + tip, b.floor - h, b.w, 6);
+    ctx.fillStyle = '#f0e0c0';
+    ctx.fillRect(x + tip + (b.facing > 0 ? b.w - 2 : 0), b.floor - h + 4, 2, 3); // its hook
+    if (b.state === 'lash') {
+      ctx.fillStyle = 'rgba(240, 176, 160, 0.6)';
+      ctx.fillRect(b.facing > 0 ? x + b.w : x - WORM.polyp.reach, b.floor - h + 2, WORM.polyp.reach, 3);
+    }
+    ctx.restore();
+  }
+
+  // Acid on the roof and in the air.
+  drawDrips(ctx, camX) {
+    for (const drop of this.drips) {
+      const x = Math.round(drop.x - camX), y = Math.round(drop.y);
+      if (x < -8 || x > ctx.canvas.width + 8) continue;
+      if (!drop.spray && drop.t < ACID.form) {
+        const n = 1 + Math.floor(3 * drop.t / ACID.form); // swelling
+        ctx.fillStyle = '#a8f060';
+        ctx.fillRect(x - Math.floor(n / 2), y, n, n + 1);
+        continue;
+      }
+      ctx.fillStyle = '#6aa030';
+      ctx.fillRect(x - 1, y - 4, 2, 3);
+      ctx.fillStyle = '#c8ff80';
+      ctx.fillRect(x - 1, y - 1, 2, 3);
+    }
+  }
+
+  // ---- Gan (see EPSILON.gan) ----------------------------------------------
+
+  updateGan(b, player) {
+    const m = EPSILON.gan, level = this.level;
+    const raging = b.hp <= b.maxHp * m.rage;
+    const px = player.x + player.w / 2, cx = b.x + b.w / 2;
+    // Where his target's feet are. A jump does not lift his hover with it.
+    if (player.onGround || b.feet === undefined) b.feet = player.y + player.h;
+    if (b.state === 'idle' || b.state === 'chase') { // `chase`: roused by a hit
+      b.state = 'hover';
+      b.side = Math.sign(cx - px) || 1;
+      b.boltTimer = m.first;
+      b.swoopTimer = Math.floor(m.swoopEvery * 0.6);
+      b.blink = 0;
+      b.telling = false;
+      b.burstLeft = 0;
+    }
+    // His field has just gone down: he fades, and crosses to the far side.
+    if (b.shieldDown > 0 && !b.fieldWasDown) {
+      b.fieldWasDown = true;
+      if (b.state === 'hover') {
+        b.blink = m.blink;
+        b.side = -b.side;
+        b.telling = false;
+        b.burstLeft = 0;
+      }
+    } else if (b.shieldDown === 0) b.fieldWasDown = false;
+    if (b.blink > 0) b.blink--;
+    b.facing = Math.sign(px - cx) || b.facing;
+    const lo = level.wallLeft * TILE + 6, hi = level.wallRight * TILE - 6 - b.w;
+    const hoverY = Math.max(8, b.feet - m.hoverHeight - b.h);
+
+    if (b.state === 'hover') {
+      let tx = px + b.side * m.hoverRange - b.w / 2;
+      // Backed into a wall: over their head to the other side.
+      if (tx < lo || tx > hi) { b.side = -b.side; tx = px + b.side * m.hoverRange - b.w / 2; }
+      this.flyTo(b, Math.max(lo, Math.min(hi, tx)), hoverY + Math.sin(this.tick / 14) * 3, b.blink > 0 ? 4 : m.hoverSpeed);
+      if (b.blink === 0 && !player.dead) this.ganBolts(b, player, m, raging);
+      if (b.swoopTimer > 0) b.swoopTimer--;
+      else if (!b.telling && !b.burstLeft && b.blink === 0 && !player.dead) {
+        this.ganRise(b, m.swoopTell, lo, hi, hoverY);
+        b.swoopsLeft = raging ? m.rageSwoops : 1;
+      }
+    } else if (b.state === 'rise') {
+      // Up and back, gathering himself.
+      this.flyTo(b, b.riseX, b.riseY, 1.4);
+      this.spark(cx, b.y + b.h, '#ff5a6a', 1);
+      if (--b.timer <= 0) {
+        // At where they stand now.
+        const tx = px - b.w / 2, ty = b.feet - b.h;
+        const dx = tx - b.x, dy = Math.max(8, ty - b.y), away = Math.hypot(dx, dy) || 1;
+        b.vx = (dx / away) * m.swoopSpeed;
+        b.vy = (dy / away) * m.swoopSpeed;
+        b.state = 'swoop';
+        b.timer = 0;
+        b.sliding = 0;
+        b.struck = false;
+        sfx.play('jet');
+      }
+    } else if (b.state === 'swoop') {
+      b.timer++;
+      if (b.sliding > 0) {
+        b.vx *= 0.92;
+        b.vy = 0;
+        b.sliding--;
+      }
+      // Diving, nothing stops him short of the floor his target stands on
+      // (he goes past ledges, not into them) or the walls. Sliding, what
+      // is on the floor does.
+      const wasX = b.x;
+      b.x = Math.max(lo, Math.min(hi, b.x + b.vx));
+      if (b.x !== wasX + b.vx || (b.sliding && level.rectHitsSolid(b.x, b.y, b.w, b.h))) { b.x = wasX; b.vx = 0; b.sliding = 1; }
+      if (!b.sliding) {
+        b.y += b.vy;
+        if (b.y >= b.feet - b.h) {
+          // Down: he slides on along the floor.
+          b.y = b.feet - b.h;
+          while (level.rectHitsSolid(b.x, b.y, b.w, b.h) && b.y > 0) b.y -= 1;
+          b.vy = 0;
+          b.sliding = m.swoopSlide;
+        }
+      }
+      for (let i = 0; i < 2; i++) this.sparks.push({ x: cx - b.vx * 2, y: b.y + 6 + Math.random() * (b.h - 8), vx: -b.vx * 0.2, vy: (Math.random() - 0.5) * 0.6, life: 6 + Math.floor(Math.random() * 6), color: i ? '#ff5a6a' : '#ffe0d8' });
+      // The knife, and the blood it takes.
+      if (!b.struck && this.touches(b, player) && player.hurt(m.swoopDamage, Math.sign(b.vx) || b.facing)) {
+        b.struck = true;
+        b.hp = Math.min(b.maxHp, b.hp + m.theft);
+        this.spark(px, player.y + 12, '#ff2a2a', 10);
+        this.spark(cx, b.y + 10, '#ff2a2a', 6);
+        sfx.play('punch');
+      }
+      if (b.sliding === 1 || b.timer > 100) {
+        b.state = 'spent';
+        b.timer = m.spent;
+        b.vy = 0;
+      }
+    } else if (b.state === 'spent') {
+      // On the floor, getting his breath back.
+      this.walk(b, 0, 1, 0.2);
+      if (--b.timer <= 0) {
+        if (--b.swoopsLeft > 0 && !player.dead) {
+          b.side = Math.sign(cx - px) || b.side;
+          this.ganRise(b, Math.floor(m.swoopTell * 0.75), lo, hi, hoverY);
+        } else {
+          b.state = 'hover';
+          b.side = Math.sign(cx - px) || b.side;
+          b.swoopTimer = raging ? m.rageSwoopEvery : m.swoopEvery;
+          b.boltTimer = Math.max(b.boltTimer, 30);
+        }
+      }
+    }
+  }
+
+  // Into the wind-up before a swoop: a little way up and back from where he is.
+  ganRise(b, ticks, lo, hi, hoverY) {
+    b.state = 'rise';
+    b.timer = ticks;
+    b.riseX = Math.max(lo, Math.min(hi, b.x + b.side * 16));
+    b.riseY = Math.max(4, hoverY - 16);
+    b.telling = false;
+    b.burstLeft = 0;
+    sfx.play('charge');
+  }
+
+  // His bolts, while he hovers: his hand glows, then a few go at whoever he
+  // is after, one at a time. A fan of them each time, once he is raging.
+  ganBolts(b, player, m, raging) {
+    const mx = b.facing > 0 ? b.x + b.w + 3 : b.x - 3, my = b.y + 14;
+    if (b.burstLeft > 0) {
+      if (--b.gunTimer > 0) return;
+      const fan = raging ? m.rageFan : 1;
+      const aim = Math.atan2(player.y + 14 - my, player.x + player.w / 2 - mx);
+      for (let i = 0; i < fan; i++) {
+        const angle = aim + (i - (fan - 1) / 2) * m.fanSpread;
+        this.addShot({
+          kind: 'hex', hostile: true, damage: m.damage, x: mx, y: my,
+          vx: Math.cos(angle) * m.boltSpeed, vy: Math.sin(angle) * m.boltSpeed, life: 150, color: m.color,
+        });
+      }
+      sfx.play('zap');
+      b.burstLeft--;
+      b.gunTimer = m.boltGap;
+    } else if (b.telling) {
+      if (--b.gunTimer <= 0) { b.telling = false; b.burstLeft = m.bolts; b.gunTimer = 1; }
+    } else if (--b.boltTimer <= 0) {
+      b.boltTimer = raging ? m.rageBoltEvery : m.boltEvery;
+      b.telling = true;
+      b.gunTimer = m.boltTell;
+      sfx.play('charge');
+    }
+  }
+
+  // Fly toward a point, easing in so as to settle there, and round walls,
+  // not through them (as a soldier on his jet does).
+  flyTo(b, tx, ty, speed) {
+    const level = this.level;
+    const dx = tx - b.x, dy = ty - b.y, away = Math.hypot(dx, dy) || 1;
+    const sp = Math.min(speed, away / 8);
+    b.vx += ((dx / away) * sp - b.vx) * 0.1;
+    b.vy += ((dy / away) * sp - b.vy) * 0.1;
+    b.x += b.vx;
+    // Into the side of something: back off it, and up, to go over the top.
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.x -= b.vx; b.vx *= -0.4; b.vy = Math.min(b.vy, -1.2); }
+    b.y += b.vy;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
+    b.onGround = false;
+  }
+
   updateSoldier(b, player) {
     const m = RETURNERS.soldier, level = this.level;
     const { dx, dy } = this.offset(b, player);
@@ -2035,6 +2504,7 @@ export class World {
   // The level's hazards (see HAZARDS): the node or vent each comes from,
   // what it does while it warns, and the arc or the fire itself.
   drawHazards(ctx, camX) {
+    this.drawDrips(ctx, camX);
     const tick = this.tick;
     const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
     for (const [n, h] of (this.level.hazards || []).entries()) {
@@ -2146,6 +2616,7 @@ export class World {
 
     for (const b of this.beasts) {
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
+      if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
@@ -2175,12 +2646,20 @@ export class World {
       }
       // A scout nobody has seen lately is a shimmer, and now and then not that.
       if (m && m.cloak && b.seen < CLOAK_FADE && b.state !== 'idle') ctx.globalAlpha = Math.max(Math.floor(this.tick / 6 + b.x) % 5 ? 0.1 : 0.22, b.seen / CLOAK_FADE);
+      // Gan, gone from sight while he crosses to the far side.
+      if (b.blink > 0) ctx.globalAlpha = Math.floor(this.tick / 4) % 4 ? 0.08 : 0.25;
       ctx.drawImage(this.sprites[(m && m.sprite) || b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      // Gan about to swoop, and swooping: he flickers bright.
+      if (b.kind === 'gan' && (b.state === 'rise' || b.state === 'swoop') && Math.floor(this.tick / 3) % 2) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.sprites.gan, frame * sw, 0, sw, sh, 0, 0, sw, sh);
+        ctx.globalCompositeOperation = 'source-over';
+      }
       ctx.globalAlpha = 1;
       if (robed && firing) {
         // The scout's hand, or the head of the carrier's staff, lit.
         ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : m.color || '#ffd27a';
-        if (b.kind === 'scout') ctx.fillRect(sw - 4, 13, 3, 3); else ctx.fillRect(sw - 4, 2, 3, 3);
+        if (b.kind === 'scout' || b.kind === 'gan') ctx.fillRect(sw - 4, 13, 3, 3); else ctx.fillRect(sw - 4, 2, 3, 3);
       }
       if (b.kind === 'crazed' && (b.state === 'fuse' ? Math.floor(this.tick / 2) % 2 : Math.floor(this.tick / 9 + b.x) % 3 === 0)) {
         // Something in it is burning: it flickers red, and flashes as it goes off.

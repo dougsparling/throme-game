@@ -17,6 +17,9 @@
 //   punch     "Force Punch" on Thomas's sheet (his ring)
 //   barrier   "Create Barrier" on the Epsilon Carrier; Thomas's bracers
 //   timesense "Enhanced Time Sense" on Thomas's sheet
+//   leap      high jump: found once, in Alan's old room at the abandoned
+//             Village (main.js, "back at the Village"), and never anywhere
+//             else (`found`). Invented, to Doug's brief (2026-11-22).
 // The numbers, and crystal as something found and worn, are invented.
 // Names and descriptions are in text.js (CRYSTAL_KINDS).
 //
@@ -39,8 +42,14 @@ export const POWERS = {
   // Everything in the level but the wearer runs at one tick in `rate`, for
   // `ticks` ticks; `cool` is ticks from using it to using it again.
   timesense: { ability: true, ticks: 180, rate: 3, cool: 1200 },
+  // On the ground, jump gathers instead of jumping, for up to `charge`
+  // ticks; letting go springs, from an ordinary jump's height for a tap to
+  // `height` pixels (nearly the height of the screen) for a full hold.
+  leap: { found: true, charge: 60, height: 165 },
 };
 export const POWER_IDS = Object.keys(POWERS);
+// The kinds that can turn up among unidentified crystal, and that the Forge can make.
+export const RANDOM_POWER_IDS = POWER_IDS.filter((k) => !POWERS[k].found);
 
 // Of an unidentified piece turning out to be one of these (each kind as
 // likely as the next). Reanimation is rolled first; the rest are biomedical.

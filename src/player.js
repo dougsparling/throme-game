@@ -194,6 +194,8 @@ export class Player {
     this.onGround = false;
     this.coyote = 0;
     this.jumpBuffer = 0;
+    this.leapCharge = -1;   // high jump crystal: ticks jump has been held on the ground, or -1
+    this.leaping = false;   // on the way up from a high jump, which letting go does not cut short
     this.walkDistance = 0;
     this.lastSafe = { x: this.x, y: this.y }; // last place he stood on solid ground
     this.cling = 0;         // Judas on a wall: -1 on one to his left, 1 to his right
@@ -352,6 +354,7 @@ export class Player {
     this.h = BODY_H; // if he was riding, the hitbox bottom moves up to his feet
     this.walkDistance = 0;
     this.cling = 0;
+    this.leapCharge = -1;
     if (character.ridesPlate) {
       // The plate flies in from below the screen and picks him up.
       this.plate = {
@@ -785,12 +788,31 @@ export class Player {
 
     this.coyote = this.onGround ? COYOTE_TICKS : Math.max(0, this.coyote - 1);
     this.jumpBuffer = wantsJump ? JUMP_BUFFER_TICKS : Math.max(0, this.jumpBuffer - 1);
-    if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
-      this.vy = c.jumpVelocity;
+    // High jump crystal: on the ground, jump gathers for as long as it is
+    // held, and letting go springs: a tap is an ordinary jump, a full hold
+    // nearly the height of the screen. Off the ground (just over an edge)
+    // a jump is an ordinary one.
+    const leap = POWERS.leap;
+    if (this.leapCharge >= 0) {
+      if (!this.onGround || this.swing) this.leapCharge = -1; // walked off, or struck: lost
+      else if (jumpHeld) this.leapCharge = Math.min(leap.charge, this.leapCharge + 1);
+      else {
+        const least = (c.jumpVelocity * c.jumpVelocity) / (2 * GRAVITY);
+        const height = least + (leap.height - least) * (this.leapCharge / leap.charge);
+        this.vy = -Math.sqrt(2 * GRAVITY * height);
+        this.leaping = true;
+        this.leapCharge = -1;
+        this.coyote = 0;
+        if (height > least * 1.5) sfx.play('whoosh');
+      }
+    } else if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
+      if (this.wears('leap') && this.onGround) this.leapCharge = 0;
+      else this.vy = c.jumpVelocity;
       this.jumpBuffer = 0;
-      this.coyote = 0;
+      if (this.leapCharge < 0) this.coyote = 0;
     }
-    if (!jumpHeld && this.lifted === 0 && this.vy < JUMP_CUT) this.vy = JUMP_CUT;
+    if (this.leaping && this.vy >= 0) this.leaping = false; // at the top (or stopped by a ceiling)
+    if (!jumpHeld && this.lifted === 0 && !this.leaping && this.vy < JUMP_CUT) this.vy = JUMP_CUT;
 
     this.vy = Math.min(MAX_FALL, this.vy + GRAVITY);
 
@@ -926,6 +948,21 @@ export class Player {
       ctx.fillRect(px, py, pane.w, 1);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(px + 1, py + ((this.tick * 2) % pane.h), 2, 2);
+    }
+
+    if (this.leapCharge > 0) {
+      // Gathering for a high jump: a bar under the feet, filling, and light
+      // rising off it once it is full.
+      const bx = Math.round(this.x - camX) - 2, by = Math.round(this.y) + BODY_H + 1, bw = this.w + 4;
+      const full = this.leapCharge >= POWERS.leap.charge;
+      ctx.fillStyle = '#16121f';
+      ctx.fillRect(bx, by, bw, 2);
+      ctx.fillStyle = full && Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#7ae8ff';
+      ctx.fillRect(bx, by, Math.round(bw * this.leapCharge / POWERS.leap.charge), 2);
+      if (full) {
+        ctx.fillStyle = 'rgba(122, 232, 255, 0.8)';
+        for (let i = 0; i < 3; i++) ctx.fillRect(bx + ((i * 5 + this.tick) % bw), by - 2 - ((this.tick + i * 4) % 10), 1, 2);
+      }
     }
 
     if (this.wardFlash > 0) {

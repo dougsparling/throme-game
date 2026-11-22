@@ -247,12 +247,14 @@ In practice this is a second state of the same map: a different palette, more ha
 2. Pages: the Epsilon's offer (go free, if the quest is called off), which is refused without a word.
 3. The fight: the ambush street under the burning sky, walled at both ends, no pits, two carriers and three scouts. It ends with the party dead or the last of the Epsilon on his knees. A party lost with others waiting at the Village is hunted down again at once.
 4. The last one kneels, the view sweeps to him, and the screen fades out slowly. Pages: he talks until whoever was on screen kills him.
-5. The objective is the Village again, and nothing says why it matters. One piece of their crystal is a beacon, and the player first hears of it when Thomas identifies crystal there: it is listed with the rest, and his pages follow. (If Thomas has fallen, going in is enough, and the party works it out.) From then it is story crystal. It puts two places on the map, both in a district of ruin in the north-east that only exists in the burning state: the Epsilon encampment at the end of a winding passage one tile wide, and a burning ruin with a cache down a spur off it. Four patches of flashfire burn along the way.
+5. The objective is the Village again, and nothing says why it matters. One piece of their crystal is a beacon, and the player first hears of it when Thomas identifies crystal there: it is listed with the rest, and his pages follow. From then it is story crystal. It puts two places on the map, both in a district of ruin in the north-east that only exists in the burning state: the Epsilon encampment at the end of a winding passage one tile wide, and a burning ruin with a cache down a spur off it. Four patches of flashfire burn along the way.
 6. Going into the encampment is a beat: what the beacon shows (a camp behind a camouflage field, tents packed to move, foot patrols, a command post), then the choice to raid it now or wait. Raiding it is crossing its own map on foot past Epsilon foot patrols, which alert the camp when one gets away, to the command post (a page, and the end of what is built). The armoury, the infirmary and the jail (Alan) are optional, off the narrow ways. Doug's brief (2026-11-17); see AGENTS.md.
 
 Two or three of the five Epsilon carry crystal, by count and not by chance, and whatever is left lying is picked up when the fight ends, so the party comes away with two or three pieces, one of which turns out to be the beacon.
 
-Open: what happens at the command post, and whether Walter is there.
+7. The command post is Gan, the leader of the scouts. Pages: he knows Walter, but Walter comes and goes as he pleases, and the Epsilon never betray their own. The fight is in his tent and cannot be left; he ends on his knees, ready to talk: Walter went to an ancient port deep in the Sodam, picked over long ago, for reasons nobody knows. The party is put back on Throme's map with the encampment cleared, and 36 rows of empty desert open south of the city with the port at the far end (a page, and the end of what is built). Doug's brief (2026-11-22); see AGENTS.md.
+
+Open: what the ancient port is, what Walter wants there, and whether he is still there. The chapter 5 notes have the Protomac launching a high-altitude grav vehicle (the Agaros) from "an ancient port", which may be the same place.
 
 ## What has to exist first
 
