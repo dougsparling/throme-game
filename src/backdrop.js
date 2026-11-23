@@ -9,8 +9,10 @@ const HORIZON = 13 * TILE;
 
 // Behind the level's tiles. `backdrop` is what makeBackdrop made: the stars
 // and skylines, built once.
-export function drawLevelBackdrop(ctx, level, backdrop, camX, tick) {
+export function drawLevelBackdrop(ctx, level, backdrop, camX, tick, camY = 0) {
   switch (level.backdrop) {
+    case 'tower': drawTowerBackdrop(ctx, level, backdrop, camX, tick, camY); break;
+    case 'roof': drawRoofBackdrop(ctx, backdrop, camX, tick); break;
     case 'desert': drawDesertBackdrop(ctx, backdrop, camX, tick); break;
     case 'subway': drawSubwayBackdrop(ctx); break;
     case 'concourse': drawConcourseBackdrop(ctx, level, camX, tick); break;
@@ -29,6 +31,8 @@ export function drawLevelLight(ctx, level, camX, tick) {
     case 'subway': drawBeams(ctx, level, camX, tick); break;
     case 'burning': drawFireCast(ctx, tick); break;
     case 'camp': drawFireCast(ctx, tick); break;
+    case 'roof': drawFireCast(ctx, tick); break;
+    case 'tower': drawFireCast(ctx, tick, 0.45); break; // only what gets in at the windows
     case 'worm': drawWormLight(ctx, tick); break;
     case 'molunis': break; // the green glow is Throme's: not out on the red sand
     default: drawGlowCast(ctx);
@@ -432,10 +436,10 @@ function drawCampBackdrop(ctx, backdrop, camX, tick) {
 }
 
 // The foreground of the road north catches the firelight.
-function drawFireCast(ctx, tick) {
+function drawFireCast(ctx, tick, strength = 1) {
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  const a = 0.2 + 0.025 * Math.sin(tick / 7) * Math.sin(tick / 17);
+  const a = (0.2 + 0.025 * Math.sin(tick / 7) * Math.sin(tick / 17)) * strength;
   const cast = ctx.createLinearGradient(0, 60, 0, VIEW_H);
   cast.addColorStop(0, 'rgba(255, 80, 30, 0)');
   cast.addColorStop(0.4, `rgba(255, 80, 30, ${a * 0.6})`);
@@ -695,4 +699,88 @@ function drawGlowCast(ctx) {
   ctx.fillStyle = cast;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   ctx.restore();
+}
+
+// Inside the communications tower at the ancient port (level.js,
+// buildTower): the burning land seen through the windows. The higher the
+// party climbs, the further down the window the horizon sits.
+const TOWER_DROP = 0.05; // pixels the horizon sinks for each pixel climbed
+function drawTowerBackdrop(ctx, level, backdrop, camX, tick, camY) {
+  const climbed = level.pixelHeight - VIEW_H - camY;
+  const drop = Math.round(climbed * TOWER_DROP);
+  ctx.fillStyle = '#040203';
+  ctx.fillRect(0, 0, VIEW_W, drop);
+  ctx.save();
+  ctx.translate(0, drop);
+  drawBurningBackdrop(ctx, backdrop, camX * 0.5, tick);
+  ctx.restore();
+}
+
+// The roof of the tower: the burning land a long way down, and the sky over
+// it full of the Returners' ships, dark against the smoke, with their
+// landing lights blinking. They hang there, drifting, and come lower as the
+// fight goes on. Invented, to Doug's brief (2026-11-22).
+const ROOF_RISE = 44;     // the horizon is this much higher than in a street: the land is seen from above
+const ROOF_SHIPS = [
+  // where it hangs (x across a wider sky, y), how big, how fast it drifts, its lights' timing
+  { x: 20, y: 46, size: 9, drift: 0.02, phase: 0 },
+  { x: 95, y: 24, size: 6, drift: -0.015, phase: 17 },
+  { x: 170, y: 62, size: 14, drift: 0.03, phase: 31 },
+  { x: 250, y: 34, size: 7, drift: -0.025, phase: 9 },
+  { x: 330, y: 80, size: 20, drift: 0.035, phase: 23 },
+  { x: 400, y: 18, size: 5, drift: 0.01, phase: 41 },
+];
+function drawRoofBackdrop(ctx, backdrop, camX, tick) {
+  ctx.save();
+  ctx.translate(0, -ROOF_RISE);
+  drawBurningBackdrop(ctx, backdrop, camX * 0.3, tick);
+  ctx.restore();
+  ctx.fillStyle = '#080302';
+  ctx.fillRect(0, VIEW_H - ROOF_RISE, VIEW_W, ROOF_RISE);
+  const span = VIEW_W + 200;
+  for (const ship of ROOF_SHIPS) {
+    let x = (ship.x + tick * ship.drift - camX * (0.04 + ship.size * 0.006)) % span;
+    if (x < 0) x += span;
+    x -= 100;
+    const y = ship.y + Math.min(30, tick / 600) + Math.sin((tick + ship.phase * 20) / 140) * 2;
+    drawShip(ctx, Math.round(x), Math.round(y), ship.size, tick + ship.phase);
+  }
+}
+
+// A Returner ship seen from below and a little to the side: a long dark
+// wedge with a fin, `size` pixels from the middle to each wingtip, and its
+// landing lights, red at the wingtips and white under the belly, blinking
+// out of step.
+function drawShip(ctx, x, y, size, t) {
+  // The hull, black against the smoke, its underside catching the firelight.
+  for (let i = -size; i <= size; i++) {
+    const thick = Math.max(1, Math.round((size - Math.abs(i)) * 0.4));
+    const top = y - Math.round(Math.abs(i) * 0.18);
+    ctx.fillStyle = '#100e14';
+    ctx.fillRect(x + i, top, 1, thick);
+    ctx.fillStyle = '#4a2018';
+    ctx.fillRect(x + i, top + thick, 1, 1);
+  }
+  ctx.fillStyle = '#100e14';
+  ctx.fillRect(x - 1, y - Math.ceil(size * 0.4), 3, Math.ceil(size * 0.4)); // the fin
+  ctx.fillStyle = '#3a3846';
+  ctx.fillRect(x - size, y - Math.round(size * 0.18), size * 2 + 1, 1);    // the wings' leading edge
+  // Engines, a dull glow under it.
+  ctx.fillStyle = 'rgba(255, 140, 60, 0.35)';
+  ctx.fillRect(x - Math.round(size * 0.4), y + Math.round(size * 0.4) + 1, 2, 1);
+  ctx.fillRect(x + Math.round(size * 0.4) - 1, y + Math.round(size * 0.4) + 1, 2, 1);
+  const blink = (every, on, off) => (t + off) % every < on;
+  const dot = size > 9 ? 2 : 1, wing = y - Math.round(size * 0.18);
+  if (blink(50, 7, 0)) { ctx.fillStyle = '#ff3a2a'; ctx.fillRect(x - size - dot + 1, wing, dot, dot); }
+  if (blink(50, 7, 25)) { ctx.fillStyle = '#ff3a2a'; ctx.fillRect(x + size, wing, dot, dot); }
+  if (blink(70, 5, 12)) {
+    const by = y + Math.max(1, Math.round(size * 0.4));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x, by, dot, dot);
+    if (size > 9) {
+      // A big one near enough for its lights to throw a little glow.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fillRect(x - 2, by - 1, 6, 4);
+    }
+  }
 }

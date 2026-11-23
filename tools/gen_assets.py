@@ -2906,8 +2906,89 @@ def ow_port(rng):
     return t
 
 
+def ow_pad(rng, cracked=False):
+    """The ancient port's landing pad from above: big slabs of old concrete
+    with seams between them, pale and worn. Cracked: broken across, with
+    sand in the cracks and a corner gone. Invented."""
+    slab, seam, worn = rgb("3e4a48"), rgb("2a3433"), rgb("485654")
+    t = Image(16, 16, slab)
+    t.rect(0, 0, 16, 1, seam)
+    t.rect(0, 0, 1, 16, seam)
+    t.rect(8, 1, 1, 15, rgb("374341"))                # the expansion joint down each slab
+    for _ in range(9):
+        t.set(rng.randrange(1, 16), rng.randrange(1, 16), worn)
+    for _ in range(5):
+        t.set(rng.randrange(1, 16), rng.randrange(1, 16), rgb("343f3d"))
+    if cracked:
+        dark, sand = rgb("141c1b"), rgb("26352f")
+        x, y = rng.randrange(2, 6), 1
+        while y < 15:                                 # a crack wandering across
+            t.set(x, y, dark)
+            if rng.random() < 0.5:
+                x = max(1, min(14, x + rng.choice((-1, 1))))
+                t.set(x, y, dark)
+            y += 1
+        for x, y in ((11, 4), (12, 5), (12, 6), (13, 7)):
+            t.set(x, y, dark)
+        t.rect(11, 11, 5, 5, sand)                    # a corner broken out, and sand in it
+        t.rect(11, 11, 5, 1, dark)
+        t.rect(11, 11, 1, 5, dark)
+        t.set(13, 13, rgb("2c3d36"))
+    return t
+
+
+def ow_pad_crack(rng):
+    return ow_pad(rng, cracked=True)
+
+
+def ow_launch(rng):
+    """A launch tower on the pad, from above: a square lattice of girders
+    round an open shaft, braced corner to corner, with its shadow thrown
+    across the concrete. Solid. Invented."""
+    t = ow_pad(rng)
+    shadow, outline = rgb("141c1b"), rgb("0c1211")
+    girder, lit, brace, shaft = rgb("6e8a80"), rgb("c8f0d8"), rgb("8fb8a0"), rgb("060a0a")
+    t.rect(4, 4, 12, 12, shadow)                      # its shadow, off to the south-east
+    t.rect(0, 0, 13, 13, outline)
+    t.rect(1, 1, 11, 11, girder)
+    t.rect(3, 3, 7, 7, shaft)                         # the shaft
+    for i in range(7):                                # bracing across it
+        t.set(3 + i, 3 + i, brace)
+        t.set(9 - i, 3 + i, brace)
+    t.rect(1, 1, 11, 1, lit)                          # the top of the frame, catching the light
+    t.rect(1, 1, 1, 11, lit)
+    for x, y in ((1, 1), (11, 1), (1, 11), (11, 11)):  # the four corner posts
+        t.rect(x, y, 1, 1, lit)
+    t.set(6, 6, rgb("ff5a3c"))                        # a warning lamp down the shaft, long dead
+    return t
+
+
+def ow_ship(rng, lit=False):
+    """A Returner ship down on the pad by the ancient port, beside a launch
+    tower, with the concrete scorched under it. Solid. Lit: its landing
+    lights on, red at the wingtips and white at the nose (the game blinks
+    between the two). Invented."""
+    t = ow_pad(rng)
+    for _ in range(40):
+        x, y = rng.randrange(16), rng.randrange(16)
+        if (x - 7.5) ** 2 + (y - 7.5) ** 2 < 60:
+            t.set(x, y, rgb("1a0e08"))
+    t.blit(ship_sprite(), 0, 0)
+    if lit:
+        t.set(2, 13, rgb("ff3a2a"))
+        t.set(13, 13, rgb("ff3a2a"))
+        t.set(7, 1, rgb("ffffff"))
+        t.set(8, 1, rgb("ffffff"))
+    return t
+
+
+def ow_ship_lit(rng):
+    return ow_ship(rng, lit=True)
+
+
 OW_TILES = [ow_sand, ow_sand_b, ow_road, ow_ruin_a, ow_ruin_b, ow_rubble, ow_city, ow_city_clear, ow_village, ow_camp, ow_ruins,
-            ow_burn, ow_ember, ow_flare_a, ow_flare_b, ow_ruin_c, ow_dune_a, ow_dune_b, ow_port]
+            ow_burn, ow_ember, ow_flare_a, ow_flare_b, ow_ruin_c, ow_dune_a, ow_dune_b, ow_port, ow_ship, ow_ship_lit,
+            ow_pad, ow_pad_crack, ow_launch]
 
 
 def overworld_sheet():
@@ -3566,6 +3647,23 @@ def tile_flesh_wall(rng):
 
 
 TILES += [tile_flesh, tile_flesh_deep, tile_flesh_roof, tile_flesh_wall]
+
+
+def tile_grate(rng):
+    """A grating in the tower's floor, over the head of each flight of
+    steps: open bars, a thin lit edge on top. It can be jumped up through
+    from below and stood on (level.js, ONE_WAY). Invented."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 2, FAC_METAL)
+    t.rect(0, 0, 16, 1, FAC_METAL_LIT)
+    t.rect(0, 2, 16, 1, FAC_METAL_DARK)
+    for x in range(1, 16, 3):
+        t.rect(x, 3, 1, 3, FAC_METAL_DARK)
+    t.rect(0, 6, 16, 1, FAC_METAL_DARK)
+    return t
+
+
+TILES += [tile_grate]
 
 
 # --------------------------------------------------------------------------

@@ -313,14 +313,14 @@ export function tickInput() {
 // screen, otherwise from the mouse once it has been over the canvas. Sets
 // `input.aimScreen` (screen pixels, which the camera's lean and the
 // crosshair go by) and `input.aim` (level pixels).
-export function updateAim(player, world, cameraX) {
-  const at = touch.used ? stickAim(player, world, cameraX) : mouse.seen ? { x: mouse.x, y: mouse.y } : null;
+export function updateAim(player, world, cameraX, cameraY = 0) {
+  const at = touch.used ? stickAim(player, world, cameraX, cameraY) : mouse.seen ? { x: mouse.x, y: mouse.y } : null;
   input.aimScreen = at;
-  input.aim = at && { x: at.x + cameraX, y: at.y };
+  input.aim = at && { x: at.x + cameraX, y: at.y + cameraY };
 }
 
 // Where the stick is aiming, on the screen, or null.
-function stickAim(player, world, cameraX) {
+function stickAim(player, world, cameraX, cameraY) {
   if (stick.held || stick.firing) stick.linger = AIM_LINGER;
   else if (stick.linger > 0) stick.linger--;
   if (stick.linger === 0) return null;
@@ -330,10 +330,10 @@ function stickAim(player, world, cameraX) {
       const far = Math.hypot(stick.dx, stick.dy) || 1;
       const ux = stick.dx / far, uy = stick.dy / far;
       // How far it is to the edge of the screen that way.
-      const sx = cx - cameraX;
+      const sx = cx - cameraX, sy = cy - cameraY;
       const edge = Math.max(AIM_NEAR, Math.min(
         ux > 0 ? (view.w - 1 - sx) / ux : ux < 0 ? -sx / ux : Infinity,
-        uy > 0 ? (view.h - 1 - cy) / uy : uy < 0 ? -cy / uy : Infinity,
+        uy > 0 ? (view.h - 1 - sy) / uy : uy < 0 ? -sy / uy : Infinity,
       ));
       const reach = AIM_NEAR + (edge - AIM_NEAR) * Math.min(1, (far - STICK_DEAD) / (STICK_FULL - STICK_DEAD));
       stick.ax = ux * reach;
@@ -344,12 +344,12 @@ function stickAim(player, world, cameraX) {
     let best = null, bestScore = Infinity;
     for (const t of world.targets()) {
       const tx = t.x + t.w / 2, ty = t.y + t.h / 2;
-      if (tx < cameraX || tx > cameraX + view.w || ty < 0 || ty > view.h) continue;
+      if (tx < cameraX || tx > cameraX + view.w || ty < cameraY || ty > cameraY + view.h) continue;
       const score = Math.hypot(tx - cx, ty - cy) + (world.lineOfSight(cx, cy, tx, ty) ? 0 : 1000);
       if (score < bestScore) { best = { x: tx, y: ty }; bestScore = score; }
     }
     stick.ax = best ? best.x - cx : player.facing * AIM_FAR * 0.6;
     stick.ay = best ? best.y - cy : 0;
   }
-  return { x: cx - cameraX + stick.ax, y: cy + stick.ay };
+  return { x: cx - cameraX + stick.ax, y: cy - cameraY + stick.ay };
 }

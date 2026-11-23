@@ -330,13 +330,14 @@ const EPSILON_CRYSTAL = [2, 3];
 //   nodule    hangs on the wall, and bursts at a touch: `crystalChance` of
 //             it holding a piece of crystal, and otherwise it sprays acid
 //             (ACID).
-//   weakspot  the knot of muscle at the far end. It does nothing but take
-//             a great deal of hitting; when it bursts the wall behind it
-//             opens (level.sphincter), and the way out is beyond.
+//   membrane  in front of each knot of muscle that closes the gut. It does
+//             nothing but take hitting (each has its own health: the level
+//             says); when it bursts its knot opens (level.knots), and the
+//             way on is beyond.
 const WORM = {
   polyp: { w: 10, h: 26, hp: 6, armour: 0, bulge: 36, rise: 16, reach: 30, windup: 22, cool: 55, damage: 2, life: 480 },
   nodule: { w: 8, h: 8, hp: 1, armour: 0, pad: 2, crystalChance: 0.25 },
-  weakspot: { w: 22, h: 46, hp: 110, armour: 0 },
+  membrane: { w: 22, h: 46, hp: 120, armour: 0 },
 };
 // Acid: drips form on the roof and fall (level.drips), over whoever has
 // stood still too long as well as anywhere on the screen, and a nodule that
@@ -347,7 +348,80 @@ const WORM = {
 // `stillEvery` while they stay.
 const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, spray: 5, nearSpotEvery: 0.5, still: 120, stillEvery: 90, stillSlack: 6 };
 
-const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || WORM[kind];
+// Walter, the man in red, on the roof of the tower at the ancient port
+// (level.js, buildTowerRoof). From his notes (neutral/Walter O'Dim): an
+// Epsilon carrier (the carrier's sheet: crystal health, armour, a
+// quarterstaff and the parry to go with it, Flight, and Weather Control,
+// which moves a flashfire), with anti-crystal, a crystal reservoir under
+// his cloak, the attack that steals an opponent's blood (Atlas's
+// backstory: the guardian's blood pours out of him into a sphere in the
+// red-robed man's hand), and overconfidence. Doug picked these, and dropped
+// the carrier's barrier (2026-11-22). How each works in the fight, the
+// pattern and the numbers are invented.
+//   staff   In front of him his staff turns aside every blow, and anything
+//           thrown (not shots), and shoves whoever struck. In `reach` he
+//           swings it: `windup`, `staffDamage`, then `recover`.
+//   theft   His hand glows for `drainTell`. Then, with a clear line to
+//           whoever is on screen within `drainRange`, a thread of their
+//           blood runs to a sphere in his hand: a point every `drainEvery`
+//           (healing him as much), up to `drainMost`. A wall or a crate
+//           between them cuts it, and so does hitting him. Then he throws
+//           the sphere, slowly: `sphereShare` of a point of damage for each
+//           point in it.
+//   anti    The reservoir under his cloak goes dark for `pulseTell`, and a
+//           ring rolls out along the roof both ways at `pulseSpeed`, `pulseH`
+//           high. It can be jumped. Whoever it reaches is not hurt, but
+//           their crystal does nothing for `nullTicks` (player.js, nullify).
+//   fire    He raises his hand to the sky for `fireTell` and drags flashfire
+//           in off the horizon onto the roof: `firePatches` stretches of it,
+//           one under whoever is on screen, each `fireWidth` wide. They glow
+//           for `fireWarn`, then burn for `fireOn`, `fireH` high. Up on
+//           something, a crate or the mast, is out of it.
+//   dive    From `diveFrom` of his health he flies as well: up `diveHeight`
+//           for `diveTell`, his knife glinting, then down at where his
+//           target stood, for `diveDamage`, taking `theft` of it for
+//           himself. Then he is on the floor, `spent`.
+//   chain   From `chainFrom` of his health, after the ring comes a wave of
+//           fire rolling the length of the roof from the far side of whoever
+//           is on screen, `waveH` high: the one to be jumped and then the other.
+//   laugh   When someone in the party falls he stops to laugh (main.js,
+//           "Walter"), for `laugh` ticks once whoever steps in is on the roof.
+// The staff turns nothing aside while he steals blood, calls the fire,
+// sends out the ring, is spent after the dive or is laughing: those are the
+// times to hit him, from in front. From behind he can always be hit. The
+// blow that would kill him starts the finale (FINALE).
+const WALTER = {
+  w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 160, armour: 1,
+  speed: 1.15, accel: 0.12, near: 52, far: 100, hop: -5.2, climb: 2,
+  first: 80, think: [55, 95],
+  reach: 22, windup: 18, recover: 34, staffCool: 70, staffDamage: 3, parryPush: 3,
+  drainTell: 34, drainRange: 190, drainEvery: 26, drainMost: 4, sphereSpeed: 2, sphereRadius: 2, sphereShare: 0.75,
+  pulseTell: 42, pulseSpeed: 2.3, pulseReach: 240, pulseH: 14, nullTicks: 480,
+  fireTell: 40, fireWarn: 60, fireOn: 70, fireWidth: 40, firePatches: 3, fireH: 30, fireDamage: 3,
+  diveFrom: 0.5, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 60,
+  chainFrom: 0.25, waveSpeed: 1.9, waveH: 20, waveDamage: 3, waveDelay: 50,
+  laugh: 170, laughEvery: 55,
+};
+// How far down from the top of him (and of whoever he steals from) the
+// thread runs: high enough that only the crates, two tiles high, cut it.
+const WALTER_HAND = 9;
+// The state of him in which nothing turns a blow aside.
+const WALTER_OPEN = new Set(['drain', 'fire', 'pulse', 'spent', 'laugh', 'beaten']);
+
+// His end (main.js, "Walter"). The blow that would kill him stops
+// everything: held still for `freeze`, then the view crosses to him while
+// he sinks to his knees, by `kneel`. He raises his hand to the sky, slowly,
+// calling down one last flashfire, and by `raised` it is up. Nothing
+// comes. At `strike` it does, onto him alone, and by `burnt` there is
+// nothing left of him but cinders on the wind. At `end` the next beat
+// begins; the screen fades out over the last `fade`. Doug's brief
+// (2026-11-22); the timing is invented.
+export const FINALE = {
+  freeze: 45, kneel: 105, raised: 215, strike: 335, burnt: 455, end: 700, fade: 150,
+  sounds: [[105, 'rumble'], [335, 'inferno']],
+};
+
+const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || WORM[kind] || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -464,10 +538,11 @@ const BEHAVIOUR = {
   buggy: (w, b, p) => w.updateBuggy(b, p),
   polyp: (w, b, p) => w.updatePolyp(b, p),
   nodule: () => {},
-  weakspot: () => {},
+  membrane: () => {},
   carrier: (w, b, p) => w.updateCarrier(b, p),
   scout: (w, b, p) => w.updateScout(b, p),
   gan: (w, b, p) => w.updateGan(b, p),
+  walter: (w, b, p) => w.updateWalter(b, p),
 };
 
 export class World {
@@ -496,8 +571,24 @@ export class World {
     this.drips = [];     // acid on the roof and in the air, inside the worm: { x, y, vx, vy, t, spray }
     this.polypWait = level.polyps ? level.polyps.every : 0;
     this.dripWait = level.drips ? level.drips.every : 0;
-    this.opened = false; // inside the worm: the weak spot has burst and the wall behind it is open
-    for (const s of level.beastSpots) this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
+    this.opened = false; // inside the worm: every membrane has burst and every knot is open
+    this.knotsOpen = []; // which of the knots are open
+    // Walter's (see WALTER): his rings of anti-crystal, the flashfire he
+    // calls onto the roof, and its rolling waves; and his end, once it has
+    // begun (FINALE): { walter, t }. The game takes it from there.
+    this.rings = [];     // { x, r, speed, reach, h, hit }
+    this.flames = [];    // { x0, x1, t, warn, on, h }
+    this.waves = [];     // { x, dir, speed, h, wait }
+    this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
+    this.finale = null;
+    for (const s of level.beastSpots) {
+      this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
+      const b = this.beasts[this.beasts.length - 1];
+      if (s.hp) b.hp = b.maxHp = s.hp; // a membrane: each its own toughness
+      if (s.knot !== undefined) b.knot = s.knot;
+    }
+    // In the tower, the floor each starts on, which it keeps (see inSight).
+    if (level.floorOf) for (const b of this.beasts) b.floor = level.floorOf(b.y + b.h);
     // A nodule in the worm holds a piece of crystal, or acid.
     for (const b of this.beasts) if (b.kind === 'nodule') b.crystal = Math.random() < WORM.nodule.crystalChance;
     // Some of the Epsilon carry crystal: which of them is chance, how many is not.
@@ -583,11 +674,18 @@ export class World {
   }
 
   // The enemy whose health is shown along the bottom of the screen, if
-  // there is one still fighting (Gan, or the worm's weak spot).
+  // there is one still fighting (Gan, Walter, or a membrane in the worm).
   boss() {
-    // The worm's weak spot only once it is in sight.
-    return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling)
-      || (b.kind === 'weakspot' && this.view && b.x < this.view.x + this.view.w)) || null;
+    // A membrane only once it is in sight: the nearest still whole.
+    return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling) || (b.kind === 'walter' && !this.finale)
+      || (b.kind === 'membrane' && b === this.nextMembrane() && this.view && b.x < this.view.x + this.view.w)) || null;
+  }
+
+  // The nearest membrane still whole, in the worm.
+  nextMembrane() {
+    let best = null;
+    for (const b of this.beasts) if (b.kind === 'membrane' && (!best || b.x < best.x)) best = b;
+    return best;
   }
 
   // How many of the Epsilon are still fighting.
@@ -739,6 +837,7 @@ export class World {
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
     if (hunter.kneeling) return 0; // he is beaten: see kneel
+    if (hunter.kind === 'walter' && (this.finale || this.walterParries(hunter, source))) return 0;
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
     const field = hunter.kind && specOf(hunter.kind) && specOf(hunter.kind).shield;
     if (field && hunter.shieldDown === 0) {
@@ -758,6 +857,11 @@ export class World {
     }
     hunter.hp -= dealt;
     hunter.hurtFlash = 5;
+    if (hunter.kind === 'walter') {
+      // Hit, he lets go of the blood he was taking. And he does not die of it (FINALE).
+      if (hunter.state === 'drain') this.walterThrows(hunter);
+      if (hunter.hp <= 0) { hunter.hp = 1; this.beginFinale(hunter); return dealt; }
+    }
     // An animal that is hurt comes for the party, however far off it was hit
     // from: there is no picking one off from out of its sight. A hunter
     // stays where it lies.
@@ -820,6 +924,7 @@ export class World {
   // `view` is the stretch of the level on screen, { x, w }.
   update(player, view = null) {
     this.tick++;
+    this.player = player; // for what happens when an enemy is hit (Walter's staff), and what notices the party in the tower
     this.view = view; // the stretch of the level on screen, { x, w }, if the game said
     const level = this.level;
 
@@ -866,6 +971,7 @@ export class World {
     this.streamDrones(player, view);
     this.updateHazards(player);
     this.updateWormGut(player, view);
+    this.updateWalterThings(player);
 
     // A cache spills its crystal when touched.
     const cache = this.cache;
@@ -892,7 +998,9 @@ export class World {
         if (level.rectHitsSolid(c.x, c.y, CRYSTAL_W, CRYSTAL_H)) { c.x -= c.vx; c.vx = 0; }
       }
       c.y += c.vy;
-      if (c.vy > 0 && level.rectHitsSolid(c.x, c.y, CRYSTAL_W, CRYSTAL_H)) {
+      const grate = c.vy > 0 ? level.landsOnGrate(c.x, CRYSTAL_W, c.y + CRYSTAL_H - c.vy, c.y + CRYSTAL_H) : -1;
+      if (grate >= 0) { c.y = grate * TILE - CRYSTAL_H; c.vy = 0; c.vx = 0; }
+      else if (c.vy > 0 && level.rectHitsSolid(c.x, c.y, CRYSTAL_W, CRYSTAL_H)) {
         c.y = Math.floor((Math.ceil(c.y + CRYSTAL_H) - 1) / TILE) * TILE - CRYSTAL_H;
         c.vy = 0;
         c.vx = 0;
@@ -1044,7 +1152,8 @@ export class World {
         s.life = 0;
         return;
       }
-      if (inside(player) && player.hurt(s.damage, Math.sign(s.vx))) {
+      const struck = s.radius ? this.hits(player, s.x - s.radius, s.y - s.radius, s.radius * 2, s.radius * 2) : inside(player);
+      if (struck && player.hurt(s.damage, Math.sign(s.vx))) {
         this.spark(s.x, s.y, '#ff7a5a', 4);
         s.life = 0;
       }
@@ -1150,7 +1259,12 @@ export class World {
     }
     b.y += b.vy;
     b.onGround = false;
-    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) {
+    const grate = b.vy > 0 ? level.landsOnGrate(b.x, b.w, b.y + b.h - b.vy, b.y + b.h) : -1;
+    if (grate >= 0 && !level.rectHitsSolid(b.x, b.y, b.w, b.h)) {
+      b.y = grate * TILE - b.h;
+      b.vy = 0;
+      b.onGround = true;
+    } else if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) {
       if (b.vy > 0) {
         b.y = Math.floor((Math.ceil(b.y + b.h) - 1) / TILE) * TILE - b.h;
         b.onGround = true;
@@ -1259,12 +1373,29 @@ export class World {
     const roused = this.rousedPacks; // kept, so killing the one that was seen still brings the rest
     for (const b of this.beasts) {
       if (!b.pack || roused.has(b.pack)) continue;
-      const onScreen = view && b.x + b.w > view.x && b.x < view.x + view.w;
-      if (b.state !== 'idle' || b.hp < b.maxHp || onScreen) roused.add(b.pack);
+      if (b.state !== 'idle' || b.hp < b.maxHp || (view && this.onScreen(b) && this.inSight(b))) roused.add(b.pack);
     }
     for (const b of this.beasts) {
       if (b.pack && b.state === 'idle' && roused.has(b.pack)) this.rouse(b);
     }
+  }
+
+  // Whether `b` is on the screen. In an area that is one screen high (all
+  // of them but the tower), being in the stretch of it on screen is enough.
+  onScreen(b, pad = 0) {
+    const v = this.view;
+    if (!v) return true;
+    const across = b.x + b.w > v.x - pad && b.x < v.x + v.w + pad;
+    return across && (v.h === undefined || (b.y + b.h > v.y - pad && b.y < v.y + v.h + pad));
+  }
+
+  // In the tower each floor's machines wait until the party is on that
+  // floor (level.floorOf: climbing the steps up to it does not count), and
+  // then notice them only once they are on the screen with them.
+  inSight(b) {
+    if (!this.level.vertical) return true;
+    const p = this.player;
+    return this.onScreen(b) && (!p || b.floor === this.level.floorOf(p.y + p.h));
   }
 
   // Set an animal or a drone that was waiting onto the party.
@@ -1329,8 +1460,7 @@ export class World {
     if (b.state !== 'leap' && b.state !== 'cool' && dx) b.facing = Math.sign(dx);
 
     if (b.state === 'idle') {
-      const v = this.view;
-      if (v && b.x + b.w > v.x && b.x < v.x + v.w && !player.dead) this.rouse(b);
+      if (this.view && this.onScreen(b) && this.inSight(b) && !player.dead) this.rouse(b);
     } else if (b.state === 'prime' && b.onGround) {
       if (b.bounced < m.bounces) {
         b.vy = m.bounce * (0.8 + Math.random() * 0.5);
@@ -1392,7 +1522,7 @@ export class World {
     const m = MACHINES.roller, level = this.level;
     const { dx, dy } = this.offset(b, player);
     if (b.state === 'idle') {
-      if (Math.abs(dx) < m.notice && Math.abs(dy) < 100 && !player.dead) this.rouse(b);
+      if (Math.abs(dx) < m.notice && Math.abs(dy) < 100 && !player.dead && this.inSight(b)) this.rouse(b);
     }
     const want = b.state === 'chase' && Math.abs(dx) > 4 ? Math.sign(dx) : 0;
     if (want) b.facing = want;
@@ -1563,7 +1693,7 @@ export class World {
       return true;
     }
     if (b.gunTimer > 0) { b.gunTimer--; return false; }
-    if (player.dead || Math.hypot(tx - mx, ty - my) > g.range || !this.lineOfSight(mx, my, tx, ty)) return false;
+    if (player.dead || Math.hypot(tx - mx, ty - my) > g.range || !this.lineOfSight(mx, my, tx, ty) || !this.inSight(b)) return false;
     b.telling = true;
     b.gunTimer = g.tell;
     sfx.play(g.tellSfx || 'rack');
@@ -1624,12 +1754,12 @@ export class World {
   updateWormGut(player, view) {
     const level = this.level;
     if (!level.drips && !level.polyps) return;
-    const spot = this.beasts.find((b) => b.kind === 'weakspot');
-    const spotSeen = spot && view && spot.x < view.x + view.w + 8;
-    // The weak spot gone: the wall behind it opens.
-    if (level.sphincter && !spot && !this.opened) {
-      this.opened = true;
-      const s = level.sphincter;
+    const spot = this.nextMembrane();
+    const spotSeen = spot && view && spot.x < view.x + view.w + 8 && spot.x + spot.w > view.x;
+    // A membrane gone: its knot opens.
+    for (const [i, s] of (level.knots || []).entries()) {
+      if (this.knotsOpen[i] || this.beasts.some((b) => b.kind === 'membrane' && b.knot === i)) continue;
+      this.knotsOpen[i] = true;
       for (let x = s.x0; x <= s.x1; x++) {
         for (let y = s.y0; y <= s.y1; y++) {
           level.set(level.fg, x, y, 0);
@@ -1637,6 +1767,7 @@ export class World {
         }
       }
       sfx.play('boom');
+      this.opened = this.knotsOpen.filter(Boolean).length === level.knots.length;
     }
     // Drips forming on the roof, wherever is on the screen.
     const d = level.drips;
@@ -1743,7 +1874,7 @@ export class World {
   // Anything of the worm's that is cut down bursts.
   burstFlesh(b) {
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    const big = b.kind === 'weakspot';
+    const big = b.kind === 'membrane';
     this.spark(cx, cy, '#c86a5a', big ? 30 : 8);
     this.spark(cx, cy, '#f0b0a0', big ? 14 : 3);
     if (big) this.spark(cx, cy, '#a8f060', 12);
@@ -1766,8 +1897,8 @@ export class World {
       ctx.fillRect(x + 2, y + 2, 2, 2);
       return;
     }
-    if (b.kind === 'weakspot') {
-      // A raw knot of muscle on the wall, beating: an oval, swelling and
+    if (b.kind === 'membrane') {
+      // A raw membrane on the knot, beating: an oval, swelling and
       // slackening, with a hot core and veins crawling over it.
       const beat = Math.abs(Math.sin(this.tick / 14));
       const cx = x + b.w / 2, cy = y + b.h / 2;
@@ -2007,6 +2138,486 @@ export class World {
     b.onGround = false;
   }
 
+  // ---- Walter (see WALTER and FINALE) ----------------------------------------
+
+  updateWalter(b, player) {
+    const m = WALTER;
+    const ratio = b.hp / b.maxHp;
+    const { dx, dy } = this.offset(b, player);
+    if (b.state === 'idle' || b.state === 'chase') {
+      b.state = 'stalk';
+      b.think = m.first;
+      b.staffCool = 0;
+      b.last = null;
+    }
+    if (b.staffCool > 0) b.staffCool--;
+    const flying = b.state === 'rise' || b.state === 'dive';
+    if (!flying && b.state !== 'spent' && b.state !== 'laugh' && dx && !player.dead) b.facing = Math.sign(dx);
+    let want = 0;
+
+    if (b.state === 'stalk') {
+      const far = Math.abs(dx);
+      if (far > m.far) want = Math.sign(dx);
+      else if (far < m.near && b.staffCool > 0) want = -Math.sign(dx) * 0.7; // backing off after a swing
+      if (!player.dead && far < m.reach && Math.abs(dy) < 26 && b.staffCool === 0 && b.onGround) {
+        b.state = 'windup';
+        b.timer = m.windup;
+      } else if (--b.think <= 0 && !player.dead && b.onGround) this.walterChooses(b, player, ratio);
+    } else if (b.state === 'windup') {
+      if (--b.timer <= 0) {
+        const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
+        const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 4;
+        if (hit && player.hurt(m.staffDamage, b.facing)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
+        this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
+        sfx.play('punch');
+        b.state = 'recover';
+        b.timer = m.recover;
+        b.staffCool = m.staffCool;
+      }
+    } else if (b.state === 'recover') {
+      if (--b.timer <= 0) this.walterStalks(b);
+    } else if (b.state === 'tell') {
+      // The hand glows: blood is about to be taken.
+      if (--b.timer <= 0) {
+        if (this.walterReaches(b, player)) {
+          b.state = 'drain';
+          b.drain = { t: 0, taken: 0 };
+          sfx.play('drain');
+        } else this.walterStalks(b);
+      }
+    } else if (b.state === 'drain') {
+      const d = b.drain;
+      d.t++;
+      if (!this.walterReaches(b, player)) this.walterThrows(b);
+      else if (d.t % m.drainEvery === 0) {
+        // A point of their blood, and his.
+        player.damage(1);
+        player.invulnerable = Math.max(player.invulnerable, 8);
+        b.hp = Math.min(b.maxHp, b.hp + 1);
+        d.taken++;
+        this.spark(player.x + player.w / 2, player.y + 12, '#ff2a2a', 4);
+        if (d.taken % 2) sfx.play('drain');
+        if (d.taken >= m.drainMost || player.dead) this.walterThrows(b);
+      }
+    } else if (b.state === 'pulse') {
+      if (--b.timer <= 0) {
+        this.rings.push({ x: b.x + b.w / 2, r: 4, speed: m.pulseSpeed, reach: m.pulseReach, h: m.pulseH, hit: false });
+        sfx.play('nullify');
+        // Low on health, a wave of fire after it, from the far side of whoever he is after.
+        if (ratio <= m.chainFrom) {
+          const from = dx > 0 ? this.level.wallRight * TILE - 4 : this.level.wallLeft * TILE + 4;
+          this.waves.push({ x: from, dir: dx > 0 ? -1 : 1, speed: m.waveSpeed, h: m.waveH, wait: m.waveDelay });
+        }
+        this.walterStalks(b);
+      }
+    } else if (b.state === 'fire') {
+      // His hand up, dragging the fire in off the horizon.
+      if (this.tick % 3 === 0) this.sparks.push({ x: b.x + b.w / 2 + b.facing * 3, y: b.y - 2, vx: (Math.random() - 0.5) * 0.4, vy: -1.5 - Math.random(), life: 14, color: '#ff8a3a' });
+      if (--b.timer <= 0) {
+        this.walterCallsFire(b, player);
+        this.walterStalks(b);
+      }
+    } else if (b.state === 'rise') {
+      this.flyTo(b, b.riseX, b.riseY, 1.8);
+      if (this.tick % 4 === 0) this.spark(b.x + b.w / 2 + b.facing * 5, b.y + 12, '#ffffff', 1); // the knife
+      if (--b.timer <= 0) {
+        const tx = player.x + player.w / 2 - b.w / 2, ty = b.feet - b.h;
+        const ddx = tx - b.x, ddy = Math.max(8, ty - b.y), away = Math.hypot(ddx, ddy) || 1;
+        b.vx = (ddx / away) * m.diveSpeed;
+        b.vy = (ddy / away) * m.diveSpeed;
+        b.state = 'dive';
+        b.struck = false;
+        b.timer = 0;
+        sfx.play('jet');
+      }
+    } else if (b.state === 'dive') {
+      b.timer++;
+      const lo = this.level.wallLeft * TILE + 2, hi = this.level.wallRight * TILE - 2 - b.w;
+      b.x = Math.max(lo, Math.min(hi, b.x + b.vx));
+      b.y += b.vy;
+      for (let i = 0; i < 2; i++) this.sparks.push({ x: b.x + b.w / 2 - b.vx * 2, y: b.y + 4 + Math.random() * (b.h - 6), vx: -b.vx * 0.2, vy: (Math.random() - 0.5) * 0.5, life: 7, color: i ? '#ff5a6a' : '#ffe0d8' });
+      if (!b.struck && this.touches(b, player) && player.hurt(m.diveDamage, Math.sign(b.vx) || b.facing)) {
+        b.struck = true;
+        b.hp = Math.min(b.maxHp, b.hp + m.theft);
+        this.spark(player.x + player.w / 2, player.y + 12, '#ff2a2a', 10);
+        sfx.play('punch');
+      }
+      if (this.level.rectHitsSolid(b.x, b.y, b.w, b.h) || b.timer > 90) {
+        // Down: on the floor, or whatever he came down on.
+        while (this.level.rectHitsSolid(b.x, b.y, b.w, b.h) && b.y > 0) b.y -= 1;
+        b.vx *= 0.3;
+        b.vy = 0;
+        b.state = 'spent';
+        b.timer = m.spent;
+        this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 8);
+      }
+    } else if (b.state === 'spent') {
+      if (--b.timer <= 0) this.walterStalks(b);
+    } else if (b.state === 'laugh') {
+      if (b.timer !== Infinity && --b.timer <= 0) this.walterStalks(b);
+      else if (this.tick % m.laughEvery === 0 && !player.dead) sfx.play('laugh');
+    }
+
+    if (b.state === 'rise' || b.state === 'dive') return;
+    if (this.atEdge(b, want)) want = 0;
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  // Back to stalking whoever is on screen, with a moment before the next thing he does.
+  walterStalks(b) {
+    const [lo, hi] = WALTER.think;
+    b.state = 'stalk';
+    b.think = lo + Math.floor(Math.random() * (hi - lo));
+    b.drain = null;
+  }
+
+  // What he does next: never the same thing twice running.
+  walterChooses(b, player, ratio) {
+    const m = WALTER;
+    const options = [];
+    if (this.walterReaches(b, player)) options.push('tell', 'tell');
+    options.push('pulse', 'fire');
+    if (ratio <= m.diveFrom) options.push('rise', 'rise');
+    const pick = options.filter((o) => o !== b.last);
+    const choice = pick[Math.floor(Math.random() * pick.length)] || 'fire';
+    b.last = choice;
+    b.state = choice;
+    b.vx = 0;
+    if (choice === 'tell') { b.timer = m.drainTell; sfx.play('charge'); }
+    else if (choice === 'pulse') { b.timer = m.pulseTell; sfx.play('charge'); }
+    else if (choice === 'fire') { b.timer = m.fireTell; sfx.play('rumble'); }
+    else {
+      b.timer = m.diveTell;
+      b.feet = player.y + player.h;
+      b.riseX = Math.max(this.level.wallLeft * TILE + 8, Math.min(this.level.wallRight * TILE - 8 - b.w, b.x - Math.sign(player.x - b.x) * 20));
+      b.riseY = Math.max(4, b.feet - m.diveHeight - b.h);
+      sfx.play('charge');
+    }
+  }
+
+  // Whether the thread of blood can reach whoever is on screen: near
+  // enough, with nothing solid between his hand and them.
+  walterReaches(b, player) {
+    if (player.dead) return false;
+    const hx = b.x + b.w / 2 + b.facing * 5, hy = b.y + WALTER_HAND;
+    const px = player.x + player.w / 2, py = player.y + WALTER_HAND;
+    return Math.hypot(px - hx, py - hy) < WALTER.drainRange && this.lineOfSight(hx, hy, px, py);
+  }
+
+  // The thread is cut, or he has all he wants: the sphere goes at them.
+  walterThrows(b) {
+    const d = b.drain;
+    const player = this.player;
+    if (d && d.taken > 0 && player && !player.dead) {
+      const m = WALTER;
+      const hx = b.x + b.w / 2 + b.facing * 5, hy = b.y + WALTER_HAND;
+      const px = player.x + player.w / 2, py = player.y + 14, far = Math.hypot(px - hx, py - hy) || 1;
+      this.addShot({
+        kind: 'blood', hostile: true, damage: Math.ceil(d.taken * m.sphereShare), x: hx, y: hy, radius: m.sphereRadius + d.taken,
+        vx: ((px - hx) / far) * m.sphereSpeed, vy: ((py - hy) / far) * m.sphereSpeed, life: 220, color: '#c0102a',
+      });
+      sfx.play('lob');
+    }
+    this.walterStalks(b);
+  }
+
+  // Flashfire on the roof: a stretch under whoever is on screen, and others
+  // along it, none overlapping and none over something standing on the roof.
+  walterCallsFire(b, player) {
+    const m = WALTER, level = this.level, floor = level.roofY;
+    const lo = level.wallLeft * TILE, hi = level.wallRight * TILE;
+    const spots = [player.x + player.w / 2];
+    for (let tries = 0; spots.length < m.firePatches && tries < 40; tries++) {
+      const x = lo + m.fireWidth / 2 + Math.random() * (hi - lo - m.fireWidth);
+      if (spots.every((o) => Math.abs(o - x) > m.fireWidth)) spots.push(x);
+    }
+    for (const x of spots) {
+      const x0 = Math.max(lo, x - m.fireWidth / 2), x1 = Math.min(hi, x + m.fireWidth / 2);
+      this.flames.push({ x0, x1, t: 0, warn: m.fireWarn, on: m.fireOn, h: m.fireH, floor });
+    }
+  }
+
+  // Everyone in the party who falls on the roof, he laughs at (main.js).
+  // Over the last of them, for good.
+  walterLaughs(forever = false) {
+    const b = this.beasts.find((o) => o.kind === 'walter');
+    if (!b || this.finale) return;
+    b.drain = null;
+    b.state = 'laugh';
+    b.vx = 0;
+    b.timer = forever ? Infinity : WALTER.laugh;
+    sfx.play('laugh');
+  }
+
+  // His rings, the fire, and the waves of it. What touches whoever is on
+  // screen does what it does to them.
+  updateWalterThings(player) {
+    if (this.finale) return;
+    const m = WALTER, feet = player.y + player.h, px = player.x + player.w / 2;
+    for (const ring of this.rings) {
+      ring.r += ring.speed;
+      const low = feet > this.level.roofY - ring.h;
+      if (!ring.hit && !player.dead && low && (Math.abs(px - (ring.x - ring.r)) < 6 || Math.abs(px - (ring.x + ring.r)) < 6)) {
+        ring.hit = true;
+        player.nullify(m.nullTicks);
+        this.spark(px, player.y + 14, '#c07ae8', 10);
+        sfx.play('nullify');
+      }
+    }
+    this.rings = this.rings.filter((r) => r.r < r.reach);
+    for (const f of this.flames) {
+      f.t++;
+      if (f.t === f.warn) sfx.play('flare');
+      const burning = f.t >= f.warn;
+      if (burning && !player.dead && player.x + player.w > f.x0 && player.x < f.x1 && feet > f.floor - f.h && feet <= f.floor + 2) {
+        if (player.hurt(m.fireDamage, px < (f.x0 + f.x1) / 2 ? -1 : 1)) this.spark(px, player.y + 20, '#ffb040', 6);
+      }
+    }
+    this.flames = this.flames.filter((f) => f.t < f.warn + f.on);
+    for (const w of this.waves) {
+      if (w.wait > 0) { w.wait--; continue; }
+      w.x += w.dir * w.speed;
+      if (!player.dead && Math.abs(px - w.x) < 7 && feet > this.level.roofY - w.h && player.hurt(m.waveDamage, w.dir)) this.spark(px, player.y + 20, '#ffb040', 6);
+    }
+    this.waves = this.waves.filter((w) => w.x > this.level.wallLeft * TILE - 8 && w.x < this.level.wallRight * TILE + 8);
+  }
+
+  // His staff turns aside a blow or a throw from in front, while he has it to hand.
+  walterParries(b, source) {
+    const player = this.player;
+    if (source !== null || WALTER_OPEN.has(b.state) || b.state === 'rise' || b.state === 'dive' || !player) return false;
+    const dir = Math.sign(player.x + player.w / 2 - (b.x + b.w / 2)) || b.facing;
+    if (dir !== b.facing) return false; // from behind
+    this.spark(b.x + b.w / 2 + b.facing * 7, b.y + 10, '#ffffff', 6);
+    this.spark(b.x + b.w / 2 + b.facing * 7, b.y + 10, '#ffd27a', 4);
+    sfx.play('parry');
+    if (Math.abs(player.x + player.w / 2 - (b.x + b.w / 2)) < 40) player.shove(dir, WALTER.parryPush);
+    return true;
+  }
+
+  // The blow that would have killed him: everything stops (FINALE).
+  beginFinale(b) {
+    b.state = 'beaten';
+    b.hurtFlash = 0; // the freeze has its own flash (drawWalter)
+    b.vx = b.vy = 0;
+    b.drain = null;
+    b.grip = null;
+    b.thrown = null;
+    this.shots = this.shots.filter((s) => !s.hostile);
+    this.rings = [];
+    this.waves = [];
+    this.flames = [];
+    this.finale = { walter: b, t: 0 };
+    this.spark(b.x + b.w / 2, b.y + 12, '#ffffff', 16);
+  }
+
+  // One tick of his end. Only what has to do with him moves.
+  updateFinale() {
+    const f = this.finale, b = f.walter, F = FINALE;
+    f.t++;
+    const cx = b.x + b.w / 2, feet = b.y + b.h;
+    // Calling the fire: sparks rising from his hand, fewer as nothing comes.
+    if (f.t > F.kneel && f.t < F.strike && this.tick % (f.t < F.raised ? 4 : 11) === 0) {
+      this.sparks.push({ x: cx + b.facing * 3, y: feet - 34, vx: (Math.random() - 0.5) * 0.3, vy: -1.2 - Math.random(), life: 12, color: '#ff8a3a' });
+    }
+    // The fire comes down, and he burns.
+    if (f.t >= F.strike && f.t < F.burnt) {
+      for (let i = 0; i < 3; i++) this.sparks.push({ x: cx + (Math.random() - 0.5) * 22, y: feet - Math.random() * 30, vx: (Math.random() - 0.5) * 1.6, vy: -1 - Math.random() * 2, life: 10 + Math.floor(Math.random() * 10), color: Math.random() < 0.5 ? '#ffe27a' : '#ff6a20' });
+    }
+    if (f.t >= F.strike + 50 && f.t < F.burnt + 40) {
+      // What is left of him goes on the wind.
+      const left = 1 - (f.t - F.strike - 50) / (F.burnt + 40 - F.strike - 50);
+      for (let i = 0; i < 2; i++) {
+        this.cinders.push({
+          x: cx + (Math.random() - 0.5) * 10, y: feet - Math.random() * 26 * Math.max(0.2, left),
+          vx: 0.4 + Math.random() * 1.2, vy: -0.4 - Math.random() * 0.8, life: 80 + Math.floor(Math.random() * 80),
+        });
+      }
+    }
+    for (const c of this.cinders) {
+      c.x += c.vx;
+      c.y += c.vy;
+      c.vx += 0.01;
+      c.vy += (Math.random() - 0.55) * 0.06;
+      c.life--;
+    }
+    this.cinders = this.cinders.filter((c) => c.life > 0);
+    for (const p of this.sparks) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.05;
+      p.life--;
+    }
+    this.sparks = this.sparks.filter((p) => p.life > 0);
+  }
+
+  // Walter, as he is: on his feet, laughing, in the air, or at his end.
+  drawWalter(ctx, b, camX) {
+    const m = WALTER, sw = m.spriteW, sh = m.spriteH;
+    const x = Math.round(b.x - camX) - (sw - b.w) / 2, y = Math.round(b.y) - (sh - b.h);
+    const f = this.finale, F = FINALE, t = f ? f.t : 0;
+    // The thread of blood, from them to the sphere in his hand.
+    const hx = Math.round(b.x + b.w / 2 + b.facing * 5 - camX), hy = Math.round(b.y + WALTER_HAND);
+    if (b.state === 'drain' && b.drain && this.player) {
+      const px = this.player.x + this.player.w / 2 - camX, py = this.player.y + WALTER_HAND;
+      const n = Math.ceil(Math.hypot(px - hx, py - hy) / 3);
+      for (let i = 0; i <= n; i++) {
+        const k = i / n, wob = Math.sin(k * 9 + this.tick / 3) * 2 * Math.sin(k * Math.PI);
+        const flow = ((i + Math.floor(this.tick / 2)) % 4) === 0;
+        ctx.fillStyle = flow ? '#ff5a5a' : '#8a0a18';
+        ctx.fillRect(Math.round(px + (hx - px) * k), Math.round(py + (hy - py) * k + wob), flow ? 2 : 1, flow ? 2 : 1);
+      }
+    }
+    if (f && t >= F.burnt) {
+      // Nothing left but the mark where he knelt.
+      ctx.fillStyle = 'rgba(10, 6, 6, 0.8)';
+      ctx.fillRect(Math.round(b.x - camX) - 6, Math.round(b.y + b.h) - 1, b.w + 12, 2);
+      return;
+    }
+    const kneeling = f && t >= F.freeze;
+    const sink = kneeling ? Math.round(KNEEL_SINK * Math.min(1, (t - F.freeze) / (F.kneel - F.freeze))) : 0;
+    const walking = b.onGround && Math.abs(b.vx) > 0.2 && !f;
+    const lit = !f && ['windup', 'tell', 'drain', 'fire', 'pulse'].includes(b.state);
+    const frame = f ? 0 : !b.onGround ? 5 : walking ? 1 + Math.floor(b.stride / 7) % 4 : 0;
+    const bob = b.state === 'laugh' ? (Math.floor(this.tick / 6) % 2) : 0; // shaking with it
+    ctx.save();
+    if (b.facing < 0) { ctx.translate(x + sw, y + bob); ctx.scale(-1, 1); } else ctx.translate(x, y + bob);
+    if (f && t >= F.strike) {
+      // Burning: white, then orange, then black, shrinking down into the
+      // roof. The colour goes over his shape alone, on a canvas of its own.
+      const k = (t - F.strike) / (F.burnt - F.strike);
+      const left = Math.max(0, 1 - k * 1.1);
+      const h = Math.round((sh - sink) * left);
+      if (h > 0) {
+        const tint = this.tintCanvas || (this.tintCanvas = Object.assign(document.createElement('canvas'), { width: sw, height: sh }));
+        const tc = tint.getContext('2d');
+        tc.globalCompositeOperation = 'source-over';
+        tc.clearRect(0, 0, sw, sh);
+        tc.drawImage(this.sprites.walter, 0, 0, sw, sh - sink, 0, sh - h, sw, h);
+        tc.globalCompositeOperation = 'source-atop';
+        tc.fillStyle = k < 0.15 ? '#ffffff' : k < 0.45 ? '#ff8a20' : '#1a0806';
+        tc.fillRect(0, 0, sw, sh);
+        ctx.globalAlpha = Math.min(1, left * 1.5);
+        ctx.drawImage(tint, 0, 0);
+      }
+      ctx.restore();
+      this.drawStrike(ctx, b, camX, t);
+      return;
+    }
+    if (sink) ctx.drawImage(this.sprites.walter, 0, 0, sw, sh - sink, 0, sink, sw, sh - sink);
+    else ctx.drawImage(this.sprites.walter, (frame + (lit ? 6 : 0)) * sw, 0, sw, sh, 0, 0, sw, sh);
+    if (b.state === 'rise' && Math.floor(this.tick / 3) % 2) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(this.sprites.walter, 5 * sw, 0, sw, sh, 0, 0, sw, sh);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // The reservoir under his cloak: a glow at his belt, gone dark before the ring.
+    const dark = b.state === 'pulse';
+    ctx.fillStyle = dark ? (Math.floor(this.tick / 3) % 2 ? '#2a0a3a' : '#c07ae8') : Math.floor(this.tick / 20) % 2 ? '#ff7a6a' : '#d03a3a';
+    ctx.fillRect(7, 18 + sink, 2, 2);
+    if (lit && b.state !== 'pulse') {
+      // His hand lit: blood red to steal with, fire orange to call fire.
+      ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : b.state === 'fire' ? '#ff8a3a' : '#ff2a3a';
+      if (b.state === 'fire') ctx.fillRect(sw - 5, 0, 3, 3); else ctx.fillRect(sw - 4, 13, 3, 3);
+    }
+    if (b.hurtFlash > 0 || (f && t < F.freeze)) {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(2, sh - b.h + sink, sw - 4, b.h - 4);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    if (kneeling && t >= F.kneel - 20) {
+      // His arm raised to the sky, a little higher each tick until it is straight up.
+      const k = Math.min(1, (t - F.kneel + 20) / (F.raised - F.kneel + 20));
+      const sx = Math.round(b.x + b.w / 2 + b.facing * 3 - camX), sy = Math.round(b.y + 10 + sink);
+      const ang = -Math.PI / 2 * k + (b.facing > 0 ? 0 : Math.PI) * (1 - k);
+      const reach = 12;
+      for (const [pad, colour] of [[1, '#16121f'], [0, '#e0463a']]) { // the sleeve, outlined
+        ctx.fillStyle = colour;
+        for (let i = 0; i < reach - 2; i++) ctx.fillRect(Math.round(sx + Math.cos(ang) * i) - pad, Math.round(sy + Math.sin(ang) * i) - pad, 2 + pad * 2, 2 + pad * 2);
+      }
+      const hx2 = Math.round(sx + Math.cos(ang) * reach), hy2 = Math.round(sy + Math.sin(ang) * reach);
+      ctx.fillStyle = '#f0c8a8'; // the hand, open
+      ctx.fillRect(hx2 - 1, hy2 - 1, 3, 3);
+      if (t >= F.raised && t < F.strike && Math.floor(this.tick / 9) % 3 === 0) {
+        ctx.fillStyle = '#ff8a3a'; // a flicker, and nothing
+        ctx.fillRect(hx2 - 1, hy2 - 4, 3, 2);
+      }
+    }
+    if (f) this.drawStrike(ctx, b, camX, t);
+  }
+
+  // The last flashfire, straight down out of the sky onto him alone.
+  drawStrike(ctx, b, camX, t) {
+    const F = FINALE;
+    const LAST = 70; // ticks it comes down for: after that he burns on by himself
+    if (t >= F.strike - 6 && t < F.strike + LAST) {
+      const k = Math.min(1, (t - F.strike + 6) / 10), after = Math.max(0, t - F.strike - 20) / (LAST - 20);
+      const fade = 1 - after;
+      const cx = Math.round(b.x + b.w / 2 - camX), half = Math.max(1, Math.round((4 + 8 * k) * (1 - after * 0.8)));
+      const top = Math.round(this.view ? this.view.y : 0), bottom = Math.round(b.y + b.h);
+      for (let yy = top; yy < bottom; yy += 2) {
+        const w = half + Math.round(Math.sin(yy / 7 + this.tick / 2) * 2 + Math.random() * 2);
+        ctx.fillStyle = `rgba(255, ${Math.round(120 + 100 * Math.random())}, 40, ${0.75 * fade})`;
+        ctx.fillRect(cx - w, yy, w * 2, 2);
+        ctx.fillStyle = `rgba(255, 250, 220, ${0.8 * fade})`;
+        ctx.fillRect(cx - Math.round(w / 3), yy, Math.round(w / 3) * 2, 2);
+      }
+    }
+  }
+
+  // His rings, the fire on the roof, the waves, and the cinders of him.
+  drawWalterThings(ctx, camX) {
+    const floor = this.level.roofY;
+    for (const ring of this.rings) {
+      for (const side of [-1, 1]) {
+        const x = Math.round(ring.x + side * ring.r - camX);
+        for (let i = 0; i < ring.h; i++) {
+          ctx.fillStyle = (i + Math.floor(this.tick / 2)) % 3 ? 'rgba(192, 122, 232, 0.85)' : '#f0d8ff';
+          ctx.fillRect(x - 1 + Math.round(Math.sin(i + this.tick / 3)), floor - 1 - i, 2, 1);
+        }
+        ctx.fillStyle = 'rgba(60, 20, 90, 0.5)';
+        ctx.fillRect(x - side * 6, floor - 3, 6, 3);
+      }
+    }
+    for (const f of this.flames) {
+      const x0 = Math.round(f.x0 - camX), w = Math.round(f.x1 - f.x0);
+      if (f.t < f.warn) {
+        // The roof's cracks glowing where it will catch.
+        const on = f.t > f.warn * 0.6 ? Math.floor(this.tick / 3) % 2 : Math.floor(this.tick / 8) % 2;
+        for (let i = 0; i < w; i += 3) {
+          ctx.fillStyle = on ? '#ff6a20' : '#7a2010';
+          ctx.fillRect(x0 + i, floor - 1 - ((i * 7) % 3), 2, 1);
+        }
+      } else {
+        const k = Math.min(1, (f.t - f.warn) / 8), dying = f.warn + f.on - f.t < 15 ? (f.warn + f.on - f.t) / 15 : 1;
+        for (let i = 0; i < w; i += 2) {
+          const h = Math.round(f.h * k * dying * (0.6 + 0.4 * Math.abs(Math.sin(i / 5 + this.tick / 4))));
+          ctx.fillStyle = 'rgba(255, 90, 30, 0.8)';
+          ctx.fillRect(x0 + i, floor - h, 2, h);
+          ctx.fillStyle = 'rgba(255, 230, 120, 0.85)';
+          ctx.fillRect(x0 + i, floor - Math.round(h / 2), 2, Math.round(h / 2));
+        }
+      }
+    }
+    for (const wv of this.waves) {
+      if (wv.wait > 0) continue;
+      const x = Math.round(wv.x - camX);
+      for (let i = -6; i <= 6; i += 2) {
+        const h = Math.round(wv.h * (1 - Math.abs(i) / 8) * (0.8 + 0.2 * Math.sin(this.tick / 2 + i)));
+        ctx.fillStyle = 'rgba(255, 90, 30, 0.85)';
+        ctx.fillRect(x + i, floor - h, 2, h);
+        ctx.fillStyle = 'rgba(255, 230, 120, 0.9)';
+        ctx.fillRect(x + i, floor - Math.round(h / 2), 2, Math.round(h / 2));
+      }
+    }
+    for (const c of this.cinders) {
+      ctx.fillStyle = c.life > 60 ? (c.life % 7 < 3 ? '#ffb040' : '#ff6a20') : c.life > 25 ? '#7a2a14' : '#2a1410';
+      ctx.fillRect(Math.round(c.x - camX), Math.round(c.y), 1, 1);
+    }
+  }
+
   updateSoldier(b, player) {
     const m = RETURNERS.soldier, level = this.level;
     const { dx, dy } = this.offset(b, player);
@@ -2174,7 +2785,7 @@ export class World {
       // Hanging where it was posted, bobbing.
       b.vx *= 0.9;
       b.vy = Math.sin((this.tick + b.slot * 40) / 16) * 0.2;
-      if (dist < DRONE_NOTICE && !player.dead) this.rouse(b);
+      if (dist < DRONE_NOTICE && !player.dead && this.inSight(b)) this.rouse(b);
     } else if (b.state === 'chase') {
       // To its place: the side of the target it is already on, further out
       // and higher for each drone of the swarm, so that they spread.
@@ -2614,8 +3225,10 @@ export class World {
       ctx.restore();
     }
 
+    this.drawWalterThings(ctx, camX);
     for (const b of this.beasts) {
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
+      if (b.kind === 'walter') { this.drawWalter(ctx, b, camX); continue; }
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
@@ -2822,6 +3435,16 @@ export class World {
         ctx.fillRect(Math.round(x - s.vx * 0.8) - 1, Math.round(y - s.vy * 0.8) - 1, 3, 3);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(x - 1, y - 1, 2, 2);
+      } else if (s.kind === 'blood') {
+        // A sphere of stolen blood, wobbling as it goes.
+        const r = s.radius + (Math.floor(this.tick / 4) % 2);
+        for (let dy = -r; dy <= r; dy++) {
+          const half = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)));
+          ctx.fillStyle = dy < -r / 3 ? '#ff4a4a' : '#9a0a18';
+          ctx.fillRect(x - half, y + dy, half * 2, 1);
+        }
+        ctx.fillStyle = '#ffd0d0';
+        ctx.fillRect(x - Math.ceil(r / 2), y - Math.ceil(r / 2), 1, 1);
       } else if (s.kind === 'hex') {
         // A scout's bolt: a slow red knot of light with a tail.
         ctx.fillStyle = '#6e1216';

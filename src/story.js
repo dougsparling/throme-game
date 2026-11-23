@@ -47,13 +47,18 @@
 //             in is the beat), 'command' to reach the command post inside
 //             it (the same), 'tent' to beat Gan in the fight inside it
 //             (main.js, "Gan"), 'port' to reach the ancient port in the
-//             Sodam (a place with no area), or null when there is nothing further
+//             Sodam (a place with no area), 'tower' to climb the tower
+//             there, 'roof' to beat Walter on top of it (main.js,
+//             "Walter"), or null when there is nothing further
 //   campPrompt  after the pages, the choice to raid the encampment now or
 //             wait (main.js, "the encampment"), as going into it again does
 //   standsDown  once the pages are read the encampment stands down and is
 //             cleared, and the party is back on Throme's map (main.js, "Gan")
 //   opensDesert  once the pages are read the Sodam south of the city is on
 //             Throme's map (overworld.js, buildSodam)
+//   echoes    as the pages begin, Walter's laughter echoes (sfx.js, laughEcho)
+//   landing   once the pages are read, the Returners' ships land round the
+//             ancient port on Throme's map (main.js, "the ships")
 //
 // A beat's page can be a function of a name: it is filled in with whoever
 // is on screen when the pages start.
@@ -77,6 +82,10 @@
 // fight with him, what he says, and Walter's trip to an ancient port in the
 // Sodam are Doug's brief (2026-11-22). The chapter 5 notes have the
 // Protomac launching a high-altitude grav vehicle from "an ancient port".
+// The tower, Walter on its roof, the way he dies and the ships landing are
+// Doug's brief (2026-11-22). What Walter can do is from his notes
+// (neutral/Walter O'Dim: the carrier's sheet, anti-crystal, a crystal
+// reservoir, the blood theft, overconfidence).
 
 import { BEATS as WORDS, LINE_PAGES, RESCUES, TERMINALS } from './text.js';
 
@@ -134,8 +143,16 @@ const TRACK = [
   // back on Throme's map with the encampment cleared, and the desert south
   // of the city opens with the port in it.
   { id: 'gan', speaker: 'gan', reveals: ['port'], standsDown: true, opensDesert: true, at: 'port' },
-  // Reaching the port. The end of what is built.
-  { id: 'port', reveals: [], at: null },
+  // Reaching the port: a glow high in its tower, and machines clanking
+  // inside. Straight in, and up (level.js, buildTower).
+  { id: 'port', reveals: [], startsIn: 'tower', at: 'tower' },
+  // The top of the tower: Walter, and the fight on the roof (level.js,
+  // buildTowerRoof; world.js, EPSILON.walter), which cannot be left. It ends
+  // with him burnt up by his own flashfire (main.js, "Walter").
+  { id: 'walter', speaker: 'red', reveals: [], startsIn: 'roof', at: 'roof' },
+  // His laughter, and the ships landing round the port (main.js, "the
+  // ships"). The end of what is built.
+  { id: 'ships', reveals: [], echoes: true, landing: true, at: null },
 ];
 
 // Each beat with its words filled in from text.js.

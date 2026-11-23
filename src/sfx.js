@@ -43,6 +43,15 @@ const MIX = {
   shatter: 2.2,
   choir: 1.2,
   squelch: 1.4,
+  laugh: 1.6,
+  laughEcho: 1.4,
+  parry: 1.2,
+  drain: 1.3,
+  nullify: 1.2,
+  rumble: 1.8,
+  inferno: 2,
+  clanks: 1.5,
+  flare: 1.3,
   hum: 0.4,
 };
 
@@ -433,6 +442,99 @@ const SOUNDS = {
   // Someone raised by reanimation crystal: a choir crying out. A D major
   // chord sung on "ah": each voice is a few detuned saws through the
   // formants of the vowel, swelling, held, and fading with a slow vibrato.
+  // Walter laughing.
+  laugh(ctx, out, t) { laughter(ctx, out, t, 0.5); },
+
+  // And his laughter going on after him: slower, further off, and coming
+  // back off the hangars below again and again.
+  laughEcho(ctx, out, t) {
+    const delay = ctx.createDelay(1.5);
+    delay.delayTime.value = 0.42;
+    const back = ctx.createGain();
+    back.gain.value = 0.55;
+    const dim = filter(ctx, 'lowpass', 1400);
+    const into = ctx.createGain();
+    into.gain.value = 1;
+    into.connect(out);
+    into.connect(delay);
+    delay.connect(dim).connect(back).connect(delay);
+    back.connect(out);
+    laughter(ctx, into, t + 0.3, 0.35, 0.22);
+    setTimeout(() => { into.disconnect(); back.disconnect(); }, 6000);
+  },
+
+  // His staff turning a blow aside: wood on metal, ringing.
+  parry(ctx, out, t) {
+    click(ctx, out, t, 0.5, 2600);
+    const o = osc(ctx, 'triangle', 1320 * jitter(0.05), t, t + 0.3);
+    o.connect(decay(ctx, t, 0.18, 0.3)).connect(out);
+    thump(ctx, out, t, 0.4, 260, 120, 0.1);
+  },
+
+  // Blood drawn out along the thread: a wet, sucking pulse.
+  drain(ctx, out, t) {
+    const o = osc(ctx, 'sine', 120, t, t + 0.35);
+    o.frequency.exponentialRampToValueAtTime(55, t + 0.3);
+    o.connect(decay(ctx, t, 0.5, 0.3, 0.05)).connect(out);
+    const wet = noise(ctx, t, t + 0.3);
+    const band = filter(ctx, 'bandpass', 500, 3);
+    band.frequency.exponentialRampToValueAtTime(180, t + 0.3);
+    wet.connect(band).connect(decay(ctx, t, 0.35, 0.28, 0.04)).connect(out);
+  },
+
+  // The anti-crystal ring going out, or reaching someone: a glassy chord
+  // collapsing downward, and the crystal going quiet.
+  nullify(ctx, out, t) {
+    for (const f of [1568, 2093, 2637]) {
+      const o = osc(ctx, 'sine', f, t, t + 0.6);
+      o.frequency.exponentialRampToValueAtTime(f / 4, t + 0.55);
+      o.connect(decay(ctx, t, 0.09, 0.55)).connect(out);
+    }
+    burst(ctx, out, t, 0.12, 'highpass', 5000, 0.2);
+  },
+
+  // Calling the fire down: a long low roll of thunder.
+  rumble(ctx, out, t) {
+    burst(ctx, out, t, 0.7, 'lowpass', 220, 2.4);
+    thump(ctx, out, t + 0.1, 0.6, 70, 30, 1.6);
+    thump(ctx, out, t + 0.7, 0.4, 60, 28, 1.4);
+  },
+
+  // The last flashfire coming down on him: a roar that goes on, crackling.
+  inferno(ctx, out, t) {
+    const roar = noise(ctx, t, t + 3);
+    const band = filter(ctx, 'lowpass', 300);
+    band.frequency.linearRampToValueAtTime(2400, t + 0.25);
+    band.frequency.exponentialRampToValueAtTime(500, t + 2.8);
+    roar.connect(band).connect(decay(ctx, t, 0.9, 2.8, 0.05)).connect(out);
+    thump(ctx, out, t, 1, 140, 30, 0.9);
+    for (let i = 0; i < 14; i++) burst(ctx, out, t + 0.2 + Math.random() * 2.2, 0.25, 'highpass', 2500 + Math.random() * 2500, 0.03);
+  },
+
+  // Somewhere up in the tower, as the party comes in: metal on metal, a
+  // few times, far off and echoing, and something whining as it wakes.
+  clanks(ctx, out, t) {
+    for (const [at, f] of [[0, 380], [0.55, 300], [0.8, 420], [1.6, 260]]) {
+      const band = filter(ctx, 'bandpass', f * 2, 2);
+      osc(ctx, 'square', f, t + at, t + at + 0.25).connect(band);
+      osc(ctx, 'sine', f * 2.76, t + at, t + at + 0.25).connect(band);
+      band.connect(decay(ctx, t + at, 0.3, 0.35)).connect(out);
+      burst(ctx, out, t + at, 0.15, 'bandpass', 3000, 0.04);
+    }
+    const whine = osc(ctx, 'sawtooth', 90, t + 2, t + 3.4);
+    whine.frequency.exponentialRampToValueAtTime(700, t + 3.3);
+    whine.connect(filter(ctx, 'lowpass', 1200)).connect(decay(ctx, t + 2, 0.08, 1.2, 0.6)).connect(out);
+  },
+
+  // A stretch of the roof catching: a whump of flame.
+  flare(ctx, out, t) {
+    const air = noise(ctx, t, t + 0.5);
+    const band = filter(ctx, 'bandpass', 300, 1);
+    band.frequency.exponentialRampToValueAtTime(1600, t + 0.15);
+    air.connect(band).connect(decay(ctx, t, 0.55, 0.45, 0.03)).connect(out);
+    thump(ctx, out, t, 0.4, 110, 45, 0.3);
+  },
+
   choir(ctx, out, t) {
     const length = 1.8;
     const g = ctx.createGain();
@@ -462,6 +564,29 @@ const SOUNDS = {
     burst(ctx, out, t, 0.15, 'highpass', 5000, 0.5); // the breath of the shout
   },
 };
+
+// ---- Walter (world.js, WALTER) ----------------------------------------------
+
+// One "ha": a breath, then a man's voice through the vowel, falling a little.
+function ha(ctx, out, t, pitch, level) {
+  const length = 0.13;
+  burst(ctx, out, t, level * 0.35, 'bandpass', 1500, 0.04, 1);
+  const voice = osc(ctx, 'sawtooth', pitch, t + 0.02, t + length);
+  voice.frequency.linearRampToValueAtTime(pitch * 0.9, t + length);
+  const g = decay(ctx, t + 0.02, level, length, 0.015);
+  for (const [f, q, mix] of [[760, 5, 1], [1180, 6, 0.6], [2500, 8, 0.25]]) {
+    const formant = filter(ctx, 'bandpass', f, q);
+    const m = ctx.createGain();
+    m.gain.value = mix;
+    voice.connect(formant).connect(m).connect(g);
+  }
+  g.connect(out);
+}
+// A laugh: five or six of them, each a little lower, the last held longer.
+function laughter(ctx, out, t, level, spacing = 0.16) {
+  const n = 5 + Math.floor(Math.random() * 2), base = 150 * jitter(0.08);
+  for (let i = 0; i < n; i++) ha(ctx, out, t + i * spacing * jitter(0.1), base * (1 - i * 0.035), level * (i === 0 ? 1.1 : 1 - i * 0.06));
+}
 
 // Jasper's grip: a low electric hum with a tremble in it. Returns something
 // with stop(), which fades it out.

@@ -252,9 +252,11 @@ In practice this is a second state of the same map: a different palette, more ha
 
 Two or three of the five Epsilon carry crystal, by count and not by chance, and whatever is left lying is picked up when the fight ends, so the party comes away with two or three pieces, one of which turns out to be the beacon.
 
-7. The command post is Gan, the leader of the scouts. Pages: he knows Walter, but Walter comes and goes as he pleases, and the Epsilon never betray their own. The fight is in his tent and cannot be left; he ends on his knees, ready to talk: Walter went to an ancient port deep in the Sodam, picked over long ago, for reasons nobody knows. The party is put back on Throme's map with the encampment cleared, and 36 rows of empty desert open south of the city with the port at the far end (a page, and the end of what is built). Doug's brief (2026-11-22); see AGENTS.md.
+7. The command post is Gan, the leader of the scouts. Pages: he knows Walter, but Walter comes and goes as he pleases, and the Epsilon never betray their own. The fight is in his tent and cannot be left; he ends on his knees, ready to talk: Walter went to an ancient port deep in the Sodam, picked over long ago, for reasons nobody knows. The party is put back on Throme's map with the encampment cleared, and 80 rows of empty desert open south of the city with the port at the far end (a page, and the end of what is built). Doug's brief (2026-11-22); see AGENTS.md.
 
-Open: what the ancient port is, what Walter wants there, and whether he is still there. The chapter 5 notes have the Protomac launching a high-altitude grav vehicle (the Agaros) from "an ancient port", which may be the same place.
+8. The ancient port looks abandoned, but a glow shows high up in its communications tower, and inside there is clanking. The party climbs the tower, a vertical area of switchback flights under guns and Cisguard's machines and drones, to the hatch at the top. On the roof is Walter: surprised to be found, too late regardless, with the Returners on their way carrying what the Forge made, after which he will not need the others. The fight on the roof cannot be left; it ends with the flashfire he calls down at the last burning him away. Then his laughter echoes after him, and five Returner ships land beside the launch towers on the port's concrete pad on Throme's map, and the track stops. Doug's brief (2026-11-22); see AGENTS.md.
+
+Open: what the ancient port is for (the chapter 5 notes have the Protomac launching a high-altitude grav vehicle, the Agaros, from "an ancient port", which may be the same place), what the Returners bring and what they do once they are down, and who "the others" are that Walter will no longer need.
 
 ## What has to exist first
 

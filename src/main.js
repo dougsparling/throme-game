@@ -4,7 +4,7 @@ import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
-import { World, drawCrystal } from './world.js';
+import { World, drawCrystal, FINALE } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
@@ -63,15 +63,16 @@ initInput(canvas, { w: VIEW_W, h: VIEW_H }, {
 // own time.
 const flickers = (tx, ty, tick) => ((tick >> 2) * 7 + tx * 13 + ty * 29) % 31 < 4;
 
-function drawLayer(tiles, level, layer, camX, tick = 0) {
+function drawLayer(tiles, level, layer, camX, tick = 0, camY = 0) {
   const first = Math.floor(camX / TILE);
   const last = Math.min(level.width - 1, first + Math.ceil(VIEW_W / TILE));
-  for (let ty = 0; ty < level.height; ty++) {
+  const top = Math.max(0, Math.floor(camY / TILE)), bottom = Math.min(level.height - 1, top + Math.ceil(VIEW_H / TILE));
+  for (let ty = top; ty <= bottom; ty++) {
     for (let tx = Math.max(0, first); tx <= last; tx++) {
       let id = level.get(layer, tx, ty);
       if (id === T.EMPTY) continue;
       if (id === T.SCREEN_ON && flickers(tx, ty, tick)) id = T.SCREEN_STATIC;
-      ctx.drawImage(tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - camX, ty * TILE, TILE, TILE);
+      ctx.drawImage(tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - camX, ty * TILE - camY, TILE, TILE);
     }
   }
 }
@@ -83,7 +84,11 @@ function drawHud(player) {
   // The crystal they wear, after the name. A ward is dim while it recharges.
   const worn = player.equipped[c.id];
   const after = 8 + textWidth(c.name) + 6;
-  if (worn) drawText(ctx, CRYSTAL_KINDS[worn].name, after, 8, (worn === 'ward' && !player.warded) || (worn === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
+  // Struck through while Walter's anti-crystal has it switched off.
+  if (worn) {
+    drawText(ctx, CRYSTAL_KINDS[worn].name, after, 8, player.nulled ? '#5a3a6a' : (worn === 'ward' && !player.warded) || (worn === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
+    if (player.nulled) { ctx.fillStyle = '#c07ae8'; ctx.fillRect(after - 1, 10, textWidth(CRYSTAL_KINDS[worn].name) + 1, 1); }
+  }
   // An ability of their own (not from crystal) is named there too, in
   // yellow: after their crystal, if they wear one. Dim while it cannot be used.
   const own = player.ability && player.ability !== worn ? player.ability : null;
@@ -180,7 +185,7 @@ async function start() {
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
   // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
   // `map` is whichever the party is on.
-  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff });
+  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff, ship }); // the ship: the Returners landing at the ancient port
   const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
   molunis.gateOpen = true; // from that side the gate always leads home
   // The Epsilon encampment is a map of its own as well, crossed on foot
@@ -283,6 +288,7 @@ async function start() {
   const backdrop = makeBackdrop();
   let tick = 0;
   let cameraX = 0;
+  let cameraY = 0; // only the tower scrolls up and down: every other area is one screen high
 
   // The camera sits a little ahead of whoever is on screen, and leans toward
   // the aim: CAMERA_LEAN of the aim's distance from the middle of the
@@ -295,6 +301,10 @@ async function start() {
     const lean = at ? (Math.max(0, Math.min(VIEW_W, at.x)) - VIEW_W / 2) * CAMERA_LEAN : 0;
     return Math.max(0, Math.min(level.pixelWidth - VIEW_W, player.x + player.w / 2 - VIEW_W / 2 + player.facing * 16 + lean));
   };
+  // Up and down the same way, a little above whoever is on screen, so there
+  // is more to see of the way up than of the way back down.
+  const cameraTargetY = () => Math.max(0, Math.min(level.pixelHeight - VIEW_H, player.y + player.h / 2 - VIEW_H / 2 - 24));
+  const view = () => ({ x: cameraX, y: cameraY, w: VIEW_W, h: VIEW_H }); // what of the level is on screen
 
   // Each mode has its theme. Off the levels it is the world's: Throme's
   // overworld theme (after the time skip, the burning map's), or Molunis's. A level plays its own `music` if it has
@@ -476,6 +486,8 @@ async function start() {
     }
     if (timeSkipped()) overworld.burn();
     if (beatRead(DESERT_BEAT)) overworld.openDesert();
+    if (beatRead(LANDING_BEAT)) overworld.landNow();
+    keepPortOpen();
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
       if (b) overworld.removeBike(b);
@@ -579,6 +591,7 @@ async function start() {
       pagesRead = true;
       if (beat.standsDown) standDown();
       if (beat.opensDesert) overworld.openDesert();
+      if (beat.landing) shipsLand();
       if (beat.thomasStays) thomasLeavesParty();
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
@@ -604,6 +617,7 @@ async function start() {
     });
     // A page that is a function is filled in with whoever is on screen.
     const texts = beat.pages.map((page) => (typeof page === 'function' ? page(player.character.name) : page));
+    if (beat.echoes) sfx.play('laughEcho'); // Walter's laughter, after him
     showPages(beat, texts, beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages);
     save();
   }
@@ -991,11 +1005,14 @@ async function start() {
     if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
     // And any area entered from it plays the burning map's own fight theme.
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan, walter: redman });
     standoffRaw = crystal.raw;
     kneel = null;
+    wipe = null;
+    if (level.clanks) sfx.play('clanks'); // the tower: something up there, waking
     player.enterLevel(level.spawn);
     cameraX = cameraTarget();
+    cameraY = cameraTargetY();
     setMode('level');
     fadeIn(); // every area opens from black
   }
@@ -1008,12 +1025,15 @@ async function start() {
     if (target.area === 'command' && map === campMap && !target.cleared && campAlert === 0) alertCamp();
     // Back to Gan, after a party was lost to him: straight into the fight.
     if (target.area === 'command' && map === campMap && story.beat.at === 'tent' && pagesRead) { enterCity(campMap.cityFor('tent')); return; }
+    // Back to the tower at the port, or its roof, wherever a party was lost.
+    if (target.area === 'port' && pagesRead && towerGoal()) { enterCity(map.cityFor(story.beat.at)); return; }
     if (target.storyOnly) {
       // A place with no area: going in is a beat of the story, if it is the
       // one the story is waiting for, and otherwise nothing. The command
-      // post stays open until Gan has talked (see standDown).
+      // post stays open until Gan has talked (see standDown), and the port
+      // until the ships have landed (see "Walter").
       const next = story.reached(target.area);
-      if (next) { if (target.area !== 'command') map.markCleared(target); map.parkAt(target); beginBeat(next); } else setMode('overworld');
+      if (next) { if (target.area !== 'command' && target.area !== 'port') map.markCleared(target); map.parkAt(target); beginBeat(next); } else setMode('overworld');
       return;
     }
     city = target;
@@ -1111,6 +1131,74 @@ async function start() {
   }
   // The Sodam south of the city is on Throme's map once Gan has said where Walter went.
   const DESERT_BEAT = BEATS.findIndex((b) => b.opensDesert);
+
+  // ---- Walter ----
+  // Reaching the ancient port is a beat, and then straight into its tower
+  // (level.js, buildTower), climbed floor by floor to the hatch at the top.
+  // The top is a beat too: Walter, and then the fight with him on the roof
+  // (buildTowerRoof; world.js, EPSILON.walter), which cannot be left. A
+  // party lost in either goes out from the Village again, and going into
+  // the port again is going back to where it was lost: the foot of the
+  // tower, or the roof. Doug's brief (2026-11-22).
+  //
+  // Whenever someone in the party falls on the roof, Walter stops to laugh
+  // (world.js, walterLaughs), which is the one who steps in's chance. If it
+  // was the last of them, nobody steps in: he laughs on while the music
+  // slows and the screen fades, very slowly, before the party is lost as
+  // anywhere else (the wipe).
+  //
+  // He does not simply fall either. The blow that would kill him stops
+  // everything (world.js, the finale): he goes to his knees, calls down one
+  // last flashfire, and for a long moment nothing comes. Then it does, onto
+  // him, and burns him away to cinders. The next beat is his laughter going
+  // on after him, and the ships landing.
+  const towerGoal = () => story.beat.at === 'tower' || story.beat.at === 'roof';
+  const LANDING_BEAT = BEATS.findIndex((b) => b.landing);
+  // The port stays open from the beat that reaches it until the ships have
+  // landed (a game saved, or jumped to, may have it marked done).
+  function keepPortOpen() {
+    const port = overworld.cityFor('port');
+    if (towerGoal() && port.cleared) overworld.reopen('port');
+  }
+  let wipe = null; // { t } while the whole party lies dead on the roof and Walter laughs
+  const WIPE_TICKS = 420, WIPE_LAUGH_EVERY = 100, WIPE_FADE_STEPS = 14;
+  function updateWipe() {
+    wipe.t++;
+    world.update(player, view());
+    if (wipe.t % WIPE_LAUGH_EVERY === 1) sfx.play('laugh');
+    tick++;
+    if (wipe.t < WIPE_TICKS) return;
+    wipe = null;
+    partyLost();
+  }
+  const wipeDark = () => (!wipe ? 0 : Math.ceil(Math.min(1, wipe.t / WIPE_TICKS) ** 1.5 * WIPE_FADE_STEPS) / WIPE_FADE_STEPS);
+
+  // The finale: the view crosses to him and stays there, everything else
+  // held still. When it is over (world.js, FINALE), the next beat.
+  function updateFinale() {
+    world.updateFinale();
+    const f = world.finale, b = f.walter;
+    const to = Math.max(0, Math.min(level.pixelWidth - VIEW_W, b.x + b.w / 2 - VIEW_W / 2));
+    if (f.t > FINALE.freeze) cameraX += (to - cameraX) * 0.05;
+    tick++;
+    if (f.t === 1) music.play(null);
+    for (const [at, sound] of FINALE.sounds) if (f.t === at) sfx.play(sound);
+    if (f.t < FINALE.end) return;
+    const next = story.reached(city.area);
+    if (next) beginBeat(next); else setMode('overworld');
+  }
+
+  // ---- the ships ----
+  // Once Walter is gone the Returners' ships come down round the port, one
+  // after another, with the view on each, as they did on Molunis
+  // (overworld.js, startRaid), except that nothing drives out of them. They
+  // stay there. It follows from the story, so it is not saved: a game
+  // loaded after has them already down.
+  function shipsLand() {
+    overworld.markCleared(overworld.cityFor('port'));
+    overworld.startRaid();
+    notice = { text: MAP.shipsLanding, ticks: NOTICE_TICKS };
+  }
 
   // The encampment on Throme's map: the beat the first time, then the choice.
   function enterCamp(target) {
@@ -1301,8 +1389,8 @@ async function start() {
   // updateWorm). The first time the sign of one shows in a session, the map
   // says so. If it swallows the Orion the party fights its way out of it on
   // foot (level.js, buildWorm): there is no way back out of the mouth, and
-  // the way out is through the knot of muscle at the far end, which opens
-  // when its weak spot is broken. Out of that, the party is back on the
+  // the way out is through three knots of muscle, each opening when the
+  // membrane on it is broken. Past the last, the party is back on the
   // sand where it was swallowed, with a moment's grace. Nothing of it is
   // saved: a game saved inside goes back on the map, as every area does.
   const WORM_GRACE = 180;   // ticks the worm leaves the Orion alone after
@@ -1313,11 +1401,22 @@ async function start() {
     if (!wormNoticed && !notice) { wormNoticed = true; notice = { text: MAP.wormSign, ticks: NOTICE_TICKS }; }
     if (w.burst) { w.burst = false; sfx.play('boom'); }
   }
+  // Swallowed: everything on the map holds still while the mouth closes
+  // over the Orion and drags it down (overworld.js, drawGulp), and then the
+  // fade into the gut.
+  let gulping = false;
   function swallowed() {
+    gulping = true;
     sfx.play('rush');
+  }
+  function updateGulp() {
+    if (!overworld.gulp()) return;
+    gulping = false;
     fadeThrough(enterWorm);
   }
   function enterWorm() {
+    gulping = false;
+    overworld.worm = null; // it has swallowed the Orion, and is gone from the map
     ambush = false;
     ambushBike = null;
     city = { area: 'worm' };
@@ -1350,7 +1449,7 @@ async function start() {
   function updateKneel() {
     kneel.t++;
     player.update(NOBODY, world);
-    world.update(player, { x: cameraX, w: VIEW_W });
+    world.update(player, view());
     crystal.raw += world.crystalFound;
     world.crystalFound = 0;
     const b = world.kneeler;
@@ -1416,8 +1515,20 @@ async function start() {
     fellOnTheWay.push(dead);
     if (party.length) {
       save();
+      if (level && level.kind === 'walter' && mode === 'level') world.walterLaughs(); // see "Walter"
       menu.show(dead, true);
-    } else if (replacements().length) {
+    } else if (level && level.kind === 'walter' && mode === 'level' && !wipe) {
+      // The last of them, on the roof: see "Walter".
+      wipe = { t: 0 };
+      world.walterLaughs(true);
+      music.slowDown(WIPE_TICKS / 60);
+      letGoOfEverything();
+    } else partyLost();
+  }
+
+  // Everyone in the party has fallen.
+  function partyLost() {
+    if (replacements().length) {
       // The whole party is lost, but there are others on the roster. A new
       // party goes out from this world's hub (Throme's, from the encampment).
       party = replacements().slice(0, PARTY_SIZE);
@@ -1689,6 +1800,9 @@ async function start() {
       input.jumpPressed = false; // the confirm key must not also jump
       return;
     }
+    // Walter: the last of the party dead on the roof, or the last of him.
+    if (wipe) { updateWipe(); input.jumpPressed = false; return; }
+    if (world && world.finale && mode === 'level') { updateFinale(); input.jumpPressed = false; return; }
     // The last of the Epsilon is on his knees: nobody is in control.
     if (kneel) {
       updateKneel();
@@ -1720,6 +1834,7 @@ async function start() {
     }
     if (swapRefused > 0) swapRefused--;
 
+    if (mode === 'overworld' && gulping) { updateGulp(); input.jumpPressed = false; tick++; return; }
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
       overworld.gateOpen = !timeSkipped() && (story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead)); // the gate is damaged on the way home
@@ -1785,11 +1900,11 @@ async function start() {
     }
 
     const before = player.x;
-    updateAim(player, world, Math.round(cameraX));
+    updateAim(player, world, Math.round(cameraX), Math.round(cameraY));
     player.update(input, world);
     // Time sense: while it lasts, everything in the level but whoever is
     // on screen moves on one tick in three.
-    if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, { x: cameraX, w: VIEW_W });
+    if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, view());
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     warnLowHealth();
     world.crystalFound = 0;
@@ -1823,14 +1938,19 @@ async function start() {
     // Ease toward the camera's target; snap after a big jump in position.
     const target = cameraTarget();
     cameraX = Math.abs(player.x - before) > 32 ? target : cameraX + (target - cameraX) * 0.12;
+    cameraY += (cameraTargetY() - cameraY) * 0.12;
     tick++;
 
     const centre = player.x + player.w / 2;
     // An area that has to be fought clear has no way out until it is.
     const open = !level.mustKillAll || world.foesLeft() === 0;
     // The near end, where a level has one, and the far end.
-    const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX;
-    const out = nearEnd || (open && centre >= level.exitX && farExitOpen());
+    // (The tower's door is on its ground floor: `exitLeftBelow`.)
+    const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX && (!level.exitLeftBelow || player.y >= level.exitLeftBelow);
+    // The way out can also be a place in the level rather than its far end: the tower's hatch, `exitRect`.
+    const r = level.exitRect;
+    const atHatch = r && centre >= r.x0 && centre < r.x1 && player.y + player.h > r.y0 && player.y < r.y1;
+    const out = nearEnd || (open && (centre >= level.exitX || atHatch) && farExitOpen());
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
       && player.y + player.h >= level.pixelHeight - 4;
@@ -1839,6 +1959,7 @@ async function start() {
     if (down) startLevel(AREAS[level.next]());
     else if (player.dead) characterDied();
     else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
+    else if (world.finale) letGoOfEverything(); // Walter's last blow (see "Walter")
     else if (raidWon) setMode('clear');
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && level.kind === 'breakout') fadeThrough(leaveCampNow); // through the held way out, and out of the camp
@@ -1895,6 +2016,7 @@ async function start() {
     if (forced) {
       player.revive(to, world); // in place, or back from the edge of a pit
       cameraX = cameraTarget();
+      cameraY = cameraTargetY();
       swap = { phase: 'in', who: to, feetY: player.y + BODY_H };
       swapIn();
     } else if (player.character.id === 'atlas' && to.id === 'jasper') {
@@ -1908,7 +2030,7 @@ async function start() {
   // the feet, and down onto them.
   function swapIn() {
     swap.phase = 'in';
-    swap.oy = VIEW_H - (swap.feetY - SPRITE_H) + 2;
+    swap.oy = cameraY + VIEW_H - (swap.feetY - SPRITE_H) + 2; // from just under the bottom of the screen
     swap.vy = -Math.sqrt(2 * SWAP_GRAVITY * (swap.oy + SWAP_PEAK));
   }
 
@@ -1945,7 +2067,7 @@ async function start() {
     if (s.landed) { if (!s.thrown) swap = null; return; }
     s.vy += SWAP_GRAVITY;
     s.oy += s.vy;
-    if (s.phase === 'out' && s.feetY + s.oy - SPRITE_H > VIEW_H) {
+    if (s.phase === 'out' && s.feetY + s.oy - SPRITE_H > cameraY + VIEW_H) {
       // Gone. The new one takes over the body where it stood, still.
       player.setCharacter(s.to, world);
       player.vx = 0;
@@ -2010,16 +2132,21 @@ async function start() {
   }
 
   function renderLevel() {
-    const camX = Math.round(cameraX);
-    drawLevelBackdrop(ctx, level, backdrop, camX, tick);
-    drawLayer(tiles, level, level.bg, camX, tick);
-    drawLayer(tiles, level, level.fg, camX);
+    const camX = Math.round(cameraX), camY = Math.round(cameraY);
+    drawLevelBackdrop(ctx, level, backdrop, camX, tick, camY);
+    drawLayer(tiles, level, level.bg, camX, tick, camY);
+    drawLayer(tiles, level, level.fg, camX, 0, camY);
+    // Everything in the level from here to the shots is drawn by where it
+    // is in the level, so the whole of it moves with the camera up and down.
+    ctx.save();
+    ctx.translate(0, -camY);
     const exitOpen = !level.mustKillAll || world.foesLeft() === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
       if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
       if (level.terminal) drawText(ctx, AREA.terminal, level.terminal.x + 8 - textWidth(AREA.terminal) / 2 - camX, level.terminal.y - 3 * TILE, '#d8ffe0');
       if (level.drop) drawText(ctx, AREA.down, (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
-      if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, 8 * TILE, '#d8ffe0');
+      if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, level.exitLeftBelow ? level.pixelHeight - 7 * TILE : 8 * TILE, '#d8ffe0');
+      if (level.exitRect) drawText(ctx, AREA.exit, (level.exitRect.x0 + level.exitRect.x1) / 2 - textWidth(AREA.exit) / 2 - camX, level.exitRect.y0 - 10, '#d8ffe0');
     }
     // People standing about, facing the way the party comes from.
     for (const npc of level.npcs) {
@@ -2041,6 +2168,7 @@ async function start() {
       drawText(ctx, label, Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2), Math.round(player.y) - 12, '#ffd866');
     }
     world.drawShots(ctx, camX);
+    ctx.restore();
     drawLevelLight(ctx, level, camX, tick);
     if (player.slow > 0) {
       // Slowed time: everything goes blue, and flickers as it runs out.
@@ -2505,7 +2633,8 @@ async function start() {
         : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse')
         : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' // back to the Village (the first time, the party only thinks so)
         : (story.beat.at === 'command' || story.beat.at === 'tent') && map === overworld ? 'camp' // the command post is inside the encampment
-        : story.beat.at === 'tent' ? 'command' : story.beat.at; // and Gan's tent is behind its door
+        : story.beat.at === 'tent' ? 'command' // and Gan's tent is behind its door
+        : towerGoal() ? 'port' : story.beat.at; // and the tower is at the port
       // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
       const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
       map.draw(ctx, goal || null);
@@ -2547,6 +2676,24 @@ async function start() {
     }
     if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character);
     if (pauseOpen) drawPause();
+    const f = mode === 'level' && world && world.finale;
+    if (f && f.t > FINALE.kneel && f.t < FINALE.strike) {
+      // Calling the fire: the sky darkens and reddens, and flickers, and nothing comes.
+      const k = Math.min(1, (f.t - FINALE.kneel) / (FINALE.raised - FINALE.kneel));
+      ctx.fillStyle = `rgba(60, 0, 0, ${(0.3 * k + (Math.floor(tick / 5) % 7 === 0 && f.t < FINALE.raised ? 0.12 : 0)).toFixed(3)})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    } else if (f && f.t >= FINALE.strike && f.t < FINALE.strike + 10) {
+      ctx.fillStyle = `rgba(255, 240, 210, ${(1 - (f.t - FINALE.strike) / 10) * 0.8})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    if (f && f.t > FINALE.end - FINALE.fade) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(1, (f.t - FINALE.end + FINALE.fade) / FINALE.fade).toFixed(3)})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    if (wipe && wipeDark() > 0) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${wipeDark()})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     if (kneel && mode === 'level' && kneelDark() > 0) {
       // The slow fade out over the last of the Epsilon, on his knees.
       ctx.fillStyle = `rgba(0, 0, 0, ${kneelDark()})`;
@@ -2635,6 +2782,8 @@ async function start() {
     devStandUp();
     if (timeSkipped()) overworld.burn();
     if (beatRead(DESERT_BEAT)) overworld.openDesert();
+    keepPortOpen();
+    wipe = null;
     // From reaching the command post until Gan has talked, the party is inside the encampment.
     if (index > CAMP_BEAT && index <= GAN_BEAT) {
       map = campMap;
@@ -2743,6 +2892,8 @@ async function start() {
     get timeSkipped() { return timeSkipped(); },
     get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
     get kneeling() { return !!kneel; },
+    get wiping() { return !!wipe; },           // the whole party lost to Walter, and him laughing over it
+    get cameraY() { return cameraY; },
     get orionUpgraded() { return upgraded; },       // the grav unit is in the Orion (see "back at the Village")            // the scene over the last of the Epsilon is playing
     takeGate,
     // Picking someone on the assignment screen, the kinds then listed for

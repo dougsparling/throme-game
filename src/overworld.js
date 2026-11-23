@@ -33,11 +33,14 @@ import { PLACES, MAP, CAMP } from './text.js';
 // Units are pixels and 60 Hz ticks. Tile ids match the column order of
 // tiles_overworld.png in tools/gen_assets.py (id = column + 1).
 
-export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19 };
-const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE]);
+export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19, SHIP: 20, SHIP_LIT: 21, PAD: 22, PAD_CRACK: 23, LAUNCH: 24 };
+const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE, O.SHIP, O.SHIP_LIT, O.LAUNCH]);
+// What the sandworm cannot come up through, besides what is solid: the port's concrete.
+const HARD = new Set([O.PAD, O.PAD_CRACK]);
 
 const W = 48, H = 72;
-const SODAM_ROWS = 36;        // the deep Sodam, south of the city: see buildSodam
+const SODAM_ROWS = 80;        // the deep Sodam, south of the city: see buildSodam
+const PORT_ROW = H + SODAM_ROWS - 7; // the ancient port's door, near the far end of the deep Sodam
 const ORION_SPEED = 1.6;      // ten ticks a tile
 
 // The burning belt: these rows, the whole width of the map.
@@ -94,7 +97,11 @@ const CITIES = [
   { area: 'standoff', name: PLACES.standoff, x: 43, y: 5, late: true, inside: true },
   // The ancient port, far down in the deep Sodam (buildSodam). It has no
   // area yet: going in is the beat.
-  { area: 'port', name: PLACES.port, x: 31, y: H + 29, late: true, storyOnly: true, port: true },
+  { area: 'port', name: PLACES.port, x: 31, y: PORT_ROW, late: true, storyOnly: true, port: true },
+  // Its tower, and the roof of it. Never on the map: the story sends the
+  // party into them from the port (main.js, "Walter").
+  { area: 'tower', name: PLACES.tower, x: 31, y: PORT_ROW, late: true, inside: true },
+  { area: 'roof', name: PLACES.roof, x: 31, y: PORT_ROW, late: true, inside: true },
 ];
 
 // The ruined city: everything south of the belt except the desert in the
@@ -170,6 +177,8 @@ const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an 
 // and moves on, then comes back. Jump or attack cuts it short.
 const RAID_PAN = 5;           // the most the view moves in a tick, in pixels
 const RAID_HOLD = 35;         // ticks it stays on a ship that has landed
+const RAID_SWEEP_EASE = 0.08; // staggered landings: the view's speed toward where it is going, as a part of the way there a tick
+const RAID_SWEEP_GRIP = 0.12; // and how quickly it comes up to that speed
 const RAID_LAND = 120;        // ticks a ship takes to come down
 const RAID_DESCENT = 1;       // pixels a tick it comes down the screen
 const RAID_DEPLOY = 60;       // ticks after landing before its buggy drives out
@@ -197,8 +206,13 @@ const WORM_LOCK = 24;           // ticks before it comes up that the sign stops 
 const WORM_SPEED = 4;           // pixels a tick the sign moves, at most (the Orion does 1.6, or 2), tile by tile
 const WORM_UP = 80;             // ticks the worm is out of the sand
 const WORM_BITE = 54;           // for the first so many of them it swallows what it touches
+// Swallowing the vehicle (drawGulp), in ticks from when it is caught: the
+// mouth holds it until the first, drags it down by the second, and has
+// closed over it and gone by the third. WORM_GULP is the whole of it.
+const WORM_GULP_PHASES = [30, 70, 100];
+const WORM_GULP = 115;
 const WORM_REACH = 24;          // pixels from its middle that it swallows, each way
-const WORM_REST = [240, 540];   // ticks after one goes down before the next sign
+const WORM_REST = [150, 330];   // ticks after one goes down before the next sign
 const WORM_FIRST = 90;          // ticks into the desert before the first
 
 const ASH = 46;               // flecks of red ash in the air over the burning map
@@ -492,24 +506,37 @@ function burnThrome(map) {
 // It is off the map (the map ends at the city's last street) until Gan
 // says where Walter went (story.js, opensDesert), and then it is open for
 // good. Nearly empty: sand, long dunes, rock here and there and nothing
-// else, a long way to drive, and at the far end the ancient port, a hangar
-// and a tower over a landing field the sand has mostly taken back. It is
+// else, a long way to drive, and at the far end the ancient port: a hangar
+// with its communications tower, on a great pad of ruined concrete with
+// launch towers standing far apart on it. It is
 // built along with the rest of the map, with its own run of numbers so
 // that nothing above changes, and kept out of sight by the map's height.
 // The Sodam is from the chapter 1 notes ("an expanse of land that holds
 // many forgotten treasures"); the deep Sodam, its size and the port's
-// layout are invented, and the port is Doug's brief (2026-11-22).
+// layout are invented, and the port is Doug's brief (2026-11-22), the pad
+// and its towers too.
+const PORT_AT = { x: 31, y: PORT_ROW };  // the port's door (CITIES)
 const PORT_HANGAR = [-3, 1, 7, 3];    // the hangar, as [x, y, w, h] from the port's door
-const PORT_FIELD = [-11, 5, 23];      // the landing field, as [x, y, w] from the door: one row of old paving
-const SODAM_DUNES = 26;               // ridges, each a run of dune tiles
-const SODAM_ROCK = 34;                // pieces of rock, each on its own
+const PORT_PAD = [-13, -9, 27, 15];   // the pad, as [x, y, w, h] from the door, round the hangar
+const PAD_DRIFT = [0.35, 0.08];       // of the pad's tiles that the sand has taken back: round its edge, and inside
+const PAD_CRACKED = 0.15;              // of the rest, cracked
+const PAD_RUBBLE = 6;                 // pieces of rubble lying on it, each on its own
+// The launch towers, as [x, y] from the door, and which side of each a
+// ship comes down on once Walter is dead (main.js, "the ships"). In the
+// order the ships land: round the pad counterclockwise, from the south-east.
+const PORT_TOWERS = [[10, 3, -1], [10, -7, -1], [0, -8, 1], [-10, -7, 1], [-10, 3, 1]];
+const PORT_LANDINGS = PORT_TOWERS.map(([dx, dy, side]) => ({ x: PORT_AT.x + dx + side, y: PORT_AT.y + dy }));
+const PAD_MIDDLE = { x: PORT_AT.x + PORT_PAD[0] + PORT_PAD[2] / 2, y: PORT_AT.y + PORT_PAD[1] + PORT_PAD[3] / 2 }; // in tiles
+const SODAM_DUNES = 58;               // ridges, each a run of dune tiles
+const SODAM_ROCK = 75;                // pieces of rock, each on its own
 
 function buildSodam(map) {
   const rand = makeRng(5150);
   const W = map.width, top = map.spec.height, H = map.height;
   for (let y = top; y < H; y++) for (let x = 0; x < W; x++) map.set(x, y, rand() < 0.22 ? O.SAND_B : O.SAND);
   const port = map.cities.find((c) => c.port);
-  const nearPort = (x, y) => Math.abs(x - port.x) <= 13 && y >= port.y - 2 && y <= port.y + 7;
+  const [px, py, pw, ph] = PORT_PAD;
+  const nearPort = (x, y) => x >= port.x + px - 2 && x < port.x + px + pw + 2 && y >= port.y + py - 2;
   // Ridges run east or west across the sand along one row (the crest's
   // wave meets itself at every tile's edge, so a ridge has no seams).
   for (let i = 0; i < SODAM_DUNES; i++) {
@@ -531,14 +558,39 @@ function buildSodam(map) {
     map.set(x, y, O.RUBBLE);
     placed++;
   }
-  // The port: the hangar behind its door, the field in front of it.
+  // The pad: old concrete, cracked and broken, the sand drifted over it
+  // round the edges and in patches inside.
+  for (let j = 0; j < ph; j++) {
+    for (let i = 0; i < pw; i++) {
+      const x = port.x + px + i, y = port.y + py + j;
+      if (y >= H) continue;
+      const edge = i === 0 || j === 0 || i === pw - 1 || j === ph - 1;
+      map.set(x, y, rand() < PAD_DRIFT[edge ? 0 : 1] ? (rand() < 0.5 ? O.SAND_B : O.SAND) : rand() < PAD_CRACKED ? O.PAD_CRACK : O.PAD);
+    }
+  }
+  // The hangar behind the door.
   const [hx, hy, hw, hh] = PORT_HANGAR;
   for (let j = 0; j < hh; j++) {
     for (let i = 0; i < hw; i++) map.set(port.x + hx + i, port.y + hy + j, rand() < 0.5 ? O.RUIN : rand() < 0.5 ? O.RUIN_B : O.RUIN_C);
   }
-  const [fx, fy, fw] = PORT_FIELD;
-  for (let i = 0; i < fw; i++) if (rand() < 0.75) map.set(port.x + fx + i, port.y + fy, O.ROAD); // gaps where the sand has drifted over
-  map.set(port.x, port.y, O.SAND);
+  map.set(port.x, port.y, O.PAD);
+  // The launch towers, with clear concrete round each where a ship will come down.
+  for (const [dx, dy] of PORT_TOWERS) {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) map.set(port.x + dx + i, port.y + dy + j, O.PAD);
+    map.set(port.x + dx, port.y + dy, O.LAUNCH);
+  }
+  // Rubble here and there, never by a tower or the door, and never closing anything off.
+  const keepClear = (x, y) => PORT_TOWERS.some(([dx, dy]) => Math.abs(x - port.x - dx) <= 2 && Math.abs(y - port.y - dy) <= 1)
+    || (Math.abs(x - port.x) <= 4 && y >= port.y - 1 && y <= port.y + hy + hh);
+  for (let placed = 0, tries = 0; placed < PAD_RUBBLE && tries < 500; tries++) {
+    const x = port.x + px + 1 + Math.floor(rand() * (pw - 2)), y = port.y + py + 1 + Math.floor(rand() * (ph - 2));
+    if (y >= H || keepClear(x, y)) continue;
+    let clear = true;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (map.solidAt(x + i, y + j)) clear = false;
+    if (!clear) continue;
+    map.set(x, y, O.RUBBLE);
+    placed++;
+  }
 }
 
 // Throme, as a spec for the Overworld class.
@@ -557,8 +609,16 @@ export const THROME = {
   burn: burnThrome,
   desert: { rows: SODAM_ROWS, build: buildSodam },
   tileFor: (city) => city.port ? O.PORT : city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
-  // The belt's tiles show where each is in its cycle of fire.
+  // The Returners' ships, once they are down round the port: landing lights
+  // blinking (main.js, "the ships"). They only land; nothing drives out.
+  // They come down one after another round the pad, each starting down
+  // before the last is down, so that the whole of it is soon over, while the
+  // view sweeps round the pad's middle (`round`) after them (startRaid).
+  raid: { sites: PORT_LANDINGS, shipTile: O.SHIP, landOnly: true, stagger: { every: 38, jitter: 12, round: PAD_MIDDLE } },
+  // The belt's tiles show where each is in its cycle of fire, and a landed
+  // ship's lights blink, each in its own time.
   animate(map, tx, ty, id) {
+    if (id === O.SHIP) return (map.tick + tx * 17 + ty * 7) % 60 < 8 ? O.SHIP_LIT : id;
     if (id !== O.BURN) return id;
     const fire = map.fireAt(tx, ty);
     if (fire === 'flare') return Math.floor(map.tick / 6 + tx + ty) % 2 ? O.FLARE_A : O.FLARE_B;
@@ -568,7 +628,7 @@ export const THROME = {
 
 // A world's map. `spec` is THROME or MOLUNIS; `sprites` has images for:
 // tiles, vehicle, and bike (what patrols it: a bike, or a group of drones);
-// Throme has `skiff` as well, and Molunis `raider` and `ship`.
+// Throme has `skiff` and `ship` as well, and Molunis `raider` and `ship`.
 export class Overworld {
   constructor(spec, sprites) {
     this.spec = spec;
@@ -790,16 +850,34 @@ export class Overworld {
   // touches a buggy (a fight) and when a buggy gets there (the end).
   // Nothing about a raid is saved: it starts again from the landings.
 
+  // Where the map's spec has `stagger` (Throme's ships at the port), the
+  // landings are shown another way. The view sweeps steadily round
+  // `stagger.round` (the middle of the pad), from one ship's place to the
+  // next every `every` ticks, and each ship touches down as the view reaches
+  // it, give or take up to `jitter` ticks, so that they come at uneven
+  // times and several are on their way down at once (updateStagger).
   startRaid() {
-    const { sites, target } = this.spec.raid;
+    const { sites, target, stagger } = this.spec.raid;
     this.raid = {
       target,
-      ships: sites.map((site) => ({ ...this.nearestOpen(site), t: 0, landed: false, deployed: false })),
+      ships: sites.map((site, i) => {
+        const jitter = stagger && i ? Math.round((Math.random() * 2 - 1) * stagger.jitter) : 0;
+        return { ...this.nearestOpen(site), t: 0, landed: false, deployed: false, start: stagger ? i * stagger.every + jitter : 0 };
+      }),
       buggies: [],
       // The landings being shown (see RAID_PAN): which ship, what the view
-      // is doing ('pan', 'land' or 'hold'), and where the view is.
-      show: { i: 0, phase: 'pan', hold: 0, cam: this.followCamera(this.viewW, this.viewH) },
+      // is doing ('pan', 'land' or 'hold'), and where the view is. Staggered:
+      // the ticks since they began, and how long the view rests once all are down.
+      show: stagger ? { stagger: true, t: 0, hold: RAID_HOLD, onArc: false, cam: this.followCamera(this.viewW, this.viewH) }
+        : { i: 0, phase: 'pan', hold: 0, cam: this.followCamera(this.viewW, this.viewH) },
     };
+  }
+
+  // Every ship down at once, with nothing shown: a game loaded after they landed.
+  landNow() {
+    if (!this.raid) this.startRaid();
+    for (const ship of this.raid.ships) this.land(ship);
+    this.raid.show = null;
   }
 
   // True while the landings are being shown and nothing else moves.
@@ -814,6 +892,7 @@ export class Overworld {
   // One tick of the landings being shown. The ships' buggies do not drive
   // out until it is over, so they all start RAID_DEPLOY ticks after it.
   updateShow(pressed) {
+    if (this.raid.show.stagger) { this.updateStagger(pressed); return; }
     const raid = this.raid, show = raid.show, ships = raid.ships;
     if ((pressed.jump || pressed.attack) && show.i < ships.length) {
       for (const ship of ships) if (!ship.landed) this.land(ship);
@@ -844,6 +923,64 @@ export class Overworld {
     }
   }
 
+  // One tick of staggered landings (see startRaid). First the view eases
+  // out to the first ship's place; then it sweeps round, and the ships come
+  // down as it passes; once they are all down it rests a moment and eases
+  // back to the vehicle. Jump or attack lands them all at once.
+  updateStagger(pressed) {
+    const raid = this.raid, show = raid.show, ships = raid.ships, every = this.spec.raid.stagger.every;
+    if (pressed.jump || pressed.attack) for (const ship of ships) if (!ship.landed) { this.land(ship); show.onArc = true; }
+    const down = ships.every((s) => s.landed);
+    let to, back = false;
+    if (show.onArc && !down) {
+      show.t++;
+      for (const ship of ships) {
+        if (!ship.landed && show.t >= ship.start && ++ship.t >= RAID_LAND) this.land(ship);
+      }
+      // It reaches each ship's place as the ship touches down.
+      to = this.arcCamera(Math.max(0, Math.min(show.t - RAID_LAND, every * (ships.length - 1))) / every);
+    } else if (show.onArc && show.hold > 0) {
+      show.hold--; // resting on the last of them
+      to = this.arcCamera(ships.length - 1);
+    } else if (show.onArc) {
+      back = true; // all down: back to the vehicle
+      to = this.followCamera(this.viewW, this.viewH);
+    } else to = this.arcCamera(0);
+    // The view has way on it: it gathers speed toward where it is going and
+    // slows as it gets there, so it never lurches or turns sharply.
+    const v = show.vel || (show.vel = { x: 0, y: 0 });
+    const want = { x: (to.x - show.cam.x) * RAID_SWEEP_EASE, y: (to.y - show.cam.y) * RAID_SWEEP_EASE };
+    const fast = Math.hypot(want.x, want.y);
+    if (fast > RAID_PAN) { want.x *= RAID_PAN / fast; want.y *= RAID_PAN / fast; }
+    v.x += (want.x - v.x) * RAID_SWEEP_GRIP;
+    v.y += (want.y - v.y) * RAID_SWEEP_GRIP;
+    show.cam.x += v.x;
+    show.cam.y += v.y;
+    const near = Math.hypot(to.x - show.cam.x, to.y - show.cam.y) < 2 && Math.hypot(v.x, v.y) < 0.6;
+    if (!show.onArc && near) show.onArc = true;
+    else if (back && near) raid.show = null;
+  }
+
+  // The view on the sweep round the pad, `k` of the way from the first
+  // ship's place (0) to the last (the number of ships less one): at each
+  // ship's angle from the pad's middle, and its distance, and in between
+  // the two, going round counterclockwise the whole way.
+  arcCamera(k) {
+    const { round } = this.spec.raid.stagger, ships = this.raid.ships;
+    const angles = [], radii = [];
+    for (const s of ships) {
+      let a = Math.atan2(s.y - round.y, s.x - round.x);
+      // Counterclockwise on the screen is the angle getting smaller (y runs down).
+      while (angles.length && a >= angles[angles.length - 1]) a -= Math.PI * 2;
+      angles.push(a);
+      radii.push(Math.hypot(s.x - round.x, s.y - round.y));
+    }
+    const i = Math.min(ships.length - 2, Math.floor(k)), f = Math.max(0, Math.min(1, k - i));
+    const a = angles[i] + (angles[i + 1] - angles[i]) * f, r = radii[i] + (radii[i + 1] - radii[i]) * f;
+    const x = (round.x + Math.cos(a) * r + 0.5) * TILE, y = (round.y + Math.sin(a) * r + 0.5) * TILE;
+    return this.clampCamera(x, y, this.viewW, this.viewH);
+  }
+
   // The raid is over: every ship has sent its buggy out and none is left.
   raidOver() {
     return !!this.raid && this.raid.ships.every((s) => s.deployed) && this.raid.buggies.length === 0;
@@ -863,7 +1000,7 @@ export class Overworld {
         ship.landed = true;
         this.set(ship.x, ship.y, this.spec.raid.shipTile);
       }
-      if (ship.t >= RAID_LAND + RAID_DEPLOY && !ship.deployed) {
+      if (ship.t >= RAID_LAND + RAID_DEPLOY && !ship.deployed && !this.spec.raid.landOnly) {
         ship.deployed = true;
         const from = this.nearestOpen(ship); // the ship's own tile is solid now
         raid.buggies.push({
@@ -1062,7 +1199,7 @@ export class Overworld {
       const away = rand(...WORM_FROM), a = Math.random() * Math.PI * 2;
       const sx = Math.max(1, Math.min(this.width - 2, Math.round(tile.x + Math.cos(a) * away)));
       const sy = Math.max(top + 2, Math.min(this.height - 2, Math.round(tile.y + Math.sin(a) * away)));
-      if (this.solidAt(sx, sy)) return false; // somewhere else, next tick
+      if (!this.roomFor(sx, sy)) return false; // somewhere else, next tick
       this.worm = { x: sx * TILE + TILE / 2, y: sy * TILE + TILE / 2, t: 0, rise: rand(...WORM_RISE), axis: 0, run: 1, hop: null, from: null };
       return false;
     }
@@ -1084,15 +1221,15 @@ export class Overworld {
       };
       w.left = left;
     }
-    // It goes tile by tile, as the vehicle does, and round what is solid,
-    // not under it. Between tiles it finishes the hop it is on, even once it
-    // has stopped following, so that it always comes up on a tile.
+    // It goes tile by tile, as the vehicle does, under anything: rock, ruin
+    // and concrete alike. Between tiles it finishes the hop it is on, even
+    // once it has stopped following, so that it always comes up on a tile.
     if (!w.hop && tracking) {
       const at = { x: Math.floor(w.x / TILE), y: Math.floor(w.y / TILE) };
       const dist = (p) => Math.abs(p.x - w.aim.x) + Math.abs(p.y - w.aim.y);
       if (dist(at) > 0) {
         const open = DIRS.map(([dx, dy], dir) => ({ x: at.x + dx, y: at.y + dy, dir }))
-          .filter((p) => p.y >= top + 1 && p.y < this.height && p.x >= 0 && p.x < this.width && !this.solidAt(p.x, p.y));
+          .filter((p) => p.y >= top + 1 && p.y < this.height && p.x >= 1 && p.x < this.width - 1);
         // Nearer if it can; round the side of whatever is in the way if not,
         // and not straight back where it came from unless there is nothing else.
         const ahead = open.filter((p) => !w.from || p.x !== w.from.x || p.y !== w.from.y);
@@ -1104,6 +1241,20 @@ export class Overworld {
           w.run = best.dir === 1 || best.dir === 2 ? 1 : -1;
           // Steadily, so as to be there just as it stops following: it is seen coming.
           w.speed = Math.min(WORM_SPEED, (dist(at) * TILE) / Math.max(1, w.left - WORM_LOCK) + 0.4);
+        }
+      }
+    }
+    // Done following, and under something with no room to come up: on to
+    // the nearest sand that has room, before it does.
+    if (!w.hop && !tracking) {
+      const at = { x: Math.floor(w.x / TILE), y: Math.floor(w.y / TILE) };
+      if (!this.roomFor(at.x, at.y)) {
+        const to = this.nearestOpen(at, (x, y) => y >= top + 1 && this.roomFor(x, y));
+        const dx = Math.sign(to.x - at.x), dy = dx ? 0 : Math.sign(to.y - at.y);
+        if (dx || dy) {
+          w.hop = { x: (at.x + dx) * TILE + TILE / 2, y: (at.y + dy) * TILE + TILE / 2 };
+          w.axis = dx ? 0 : 1;
+          w.run = dx || dy;
         }
       }
     }
@@ -1121,7 +1272,9 @@ export class Overworld {
     if (up === 0) w.burst = true;
     if (up >= 0 && up < WORM_BITE && o.invulnerable === 0 && !this.cityUnderVehicle()
       && Math.abs(ox - w.x) < WORM_REACH + o.w / 2 && Math.abs(oy - w.y) < WORM_REACH + o.h / 2) {
-      this.worm = null;
+      // Caught. The worm stays, swallowing, while the game shows it (gulp).
+      w.gulp = 0;
+      w.caughtAt = { x: ox, y: oy, dir: o.dir };
       this.wormRest = rand(...WORM_REST);
       return true;
     }
@@ -1132,10 +1285,34 @@ export class Overworld {
     return false;
   }
 
+  // Whether the worm can go under a tile: sand, not rock or ruin, and not
+  // the port's concrete, so the pad is safe ground.
+  burrows(x, y) {
+    return !this.solidAt(x, y) && !HARD.has(this.get(x, y));
+  }
+
+  // Whether the worm has room at a tile: sand all round it, the whole of
+  // its mouth (three tiles across), so that it never comes up through a
+  // gap in the concrete or half under a rock.
+  roomFor(x, y) {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!this.burrows(x + i, y + j)) return false;
+    return true;
+  }
+
+  // One tick of the worm swallowing the vehicle (main.js holds everything
+  // else still meanwhile). Returns true once it is done, after WORM_GULP ticks.
+  gulp() {
+    const w = this.worm;
+    if (!w || w.gulp === undefined) return true;
+    w.gulp++;
+    return w.gulp >= WORM_GULP;
+  }
+
   // The worm, or the sign of it, at its place on the screen (`x`, `y` its middle).
   drawWorm(ctx, cam) {
     const w = this.worm, half = WORM_SIZE / 2;
     const x = Math.round(w.x - cam.x), y = Math.round(w.y - cam.y);
+    if (w.gulp !== undefined) { this.drawGulp(ctx, cam, x, y); return; }
     const up = w.t - w.rise;
     if (up < 0) {
       // Churning sand: ridges racing across the patch the way it is going,
@@ -1189,6 +1366,55 @@ export class Overworld {
       ctx.fillStyle = '#8a4a30';
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2, d = r + 4 + up * 2;
+        ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), 2, 2);
+      }
+    }
+  }
+
+  // The vehicle swallowed: the mouth wide open round it, then the vehicle
+  // dragged down into the throat, turning and growing small, then the mouth
+  // closing over it and sinking back into the sand.
+  drawGulp(ctx, cam, x, y) {
+    const w = this.worm, half = WORM_SIZE / 2, g = w.gulp;
+    const [open, down, shut] = WORM_GULP_PHASES;
+    const closing = g < down ? 0 : Math.min(1, (g - down) / (shut - down));
+    const r = Math.max(1, Math.round(half * (1 - closing)));
+    const ring = (radius, color) => {
+      ctx.fillStyle = color;
+      for (let j = -radius; j <= radius; j++) {
+        const span = Math.round(Math.sqrt(radius * radius - j * j));
+        ctx.fillRect(x - span, y + j, span * 2, 1);
+      }
+    };
+    const shake = g < down ? (Math.floor(g / 2) % 2 ? 1 : -1) : 0;
+    ring(r + 3 + (g < open ? 2 : 0), '#2a1008');
+    ring(r, '#9a5040');
+    ring(Math.round(r * 0.8), '#6a2a24');
+    ring(Math.round(r * 0.55), '#080202');
+    // The vehicle: held in the mouth, then pulled down into the dark.
+    if (g < down) {
+      const c = w.caughtAt, sink = g < open ? 0 : (g - open) / (down - open);
+      const vx = c.x - cam.x + (x - (c.x - cam.x)) * Math.min(1, g / open), vy = c.y - cam.y + (y - (c.y - cam.y)) * Math.min(1, g / open);
+      ctx.save();
+      ctx.translate(Math.round(vx) + shake, Math.round(vy));
+      ctx.scale(1 - sink * 0.85, 1 - sink * 0.85);
+      ctx.globalAlpha = 1 - sink * 0.6;
+      this.drawTurned(ctx, this.sprites.vehicle, 0, 0, c.dir + sink * 1.5);
+      ctx.restore();
+    }
+    // The teeth, closing in.
+    ctx.fillStyle = '#f0e0c0';
+    const teeth = 14, inner = Math.max(1, r * 0.55);
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2 + g / 25;
+      ctx.fillRect(Math.round(x + Math.cos(a) * inner) - 1, Math.round(y + Math.sin(a) * inner) - 1, 2, 2);
+    }
+    // Sand thrown up as it bites, and again as it goes down.
+    if (g < 16 || (g > shut - 10 && g < shut + 10)) {
+      ctx.fillStyle = '#8a4a30';
+      const t = g < 16 ? g : g - (shut - 10);
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2, d = half + 4 + t * 2;
         ctx.fillRect(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), 2, 2);
       }
     }
@@ -1461,7 +1687,8 @@ export class Overworld {
     const o = this.vehicle;
     const wormUp = this.worm && this.worm.t >= this.worm.rise;
     if (this.worm && !wormUp) this.drawWorm(ctx, cam); // the sign, under the vehicle
-    const hidden = o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1;
+    // In the worm's mouth it is drawn with the worm (drawGulp).
+    const hidden = (o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1) || (this.worm && this.worm.gulp !== undefined);
     if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
 

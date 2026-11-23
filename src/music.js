@@ -55,6 +55,22 @@
 //               snare and hats, then the motif at full length over the top,
 //               then a tremolo and a roll on A, the chord that wants D.
 //               The loop gives it D and starts climbing again.
+//   walter      168 bpm. The fight with Walter on the roof of the tower: the
+//               ruin motif as hard rock, on distorted power chords. Four
+//               sections of eight bars, round and round for as long as the
+//               fight lasts:
+//                 riff       the motif as a power-chord riff, three bars of
+//                            it and a bar of chugging on D, twice.
+//                 lead       the whole tune on the square lead over chugged
+//                            roots on the overworld's chords; the second
+//                            time round, a third below it as well.
+//                 breakdown  half time. The motif's notes as long chords,
+//                            two bars each, with the burning theme's bell
+//                            sighing F to E over them.
+//                 climb      a gallop on D, then E flat, E and F, two bars
+//                            each, and a roll on A into the riff again.
+//               It crossfades in from the burning map's theme over the
+//               first few seconds of the fight (THEME_FADE_IN).
 //
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
@@ -590,7 +606,98 @@ function burningAreaTheme() {
   return { bpm: 138, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
 }
 
-export const THEMES = { burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
+function walterTheme() {
+  const s = new Score();
+  const BAR = 4, SECTION = 32, LENGTH = SECTION * 4;
+  const SECOND = [1];
+  const RIFF = 0, LEAD = SECTION, BREAK = SECTION * 2, CLIMB = SECTION * 3;
+  // The drums for a bar of straight rock: kick on one and the and of two,
+  // snare on two and four, hats in eighths. `half`: half time.
+  const drums = (t, { half = false, hats = 0.04 } = {}) => {
+    if (half) {
+      s.add(t, 0.5, 'D1', 'kick', 0.55);
+      s.add(t + 2, 0.5, 'D3', 'snare', 0.2);
+      for (let i = 0; i < 4; i++) s.add(t + i, 0.1, 'D6', 'hat', hats);
+      return;
+    }
+    for (const k of [0, 1.5, 2.5]) s.add(t + k, 0.5, 'D1', 'kick', 0.5);
+    for (const k of [1, 3]) s.add(t + k, 0.5, 'D3', 'snare', 0.18);
+    for (let i = 0; i < 8; i++) s.add(t + i / 2, 0.1, 'D6', 'hat', i % 2 ? hats * 0.6 : hats);
+  };
+  // Palm-muted eighths on a root, for `beats`.
+  const chug = (t, root, beats, vel = 0.07) => {
+    for (let i = 0; i < beats * 2; i++) s.add(t + i / 2, 0.18, root, 'chug', vel);
+  };
+
+  // The riff: the motif in a bar, on power chords. Three bars of it, then
+  // a bar chugging on D with a fill.
+  const MOTIF_BAR = RUIN.map(([note, beats]) => [note, beats / 2]); // 1.5 + 0.5 + 1 + 1
+  for (let bar = 0; bar < 8; bar++) {
+    const t = RIFF + bar * BAR;
+    drums(t);
+    if (bar % 4 === 3) {
+      chug(t, 'D2', 3);
+      for (let k = 0; k < 4; k++) s.add(t + 3 + k / 4, 0.2, 'D3', 'snare', 0.05 + 0.03 * k);
+    } else {
+      s.line(t, MOTIF_BAR, 'gtr', 0.08, { shift: -24, gate: 0.85 });
+      s.line(t, MOTIF_BAR, 'bass', 0.24, { shift: -24, gate: 0.85 });
+    }
+  }
+  s.add(RIFF, 1, 'D1', 'boom', 0.4);
+
+  // The lead: the whole tune over chugged roots, on the overworld's chords.
+  const roots = [[0, 8, 'D2'], [8, 4, 'G2'], [12, 4, 'A2'], [16, 8, 'Bb1'], [24, 4, 'C2'], [28, 4, 'D2']];
+  for (const [t, beats, root] of roots) {
+    chug(LEAD + t, root, beats);
+    s.add(LEAD + t, beats * 0.95, root, 'bass', 0.22);
+  }
+  for (let bar = 0; bar < 8; bar++) drums(LEAD + bar * BAR);
+  PHRASES.forEach((phrase, i) => {
+    s.line(LEAD + i * 8, phrase, 'lead', 0.12, { gate: 0.92 });
+    s.line(LEAD + i * 8, phrase, 'lead', 0.06, { shift: 12, gate: 0.6 });
+    s.line(LEAD + i * 8, PHRASES_BELOW[i], 'lead', 0.08, { passes: SECOND, gate: 0.92 });
+  });
+
+  // The breakdown, in half time: the motif's notes as long chords, two bars
+  // each, the bell sighing over them, and a tremolo the second time round.
+  const LONG = [['A1', 8], ['F1', 8], ['E1', 8], ['D1', 8]];
+  let at = BREAK;
+  for (const [note, beats] of LONG) {
+    s.add(at, beats * 0.97, midi(note) + 12, 'gtr', 0.075);
+    s.add(at, beats * 0.97, note, 'bass', 0.24);
+    s.add(at, 1, 'D1', 'boom', 0.3);
+    for (let k = 0; k < beats * 4; k++) s.add(at + k / 4, 0.2, midi(note) + 36, 'pluck', 0.02 + 0.04 * (k / (beats * 4)), SECOND);
+    at += beats;
+  }
+  for (let bar = 0; bar < 8; bar++) drums(BREAK + bar * BAR, { half: true, hats: 0.03 });
+  for (const t of [BREAK + 4, BREAK + 20]) {
+    s.add(t, 2, 'F5', 'bell', 0.05);
+    s.add(t + 2, 4, 'E5', 'bell', 0.045);
+  }
+
+  // The climb: a gallop (an eighth and two sixteenths), two bars on each
+  // step up, and the motif's fall on top each time; then A, and a roll.
+  const STEPS = [['D2', 0], ['Eb2', 1], ['E2', 2], ['F2', 3]];
+  for (const [i, [root, up]] of STEPS.entries()) {
+    for (let bar = 0; bar < 2; bar++) {
+      const t = CLIMB + (i * 2 + bar) * BAR;
+      drums(t, { hats: 0.05 });
+      for (let beat = 0; beat < 4; beat++) {
+        for (const [k, len] of [[0, 0.45], [0.5, 0.2], [0.75, 0.2]]) s.add(t + beat + k, len, root, 'chug', 0.075);
+        s.add(t + beat, 0.45, root, 'bass', 0.22);
+      }
+    }
+    s.line(CLIMB + i * 8, RUIN, 'lead', 0.11, { shift: up, gate: 0.9 });
+  }
+  // The last two bars on A, and the roll into the riff again. (Over the
+  // fourth step: the chords, and the riff's A, want D.)
+  for (let k = 0; k < 16; k++) s.add(CLIMB + 28 + k / 4, 0.2, 'D3', 'snare', 0.04 + 0.012 * k);
+  s.add(CLIMB + 28, 3.8, 'A2', 'gtr', 0.08);
+
+  return { bpm: 168, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
+}
+
+export const THEMES = { walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -676,7 +783,41 @@ function burst(ctx, out, t, level, type, cutoff, length) {
   src.connect(filter).connect(g).connect(out);
 }
 
+// Distortion for the guitar: a soft clip, hard enough to growl.
+let driveCurve = null;
+function drive() {
+  if (!driveCurve) {
+    driveCurve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) {
+      const x = (i / 1023) * 2 - 1;
+      driveCurve[i] = Math.tanh(x * 6);
+    }
+  }
+  return driveCurve;
+}
+
+// A power chord: the root, its fifth and the octave, each a pair of
+// detuned saws, all through the distortion. `cutoff` closes it down for a
+// palm-muted chug.
+function powerChord(ctx, bus, t, dur, f, level, cutoff, release) {
+  const g = ctx.createGain();
+  const end = envelope(g.gain, t, dur, level, 0.004, release);
+  const pre = ctx.createGain();
+  pre.gain.value = 0.5;
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = drive();
+  for (const ratio of [1, 1.4983, 2]) {
+    osc(ctx, 'sawtooth', f * ratio, t, end, -7).connect(pre);
+    osc(ctx, 'sawtooth', f * ratio, t, end, 7).connect(pre);
+  }
+  pre.connect(shaper).connect(lowpass(ctx, cutoff)).connect(g).connect(bus.dry);
+}
+
 const VOICES = {
+  // Walter's guitar: a power chord, let ring, and the same palm-muted.
+  gtr(ctx, bus, t, dur, f, level) { powerChord(ctx, bus, t, dur, f, level, 2600, 0.12); },
+  chug(ctx, bus, t, dur, f, level) { powerChord(ctx, bus, t, dur, f, level, 850, 0.03); },
+
   // Square wave with a late vibrato: the NES lead.
   lead(ctx, bus, t, dur, f, level) {
     const g = ctx.createGain();
@@ -840,10 +981,14 @@ const LOOKAHEAD = 0.3;   // seconds of music scheduled ahead of the clock
 const TICK_MS = 60;
 const FADE = 1.2;        // seconds to fade a theme out when another takes over
 const MASTER_LEVEL = 0.6;
+// Themes that come in slowly over the one before, in seconds. Walter's
+// fight takes over from the burning map's theme as it starts.
+const THEME_FADE_IN = { walter: 3 };
+const SLOWEST = 3;       // slowing down (Music.slowDown) ends at this many times the length of beat
 
 // One theme playing into `dest`, starting at `startTime` on the context's clock.
 export class ThemePlayer {
-  constructor(ctx, name, dest, startTime) {
+  constructor(ctx, name, dest, startTime, fadeIn = 0) {
     this.ctx = ctx;
     this.name = name;
     this.theme = THEMES[name]();
@@ -868,6 +1013,18 @@ export class ThemePlayer {
     delay.connect(this.out);
     this.out.connect(dest);
     this.bus = { dry, wet };
+    if (fadeIn) {
+      this.out.gain.setValueAtTime(0, startTime);
+      this.out.gain.linearRampToValueAtTime(1, startTime + fadeIn);
+    }
+  }
+
+  // Play on at `rate` times the theme's own length of beat (2 is half
+  // speed), from where it is now. What is already scheduled is not moved.
+  setRate(rate) {
+    const now = this.ctx.currentTime, spb = (60 / this.theme.bpm) * rate;
+    this.loopStart = now - ((now - this.loopStart) / this.spb) * spb;
+    this.spb = spb;
   }
 
   // Schedule every event that starts before `until` (context time).
@@ -888,11 +1045,12 @@ export class ThemePlayer {
     }
   }
 
-  fadeOut() {
+  fadeOut(seconds = FADE) {
     const now = this.ctx.currentTime;
+    this.out.gain.cancelScheduledValues(now);
     this.out.gain.setValueAtTime(this.out.gain.value, now);
-    this.out.gain.linearRampToValueAtTime(0, now + FADE);
-    setTimeout(() => this.out.disconnect(), (FADE + 0.2) * 1000);
+    this.out.gain.linearRampToValueAtTime(0, now + seconds);
+    setTimeout(() => this.out.disconnect(), (seconds + 0.2) * 1000);
   }
 }
 
@@ -912,6 +1070,7 @@ export class Music {
     this.player = null;
     this.wanted = null; // theme asked for; it may not have started yet
     this.muted = false; // the music alone: sound effects have their own (sfx.js)
+    this.slowing = null; // { from, seconds } while the theme winds down (slowDown)
   }
 
   // Browsers only allow sound after a key press or click. Call this from one.
@@ -942,13 +1101,28 @@ export class Music {
   play(name) {
     this.wanted = name;
     if (!this.ctx || (this.player && this.player.name === name) || (!this.player && !name)) return;
-    if (this.player) this.player.fadeOut();
-    this.player = name ? new ThemePlayer(this.ctx, name, this.bus, this.ctx.currentTime + 0.1) : null;
+    const fade = THEME_FADE_IN[name] || 0;
+    if (this.player) this.player.fadeOut(fade || FADE);
+    this.slowing = null;
+    this.player = name ? new ThemePlayer(this.ctx, name, this.bus, this.ctx.currentTime + 0.1, fade) : null;
     this.tick();
   }
 
+  // The theme winds down, slower and slower and quieter, to nothing over
+  // `seconds` (the whole party lost to Walter). Playing another theme ends it.
+  slowDown(seconds) {
+    if (!this.ctx || !this.player) return;
+    this.slowing = { from: this.ctx.currentTime, seconds };
+    this.player.fadeOut(seconds);
+  }
+
   tick() {
-    if (this.player && this.ctx.state === 'running') this.player.schedule(this.ctx.currentTime + LOOKAHEAD);
+    if (!this.player || this.ctx.state !== 'running') return;
+    if (this.slowing) {
+      const k = Math.min(1, (this.ctx.currentTime - this.slowing.from) / this.slowing.seconds);
+      this.player.setRate(1 + (SLOWEST - 1) * k);
+    }
+    this.player.schedule(this.ctx.currentTime + LOOKAHEAD);
   }
 
   // Music on or off. The theme goes on playing, unheard, so it is in the

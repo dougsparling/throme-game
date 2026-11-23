@@ -1067,7 +1067,7 @@ test('back at the Village before the port: the Orion is upgraded, and Alan finds
   assert.ok(r.full.charging > 0 && r.full.rise > 140, `a full hold does not spring high: ${JSON.stringify(r.full)}`);
 });
 
-test('a sandworm in the deep Sodam runs down an Orion that drives straight on, and the way out of it is through its weak spot', async () => {
+test('a sandworm in the deep Sodam runs down an Orion that drives straight on, and the way out of it is through three membranes', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
@@ -1075,7 +1075,7 @@ test('a sandworm in the deep Sodam runs down an Orion that drives straight on, a
     t.dev.hooks.healAll();
     t.dev.hooks.jumpTo(19); // Gan talking: afterwards the deep Sodam is open
     skip();
-    for (let y = 72; y < 108; y++) for (let x = 0; x < 48; x++) if (o.get(x, y) === 6) o.set(x, y, 1); // no rock in the way
+    for (let y = 72; y < o.height; y++) for (let x = 0; x < 48; x++) if (o.get(x, y) === 6) o.set(x, y, 1); // no rock in the way
     // Never in the city.
     o.parkAt({ x: 20, y: 60 });
     o.wormRest = 1;
@@ -1086,11 +1086,21 @@ test('a sandworm in the deep Sodam runs down an Orion that drives straight on, a
     o.vehicle.invulnerable = 0;
     o.wormRest = 1;
     t.input.right = true;
-    let sign = false;
-    for (let i = 0; i < 400 && t.mode === 'overworld'; i++) { t.step(1); if (o.worm && o.worm.t < o.worm.rise) sign = true; }
+    let sign = false, gulp = 0, still = true, at = null;
+    for (let i = 0; i < 700 && t.mode === 'overworld'; i++) {
+      t.step(1);
+      if (o.worm && o.worm.t < o.worm.rise) sign = true;
+      // Caught: the map holds still while the mouth closes over the Orion.
+      if (o.worm && o.worm.gulp !== undefined) {
+        gulp++;
+        const v = { x: o.vehicle.x, y: o.vehicle.y };
+        if (at && (v.x !== at.x || v.y !== at.y)) still = false;
+        at = v;
+      }
+    }
     t.input.right = false;
     t.step(40); // through the fade
-    const swallowed = { sign, mode: t.mode, kind: t.level && t.level.kind };
+    const swallowed = { sign, gulped: gulp > 60 && still, mode: t.mode, kind: t.level && t.level.kind };
     // Inside: acid forms, polyps come up, the nodules burst.
     const w = t.world, p = t.player;
     for (let i = 0; i < 400; i++) { t.step(1); p.invulnerable = 60; }
@@ -1106,14 +1116,19 @@ test('a sandworm in the deep Sodam runs down an Orion that drives straight on, a
     inside.burst = w.beasts.filter((b) => b.kind === 'nodule').length;
     inside.dropped = w.crystals.length;
     inside.sprayed = w.drips.some((d) => d.spray);
-    // The knot at the far end is shut until its weak spot is broken.
-    const lv = t.level, spot = w.beasts.find((b) => b.kind === 'weakspot');
-    p.x = spot.x - 30; p.y = 150;
-    t.input.right = true; t.step(90); t.input.right = false;
-    const shut = { mode: t.mode, short: p.x + p.w <= lv.sphincter.x0 * 16 + 1 };
-    w.damageHunter(spot, 999, true);
-    t.step(3);
-    shut.opened = w.opened;
+    // Three knots, each shut until its membrane is broken, each membrane
+    // about half as tough as the one before.
+    const lv = t.level, membranes = w.beasts.filter((b) => b.kind === 'membrane').sort((a, b) => a.x - b.x);
+    const shut = { mode: t.mode, count: membranes.length, halving: membranes.every((m, i) => !i || Math.abs(m.maxHp * 2 - membranes[i - 1].maxHp) <= 2), held: [], opened: [] };
+    for (const [i, spot] of membranes.entries()) {
+      p.x = spot.x - 30; p.y = 150;
+      t.input.right = true; t.step(90); t.input.right = false;
+      shut.held.push(p.x + p.w <= lv.knots[i].x0 * 16 + 1 && w.boss() === spot);
+      w.damageHunter(spot, 999, true);
+      t.step(3);
+      shut.opened.push(!!w.knotsOpen[i]);
+    }
+    shut.allOpen = w.opened;
     t.input.right = true;
     for (let i = 0; i < 300 && t.mode === 'level'; i++) { t.step(1); p.invulnerable = 60; }
     t.input.right = false;
@@ -1124,13 +1139,13 @@ test('a sandworm in the deep Sodam runs down an Orion that drives straight on, a
   await close();
   assert.deepEqual(errors, []);
   assert.equal(r.city, false);
-  assert.deepEqual(r.swallowed, { sign: true, mode: 'level', kind: 'worm' });
+  assert.deepEqual(r.swallowed, { sign: true, gulped: true, mode: 'level', kind: 'worm' });
   assert.ok(r.inside.polyps > 0, `no polyps came up: ${JSON.stringify(r.inside)}`);
   assert.ok(r.inside.overhead, 'no acid over someone standing still');
   assert.equal(r.inside.burst, 0);
   assert.ok(r.inside.dropped + (r.inside.sprayed ? 1 : 0) > 0, `the nodules did nothing: ${JSON.stringify(r.inside)}`);
   assert.ok(r.inside.dropped < r.inside.nodules, `every nodule held crystal: ${JSON.stringify(r.inside)}`);
-  assert.deepEqual(r.shut, { mode: 'level', short: true, opened: true });
+  assert.deepEqual(r.shut, { mode: 'level', count: 3, halving: true, held: [true, true, true], opened: [true, true, true], allOpen: true });
   assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, graced: true, worm: null, notice: 'OUT OF THE WORM' });
 });
 
@@ -1416,4 +1431,275 @@ test('on a touch screen, a tap on the stick attacks briefly and aims at the near
   assert.equal(r.afterHold, false);
   assert.deepEqual(r.tap, [true, true, true, false, false, false], 'a tap should hold the attack for a few ticks');
   assert.ok(r.aimed, 'nothing was aimed at');
+});
+
+// Climb one flight of the tower from floor `i` to the floor above, as
+// whoever is on screen: walk at the steps and hop up them. Returns whether
+// they ended up standing on the floor above.
+const CLIMB = `(t, i) => {
+  const TILE = 16, surf = (n) => t.level.height - 2 - n * 6, dir = i % 2 === 0 ? 1 : -1, p = t.player;
+  p.x = (i % 2 === 0 ? 15 : 8) * TILE; p.y = (surf(i) - 2) * TILE; p.vx = p.vy = 0;
+  t.step(10);
+  let hold = 0;
+  for (let k = 0; k < 900 && t.mode === 'level'; k++) {
+    t.input.right = dir > 0; t.input.left = dir < 0;
+    const press = p.onGround && hold <= 0;
+    if (press) hold = 18;
+    t.input.jumpPressed = press; t.input.jump = hold-- > 0;
+    t.step(1);
+    if (p.onGround && Math.round(p.y + p.h) === surf(i + 1) * TILE) break;
+  }
+  t.input.right = t.input.left = t.input.jump = false;
+  return p.onGround && Math.round(p.y + p.h) === surf(i + 1) * TILE;
+}`;
+
+test('the ancient port leads into the tower, climbed flight by flight up through the gratings to the hatch, and the roof is Walter', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate((climbSource) => {
+    const t = window.throme, climb = eval(climbSource);
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.healAll();
+    t.dev.hooks.jumpTo(20); // reaching the port
+    const pages = t.pageWords.join(' ');
+    skip();
+    t.step(30);
+    const lv = t.level, o = t.overworld;
+    const tower = { mode: t.mode, area: lv.name, vertical: !!lv.vertical, glow: pages.includes('GLOW'), clank: pages.includes('CLANK'), cameraY: t.cameraY, floorsUp: lv.pixelHeight - 240 };
+    // Nothing on the floors above notices the party on the ground floor.
+    t.step(120);
+    const above = t.world.beasts.filter((b) => b.y + b.h < lv.pixelHeight - 8 * 16 && b.kind !== 'turret');
+    tower.restAbove = above.length > 0 && above.every((b) => b.state === 'idle');
+    // Atlas, the worst at jumping, makes every flight.
+    t.world.beasts = [];
+    t.player.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+    const flights = [0, 1, 2, 3, 4, 5, 6].map((i) => climb(t, i));
+    tower.cameraTop = t.cameraY < 40;
+    // The hatch at the top is the way out.
+    t.player.x = 2 * 16; t.player.y = (t.level.height - 2 - 7 * 6 - 2) * 16; t.step(3);
+    for (let i = 0; i < 300 && t.mode === 'level'; i++) t.step(1);
+    for (let i = 0; i < 300 && t.mode !== 'story'; i++) t.step(1);
+    const walter = { beat: t.story.beat.id, speaker: t.story.beat.speaker, omniscient: t.pageWords.join(' ').includes('OMNISCIENT') };
+    skip();
+    t.step(40);
+    walter.roof = { mode: t.mode, kind: t.level.kind, boss: t.world.boss() && t.world.boss().kind };
+    // Back on the map (a party lost on the roof), the port is straight back onto the roof.
+    t.enterCity(o.cityFor('port'));
+    t.step(40);
+    walter.again = { mode: t.mode, kind: t.level.kind, port: o.cityFor('port').cleared };
+    return { tower, flights, walter };
+  }, CLIMB);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.tower, { mode: 'level', area: 'THE TOWER', vertical: true, glow: true, clank: true, cameraY: r.tower.floorsUp, floorsUp: r.tower.floorsUp, restAbove: true, cameraTop: true });
+  assert.deepEqual(r.flights, [true, true, true, true, true, true, true], 'Atlas could not climb every flight');
+  assert.deepEqual(r.walter, { beat: 'walter', speaker: 'red', omniscient: true, roof: { mode: 'level', kind: 'walter', boss: 'walter' }, again: { mode: 'level', kind: 'walter', port: false } });
+});
+
+test('Walter turns blows aside from in front, steals blood along a thread a crate cuts, switches crystal off with his ring, and laughs when someone falls', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.healAll();
+    t.dev.hooks.jumpTo(21);
+    skip();
+    t.step(40);
+    const w = t.world, p = t.player, walter = w.boss(), floor = t.level.roofY;
+    const hold = () => { walter.state = 'stalk'; walter.think = 9999; walter.staffCool = 9999; walter.vx = 0; };
+    const put = (b, tx) => { b.x = tx * TILE + 3; b.y = floor - b.h; b.vx = b.vy = 0; };
+    p.setCharacter(t.characters.find((c) => c.id === 'michael'), w);
+    // In front, a blow is turned aside; from behind, or a shot, it lands.
+    put(walter, 10); hold(); put(p, 7); t.step(2);
+    const hp = walter.hp;
+    const front = w.damageHunter(walter, 10, false, null);
+    put(p, 13); t.step(2); walter.facing = -1;
+    const behind = w.damageHunter(walter, 10, false, null);
+    const shot = w.damageHunter(walter, 10, false, 'pellet');
+    const blows = { front, behind: behind > 0, shot: shot > 0, hurt: walter.hp < hp };
+    // The thread: in the open it steals blood and heals him; behind a crate it cannot reach.
+    t.dev.hooks.healAll();
+    put(walter, 10); hold(); put(p, 6); t.step(3);
+    const open = w.walterReaches(walter, p);
+    walter.hp = 100;
+    const before = p.hp;
+    walter.state = 'tell'; walter.timer = 1;
+    let drained = false;
+    for (let i = 0; i < 80; i++) { t.step(1); if (walter.state === 'drain') drained = true; }
+    const thread = { open, drained, bled: p.hp < before, healed: walter.hp > 100 };
+    hold(); put(p, 3); t.step(3);
+    thread.crate = w.walterReaches(walter, p);
+    // His ring: whoever it reaches has their crystal switched off for a while.
+    t.dev.hooks.healAll();
+    t.assign('michael', 'haste');
+    put(p, 6); hold(); t.step(2);
+    const wore = p.wears('haste');
+    walter.state = 'pulse'; walter.timer = 1;
+    for (let i = 0; i < 60 && !p.nulled; i++) t.step(1);
+    const ring = { wore, nulled: p.nulled, wears: p.wears('haste') };
+    for (let i = 0; i < 600; i++) { hold(); t.step(1); }
+    ring.back = p.wears('haste');
+    // Someone falls: he stops to laugh, and goes on laughing for a while once the next is in.
+    p.damage(99);
+    t.step(2);
+    const fell = { menu: t.menu.open, laughing: walter.state === 'laugh' };
+    t.input.pressed = { attack: true }; t.step(2);
+    t.step(60);
+    fell.still = walter.state === 'laugh';
+    t.step(300);
+    fell.over = walter.state !== 'laugh';
+    return { blows, thread, ring, fell };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.blows, { front: 0, behind: true, shot: true, hurt: true });
+  assert.deepEqual(r.thread, { open: true, drained: true, bled: true, healed: true, crate: false });
+  assert.deepEqual(r.ring, { wore: true, nulled: true, wears: false, back: true });
+  assert.deepEqual(r.fell, { menu: true, laughing: true, still: true, over: true });
+});
+
+test('the blow that would kill Walter stops everything, his own flashfire burns him away, and the ships land round the port and are still there after a reload', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(21);
+    skip();
+    t.step(40);
+    const walter = t.world.boss();
+    const p = t.player, x = p.x;
+    t.world.damageHunter(walter, 9999, true, 'pellet'); // a shot: a blow from in front, he would turn aside
+    t.step(1);
+    const end = { finale: !!t.world.finale, alive: t.world.beasts.includes(walter), boss: !!t.world.boss() };
+    t.input.right = true; t.step(30); t.input.right = false;
+    end.frozen = p.x === x;
+    for (let i = 0; i < 2000 && t.mode === 'level'; i++) t.step(1);
+    end.beat = t.story.beat.id;
+    end.echo = t.pageWords.join(' ').includes('LAUGHTER');
+    skip();
+    const o = t.overworld;
+    const ships = { mode: t.mode, landing: o.watching, port: o.cityFor('port').cleared };
+    // They start down one after another, at uneven gaps, several on the way down at once.
+    const starts = o.raid.ships.map((s) => s.start), gaps = starts.slice(1).map((v, i) => v - starts[i]);
+    ships.staggered = gaps.every((g) => g > 0) && new Set(gaps).size > 1;
+    // Counterclockwise round the pad, and the view sweeping round after them sees each one touch down.
+    const door = o.cityFor('port'), mid = { x: door.x + 0.5, y: door.y - 1.5 }, angle = (s) => Math.atan2(s.y - mid.y, s.x - mid.x);
+    const turns = o.raid.ships.slice(1).map((s, i) => { let d = angle(s) - angle(o.raid.ships[i]); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; });
+    ships.counterclockwise = turns.every((d) => d < 0);
+    let most = 0, ticks = 0, seen = 0, lurch = 0, prev = o.camera(256, 240);
+    const was = o.raid.ships.map((s) => s.landed);
+    for (; ticks < 3000 && o.watching; ticks++) {
+      t.step(1);
+      most = Math.max(most, o.raid.ships.filter((s) => s.t > 0 && !s.landed).length);
+      const c = o.camera(256, 240);
+      lurch = Math.max(lurch, Math.hypot(c.x - prev.x, c.y - prev.y));
+      prev = c;
+      o.raid.ships.forEach((s, i) => {
+        if (!s.landed || was[i]) return;
+        was[i] = true;
+        const sx = s.x * 16 - c.x, sy = s.y * 16 - c.y;
+        if (sx > 0 && sx < 240 && sy > 0 && sy < 224) seen++;
+      });
+    }
+    ships.seenLanding = seen;
+    ships.smooth = lurch < 8;
+    ships.overlap = most >= 2;
+    ships.quick = ticks < 600;
+    // Each beside a launch tower, on the port's concrete, which the sandworm cannot come up through.
+    ships.byTowers = o.raid.ships.every((s) => [-1, 1].some((d) => o.get(s.x + d, s.y) === 24));
+    ships.wormproof = !o.burrows(o.raid.ships[0].x, o.raid.ships[0].y + 1) && o.burrows(31, door.y - 16);
+    // A gap in the concrete is no room for the worm to come up in: it needs sand all round.
+    const holes = [];
+    for (let y = door.y - 9; y <= door.y + 5; y++) for (let x = 18; x <= 44; x++) if (o.burrows(x, y)) holes.push([x, y]);
+    ships.noRoomInGaps = holes.length > 0 && holes.every(([x, y]) => !o.roomFor(x, y) || x === 18 || x === 44 || y === door.y - 9 || y === door.y + 5);
+    ships.landed = o.raid.ships.filter((s) => s.landed).length;
+    ships.buggies = o.raid.buggies.length;
+    t.step(200);
+    ships.stillNone = o.raid.buggies.length;
+    sessionStorage.setItem('keepSave', '1');
+    return { end, ships };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const loaded = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; // CONTINUE
+    t.step(30);
+    const o = t.overworld;
+    return { mode: t.mode, landed: o.raid ? o.raid.ships.filter((s) => s.landed).length : 0, watching: o.watching };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.end, { finale: true, alive: true, boss: false, frozen: true, beat: 'ships', echo: true });
+  assert.deepEqual(r.ships, { mode: 'overworld', landing: true, port: true, staggered: true, counterclockwise: true, seenLanding: 5, smooth: true, overlap: true, quick: true, byTowers: true, wormproof: true, noRoomInGaps: true, landed: 5, buggies: 0, stillNone: 0 });
+  assert.deepEqual(loaded, { mode: 'overworld', landed: 5, watching: false });
+});
+
+test('losing the whole party on the roof: Walter laughs on while the screen fades, and then the party is lost as anywhere else', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.fillRoster(); // others wait at the Village
+    t.dev.hooks.jumpTo(21);
+    skip();
+    t.step(40);
+    const out = t.party.length;
+    for (let n = 0; n < out - 1; n++) { t.player.damage(99); t.step(2); t.input.pressed = { attack: true }; t.step(2); t.step(40); }
+    t.player.damage(99);
+    t.step(2);
+    const wipe = { wiping: t.wiping, mode: t.mode, laughing: t.world.boss().state === 'laugh' };
+    t.step(200);
+    wipe.stillWiping = t.wiping;
+    for (let i = 0; i < 600 && t.wiping; i++) t.step(1);
+    wipe.after = t.mode;
+    return wipe;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { wiping: true, mode: 'level', laughing: true, stillWiping: true, after: 'village' });
+});
+
+test('in the tower, down and jump drops through a grating, and a floor\'s machines wait until the party is on that floor', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.healAll();
+    t.dev.hooks.jumpTo(20);
+    skip();
+    t.step(30);
+    const lv = t.level, p = t.player, surf = (n) => lv.height - 2 - n * 6;
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+    // On the top step of the first flight, a step short of floor 1: its machines are still waiting.
+    const floor1 = t.world.beasts.filter((b) => b.floor === 1 && b.kind !== 'turret');
+    p.x = 22 * TILE + 3; p.y = (surf(0) - 5) * TILE - p.h; p.vx = p.vy = 0;
+    t.step(60);
+    const waiting = floor1.length > 0 && floor1.every((b) => b.state === 'idle');
+    // Up on floor 1, they come.
+    p.x = 14 * TILE + 3; p.y = surf(1) * TILE - p.h - 1; p.vx = p.vy = 0;
+    t.step(30);
+    const woke = floor1.some((b) => b.state !== 'idle');
+    // Up on the grating, at the head of the flight.
+    t.world.beasts = [];
+    p.x = 21 * TILE + 3; p.y = surf(1) * TILE - p.h - 1; p.vx = p.vy = 0;
+    t.step(30);
+    const onIt = Math.round(p.y + p.h) === surf(1) * TILE && p.onGround;
+    // Jump alone jumps, and comes down on the grating again.
+    t.input.jumpPressed = true; t.input.jump = true; t.step(1); t.input.jumpPressed = false;
+    t.step(8); t.input.jump = false;
+    const jumped = p.y + p.h < surf(1) * TILE - 4;
+    t.step(60);
+    const backOn = Math.round(p.y + p.h) === surf(1) * TILE;
+    // Down and jump goes through it, onto the steps below.
+    t.input.down = true; t.input.jumpPressed = true; t.input.jump = true; t.step(1);
+    t.input.jumpPressed = false; t.input.jump = false;
+    t.step(60);
+    t.input.down = false;
+    const dropped = p.onGround && p.y + p.h > surf(1) * TILE + 8;
+    return { waiting, onIt, woke, jumped, backOn, dropped };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { waiting: true, onIt: true, woke: true, jumped: true, backOn: true, dropped: true });
 });

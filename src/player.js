@@ -50,6 +50,7 @@ const MAX_FALL = 7;
 const JUMP_CUT = -2.2;        // releasing jump early caps upward speed at this
 const COYOTE_TICKS = 6;       // grace period to jump after walking off a ledge
 const JUMP_BUFFER_TICKS = 6;  // a jump pressed just before landing still counts
+const GRATE_DROP_TICKS = 12;  // after down and jump on a grating, this long before gratings hold them again
 
 // Riding the plate
 const HOVER_SPEED = 2.2;
@@ -157,6 +158,7 @@ export class Player {
     this.health = {};         // per character id; filled in on first use
     this.equipped = {};       // the crystal each character wears, by id: a kind in crystal.js, or nothing
     this.wardDown = {};       // per character id: ticks until their ward is back
+    this.nulledFor = {};      // per character id: ticks until Walter's anti-crystal wears off (nullify)
     this.wardFlash = 0;       // ticks left of the flare when a ward takes a hit
     // Abilities (crystal.js). The waits are the party's, not each character's:
     // swapping does not get round them.
@@ -215,14 +217,33 @@ export class Player {
   }
 
   // Whether whoever is on screen wears crystal of this kind (crystal.js).
+  // Not while Walter's anti-crystal has it switched off (see nullify).
   wears(kind) {
-    return this.equipped[this.character.id] === kind;
+    return !this.nulled && this.equipped[this.character.id] === kind;
+  }
+
+  // Walter's anti-crystal (world.js, EPSILON.walter) has reached whoever is
+  // on screen: for `ticks` their crystal does nothing, and neither do
+  // Malloc's needles heal him. Each character's runs out on its own, on
+  // screen or not, as a ward recharges.
+  nullify(ticks) {
+    this.nulledFor[this.character.id] = Math.max(this.nulledFor[this.character.id] || 0, ticks);
+  }
+  get nulled() {
+    return (this.nulledFor[this.character.id] || 0) > 0;
+  }
+
+  // Pushed back without being hurt: a blow turned aside (Walter's staff).
+  shove(dir, power = 2.4) {
+    if (this.dead) return;
+    this.vx = dir * power;
+    if (this.mode === 'foot') this.vy = Math.min(this.vy, -2);
   }
 
   // The ability whoever is on screen has, or null: what their crystal
   // gives, or failing that their own.
   get ability() {
-    const worn = this.equipped[this.character.id];
+    const worn = this.nulled ? null : this.equipped[this.character.id];
     return worn && POWERS[worn].ability ? worn : this.character.ability || null;
   }
 
@@ -291,7 +312,7 @@ export class Player {
   // someone else is on screen by the time it arrives, it is wasted.
   absorb(amount) {
     const c = this.character;
-    if (c.attack !== 'needles' || this.dead) return;
+    if (c.attack !== 'needles' || this.dead || this.nulled) return;
     this.health[c.id] = Math.min(c.maxHealth, this.hp + amount);
     this.throb = THROB_TICKS;
     sfx.play('throb');
@@ -373,6 +394,7 @@ export class Player {
     this.level = level;
     // Wards recharge, whoever's they are and whether or not they are on screen.
     for (const id in this.wardDown) if (this.wardDown[id] > 0) this.wardDown[id]--;
+    for (const id in this.nulledFor) if (this.nulledFor[id] > 0) this.nulledFor[id]--;
     if (this.wardFlash > 0) this.wardFlash--;
     // Behind a barrier there is no attacking.
     if (this.updateAbility(input, world)) input = { ...input, attack: false };
@@ -783,6 +805,14 @@ export class Player {
     // While Jasper's telekinesis is engaged, up and down aim the throw, so
     // only the jump key jumps.
     const upJumps = !this.focusing;
+    // Down and jump on a grating (the tower's) drops through it instead of jumping.
+    if (input.down && input.jumpPressed && this.onGround && level.standsOnGrate(this.x, this.w, this.y + this.h)) {
+      this.dropping = GRATE_DROP_TICKS;
+      this.onGround = false;
+      this.coyote = 0;
+      input = { ...input, jumpPressed: false };
+    }
+    if (this.dropping > 0) this.dropping--;
     const wantsJump = input.jumpPressed && (upJumps || input.jump);
     const jumpHeld = input.jump || (upJumps && input.up);
 
@@ -887,6 +917,10 @@ export class Player {
       for (let tx = left; tx <= right; tx++) {
         if (level.solidAt(tx, ty)) { this.y = ty * TILE - this.h; this.vy = 0; this.onGround = true; break; }
       }
+      // A grating (the tower's) is landed on from above, and nothing else.
+      // Not while dropping through one on purpose (down and jump).
+      const grate = this.vy > 0 && !(this.dropping > 0) ? level.landsOnGrate(this.x, this.w, this.y + this.h - this.vy, this.y + this.h) : -1;
+      if (grate >= 0) { this.y = grate * TILE - this.h; this.vy = 0; this.onGround = true; }
     } else if (this.vy < 0) {
       const ty = Math.floor(this.y / TILE);
       for (let tx = left; tx <= right; tx++) {

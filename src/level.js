@@ -122,6 +122,8 @@ export const T = {
   FLESH_DEEP: 102,
   FLESH_ROOF: 103,
   FLESH_WALL: 104,
+  // The tower at the ancient port
+  GRATE: 105,
 };
 
 const SOLID = new Set([
@@ -135,6 +137,11 @@ const SOLID = new Set([
   T.SCAFFOLD_DECK, T.TOWER_TOP, T.PAD,
   T.FLESH, T.FLESH_DEEP, T.FLESH_ROOF, T.FLESH_WALL,
 ]);
+
+// What can be jumped up through from below and stood on: the gratings in the
+// tower's floors (buildTower). Nothing collides with them from the side or
+// from underneath; whatever comes down on one from above lands on it.
+const ONE_WAY = new Set([T.GRATE]);
 
 // Small deterministic generator, so a level looks the same on every load.
 export function makeRng(seed) {
@@ -213,6 +220,31 @@ class Level {
   solidAt(tx, ty) {
     if (tx < this.wallLeft || tx >= this.wallRight) return true;
     return SOLID.has(this.get(this.fg, tx, ty));
+  }
+
+  // Coming down from `from` (the bottom of something, in pixels) to `to`,
+  // across the columns `x` to `x + w`: the row of a grating whose top it
+  // crossed, or -1. Only what was above the top beforehand lands on it.
+  landsOnGrate(x, w, from, to) {
+    const ty = Math.floor((Math.ceil(to) - 1) / TILE);
+    if (from > ty * TILE + 0.01) return -1;
+    const x0 = Math.floor(x / TILE), x1 = Math.floor((Math.ceil(x + w) - 1) / TILE);
+    for (let tx = x0; tx <= x1; tx++) if (ONE_WAY.has(this.get(this.fg, tx, ty))) return ty;
+    return -1;
+  }
+
+  // Whether something standing with its feet at `feet`, across `x` to
+  // `x + w`, stands on a grating and nothing else: so it can drop through.
+  standsOnGrate(x, w, feet) {
+    const ty = Math.round(feet / TILE);
+    if (Math.abs(feet - ty * TILE) > 0.5) return false;
+    const x0 = Math.floor(x / TILE), x1 = Math.floor((Math.ceil(x + w) - 1) / TILE);
+    let grate = false;
+    for (let tx = x0; tx <= x1; tx++) {
+      if (this.solidAt(tx, ty)) return false;
+      if (ONE_WAY.has(this.get(this.fg, tx, ty))) grate = true;
+    }
+    return grate;
   }
 
   // True if the pixel rectangle overlaps any solid tile.
@@ -1406,13 +1438,17 @@ function buildCommandTent() {
 // a ridged floor, humped here and there, and no way back out of the mouth.
 // Acid forms on the roof and drips (`drips`), polyps come up out of the
 // floor near the party and lash at it (`polyps`), and nodules hang on the
-// walls: a piece of crystal in one in four, acid in the rest. At the far
-// end a knot of muscle closes the way on (`sphincter`), with its weak spot
-// in front of it: break that and the way is open, and beyond is the way
-// out, back to the map. The pieces are in world.js (WORM, ACID). Invented,
-// to Doug's brief (2026-11-22).
+// walls: a piece of crystal in one in four, acid in the rest. Three times
+// along it a knot of muscle closes the way on (`knots`), each with a
+// membrane in front of it, the first the toughest and each after about
+// half as tough as the one before: break one and its knot opens. Beyond
+// the last is the way out, back to the map. The pieces are in world.js
+// (WORM, ACID). Invented, to Doug's brief (2026-11-22): the three
+// membranes, halving, are his.
+const WORM_KNOTS = [26, 50, 74];        // where each knot is, in tiles
+const MEMBRANES = [120, 60, 30];        // the health of each knot's membrane
 export function buildWorm(rand = Math.random) {
-  const W = 60, EDGE = 2;
+  const W = 80, EDGE = 2;
   const k = streetKit(PLACES.worm, W, 9091, [T.FLESH, T.FLESH_DEEP]);
   const lv = k.lv;
   lv.kind = 'worm';
@@ -1422,25 +1458,29 @@ export function buildWorm(rand = Math.random) {
   for (let x = 0; x < W; x++) for (let y = 0; y < 2; y++) lv.set(lv.fg, x, y, T.FLESH_ROOF);
   for (const x of [0, 1]) for (let y = 2; y < k.FLOOR; y++) lv.set(lv.fg, x, y, T.FLESH_WALL);
   // Humps in the floor, a tile or two high.
-  for (const [x, w, up] of [[9, 3, 1], [17, 2, 2], [26, 4, 1], [33, 2, 1], [40, 3, 2]]) k.solid(T.FLESH, x, up, w, up);
-  // The knot at the far end, roof to floor, and what is beyond it.
-  const knot = W - 6;
-  for (const x of [knot, knot + 1]) for (let y = 2; y < k.FLOOR; y++) lv.set(lv.fg, x, y, T.FLESH_WALL);
-  lv.sphincter = { x0: knot, x1: knot + 1, y0: 2, y1: k.FLOOR - 1 };
-  lv.beastSpots.push({ kind: 'weakspot', x: knot * TILE - 12, y: (k.FLOOR - 1) * TILE }); // half sunk in the knot, not hanging in front of it
-  // Nodules on the walls, six to nine tiles apart. Most hang a jump up;
-  // about one in three hangs up by the roof, out of reach of any jump but
-  // a high one, for whoever can shoot or throw.
-  for (let x = 6; x < knot - 3; x += 6 + Math.floor(rand() * 4)) {
+  for (const [x, w, up] of [[9, 3, 1], [17, 2, 2], [33, 3, 1], [40, 2, 2], [57, 4, 1], [64, 2, 1], [68, 2, 2]]) k.solid(T.FLESH, x, up, w, up);
+  // The knots, roof to floor, each with its membrane half sunk in it, not
+  // hanging in front of it.
+  lv.knots = WORM_KNOTS.map((knot) => ({ x0: knot, x1: knot + 1, y0: 2, y1: k.FLOOR - 1 }));
+  for (const [i, knot] of WORM_KNOTS.entries()) {
+    for (const x of [knot, knot + 1]) for (let y = 2; y < k.FLOOR; y++) lv.set(lv.fg, x, y, T.FLESH_WALL);
+    lv.beastSpots.push({ kind: 'membrane', x: knot * TILE - 12, y: (k.FLOOR - 1) * TILE, hp: MEMBRANES[i], knot: i });
+  }
+  // Nodules on the walls, six to nine tiles apart, none by a knot. Most
+  // hang a jump up; about one in three hangs up by the roof, out of reach
+  // of any jump but a high one, for whoever can shoot or throw.
+  const last = WORM_KNOTS[WORM_KNOTS.length - 1];
+  for (let x = 6; x < last - 3; x += 6 + Math.floor(rand() * 4)) {
+    if (WORM_KNOTS.some((knot) => x > knot - 3 && x < knot + 4)) continue;
     const up = rand() < 0.35 ? 9 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 2);
     lv.beastSpots.push({ kind: 'nodule', x: x * TILE + 4, y: (k.FLOOR - up) * TILE });
   }
   lv.drips = { every: 75, top: 2 * TILE };
   lv.polyps = { every: 170, most: 3, floor: k.FLOOR };
-  k.debris([5, 14, 22, 30, 37, 45]); // scrap it has swallowed before, for Jasper
+  k.debris([5, 14, 22, 30, 37, 45, 54, 61, 70]); // scrap it has swallowed before, for Jasper
   lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 2) * TILE };
   lv.exitLeftX = null;           // no way back out of the mouth
-  lv.exitX = (W - 2) * TILE;     // past the knot, once it is open
+  lv.exitX = (W - 2) * TILE;     // past the last knot, once it is open
   return lv;
 }
 
@@ -1750,6 +1790,200 @@ function buildBurkeLab() {
 }
 
 // Area id to builder. The overworld's cities refer to these ids.
+// The communications tower at the ancient port, where the glow was seen
+// (story.js). The one area that scrolls up instead of along: eight storeys,
+// one screen and a half wide, climbed by flights of steps that switch back
+// and forth. Each flight rises toward a wall, and over its last three steps
+// the floor above is a grating (ONE_WAY), which the party jumps up through
+// from the top step and stands on. No jump is more than a tile up, and
+// there are no pits, so Atlas can get through. A gun hangs from the ceiling at the far end of most
+// hallways, over the foot of the next flight, and fires down the hallway at
+// whoever is coming: the dead machines along the way are cover. The
+// machines are Cisguard's (rollers, toasters) and the spaceport's drones, a
+// different mix on each floor. At the top, the hatch onto the roof is the
+// way out. The ground floor's door, the way the party came in, is a way
+// out too, and clears nothing.
+//
+// Invented, to Doug's brief (2026-11-22): a vertical climb up alternating
+// staircases to the top, turrets down the hallways between them, and the
+// machines of Cisguard and the drones back again in mixtures per floor.
+export const TOWER = {
+  W: 24,             // tiles: the walls are the outermost columns
+  STOREY: 6,         // tiles from one floor to the next
+  FLOORS: 8,         // the ground floor and seven above it; the top one has the hatch
+};
+function buildTower() {
+  const { W, STOREY, FLOORS } = TOWER;
+  const H = 2 + (FLOORS - 1) * STOREY + STOREY; // ground, the storeys, and the roof over the top floor
+  const lv = new Level(W, H);
+  lv.name = PLACES.tower;
+  lv.banner = PLACES.tower;
+  lv.backdrop = 'tower';
+  lv.vertical = true;
+  lv.wallLeft = 1;
+  lv.wallRight = W - 1;
+  const rand = makeRng(7333);
+  const surface = (i) => H - 2 - i * STOREY; // the row each floor stands on
+
+  // Walls, floors, and the dark panelling behind, with windows here and
+  // there onto the burning land.
+  for (let y = 0; y < H; y++) {
+    lv.set(lv.fg, 0, y, T.FAC_BLOCK);
+    lv.set(lv.fg, W - 1, y, T.FAC_BLOCK);
+    for (let x = 1; x < W - 1; x++) lv.set(lv.bg, x, y, T.FAC_WALL);
+  }
+  for (let x = 1; x < W - 1; x++) {
+    lv.set(lv.fg, x, H - 2, T.FAC_FLOOR);
+    lv.set(lv.fg, x, H - 1, T.FAC_BASE);
+    lv.set(lv.fg, x, 0, T.FAC_CEILING);
+  }
+  for (let i = 1; i < FLOORS; i++) {
+    // The grating the flight below comes up through: at the right on odd floors, the left on even ones.
+    const grate = i % 2 ? [W - 4, W - 2] : [1, 3];
+    for (let x = 1; x < W - 1; x++) lv.set(lv.fg, x, surface(i), x < grate[0] || x > grate[1] ? T.FAC_FLOOR : T.GRATE);
+  }
+  for (let i = 0; i < FLOORS; i++) {
+    const top = surface(i) - STOREY + 1; // the first open row under the floor above
+    // Windows: a pair of panes, glass gone, two of them along each storey.
+    for (const wx of [5 + Math.floor(rand() * 4), 14 + Math.floor(rand() * 4)]) {
+      for (const dy of [1, 2]) for (const dx of [0, 1]) lv.set(lv.bg, wx + dx, top + dy, T.EMPTY);
+      lv.set(lv.bg, wx + Math.floor(rand() * 2), surface(i) - 1, T.SHARDS);
+    }
+    // Banks of dead screens, and cables down from the ceiling.
+    for (let x = 2; x < W - 2; x++) {
+      if (lv.get(lv.bg, x, top + 1) === T.FAC_WALL && rand() < 0.18) lv.set(lv.bg, x, top + 2, rand() < 0.1 ? T.SCREEN_STATIC : T.SCREEN_DEAD);
+      if (rand() < 0.22) lv.set(lv.bg, x, top, T.CABLE_HANG);
+      if (rand() < 0.15 && lv.get(lv.bg, x, surface(i) - 1) === T.FAC_WALL) lv.set(lv.bg, x, surface(i) - 1, T.CABLE_FLOOR);
+    }
+  }
+
+  // The flights. On even floors the hallway runs to the right and the steps
+  // climb toward the right wall; on odd floors, the other way. Each step
+  // is a tile up and a tile across, filled in under it.
+  const STEPS = STOREY - 1;
+  const flightStart = (i) => (i % 2 === 0 ? W - 2 - STEPS + 1 : STEPS); // the lowest step's column
+  for (let i = 0; i < FLOORS - 1; i++) {
+    const dir = i % 2 === 0 ? 1 : -1;
+    for (let j = 1; j <= STEPS; j++) {
+      const x = flightStart(i) + dir * (j - 1);
+      lv.set(lv.fg, x, surface(i) - j, T.FAC_FLOOR);
+      for (let y = surface(i) - j + 1; y < surface(i); y++) lv.set(lv.fg, x, y, T.FAC_BASE);
+    }
+  }
+
+  // What is on each floor, along the hallway from where the party comes in
+  // to the foot of the next flight. `at` is tiles along that way from the
+  // far end of the grating (or, on the ground floor, from the door).
+  // block:   a dead machine `h` high, `w` wide: cover, and a toaster's perch
+  // gun:     a gun hung from the ceiling over the foot of the next flight
+  // roller, toaster (on the machine before it), drones (`n` of them, a swarm)
+  const FLOORPLAN = [
+    { blocks: [[7, 2, 1]], roller: [11, 13], gun: false },
+    { blocks: [[6, 2, 1]], roller: [10], gun: true },
+    { blocks: [[4, 1, 2], [9, 2, 1]], toaster: [4], roller: [12], gun: true },
+    { blocks: [[7, 2, 1]], drones: [[9, 3]], gun: true },
+    { blocks: [[3, 1, 2], [9, 1, 2]], toaster: [3, 9], roller: [6, 12], gun: false },
+    { blocks: [[5, 2, 1], [10, 1, 2]], toaster: [10], drones: [[7, 3]], gun: true },
+    { blocks: [[4, 2, 1], [10, 2, 1]], roller: [7, 8], toaster: [4], drones: [[12, 2]], gun: true },
+    { blocks: [[6, 2, 1], [11, 2, 1]], roller: [9], drones: [[5, 3]], gun: true, hatch: true },
+  ];
+  for (const [i, plan] of FLOORPLAN.entries()) {
+    const dir = i % 2 === 0 ? 1 : -1;
+    const start = i === 0 ? 2 : dir > 0 ? 4 : W - 5; // where the hallway begins
+    const along = (at) => start + dir * at;            // a tile `at` along it
+    const feet = surface(i);
+    for (const [at, w, h] of plan.blocks) {
+      for (let dx = 0; dx < w; dx++) for (let dy = 1; dy <= h; dy++) lv.set(lv.fg, along(at) + dir * dx, feet - dy, T.FAC_BLOCK);
+    }
+    for (const at of plan.roller || []) lv.beastSpots.push({ kind: 'roller', x: along(at) * TILE + 3, y: feet * TILE });
+    for (const at of plan.toaster || []) {
+      const block = plan.blocks.find(([b]) => b === at);
+      lv.beastSpots.push({ kind: 'toaster', x: along(at) * TILE + 1, y: (feet - (block ? block[2] : 0)) * TILE });
+    }
+    for (const [at, n] of plan.drones || []) {
+      for (let d = 0; d < n; d++) lv.beastSpots.push({ kind: 'drone', x: along(at) * TILE + (d - n / 2) * 14, y: (feet - 3) * TILE + (d % 2) * 8, pack: `tower${i}` });
+    }
+    if (plan.gun) {
+      // On a bracket from the ceiling, two tiles out from the foot of the flight, facing back down the hallway.
+      const gx = i === FLOORS - 1 ? 4 : flightStart(i) - dir * 2;
+      const ceiling = feet - STOREY + 1;
+      for (let y = ceiling; y < feet - 3; y++) lv.set(lv.bg, gx, y, T.CABLE_HANG);
+      lv.set(lv.fg, gx, feet - 3, T.FAC_BLOCK);
+      lv.beastSpots.push({ kind: 'turret', x: gx * TILE + 2, y: (feet - 3) * TILE });
+    }
+    if (plan.hatch) {
+      // The hatch onto the roof: a ladder up the wall at the far end, and the way out at its top.
+      for (let y = feet - STOREY + 1; y < feet; y++) lv.set(lv.bg, 2, y, T.STAIRS);
+      lv.exitRect = { x0: 1 * TILE, x1: 3 * TILE, y0: (feet - 3) * TILE, y1: feet * TILE };
+    }
+  }
+
+  // Scrap for Jasper, on every floor.
+  for (let i = 0; i < FLOORS; i++) {
+    const dir = i % 2 === 0 ? 1 : -1, start = i === 0 ? 2 : dir > 0 ? 4 : W - 5;
+    for (const at of [1, 8]) {
+      const tx = start + dir * at;
+      let y = surface(i) - 1;
+      while (y > 0 && lv.solidAt(tx, y)) y--;
+      lv.debrisSpots.push({ x: tx * TILE + 4, y: (y + 1) * TILE - 8, variant: (i + at) % DEBRIS_VARIANTS });
+    }
+  }
+
+  lv.spawn = { x: 2 * TILE + 3, y: (H - 5) * TILE };
+  lv.exitX = Infinity;                 // the way out is the hatch at the top (exitRect)
+  lv.exitLeftX = 2 * TILE;             // and the door the party came in by, on the ground floor only
+  lv.exitLeftBelow = (H - 2 - STOREY) * TILE;
+  lv.music = null;
+  lv.clanks = true;                    // heard as the party comes in (main.js)
+  // Which floor something is on, from where its feet are: 0 for the ground
+  // floor. Someone on a flight of steps is still on the floor it rises
+  // from, until they are standing on the one above. What is on a floor
+  // waits until the party is on it (world.js, inSight).
+  const ground = surface(0) * TILE, storey = STOREY * TILE;
+  lv.floorOf = (feet) => Math.max(0, Math.floor((ground - feet + 0.5) / storey));
+  return lv;
+}
+
+// The roof of the tower, where Walter is waiting. A flat roof with a low
+// parapet at each end, the stump of the mast in the middle and crates the
+// party can get behind: cover from his blood theft, which needs a clear line
+// to whoever it takes from. Fire on the horizon all round, and the
+// Returners' ships in the sky with their landing lights blinking
+// (backdrop.js, 'roof'). No way out: the fight ends when he does. What he
+// does is in world.js (EPSILON.walter). Invented, to Doug's brief (2026-11-22).
+function buildTowerRoof() {
+  const W = 24, EDGE = 1;
+  const k = streetKit(PLACES.roof, W, 6121, [T.FAC_FLOOR, T.FAC_BASE]);
+  const lv = k.lv;
+  lv.kind = 'walter';
+  lv.banner = PLACES.roof;
+  lv.backdrop = 'roof';
+  lv.music = 'walter';
+  lv.wallLeft = EDGE;
+  lv.wallRight = W - EDGE;
+  for (const x of [0, W - 1]) k.solid(T.FAC_BLOCK, x, 1);
+  // The mast's stump, and the mast going up behind into the sky.
+  const MAST = W / 2;
+  k.solid(T.FAC_BLOCK, MAST - 1, 2, 2, 2);
+  for (let y = 1; y < k.FLOOR - 2; y++) lv.set(lv.bg, MAST, y, T.BEACON_MAST);
+  lv.set(lv.bg, MAST, 0, T.BEACON_LAMP);
+  lv.mast = { x: MAST * TILE, top: 0 };
+  // Crates to get behind, and a vent to stand on.
+  k.solid(T.CRATE, 5, 2, 1, 2);
+  k.solid(T.CRATE, W - 6, 2, 1, 2);
+  k.solid(T.FAC_BLOCK, 8, 1);
+  k.solid(T.FAC_BLOCK, W - 9, 1);
+  // The hatch the party came up through.
+  lv.set(lv.bg, 2, k.FLOOR - 1, T.STAIRS);
+  k.debris([3, 9, 15, 20]);
+  lv.beastSpots.push({ kind: 'walter', x: (W - 5) * TILE, y: k.FLOOR * TILE });
+  lv.roofY = k.FLOOR * TILE;           // where the fire he calls burns, and his ring rolls
+  lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 2) * TILE };
+  lv.exitX = Infinity;
+  lv.exitLeftX = null;
+  return lv;
+}
+
 export const AREAS = {
   regan: buildReganCamp,
   saigon: buildSaigonStreet,
@@ -1770,4 +2004,6 @@ export const AREAS = {
   hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own
   lab: buildBurkeLab,       // on Molunis: optional, with Burke in it
   spaceport: buildSpaceport, // on Molunis: where the man in red lights the beacon
+  tower: buildTower,         // the communications tower at the ancient port; no place on the map of its own
+  roof: buildTowerRoof,      // its roof: Walter
 };
