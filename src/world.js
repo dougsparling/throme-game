@@ -358,9 +358,14 @@ const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, sp
 // red-robed man's hand), and overconfidence. Doug picked these, and dropped
 // the carrier's barrier (2026-11-22). How each works in the fight, the
 // pattern and the numbers are invented.
-//   staff   In front of him his staff turns aside every blow, and anything
-//           thrown (not shots), and shoves whoever struck. In `reach` he
-//           swings it: `windup`, `staffDamage`, then `recover`.
+//   field   The reservoir keeps a field round him that lets only `field` of
+//           any hit through, of any kind. It goes down whenever he attacks
+//           (WALTER_OPEN), and while he is on the floor after a dive or
+//           laughing: those are the times to hit him. Doug's call
+//           (2026-11-22), in place of a staff that turned aside blows from
+//           in front, which left him all but unhittable.
+//   staff   In `reach` he swings his staff: `windup`, `staffDamage`, then
+//           `recover`.
 //   theft   His hand glows for `drainTell`. Then, with a clear line to
 //           whoever is on screen within `drainRange`, a thread of their
 //           blood runs to a sphere in his hand: a point every `drainEvery`
@@ -373,10 +378,13 @@ const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, sp
 //           high. It can be jumped. Whoever it reaches is not hurt, but
 //           their crystal does nothing for `nullTicks` (player.js, nullify).
 //   fire    He raises his hand to the sky for `fireTell` and drags flashfire
-//           in off the horizon onto the roof: `firePatches` stretches of it,
-//           one under whoever is on screen, each `fireWidth` wide. They glow
-//           for `fireWarn`, then burn for `fireOn`, `fireH` high. Up on
-//           something, a crate or the mast, is out of it.
+//           in off the horizon: a column of it from the top of the screen to
+//           the roof, `fireWidth` wide, that comes down `fireFrom` out from
+//           him (a streak and glowing cracks for `fireWarn` first) and sweeps
+//           slowly toward whoever is on screen at `fireSpeed` for `fireOn`.
+//           Too tall to jump: walk away from it, which anyone can, or go
+//           through it and be burnt once, for `fireDamage`. Doug's brief
+//           (2026-11-22): screen height, sweeping slowly.
 //   dive    From `diveFrom` of his health he flies as well: up `diveHeight`
 //           for `diveTell`, his knife glinting, then down at where his
 //           target stood, for `diveDamage`, taking `theft` of it for
@@ -386,18 +394,16 @@ const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, sp
 //           is on screen, `waveH` high: the one to be jumped and then the other.
 //   laugh   When someone in the party falls he stops to laugh (main.js,
 //           "Walter"), for `laugh` ticks once whoever steps in is on the roof.
-// The staff turns nothing aside while he steals blood, calls the fire,
-// sends out the ring, is spent after the dive or is laughing: those are the
-// times to hit him, from in front. From behind he can always be hit. The
-// blow that would kill him starts the finale (FINALE).
+// The blow that would kill him starts the finale (FINALE).
 const WALTER = {
   w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 160, armour: 1,
   speed: 1.15, accel: 0.12, near: 52, far: 100, hop: -5.2, climb: 2,
   first: 80, think: [55, 95],
-  reach: 22, windup: 18, recover: 34, staffCool: 70, staffDamage: 3, parryPush: 3,
+  field: 0.3,
+  reach: 22, windup: 18, recover: 34, staffCool: 70, staffDamage: 3,
   drainTell: 34, drainRange: 190, drainEvery: 26, drainMost: 4, sphereSpeed: 2, sphereRadius: 2, sphereShare: 0.75,
   pulseTell: 42, pulseSpeed: 2.3, pulseReach: 240, pulseH: 14, nullTicks: 480,
-  fireTell: 40, fireWarn: 60, fireOn: 70, fireWidth: 40, firePatches: 3, fireH: 30, fireDamage: 3,
+  fireTell: 44, fireWarn: 36, fireOn: 200, fireWidth: 22, fireFrom: 28, fireSpeed: 0.7, fireDamage: 3,
   diveFrom: 0.5, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 60,
   chainFrom: 0.25, waveSpeed: 1.9, waveH: 20, waveDamage: 3, waveDelay: 50,
   laugh: 170, laughEvery: 55,
@@ -405,8 +411,11 @@ const WALTER = {
 // How far down from the top of him (and of whoever he steals from) the
 // thread runs: high enough that only the crates, two tiles high, cut it.
 const WALTER_HAND = 9;
-// The state of him in which nothing turns a blow aside.
-const WALTER_OPEN = new Set(['drain', 'fire', 'pulse', 'spent', 'laugh', 'beaten']);
+// The states of him in which his field is down.
+const WALTER_OPEN = new Set(['windup', 'tell', 'drain', 'pulse', 'fire', 'rise', 'dive', 'spent', 'laugh', 'beaten']);
+// His hand, raised to call fire (walter_call.png), in that sheet's frame:
+// half raised for the first `half` ticks of it, then straight up.
+const WALTER_CALL = { half: 14, hand: [[14, 5], [13, 1]] };
 
 // His end (main.js, "Walter"). The blow that would kill him stops
 // everything: held still for `freeze`, then the view crosses to him while
@@ -577,7 +586,7 @@ export class World {
     // calls onto the roof, and its rolling waves; and his end, once it has
     // begun (FINALE): { walter, t }. The game takes it from there.
     this.rings = [];     // { x, r, speed, reach, h, hit }
-    this.flames = [];    // { x0, x1, t, warn, on, h }
+    this.flames = [];    // his flashfire: { x, dir, t, warn, on, w, speed }
     this.waves = [];     // { x, dir, speed, h, wait }
     this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
     this.finale = null;
@@ -837,7 +846,7 @@ export class World {
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
     if (hunter.kneeling) return 0; // he is beaten: see kneel
-    if (hunter.kind === 'walter' && (this.finale || this.walterParries(hunter, source))) return 0;
+    if (hunter.kind === 'walter' && this.finale) return 0;
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
     const field = hunter.kind && specOf(hunter.kind) && specOf(hunter.kind).shield;
     if (field && hunter.shieldDown === 0) {
@@ -850,7 +859,14 @@ export class World {
       sfx.play('zap');
       return 0;
     }
-    const dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
+    let dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
+    // Walter's field, while it is up, lets only a part of any hit through.
+    if (hunter.kind === 'walter' && dealt > 0 && !WALTER_OPEN.has(hunter.state)) {
+      dealt *= WALTER.field;
+      hunter.fieldHit = FIELD_FLASH;
+      this.spark(cx, cy, '#ff8a7a', 3);
+      sfx.play('field');
+    }
     if (dealt <= 0) {
       this.spark(cx, cy, '#9aa0b0', 2); // glanced off the battle suit
       return 0;
@@ -2151,6 +2167,15 @@ export class World {
       b.last = null;
     }
     if (b.staffCool > 0) b.staffCool--;
+    if (b.fieldHit > 0) b.fieldHit--;
+    // Off the roof somehow (nothing should put him there): back in the middle of it.
+    if (b.y > this.level.roofY) {
+      const s = this.roofSpan();
+      b.x = (s.x0 + s.x1) / 2 - b.w / 2;
+      b.y = this.level.roofY - b.h - TILE * 3;
+      b.vx = b.vy = 0;
+      b.state = 'stalk';
+    }
     const flying = b.state === 'rise' || b.state === 'dive';
     if (!flying && b.state !== 'spent' && b.state !== 'laugh' && dx && !player.dead) b.facing = Math.sign(dx);
     let want = 0;
@@ -2205,7 +2230,7 @@ export class World {
         sfx.play('nullify');
         // Low on health, a wave of fire after it, from the far side of whoever he is after.
         if (ratio <= m.chainFrom) {
-          const from = dx > 0 ? this.level.wallRight * TILE - 4 : this.level.wallLeft * TILE + 4;
+          const from = dx > 0 ? this.roofSpan().x1 - 4 : this.roofSpan().x0 + 4;
           this.waves.push({ x: from, dir: dx > 0 ? -1 : 1, speed: m.waveSpeed, h: m.waveH, wait: m.waveDelay });
         }
         this.walterStalks(b);
@@ -2232,7 +2257,7 @@ export class World {
       }
     } else if (b.state === 'dive') {
       b.timer++;
-      const lo = this.level.wallLeft * TILE + 2, hi = this.level.wallRight * TILE - 2 - b.w;
+      const lo = this.roofSpan().x0 + 2, hi = this.roofSpan().x1 - 2 - b.w;
       b.x = Math.max(lo, Math.min(hi, b.x + b.vx));
       b.y += b.vy;
       for (let i = 0; i < 2; i++) this.sparks.push({ x: b.x + b.w / 2 - b.vx * 2, y: b.y + 4 + Math.random() * (b.h - 6), vx: -b.vx * 0.2, vy: (Math.random() - 0.5) * 0.5, life: 7, color: i ? '#ff5a6a' : '#ffe0d8' });
@@ -2289,7 +2314,7 @@ export class World {
     else {
       b.timer = m.diveTell;
       b.feet = player.y + player.h;
-      b.riseX = Math.max(this.level.wallLeft * TILE + 8, Math.min(this.level.wallRight * TILE - 8 - b.w, b.x - Math.sign(player.x - b.x) * 20));
+      b.riseX = Math.max(this.roofSpan().x0 + 8, Math.min(this.roofSpan().x1 - 8 - b.w, b.x - Math.sign(player.x - b.x) * 20));
       b.riseY = Math.max(4, b.feet - m.diveHeight - b.h);
       sfx.play('charge');
     }
@@ -2321,20 +2346,31 @@ export class World {
     this.walterStalks(b);
   }
 
-  // Flashfire on the roof: a stretch under whoever is on screen, and others
-  // along it, none overlapping and none over something standing on the roof.
+  // Flashfire: a column from the sky, coming down a little way out from him
+  // on the side whoever is on screen is, never on top of them, and sweeping
+  // slowly toward them. It never comes nearer an edge of the roof than a
+  // tile (fireRange), so whoever it drives there has that last tile to
+  // stand on, if they can keep their footing.
   walterCallsFire(b, player) {
-    const m = WALTER, level = this.level, floor = level.roofY;
-    const lo = level.wallLeft * TILE, hi = level.wallRight * TILE;
-    const spots = [player.x + player.w / 2];
-    for (let tries = 0; spots.length < m.firePatches && tries < 40; tries++) {
-      const x = lo + m.fireWidth / 2 + Math.random() * (hi - lo - m.fireWidth);
-      if (spots.every((o) => Math.abs(o - x) > m.fireWidth)) spots.push(x);
-    }
-    for (const x of spots) {
-      const x0 = Math.max(lo, x - m.fireWidth / 2), x1 = Math.min(hi, x + m.fireWidth / 2);
-      this.flames.push({ x0, x1, t: 0, warn: m.fireWarn, on: m.fireOn, h: m.fireH, floor });
-    }
+    const m = WALTER, px = player.x + player.w / 2;
+    const dir = Math.sign(px - (b.x + b.w / 2)) || b.facing;
+    const [lo, hi] = this.fireRange(m.fireWidth);
+    let x = b.x + b.w / 2 + dir * m.fireFrom;
+    const clear = m.fireWidth / 2 + player.w / 2 + 4; // not on them
+    x = dir > 0 ? Math.min(x, px - clear) : Math.max(x, px + clear);
+    this.flames.push({ x: Math.max(lo, Math.min(hi, x)), dir, t: 0, warn: m.fireWarn, on: m.fireOn, w: m.fireWidth, speed: m.fireSpeed });
+  }
+
+  // The stretch of roof between its two edges (or its walls, if it had any).
+  roofSpan() {
+    return this.level.roofEdge || { x0: this.level.wallLeft * TILE, x1: this.level.wallRight * TILE };
+  }
+
+  // Where the middle of a column of fire `w` wide can be: never nearer
+  // either edge of the roof than a tile.
+  fireRange(w) {
+    const s = this.roofSpan();
+    return [s.x0 + TILE + w / 2, s.x1 - TILE - w / 2];
   }
 
   // Everyone in the party who falls on the roof, he laughs at (main.js).
@@ -2368,9 +2404,13 @@ export class World {
     for (const f of this.flames) {
       f.t++;
       if (f.t === f.warn) sfx.play('flare');
-      const burning = f.t >= f.warn;
-      if (burning && !player.dead && player.x + player.w > f.x0 && player.x < f.x1 && feet > f.floor - f.h && feet <= f.floor + 2) {
-        if (player.hurt(m.fireDamage, px < (f.x0 + f.x1) / 2 ? -1 : 1)) this.spark(px, player.y + 20, '#ffb040', 6);
+      if (f.t < f.warn) continue;
+      const [lo, hi] = this.fireRange(f.w);
+      f.x = Math.max(lo, Math.min(hi, f.x + f.dir * f.speed));
+      // Burning where it meets the roof.
+      for (let i = 0; i < 2; i++) this.sparks.push({ x: f.x + (Math.random() - 0.5) * f.w, y: this.level.roofY - 2, vx: (Math.random() - 0.5) * 1.5, vy: -1 - Math.random() * 1.5, life: 8 + Math.floor(Math.random() * 6), color: Math.random() < 0.5 ? '#ffe27a' : '#ff6a20' });
+      if (!player.dead && player.x + player.w > f.x - f.w / 2 && player.x < f.x + f.w / 2) {
+        if (player.hurt(m.fireDamage, px < f.x ? -1 : 1)) this.spark(px, player.y + 14, '#ffb040', 8);
       }
     }
     this.flames = this.flames.filter((f) => f.t < f.warn + f.on);
@@ -2379,20 +2419,7 @@ export class World {
       w.x += w.dir * w.speed;
       if (!player.dead && Math.abs(px - w.x) < 7 && feet > this.level.roofY - w.h && player.hurt(m.waveDamage, w.dir)) this.spark(px, player.y + 20, '#ffb040', 6);
     }
-    this.waves = this.waves.filter((w) => w.x > this.level.wallLeft * TILE - 8 && w.x < this.level.wallRight * TILE + 8);
-  }
-
-  // His staff turns aside a blow or a throw from in front, while he has it to hand.
-  walterParries(b, source) {
-    const player = this.player;
-    if (source !== null || WALTER_OPEN.has(b.state) || b.state === 'rise' || b.state === 'dive' || !player) return false;
-    const dir = Math.sign(player.x + player.w / 2 - (b.x + b.w / 2)) || b.facing;
-    if (dir !== b.facing) return false; // from behind
-    this.spark(b.x + b.w / 2 + b.facing * 7, b.y + 10, '#ffffff', 6);
-    this.spark(b.x + b.w / 2 + b.facing * 7, b.y + 10, '#ffd27a', 4);
-    sfx.play('parry');
-    if (Math.abs(player.x + player.w / 2 - (b.x + b.w / 2)) < 40) player.shove(dir, WALTER.parryPush);
-    return true;
+    this.waves = this.waves.filter((w) => w.x > this.roofSpan().x0 - 8 && w.x < this.roofSpan().x1 + 8);
   }
 
   // The blow that would have killed him: everything stops (FINALE).
@@ -2493,7 +2520,7 @@ export class World {
         const tc = tint.getContext('2d');
         tc.globalCompositeOperation = 'source-over';
         tc.clearRect(0, 0, sw, sh);
-        tc.drawImage(this.sprites.walter, 0, 0, sw, sh - sink, 0, sh - h, sw, h);
+        tc.drawImage(this.sprites.walterCall, sw, 0, sw, sh - sink, 0, sh - h, sw, h); // his arm still up
         tc.globalCompositeOperation = 'source-atop';
         tc.fillStyle = k < 0.15 ? '#ffffff' : k < 0.45 ? '#ff8a20' : '#1a0806';
         tc.fillRect(0, 0, sw, sh);
@@ -2504,7 +2531,11 @@ export class World {
       this.drawStrike(ctx, b, camX, t);
       return;
     }
-    if (sink) ctx.drawImage(this.sprites.walter, 0, 0, sw, sh - sink, 0, sink, sw, sh - sink);
+    // Calling fire, in the fight or at the last: his arm half raised, then straight up (walter_call.png).
+    const call = f ? (t < F.kneel - 20 ? -1 : t < (F.kneel + F.raised) / 2 ? 0 : 1)
+      : b.state === 'fire' ? (WALTER.fireTell - b.timer < WALTER_CALL.half ? 0 : 1) : -1;
+    if (call >= 0) ctx.drawImage(this.sprites.walterCall, call * sw, 0, sw, sh - sink, 0, sink, sw, sh - sink);
+    else if (sink) ctx.drawImage(this.sprites.walter, 0, 0, sw, sh - sink, 0, sink, sw, sh - sink);
     else ctx.drawImage(this.sprites.walter, (frame + (lit ? 6 : 0)) * sw, 0, sw, sh, 0, 0, sw, sh);
     if (b.state === 'rise' && Math.floor(this.tick / 3) % 2) {
       ctx.globalCompositeOperation = 'lighter';
@@ -2515,10 +2546,18 @@ export class World {
     const dark = b.state === 'pulse';
     ctx.fillStyle = dark ? (Math.floor(this.tick / 3) % 2 ? '#2a0a3a' : '#c07ae8') : Math.floor(this.tick / 20) % 2 ? '#ff7a6a' : '#d03a3a';
     ctx.fillRect(7, 18 + sink, 2, 2);
-    if (lit && b.state !== 'pulse') {
-      // His hand lit: blood red to steal with, fire orange to call fire.
-      ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : b.state === 'fire' ? '#ff8a3a' : '#ff2a3a';
-      if (b.state === 'fire') ctx.fillRect(sw - 5, 0, 3, 3); else ctx.fillRect(sw - 4, 13, 3, 3);
+    if (call >= 0) {
+      // The raised hand: lit while he calls the fire; at the last, a flicker now and then, and nothing.
+      const [hx, hy] = WALTER_CALL.hand[call];
+      const glow = f ? (t >= F.raised && Math.floor(this.tick / 9) % 3 === 0) : true;
+      if (glow) {
+        ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#ff8a3a';
+        ctx.fillRect(hx - 1, hy - 1 + sink, 3, 3);
+      }
+    } else if (lit && b.state !== 'pulse') {
+      // His hand lit, blood red, to steal with.
+      ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#ff2a3a';
+      ctx.fillRect(sw - 4, 13, 3, 3);
     }
     if (b.hurtFlash > 0 || (f && t < F.freeze)) {
       ctx.globalAlpha = 0.6;
@@ -2527,22 +2566,16 @@ export class World {
       ctx.globalAlpha = 1;
     }
     ctx.restore();
-    if (kneeling && t >= F.kneel - 20) {
-      // His arm raised to the sky, a little higher each tick until it is straight up.
-      const k = Math.min(1, (t - F.kneel + 20) / (F.raised - F.kneel + 20));
-      const sx = Math.round(b.x + b.w / 2 + b.facing * 3 - camX), sy = Math.round(b.y + 10 + sink);
-      const ang = -Math.PI / 2 * k + (b.facing > 0 ? 0 : Math.PI) * (1 - k);
-      const reach = 12;
-      for (const [pad, colour] of [[1, '#16121f'], [0, '#e0463a']]) { // the sleeve, outlined
-        ctx.fillStyle = colour;
-        for (let i = 0; i < reach - 2; i++) ctx.fillRect(Math.round(sx + Math.cos(ang) * i) - pad, Math.round(sy + Math.sin(ang) * i) - pad, 2 + pad * 2, 2 + pad * 2);
-      }
-      const hx2 = Math.round(sx + Math.cos(ang) * reach), hy2 = Math.round(sy + Math.sin(ang) * reach);
-      ctx.fillStyle = '#f0c8a8'; // the hand, open
-      ctx.fillRect(hx2 - 1, hy2 - 1, 3, 3);
-      if (t >= F.raised && t < F.strike && Math.floor(this.tick / 9) % 3 === 0) {
-        ctx.fillStyle = '#ff8a3a'; // a flicker, and nothing
-        ctx.fillRect(hx2 - 1, hy2 - 4, 3, 2);
+    if (!f && !WALTER_OPEN.has(b.state)) {
+      // His field, while it is up: a faint red shell round him, which
+      // flares where a hit lands on it.
+      const cx = Math.round(b.x + b.w / 2 - camX), cy = Math.round(b.y + b.h / 2);
+      const rx = b.w / 2 + 5, ry = b.h / 2 + 4, hit = (b.fieldHit || 0) / FIELD_FLASH;
+      for (let i = 0; i < 64; i++) {
+        const a = (i / 64) * Math.PI * 2;
+        if (!hit && (i + Math.floor(this.tick / 4)) % 4) continue; // only a glimmer at rest
+        ctx.fillStyle = hit ? `rgba(255, 200, 190, ${0.5 + hit * 0.5})` : 'rgba(255, 90, 80, 0.55)';
+        ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1);
       }
     }
     if (f) this.drawStrike(ctx, b, camX, t);
@@ -2582,23 +2615,31 @@ export class World {
       }
     }
     for (const f of this.flames) {
-      const x0 = Math.round(f.x0 - camX), w = Math.round(f.x1 - f.x0);
+      const cx = Math.round(f.x - camX), top = Math.round(this.view ? this.view.y : 0);
       if (f.t < f.warn) {
-        // The roof's cracks glowing where it will catch.
-        const on = f.t > f.warn * 0.6 ? Math.floor(this.tick / 3) % 2 : Math.floor(this.tick / 8) % 2;
-        for (let i = 0; i < w; i += 3) {
+        // Coming: a thin streak down out of the sky, and the roof's cracks
+        // glowing where it will strike.
+        const on = f.t > f.warn * 0.5 ? Math.floor(this.tick / 3) % 2 : Math.floor(this.tick / 8) % 2;
+        ctx.fillStyle = on ? 'rgba(255, 140, 60, 0.7)' : 'rgba(255, 80, 30, 0.35)';
+        ctx.fillRect(cx, top, 1, floor - top);
+        for (let i = -f.w / 2; i < f.w / 2; i += 3) {
           ctx.fillStyle = on ? '#ff6a20' : '#7a2010';
-          ctx.fillRect(x0 + i, floor - 1 - ((i * 7) % 3), 2, 1);
+          ctx.fillRect(cx + i, floor - 1 - ((i * 7 + 99) % 3), 2, 1);
         }
-      } else {
-        const k = Math.min(1, (f.t - f.warn) / 8), dying = f.warn + f.on - f.t < 15 ? (f.warn + f.on - f.t) / 15 : 1;
-        for (let i = 0; i < w; i += 2) {
-          const h = Math.round(f.h * k * dying * (0.6 + 0.4 * Math.abs(Math.sin(i / 5 + this.tick / 4))));
-          ctx.fillStyle = 'rgba(255, 90, 30, 0.8)';
-          ctx.fillRect(x0 + i, floor - h, 2, h);
-          ctx.fillStyle = 'rgba(255, 230, 120, 0.85)';
-          ctx.fillRect(x0 + i, floor - Math.round(h / 2), 2, Math.round(h / 2));
-        }
+        continue;
+      }
+      // The column, from the top of the screen to the roof, roaring and
+      // writhing, with a white-hot core; it flares as it strikes, and
+      // thins as it dies.
+      const left = f.warn + f.on - f.t;
+      const k = Math.min(1, (f.t - f.warn) / 6) * (left < 20 ? left / 20 : 1);
+      const half = Math.max(1, Math.round((f.w / 2) * k + (f.t - f.warn < 6 ? 4 : 0)));
+      for (let yy = top; yy < floor; yy += 2) {
+        const w = half + Math.round(Math.sin(yy / 9 + this.tick / 3) * 2 + Math.random() * 2);
+        ctx.fillStyle = `rgba(255, ${Math.round(90 + 80 * Math.random())}, 30, 0.8)`;
+        ctx.fillRect(cx - w, yy, w * 2, 2);
+        ctx.fillStyle = 'rgba(255, 240, 190, 0.85)';
+        ctx.fillRect(cx - Math.round(w / 3), yy, Math.max(1, Math.round(w / 3) * 2), 2);
       }
     }
     for (const wv of this.waves) {

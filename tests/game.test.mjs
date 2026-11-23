@@ -1495,7 +1495,7 @@ test('the ancient port leads into the tower, climbed flight by flight up through
   assert.deepEqual(r.walter, { beat: 'walter', speaker: 'red', omniscient: true, roof: { mode: 'level', kind: 'walter', boss: 'walter' }, again: { mode: 'level', kind: 'walter', port: false } });
 });
 
-test('Walter turns blows aside from in front, steals blood along a thread a crate cuts, switches crystal off with his ring, and laughs when someone falls', async () => {
+test("Walter's field lets only part of a hit through until he attacks; he steals blood along a thread a crate cuts, switches crystal off with his ring, and laughs when someone falls", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, TILE = 16;
@@ -1509,36 +1509,51 @@ test('Walter turns blows aside from in front, steals blood along a thread a crat
     const hold = () => { walter.state = 'stalk'; walter.think = 9999; walter.staffCool = 9999; walter.vx = 0; };
     const put = (b, tx) => { b.x = tx * TILE + 3; b.y = floor - b.h; b.vx = b.vy = 0; };
     p.setCharacter(t.characters.find((c) => c.id === 'michael'), w);
-    // In front, a blow is turned aside; from behind, or a shot, it lands.
+    // His field lets only part of a hit through, of any kind, from any side, until he attacks.
     put(walter, 10); hold(); put(p, 7); t.step(2);
     const hp = walter.hp;
-    const front = w.damageHunter(walter, 10, false, null);
-    put(p, 13); t.step(2); walter.facing = -1;
-    const behind = w.damageHunter(walter, 10, false, null);
+    const blow = w.damageHunter(walter, 10, false, null);
     const shot = w.damageHunter(walter, 10, false, 'pellet');
-    const blows = { front, behind: behind > 0, shot: shot > 0, hurt: walter.hp < hp };
+    walter.state = 'windup'; walter.timer = 9999;
+    const open = w.damageHunter(walter, 10, false, null);
+    hold();
+    const blows = { reduced: blow > 0 && blow < open && shot === blow, full: open === 9, hurt: walter.hp < hp };
     // The thread: in the open it steals blood and heals him; behind a crate it cannot reach.
     t.dev.hooks.healAll();
-    put(walter, 10); hold(); put(p, 6); t.step(3);
-    const open = w.walterReaches(walter, p);
+    put(walter, 11); hold(); put(p, 7); t.step(3);
+    const reaches = w.walterReaches(walter, p);
     walter.hp = 100;
     const before = p.hp;
     walter.state = 'tell'; walter.timer = 1;
     let drained = false;
     for (let i = 0; i < 80; i++) { t.step(1); if (walter.state === 'drain') drained = true; }
-    const thread = { open, drained, bled: p.hp < before, healed: walter.hp > 100 };
-    hold(); put(p, 3); t.step(3);
+    const thread = { open: reaches, drained, bled: p.hp < before, healed: walter.hp > 100 };
+    hold(); put(p, 4); t.step(3);
     thread.crate = w.walterReaches(walter, p);
     // His ring: whoever it reaches has their crystal switched off for a while.
     t.dev.hooks.healAll();
     t.assign('michael', 'haste');
-    put(p, 6); hold(); t.step(2);
+    put(p, 7); hold(); t.step(2);
     const wore = p.wears('haste');
     walter.state = 'pulse'; walter.timer = 1;
     for (let i = 0; i < 60 && !p.nulled; i++) t.step(1);
     const ring = { wore, nulled: p.nulled, wears: p.wears('haste') };
     for (let i = 0; i < 600; i++) { hold(); t.step(1); }
     ring.back = p.wears('haste');
+    // Driven to the edge of the roof by his fire, there is always one last tile to stand on.
+    t.dev.hooks.healAll();
+    const edge = t.level.roofEdge;
+    put(walter, 14); hold();
+    p.x = edge.x1 - TILE + 3; p.y = floor - p.h; p.vx = p.vy = 0;
+    t.step(2);
+    const before2 = p.hp;
+    w.walterCallsFire(walter, p);
+    for (let i = 0; i < 400; i++) { hold(); t.step(1); }
+    const lastTile = { safe: p.hp === before2, standing: p.onGround && !p.dead, column: Math.round(w.flames.length ? w.flames[0].x : -1) };
+    // And off the edge is a long way down, as with any pit.
+    t.input.right = true; t.step(120); t.input.right = false;
+    lastTile.fell = t.menu.open;
+    t.input.pressed = { attack: true }; t.step(2); t.step(40);
     // Someone falls: he stops to laugh, and goes on laughing for a while once the next is in.
     p.damage(99);
     t.step(2);
@@ -1548,13 +1563,14 @@ test('Walter turns blows aside from in front, steals blood along a thread a crat
     fell.still = walter.state === 'laugh';
     t.step(300);
     fell.over = walter.state !== 'laugh';
-    return { blows, thread, ring, fell };
+    return { blows, thread, ring, lastTile, fell };
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.blows, { front: 0, behind: true, shot: true, hurt: true });
+  assert.deepEqual(r.blows, { reduced: true, full: true, hurt: true });
   assert.deepEqual(r.thread, { open: true, drained: true, bled: true, healed: true, crate: false });
   assert.deepEqual(r.ring, { wore: true, nulled: true, wears: false, back: true });
+  assert.deepEqual(r.lastTile, { safe: true, standing: true, column: -1, fell: true });
   assert.deepEqual(r.fell, { menu: true, laughing: true, still: true, over: true });
 });
 

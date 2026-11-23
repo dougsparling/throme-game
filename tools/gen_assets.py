@@ -930,6 +930,23 @@ RED_TORSO = [
 
 RED_MAN = Character(RED_PAL, RED_HEAD, RED_TORSO)
 
+# Walter (the man in red) calling down flashfire, on the roof of the tower
+# at the ancient port: his arm half raised, then straight up beside his
+# hood with the hand open. Two frames, 16x32 each, the same body as his
+# sheet's idle frame. The game draws the glow in his hand. Invented.
+ARM_HALF_RAISED = [(8, 11, "t"), (9, 10, "t"), (10, 9, "t"), (11, 8, "t"), (12, 7, "t"), (13, 6, "S"), (14, 5, "S"),
+                   (9, 11, "K"), (10, 10, "K"), (11, 9, "K"), (12, 8, "K"), (13, 7, "K"), (14, 6, "K"), (15, 5, "K"),
+                   (13, 5, "K"), (14, 4, "K")]
+ARM_RAISED = [(13, y, "t") for y in range(3, 12)] + [(14, y, "K") for y in range(3, 12)] + [(12, 11, "t"), (12, 10, "K")] \
+    + [(13, 1, "S"), (13, 2, "S"), (14, 1, "S"), (14, 2, "K"), (12, 1, "K"), (12, 2, "K"), (13, 0, "K"), (14, 0, "K"), (15, 1, "K")]
+
+
+def walter_calling():
+    sheet = Image(32, 32)
+    sheet.blit(RED_MAN.frame(LEGS_IDLE, ARM_HALF_RAISED), 0, 0)
+    sheet.blit(RED_MAN.frame(LEGS_IDLE, ARM_RAISED), 16, 0)
+    return sheet
+
 
 # The Epsilon: enemies, after the time skip. The same red robes with grey
 # skin under the hood (factions/epsilion.txt: "grey-skinned men [in] red
@@ -3970,6 +3987,7 @@ def main():
     drone_sheet().save(os.path.join(ROOT, "assets", "drone.png"))
     drone_patrol_sprite().save(os.path.join(ROOT, "assets", "drone_patrol.png"))
     RED_MAN.sheet().save(os.path.join(ROOT, "assets", "redman.png"))
+    walter_calling().save(os.path.join(ROOT, "assets", "walter_call.png"))
     SOLDIER.sheet().save(os.path.join(ROOT, "assets", "soldier.png"))
     SCOUT.sheet().save(os.path.join(ROOT, "assets", "scout.png"))
     GAN.sheet().save(os.path.join(ROOT, "assets", "gan.png"))

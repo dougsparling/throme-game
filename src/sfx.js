@@ -45,7 +45,7 @@ const MIX = {
   squelch: 1.4,
   laugh: 1.6,
   laughEcho: 1.4,
-  parry: 1.2,
+  field: 1,
   drain: 1.3,
   nullify: 1.2,
   rumble: 1.8,
@@ -463,8 +463,8 @@ const SOUNDS = {
     setTimeout(() => { into.disconnect(); back.disconnect(); }, 6000);
   },
 
-  // His staff turning a blow aside: wood on metal, ringing.
-  parry(ctx, out, t) {
+  // A hit taken on his field: a dull, ringing thud.
+  field(ctx, out, t) {
     click(ctx, out, t, 0.5, 2600);
     const o = osc(ctx, 'triangle', 1320 * jitter(0.05), t, t + 0.3);
     o.connect(decay(ctx, t, 0.18, 0.3)).connect(out);

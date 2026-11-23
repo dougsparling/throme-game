@@ -233,13 +233,6 @@ export class Player {
     return (this.nulledFor[this.character.id] || 0) > 0;
   }
 
-  // Pushed back without being hurt: a blow turned aside (Walter's staff).
-  shove(dir, power = 2.4) {
-    if (this.dead) return;
-    this.vx = dir * power;
-    if (this.mode === 'foot') this.vy = Math.min(this.vy, -2);
-  }
-
   // The ability whoever is on screen has, or null: what their crystal
   // gives, or failing that their own.
   get ability() {

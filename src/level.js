@@ -1944,24 +1944,26 @@ function buildTower() {
   return lv;
 }
 
-// The roof of the tower, where Walter is waiting. A flat roof with a low
-// parapet at each end, the stump of the mast in the middle and crates the
+// The roof of the tower, where Walter is waiting. A flat roof open at
+// each end, with a long drop off either edge (a fall, like any pit: Doug's
+// brief, 2026-11-22), the stump of the mast in the middle and crates the
 // party can get behind: cover from his blood theft, which needs a clear line
 // to whoever it takes from. Fire on the horizon all round, and the
 // Returners' ships in the sky with their landing lights blinking
 // (backdrop.js, 'roof'). No way out: the fight ends when he does. What he
 // does is in world.js (EPSILON.walter). Invented, to Doug's brief (2026-11-22).
 function buildTowerRoof() {
-  const W = 24, EDGE = 1;
+  const W = 26, EDGE = 2; // the roof, and EDGE tiles of nothing beyond it at each end
   const k = streetKit(PLACES.roof, W, 6121, [T.FAC_FLOOR, T.FAC_BASE]);
   const lv = k.lv;
   lv.kind = 'walter';
   lv.banner = PLACES.roof;
   lv.backdrop = 'roof';
   lv.music = 'walter';
-  lv.wallLeft = EDGE;
-  lv.wallRight = W - EDGE;
-  for (const x of [0, W - 1]) k.solid(T.FAC_BLOCK, x, 1);
+  // Off either edge, nothing: the burning land a long way below.
+  k.gap(0, EDGE);
+  k.gap(W - EDGE, EDGE);
+  lv.roofEdge = { x0: EDGE * TILE, x1: (W - EDGE) * TILE };
   // The mast's stump, and the mast going up behind into the sky.
   const MAST = W / 2;
   k.solid(T.FAC_BLOCK, MAST - 1, 2, 2, 2);
@@ -1969,16 +1971,16 @@ function buildTowerRoof() {
   lv.set(lv.bg, MAST, 0, T.BEACON_LAMP);
   lv.mast = { x: MAST * TILE, top: 0 };
   // Crates to get behind, and a vent to stand on.
-  k.solid(T.CRATE, 5, 2, 1, 2);
-  k.solid(T.CRATE, W - 6, 2, 1, 2);
-  k.solid(T.FAC_BLOCK, 8, 1);
-  k.solid(T.FAC_BLOCK, W - 9, 1);
+  k.solid(T.CRATE, 6, 2, 1, 2);
+  k.solid(T.CRATE, W - 7, 2, 1, 2);
+  k.solid(T.FAC_BLOCK, 9, 1);
+  k.solid(T.FAC_BLOCK, W - 10, 1);
   // The hatch the party came up through.
-  lv.set(lv.bg, 2, k.FLOOR - 1, T.STAIRS);
-  k.debris([3, 9, 15, 20]);
-  lv.beastSpots.push({ kind: 'walter', x: (W - 5) * TILE, y: k.FLOOR * TILE });
+  lv.set(lv.bg, 3, k.FLOOR - 1, T.STAIRS);
+  k.debris([4, 10, 16, 21]);
+  lv.beastSpots.push({ kind: 'walter', x: (W - 6) * TILE, y: k.FLOOR * TILE });
   lv.roofY = k.FLOOR * TILE;           // where the fire he calls burns, and his ring rolls
-  lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 2) * TILE };
+  lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 2) * TILE };
   lv.exitX = Infinity;
   lv.exitLeftX = null;
   return lv;

@@ -130,7 +130,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -166,6 +166,7 @@ async function start() {
     loadImage('assets/tiles_camp.png'),
     loadImage('assets/walker.png'),
     loadImage('assets/foot_patrol.png'),
+    loadImage('assets/walter_call.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -1005,7 +1006,7 @@ async function start() {
     if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
     // And any area entered from it plays the burning map's own fight theme.
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan, walter: redman });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan, walter: redman, walterCall });
     standoffRaw = crystal.raw;
     kneel = null;
     wipe = null;

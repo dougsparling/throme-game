@@ -1291,6 +1291,18 @@ export class Overworld {
     return !this.solidAt(x, y) && !HARD.has(this.get(x, y));
   }
 
+  // How far a tile is shaken out of place, [x, y] in pixels: concrete,
+  // rock or ruin with the worm going by underneath, a pixel this way and
+  // that, harder in the moment before it comes up. Otherwise [0, 0].
+  shaking(tx, ty) {
+    const w = this.worm, half = WORM_SIZE / 2;
+    if (!w || w.gulp !== undefined || w.t >= w.rise) return [0, 0];
+    if (tx < Math.floor((w.x - half) / TILE) || tx > Math.floor((w.x + half - 1) / TILE)
+      || ty < Math.floor((w.y - half) / TILE) || ty > Math.floor((w.y + half - 1) / TILE) || this.burrows(tx, ty)) return [0, 0];
+    const locked = w.t >= w.rise - WORM_LOCK;
+    return [Math.floor((this.tick + tx * 3) / (locked ? 2 : 4)) % 2, Math.floor((this.tick + ty * 5) / (locked ? 3 : 6)) % 2];
+  }
+
   // Whether the worm has room at a tile: sand all round it, the whole of
   // its mouth (three tiles across), so that it never comes up through a
   // gap in the concrete or half under a rock.
@@ -1321,6 +1333,18 @@ export class Overworld {
       const locked = w.t >= w.rise - WORM_LOCK;
       const sx = locked ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
       const run = w.run;
+      const sand = (px, py) => this.burrows(Math.floor((px + cam.x) / TILE), Math.floor((py + cam.y) / TILE));
+      // Under concrete, rock or ruin it cannot churn anything: what is over
+      // it shakes instead (see shaking, in the tile pass of draw), and a
+      // little dust jumps off it.
+      for (let ty = Math.floor((w.y - half) / TILE); ty <= Math.floor((w.y + half - 1) / TILE); ty++) {
+        for (let tx = Math.floor((w.x - half) / TILE); tx <= Math.floor((w.x + half - 1) / TILE); tx++) {
+          if (this.burrows(tx, ty)) continue;
+          const dx = tx * TILE - cam.x, dy = ty * TILE - cam.y;
+          ctx.fillStyle = '#b07a5a';
+          for (let i = 0; i < (locked ? 3 : 1); i++) ctx.fillRect(dx + ((i * 7 + this.tick * 3 + tx * 11) % TILE), dy + ((i * 5 + this.tick * 2 + ty * 13) % TILE), 1, 1);
+        }
+      }
       for (let k = 0; k < 6; k++) {
         const along = ((k * 8 + this.tick * 3 * run) % WORM_SIZE + WORM_SIZE) % WORM_SIZE - half;
         for (let across = -half + 2; across < half - 2; across += 2) {
@@ -1329,6 +1353,7 @@ export class Overworld {
           const py = w.axis === 0 ? y + across : y + along + bend;
           // Fewer at the corners, so that it reads as a patch, not a box.
           if (Math.abs(along) + Math.abs(across) > half * 1.4) continue;
+          if (!sand(px, py)) continue; // the churning is only in sand
           ctx.fillStyle = '#6a3424';
           ctx.fillRect(px, py, w.axis === 0 ? 2 : 2, 2);
           ctx.fillStyle = '#1a0a06';
@@ -1337,7 +1362,10 @@ export class Overworld {
       }
       if (locked) {
         ctx.fillStyle = '#8a4a30';
-        for (let i = 0; i < 8; i++) ctx.fillRect(x + ((i * 13 + this.tick * 5) % WORM_SIZE) - half, y + ((i * 29 + this.tick * 3) % WORM_SIZE) - half, 1, 1);
+        for (let i = 0; i < 8; i++) {
+          const px = x + ((i * 13 + this.tick * 5) % WORM_SIZE) - half, py = y + ((i * 29 + this.tick * 3) % WORM_SIZE) - half;
+          if (sand(px, py)) ctx.fillRect(px, py, 1, 1);
+        }
       }
       return;
     }
@@ -1597,7 +1625,9 @@ export class Overworld {
       for (let tx = tx0; tx <= tx0 + Math.ceil(viewW / TILE); tx++) {
         let id = this.get(tx, ty);
         if (this.spec.animate) id = this.spec.animate(this, tx, ty, id);
-        if (id) ctx.drawImage(this.sprites.tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - cam.x, ty * TILE - cam.y, TILE, TILE);
+        if (!id) continue;
+        const [jx, jy] = this.shaking(tx, ty);
+        ctx.drawImage(this.sprites.tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - cam.x + jx, ty * TILE - cam.y + jy, TILE, TILE);
       }
     }
 
