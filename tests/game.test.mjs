@@ -779,7 +779,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
     t.dev.hooks.jumpTo(17); // the encampment's pages, then the choice
     const pages = t.pageWords.join(' ');
     skip();
-    const first = { mode: t.mode, choice: t.choice, field: pages.includes('FIELD'), post: pages.includes('TENT LARGER') };
+    const first = { mode: t.mode, choice: t.choice, field: pages.includes('SHIMMER'), post: pages.includes('TENT LARGER') };
     // Waiting leaves the party on Throme's map; going in again asks again, with no pages.
     t.choose(1);
     const waited = { mode: t.mode, onThrome: t.map === o };
