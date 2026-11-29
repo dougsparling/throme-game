@@ -18,8 +18,9 @@ import { POWERS } from './crystal.js';
 //           MAGNETIC).
 //   Thomas  auto shotgun. Short-range spread with recoil; fired at the
 //           ground it lifts him. Twelve shells, then a long reload.
-//   Malloc  toxic needles. A long, fast stream that ignores armour. A kill
-//           with them heals him a point (the draining is in world.js).
+//   Malloc  toxic needles. A long, fast stream that ignores armour. He comes
+//           wearing the sapping crystal, so his kills heal him a point (the
+//           draining is in world.js); so do anyone's who wears it.
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
 //   Michael a slow arrowhead that steers toward the mouse for as long as it
 //           flies, so it can be guided round cover. It flies only while
@@ -301,11 +302,12 @@ export class Player {
     return this.health[c.id] === 0;
   }
 
-  // Malloc takes in what his needles drained from a kill. Only he can: if
-  // someone else is on screen by the time it arrives, it is wasted.
+  // Whoever wears the sapping crystal takes in what was drained from a
+  // kill. If someone without it is on screen by the time it arrives, it is
+  // wasted.
   absorb(amount) {
     const c = this.character;
-    if (c.attack !== 'needles' || this.dead || this.nulled) return;
+    if (!this.wears('sapping') || this.dead) return;
     this.health[c.id] = Math.min(c.maxHealth, this.hp + amount);
     this.throb = THROB_TICKS;
     sfx.play('throb');

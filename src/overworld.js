@@ -46,11 +46,18 @@ const ORION_SPEED = 1.6;      // ten ticks a tile
 // The burning belt: these rows, the whole width of the map.
 const BELT_TOP = 20, BELT_ROWS = 6;
 // Fire travels along each row, alternate rows in opposite directions. A tile
-// goes round a cycle of FLARE_PERIOD ticks: alight for the first FLARE_TICKS,
-// then quiet, then its cracks glow for FLARE_WARNING ticks before it lights
-// again. The fire moves a tile every FLARE_LAG ticks (slower than the Orion),
-// so each row has about six tiles alight in every seventeen.
-const FLARE_PERIOD = 204, FLARE_TICKS = 72, FLARE_WARNING = 36, FLARE_LAG = 12;
+// goes round a cycle of FLARE_PERIOD ticks: alight for the first
+// BELT_FLARE_TICKS, then quiet, then its cracks glow for FLARE_WARNING ticks
+// before it lights again. The fire moves a tile every FLARE_LAG ticks
+// (slower than the Orion), so each row has a gap about seven tiles wide in
+// every seventeen, travelling along it. A gap passes over any one tile in
+// under a second and a half, too short to wait out the row ahead, so the way
+// across is mostly to drive along with a gap until the one in the row ahead
+// crosses it. Going straight up a column works in under a third of them, and
+// only at the right moment; following the gaps always gets across. (144 lit
+// was too hard, 72 let the Orion sit still; 120 is right: Doug, 2026-11-22.) The patches of flashfire on the burning map are lit for
+// FLARE_TICKS of the same cycle.
+const FLARE_PERIOD = 204, FLARE_TICKS = 72, BELT_FLARE_TICKS = 120, FLARE_WARNING = 36, FLARE_LAG = 12;
 const FLARE_ROW_SHIFT = 53;   // how far out of step each row is with the one above
 const BURN_INVULNERABLE = 60; // ticks the Orion blinks after being thrown back
 
@@ -142,7 +149,21 @@ const BIKES = [
   { round: [4, 6, 0, 1], start: 150, reverse: true },
   { round: [8, 8, 1, 2], start: 70 },
   { round: [2, 3, 0, 2], start: 200 },
+  // Outriders: bikes that ride up and down the streets round the outside of
+  // the city, so that skirting its edge is no safer than going through it.
+  // `run` is a line of tiles, there and back (corners allowed). Two keep off
+  // the rows round Saigon's door and the Village's stop on the east edge.
+  { run: [[36, 28], [45, 28], [45, 44]], start: 0 },     // the north-east corner and down the east edge
+  { run: [[45, 59], [45, 71], [37, 71]], start: 120 },   // the south-east corner
+  { run: [[0, 37], [0, 28], [9, 28]], start: 60 },       // the north-west corner
+  { run: [[16, 71], [25, 71]], start: 30 },              // the south edge, out of the desert
+  { run: [[0, 52], [0, 57]], start: 0 },                 // the west edge, above the desert
 ];
+
+// The east edge is four tiles of open street past the city's last blocks,
+// too wide for one bike to watch. A row of narrow blocks against the edge of
+// the map takes it down to two.
+const EDGE_BLOCKS = [46, 47];
 
 // Stretches of old road outside the city, as [x, y, w, h].
 const ROADS = [
@@ -222,13 +243,25 @@ const DIR_NAMES = ['up', 'right', 'down', 'left']; // the input action for each
 // Put a bike on the map, circling the blocks `spec.round` names. Returns
 // the tiles its loop runs along, as [x, y].
 function addLoop(map, spec) {
+  const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
+  if (spec.run) {
+    // There and back along a line of tiles.
+    const tiles = [];
+    for (let i = 1; i < spec.run.length; i++) {
+      let [x, y] = spec.run[i - 1];
+      const [x1, y1] = spec.run[i];
+      for (;;) { tiles.push([x, y]); if (x === x1 && y === y1) break; x += Math.sign(x1 - x); y += Math.sign(y1 - y); }
+    }
+    const pts = spec.run.map(([x, y]) => centre(x, y));
+    map.addBike([...pts, ...pts.slice(1, -1).reverse()], spec.start);
+    return tiles;
+  }
   const [c0, c1, r0, r1] = spec.round;
   // The ring of street just outside those blocks, as corner points in pixels.
   const x0 = CITY_COLS[c0][0] - 1, x1 = CITY_COLS[c1][1] + 1, y0 = CITY_ROWS[r0][0] - 1, y1 = CITY_ROWS[r1][1] + 1;
   const tiles = [];
   for (let i = x0; i <= x1; i++) tiles.push([i, y0], [i, y1]);
   for (let j = y0; j <= y1; j++) tiles.push([x0, j], [x1, j]);
-  const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
   const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
   if (spec.reverse) path.reverse();
   map.addBike(path, spec.start);
@@ -266,6 +299,15 @@ function buildThrome(map) {
   }
   for (const [x, y, w, h] of BLOCKS) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) map.set(x + i, y + j, ruin());
+  }
+  // The narrow blocks along the east edge, with their own dice so the rest
+  // of the city comes out as it was.
+  const edgeRand = makeRng(4647);
+  for (const [y0, y1] of CITY_ROWS) {
+    for (let y = y0; y <= y1; y++) for (const x of EDGE_BLOCKS) {
+      const r = edgeRand();
+      map.set(x, y, r < 0.45 ? O.RUIN : r < 0.75 ? O.RUIN_B : O.RUIN_C);
+    }
   }
 
   for (const spec of BIKES) for (const [x, y] of addLoop(map, spec)) loops.add(key(x, y));
@@ -744,7 +786,7 @@ export class Overworld {
     // In the belt fire travels along the row. A patch lights all at once.
     const t = this.inBelt(ty) ? (((this.tick - along * FLARE_LAG + ty * FLARE_ROW_SHIFT) % FLARE_PERIOD) + FLARE_PERIOD) % FLARE_PERIOD
       : (this.tick + this.patch[ty * this.width + tx]) % FLARE_PERIOD;
-    return t < FLARE_TICKS ? 'flare' : t >= FLARE_PERIOD - FLARE_WARNING ? 'warning' : null;
+    return t < (this.inBelt(ty) ? BELT_FLARE_TICKS : FLARE_TICKS) ? 'flare' : t >= FLARE_PERIOD - FLARE_WARNING ? 'warning' : null;
   }
 
   // Whether a shut-down line is stopping the vehicle (Throme only).
@@ -832,6 +874,18 @@ export class Overworld {
     o.speed = speed;
     o.moving = true;
     return true;
+  }
+
+  // After an ambush that did not break the patrol: the vehicle is knocked a
+  // tile along the heading the bike had when it caught it, if there is room,
+  // and blinks while the bikes leave it alone. (A broken patrol leaves it as
+  // it was, and the bikes may have it again at once.)
+  recoil(dir) {
+    const o = this.vehicle;
+    const [bx, by] = DIRS[dir];
+    const tile = this.vehicleTile();
+    if (!this.driveTo(tile.x + bx, tile.y + by, BIKE_SHOVE)) this.driveTo(tile.x, tile.y, BIKE_SHOVE);
+    o.invulnerable = HIT_INVULNERABLE;
   }
 
   // Take a bike off the map for good.
@@ -1152,13 +1206,11 @@ export class Overworld {
       if (o.invulnerable > 0) continue;
       const half = BIKE_SIZE / 2;
       if (b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
-        // Knocked a tile along the bike's heading, if there is room.
-        const [bx, by] = DIRS[b.dir];
-        const tile = this.vehicleTile();
-        if (!this.driveTo(tile.x + bx, tile.y + by, BIKE_SHOVE)) this.driveTo(tile.x, tile.y, BIKE_SHOVE);
-        o.invulnerable = HIT_INVULNERABLE;
+        // The knock it gives the vehicle waits for the ambush to be over
+        // (`recoil`): a patrol that was broken gives none.
+        o.invulnerable = HIT_INVULNERABLE; // nothing else catches it on the way into the ambush
         this.sendHome(b);
-        event = { type: 'caught', bike: b };
+        event = { type: 'caught', bike: b, dir: b.dir };
       }
     }
     if (event) return event;

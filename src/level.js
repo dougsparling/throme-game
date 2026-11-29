@@ -167,7 +167,7 @@ class Level {
     this.kind = 'area';       // 'area' (cleared by reaching the far end), 'ruin', or 'ambush'
     this.mustKillAll = false; // the far end only clears the area once every enemy is dead
     this.beastSpots = [];     // animals and drones: { kind, x, y, pack, swarm }; y is a bear's feet or where an insect or a drone hovers
-    this.cacheSpot = null;    // a crystal cache: { x, y, pieces }
+    this.cacheSpot = null;    // a crystal cache: { x, y, vials }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
     this.exitLeftX = null;           // if set, walking back past this is a way out too. From a ruin or an ambush it is the same as the far end; from an area it is only leaving, with nothing cleared (Saigon)
     // A way down into the next stage of the same area: dropping into this
@@ -381,9 +381,9 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       }
     },
 
-    // A crystal cache on the ground at tile `tx`, holding three to five pieces.
+    // A crystal cache on the ground at tile `tx`, holding three to five vials.
     cache(tx) {
-      lv.cacheSpot = { x: tx * TILE + 2, y: top(tx) * TILE - 10, pieces: 3 + Math.floor(rand() * 3) };
+      lv.cacheSpot = { x: tx * TILE + 2, y: top(tx) * TILE - 10, vials: 3 + Math.floor(rand() * 3) };
     },
 
     // Someone standing on the ground at tile `tx`.
@@ -552,7 +552,7 @@ function buildSaigonStreet() {
 // fallen in. The giant rats are invented for the game; the
 // notes have beetles swarming out of the walls instead. The layout is
 // invented too. Reaching the far end, where the roof is open, clears Saigon.
-// Going back past the stairwell leaves it, as the near end of the street does.
+// There is no going back up the stairwell.
 function buildSaigonSubway() {
   const W = 84;
   const k = streetKit(PLACES.subway, W, 4471, [T.TRACK, T.GROUND]);
@@ -604,10 +604,10 @@ function buildSaigonSubway() {
   k.rats(68, 4);
   k.rats(75, 5);
 
-  // Under the stairwell. Back past it the tunnel comes up to the street
-  // again: a way out of Saigon, like the near end of the street above.
+  // Under the stairwell. There is no way back up it: the only way out of the
+  // subway is its far end (Doug, 2026-11-22).
   lv.spawn = { x: 3 * TILE + 11, y: 0 };
-  lv.exitLeftX = 2 * TILE;
+  lv.exitLeftX = null;
   return lv;
 }
 
@@ -943,7 +943,7 @@ function buildRoadNorth() {
     }
   }
   k.solid(T.STATION_ROOF, 49, 4, 5, 1);
-  lv.cacheSpot = { x: 52 * TILE + 2, y: k.FLOOR * TILE - 10, pieces: 4 }; // on the floor inside, under the roof
+  lv.cacheSpot = { x: 52 * TILE + 2, y: k.FLOOR * TILE - 10, vials: 4 }; // on the floor inside, under the roof
 
   crater(57, 3);
   tree(62, 2);
@@ -990,6 +990,9 @@ function buildCisguard(after = false) {
   const k = streetKit(PLACES.cisguard, W, 9103, [T.FAC_FLOOR, T.FAC_BASE]);
   const lv = k.lv;
   lv.backdrop = 'subway';           // nothing behind it: the walls cover everything
+  // Its own theme the first time. After the time skip it is entered from
+  // the burning map, and plays that map's fight theme like everything else.
+  lv.music = after ? null : 'cisguard';
   const rand = makeRng(5521);
   const CEILING = 1;
   const PODS = W - 26;              // the tile the last room starts at
@@ -1438,7 +1441,7 @@ function buildCommandTent() {
 // a ridged floor, humped here and there, and no way back out of the mouth.
 // Acid forms on the roof and drips (`drips`), polyps come up out of the
 // floor near the party and lash at it (`polyps`), and nodules hang on the
-// walls: a piece of crystal in one in four, acid in the rest. Three times
+// walls: a vial of crystal in one in four, acid in the rest. Three times
 // along it a knot of muscle closes the way on (`knots`), each with a
 // membrane in front of it, the first the toughest and each after about
 // half as tough as the one before: break one and its knot opens. Beyond

@@ -55,6 +55,16 @@
 //               snare and hats, then the motif at full length over the top,
 //               then a tremolo and a roll on A, the chord that wants D.
 //               The loop gives it D and starts climbing again.
+//   cisguard    108 bpm. The Scapers' facility: cold, mechanical and
+//               digital. The ruin motif's shape as a four-note cell on each
+//               chord, round and round in sixteenths on a thin pulse wave,
+//               accented three, three, two against the bar, over a square
+//               bass in steady eighths. In the second half the motif comes
+//               back flattened, four even beats a phrase, on a bit-crushed
+//               lead, over four on the floor and an electric snare. The
+//               second time round the whole tune plays at its own length over
+//               the first half. Every four bars the last beat glitches,
+//               stuttering on one note.
 //   walter      168 bpm. The fight with Walter on the roof of the tower: the
 //               ruin motif as hard rock, on distorted power chords. Four
 //               sections of eight bars, round and round for as long as the
@@ -697,7 +707,102 @@ function walterTheme() {
   return { bpm: 168, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
 }
 
-export const THEMES = { walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
+// Cisguard: the Scapers' facility. Cold, mechanical, digital. The ruin motif
+// becomes a 16th-note arpeggio on a thin pulse wave, one four-note cell per
+// chord, each the motif's shape on its own chord. It is accented three,
+// three, two, so it never quite lines up with the bar. Later the machine
+// sings the tune back with all its rhythm flattened out: four even beats a
+// phrase, no long note and no short one. Nothing warm: a square bass in
+// steady eighths, a pedal low down, and a few blips of data. Each four bars
+// ends in a glitch, the last beat stuttering on one note.
+function cisguardTheme() {
+  const s = new Score();
+  const LENGTH = 64; // 16 bars
+  const FIRST = [0], SECOND = [1];
+
+  // [root, the motif's four-note cell on that chord, pad]
+  const DM = ['D2', ['A5', 'F5', 'E5', 'D5'], ['D4', 'A4', 'E5']];
+  const BB = ['Bb1', ['F5', 'D5', 'C5', 'Bb4'], ['Bb3', 'F4', 'A4', 'D5']];
+  const GM = ['G1', ['D5', 'Bb4', 'A4', 'G4'], ['G3', 'D4', 'Bb4']];
+  const AA = ['A1', ['E5', 'D5', 'B4', 'A4'], ['A3', 'E4', 'B4']];   // no third: cold
+  const CC = ['C2', ['G5', 'E5', 'D5', 'C5'], ['C4', 'G4', 'D5']];
+  const bars = [DM, DM, BB, BB, GM, GM, AA, AA, DM, CC, BB, AA, DM, CC, BB, AA];
+  const B_HALF = 8;
+
+  s.add(0, LENGTH, 'D1', 'sub', 0.09);
+
+  // Deterministic "random" for the data blips.
+  let seed = 4471;
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const DATA = ['D6', 'A6', 'E6', 'F6', 'D7', 'A5'];
+
+  bars.forEach(([root, cell, pad], bar) => {
+    const t = bar * 4, r = midi(root), b = bar >= B_HALF;
+    const glitch = bar % 4 === 3; // the last beat of every four bars stutters
+
+    // Bass: steady eighths, root and root and root and the octave. Staccato.
+    for (let i = 0; i < 8; i++) {
+      if (glitch && i >= 6) continue;
+      s.add(t + i / 2, 0.22, r + (i % 4 === 3 ? 12 : 0), 'sqbass', i % 2 ? 0.1 : 0.14);
+    }
+
+    // The arpeggio: the cell round and round in 16ths, accented 3+3+2.
+    for (let i = 0; i < 16; i++) {
+      if (glitch && i >= 12) continue;
+      const accent = [0, 3, 6, 8, 11, 14].includes(i);
+      s.add(t + i / 4, 0.16, cell[i % 4], 'pulse', (accent ? 0.075 : 0.04) * (b ? 1.15 : 1));
+    }
+    if (glitch) {
+      // The stutter: one note retriggered in 32nds, getting quieter, then a drop.
+      for (let k = 0; k < 6; k++) s.add(t + 3 + k / 8, 0.06, cell[0], 'pulse', 0.08 - k * 0.01);
+      s.add(t + 3.75, 0.2, cell[3], 'crush', 0.05);
+      s.add(t + 3, 1, 'D6', 'glitch', 0.06);
+    }
+
+    // A cold pad in the second half only, quiet.
+    if (b) s.chord(t, 4, pad, 'glass', 0.022);
+
+    // Drums. First half: a kick on one and three, ticks. Second half: four
+    // on the floor and an electric snare on two and four.
+    s.add(t, 0.5, 'D1', 'kick', 0.42);
+    s.add(t + 2, 0.5, 'D1', 'kick', b ? 0.42 : 0.34);
+    if (b) {
+      s.add(t + 1, 0.5, 'D1', 'kick', 0.36);
+      if (!glitch) s.add(t + 3, 0.5, 'D1', 'kick', 0.36);
+      s.add(t + 1, 0.5, 'D3', 'zap', 0.1);
+      if (!glitch) s.add(t + 3, 0.5, 'D3', 'zap', 0.11);
+    }
+    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.05, 'D6', 'tick', i % 4 === 2 ? 0.035 : 0.012);
+
+    // Data: two or three blips a bar on the off sixteenths, high up.
+    for (let i = 1; i < 16; i += 2) if (rand() < 0.2) s.add(t + i / 4, 0.05, DATA[Math.floor(rand() * DATA.length)], 'blip', 0.04);
+  });
+
+  // The tune. First time round, in the first half, only the arpeggio
+  // carries it; the second half has the motif flattened, four even beats.
+  // Second time round, the whole tune at its own length over the first half
+  // on the crushed lead, and the flattened version doubled an octave up.
+  const FLAT = [
+    [['A4', 1], ['F4', 1], ['E4', 1], ['D4', 1]],
+    [['G4', 1], ['E4', 1], ['D4', 1], ['C4', 1]],
+    [['F4', 1], ['D4', 1], ['C4', 1], ['Bb3', 1]],
+    [['E4', 1], ['D4', 1], ['B3', 1], ['A3', 1]],
+  ];
+  for (let half = 0; half < 2; half++) {
+    FLAT.forEach((phrase, i) => {
+      const t = 32 + half * 16 + i * 4;
+      s.line(t, phrase, 'crush', 0.1, { gate: 0.8, shift: 12 });
+      s.line(t, phrase, 'blip', 0.035, { gate: 0.5, shift: 24, passes: SECOND });
+    });
+  }
+  PHRASES.forEach((phrase, i) => s.line(i * 8, phrase, 'crush', 0.09, { passes: SECOND, shift: 12 }));
+
+  // Thin voices: brought up to sit as loud as the other area themes.
+  for (const e of s.events) e.vel *= 1.6;
+  return { bpm: 108, length: LENGTH, cycle: 2, echo: 0.375, events: s.sorted() };
+}
+
+export const THEMES = { cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -811,6 +916,32 @@ function powerChord(ctx, bus, t, dur, f, level, cutoff, release) {
     osc(ctx, 'sawtooth', f * ratio, t, end, 7).connect(pre);
   }
   pre.connect(shaper).connect(lowpass(ctx, cutoff)).connect(g).connect(bus.dry);
+}
+
+// The pulse wave for Cisguard's arpeggio: an eighth of the cycle high.
+const pulseWaves = new WeakMap();
+function pulseWave(ctx) {
+  let w = pulseWaves.get(ctx);
+  if (!w) {
+    const N = 32, duty = 0.125, re = new Float32Array(N), im = new Float32Array(N);
+    for (let n = 1; n < N; n++) {
+      re[n] = (2 / (n * Math.PI)) * Math.sin(2 * Math.PI * n * duty);
+      im[n] = (2 / (n * Math.PI)) * (1 - Math.cos(2 * Math.PI * n * duty));
+    }
+    w = ctx.createPeriodicWave(re, im);
+    pulseWaves.set(ctx, w);
+  }
+  return w;
+}
+
+// A staircase of five levels: what crushes Cisguard's lead.
+let crushTable = null;
+function crushCurve() {
+  if (!crushTable) {
+    crushTable = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) crushTable[i] = Math.round(((i / 1023) * 2 - 1) * 2) / 2;
+  }
+  return crushTable;
 }
 
 const VOICES = {
@@ -972,6 +1103,72 @@ const VOICES = {
     osc(ctx, 'sawtooth', f, t, end).connect(filter);
     osc(ctx, 'sawtooth', f * 1.005, t, end).connect(filter);
     filter.connect(g).connect(bus.dry);
+  },
+  // ---- Cisguard ----
+
+  // A thin pulse, an eighth of its cycle high: the most digital sound a
+  // little machine can make. Short, with no vibrato.
+  pulse(ctx, bus, t, dur, f, level) {
+    const g = ctx.createGain();
+    const end = envelope(g.gain, t, dur, level, 0.002, 0.04);
+    const o = osc(ctx, 'square', f, t, end);
+    o.setPeriodicWave(pulseWave(ctx));
+    o.connect(lowpass(ctx, 5000)).connect(g).connect(bus.wet);
+  },
+
+  // A square bass, closed down and clipped short.
+  sqbass(ctx, bus, t, dur, f, level) {
+    const g = ctx.createGain();
+    const end = envelope(g.gain, t, dur, level, 0.003, 0.03);
+    osc(ctx, 'square', f, t, end).connect(lowpass(ctx, 700, 3)).connect(g).connect(bus.dry);
+  },
+
+  // A triangle crushed to a few levels: the machine's voice, singing.
+  crush(ctx, bus, t, dur, f, level) {
+    const g = ctx.createGain();
+    const end = envelope(g.gain, t, dur, level, 0.004, 0.08);
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = crushCurve();
+    osc(ctx, 'triangle', f, t, end).connect(shaper).connect(lowpass(ctx, 3800)).connect(g).connect(bus.wet);
+  },
+
+  // A pip of data: a sine that drops a fifth as it dies.
+  blip(ctx, bus, t, dur, f, level) {
+    const o = osc(ctx, 'sine', f, t, t + 0.08);
+    o.frequency.exponentialRampToValueAtTime(f * 0.67, t + 0.06);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(level, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    o.connect(g).connect(bus.wet);
+  },
+
+  // An electric snare: a zap falling fast, with a hiss on it.
+  zap(ctx, bus, t, dur, f, level) {
+    thump(ctx, bus.dry, t, level * 1.2, 1400, 180, 0.09);
+    burst(ctx, bus.wet, t, level * 0.8, 'highpass', 2500, 0.12);
+  },
+
+  // Static: noise chopped on and off in 32nds for a beat.
+  glitch(ctx, bus, t, dur, f, level) {
+    const src = noise(ctx, t, t + dur);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 4200;
+    filter.Q.value = 2;
+    const g = ctx.createGain();
+    const step = dur / 8;
+    for (let k = 0; k < 8; k++) g.gain.setValueAtTime(k % 2 ? 0 : level * (1 - k / 10), t + k * step);
+    g.gain.setValueAtTime(0, t + dur);
+    src.connect(filter).connect(g).connect(bus.dry);
+  },
+
+  // A cold pad: sines a hair apart, slow in and slow out, no filter sweep.
+  glass(ctx, bus, t, dur, f, level) {
+    const g = ctx.createGain();
+    const end = envelope(g.gain, t, dur, level, Math.min(1, dur / 3), 1);
+    osc(ctx, 'sine', f, t, end, -4).connect(g);
+    osc(ctx, 'sine', f * 2, t, end, 5).connect(g);
+    g.connect(bus.wet);
   },
 };
 

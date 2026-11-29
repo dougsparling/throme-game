@@ -107,7 +107,7 @@ const TRACK = [
   // the hauler, and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },
   // The raid is beaten. The party means to go home and warn the Village;
-  // first Thomas has the Forge make the anti-crystal, then three pieces of
+  // first Thomas has the Forge make the anti-crystal, then three vials of
   // the party's choosing. Then straight through the gate.
   { id: 'held', reveals: [], forge: true, gives: ['anti'], at: 'home' },
   // The gate takes months (the time skip), and the party looks for the Village.
@@ -126,7 +126,7 @@ const TRACK = [
   // him. Nothing seems to have come of it but their crystal, which goes
   // back to the Village with the party.
   { id: 'kneeling', reveals: [], at: 'identify' },
-  // Thomas finds that one piece of it is a beacon: it leads to the
+  // Thomas finds that one vial of it is a beacon: it leads to the
   // Epsilon's encampment, by a narrow passage with a burning ruin along it.
   { id: 'beaconFound', speaker: 'thomas', reveals: ['camp', 'ruin7'], gives: ['beacon'], at: 'camp' },
   // Going into the encampment shows what the beacon reveals: a camp behind

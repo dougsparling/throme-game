@@ -208,7 +208,7 @@ test('Thomas keeps to the concourse and sees to crystal there until the raid', a
     const refused = !inParty() && t.hubNote.length > 0;
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
-    for (let i = 0; i < 3; i++) t.forgeMake('biomedical'); // the Forge's three pieces, to get past it
+    for (let i = 0; i < 3; i++) t.forgeMake('biomedical'); // the Forge's three vials, to get past it
     skip(); // straight through the gate
     if (!inParty()) t.rosterPick('thomas'); // the jump may have put him in already
     return { recruited: [...t.recruited].some((c) => c.id === 'thomas'), menu, refused, joins: inParty() };
@@ -231,7 +231,7 @@ test('each kind of crystal is explained the first time it is identified, and not
     t.dev.hooks.jumpTo(1);
     skip();
     t.enterVillage();
-    const identify = () => { t.crystal.raw = 300; t.identify(); const n = t.pageCount; skip(); return n; }; // 300 pieces: every kind turns up
+    const identify = () => { t.crystal.raw = 300; t.identify(); const n = t.pageCount; skip(); return n; }; // 300 vials: every kind turns up
     const first = identify();
     const spare = Object.values(t.crystal.powers).filter((n) => n > 0).length;
     return { first, kinds: Object.keys(t.crystal.explained).filter((k) => t.crystal.explained[k]).length, spare, second: identify() };
@@ -407,7 +407,7 @@ test('crystal that is worn: handed out at a hub, felt in an area, kept by the fa
   assert.ok(after.worn, 'the player does not see what is worn after loading');
 });
 
-test('after the raid the Forge makes three pieces of crystal, once, and the gate home is the time skip', async () => {
+test('after the raid the Forge makes three vials of crystal, once, and the gate home is the time skip', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme;
@@ -536,7 +536,7 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(before.was, { burning: false, bikes: 10, camp: true, ruins: 6 });
+  assert.deepEqual(before.was, { burning: false, bikes: 15, camp: true, ruins: 6 });
   assert.deepEqual(before.now, { mode: 'overworld', burning: true, bikes: 0, camp: false, ruins: 0, gateOpen: false, broken: true });
   assert.equal(before.sky, 'burning', 'a fight on the burning map is not under the burning sky');
   assert.equal(before.village.goal, 'village');
@@ -762,7 +762,7 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.deepEqual(r.knelt, { left: 1, alive: true, scene: true, fighting: 0, frozen: true }, 'the last of the Epsilon did not kneel');
   assert.equal(r.talk.beat, 'kneeling');
   assert.ok(r.talk.words.includes(`${r.talk.name} HAS HEARD ENOUGH`), 'whoever is on screen does not deal the blow');
-  assert.ok(r.unknown.gained >= 2 && r.unknown.gained <= 3, `the party came away with ${r.unknown.gained} pieces`);
+  assert.ok(r.unknown.gained >= 2 && r.unknown.gained <= 3, `the party came away with ${r.unknown.gained} vials`);
   assert.deepEqual({ ...r.unknown, gained: 0 }, { mode: 'overworld', goal: 'identify', gained: 0, held: ['anti'], shown: false, told: false }, 'the beacon is known before Thomas has seen it');
   assert.deepEqual(r.found, { mode: 'story', listed: true, beat: 'beaconFound', his: true, back: 'village', raw: 0 }, 'Thomas did not find the beacon');
   assert.deepEqual(r.after, { mode: 'overworld', goal: 'camp', canAsk: '', held: ['anti', 'beacon'], skiff: false, shown: true, wayToCamp: true, wayToRuin: true, narrow: true });
@@ -1293,7 +1293,7 @@ test('music and sound effects are turned off separately, and M does both', async
   assert.deepEqual(seen, [[false, false], [true, false], [true, true], [false, true], [true, true], [false, false]]);
 });
 
-test('Saigon can be left by the way in, from the street or the subway, and gone into again', async () => {
+test('Saigon can be left by the way in from the street, not from the subway, and gone into again', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
@@ -1325,8 +1325,20 @@ test('Saigon can be left by the way in, from the street or the subway, and gone 
     until(() => t.level.backdrop === 'subway', 20);
     const below = t.level.backdrop;
     t.world.beasts.length = 0; // the rats would have him before he was out: this is about the way out
-    const subway = flee();
-    return { street, hunters, below, subway };
+    // The subway has no near end: walking back under the stairwell, or being
+    // knocked back there, leaves the party in it.
+    t.step(40);
+    t.input.left = true; t.step(200); t.input.left = false;
+    const walked = t.mode;
+    t.player.hurt(1, -1); t.step(60);
+    const knocked = t.mode;
+    // Nor does a knock past the street's near end throw the party out of it.
+    t.enterCity(saigon);
+    t.step(40);
+    t.player.x = t.level.exitLeftX + 4; t.player.invulnerable = 0;
+    t.player.hurt(1, -1); t.step(60);
+    const knockedStreet = t.mode;
+    return { street, hunters, below, walked, knocked, knockedStreet };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -1334,7 +1346,190 @@ test('Saigon can be left by the way in, from the street or the subway, and gone 
   assert.deepEqual(r.street, out, 'the street cannot be left by its near end');
   assert.ok(r.hunters > 0, 'Saigon did not start again');
   assert.equal(r.below, 'subway');
-  assert.deepEqual(r.subway, out, 'the subway cannot be left by its near end');
+  assert.equal(r.walked, 'level', 'the subway has no near end to walk out of');
+  assert.equal(r.knocked, 'level', 'a knock back in the subway does not leave it');
+  assert.equal(r.knockedStreet, 'level', 'a knock back past the street\'s near end does not leave it');
+});
+
+test('a bike that is broken leaves the Orion where it was; one that gets away knocks it aside', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    t.dev.hooks.jumpTo(2);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    const caught = (kill) => {
+      // Put the Orion on a bike, and let it be caught.
+      const bike = o.bikes[o.bikes.length - 1];
+      o.vehicle.invulnerable = 0;
+      o.parkAt({ x: Math.floor(bike.x / 16), y: Math.floor(bike.y / 16) });
+      let n = 0;
+      while (t.mode !== 'level' && n++ < 120) t.step(1);
+      const inAmbush = t.mode === 'level';
+      if (kill) for (const b of t.world.beasts) b.health = 0;
+      t.step(5);
+      t.world.beasts.length = kill ? 0 : t.world.beasts.length;
+      t.player.x = t.level.exitX + 4;
+      n = 0;
+      while (t.mode !== 'overworld' && n++ < 120) t.step(1);
+      const at = { x: o.vehicle.x, y: o.vehicle.y };
+      t.step(30);
+      return { inAmbush, back: t.mode === 'overworld', blinking: o.vehicle.invulnerable > 0, moved: o.vehicle.x !== at.x || o.vehicle.y !== at.y, gone: !o.bikes.includes(bike) };
+    };
+    const broken = caught(true);
+    const away = caught(false);
+    return { broken, away };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.broken, { inAmbush: true, back: true, blinking: false, moved: false, gone: true }, 'a broken patrol still knocked the Orion back');
+  assert.equal(r.away.inAmbush, true);
+  assert.equal(r.away.gone, false);
+  assert.equal(r.away.blinking, true, 'a patrol that got away left the Orion alone');
+});
+
+test('the Cisguard robot braces, charges faster and faster, throws whoever it hits, and is stunned by a wall', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    // A flat street with nothing on it but the robot, the party to its left.
+    const setUp = (wallAt) => {
+      t.enterAmbush(null, 0);
+      t.step(2);
+      const lv = t.level, w = t.world, floor = lv.height - 2;
+      for (let x = 0; x < lv.width; x++) for (let y = 0; y < floor; y++) lv.fg[y * lv.width + x] = 0;
+      if (wallAt) for (let y = floor - 2; y < floor; y++) lv.fg[y * lv.width + wallAt] = 10; // crates, two high
+      w.beasts = []; w.debris = []; w.shots = [];
+      w.addBeast('robot', 30 * 16, floor * 16, null);
+      const b = w.beasts[0];
+      b.state = 'chase';
+      t.player.x = 24 * 16; t.player.y = (floor - 2) * 16; t.player.vx = 0;
+      t.player.invulnerable = 0;
+      t.step(1);
+      return b;
+    };
+    // Into the party.
+    let b = setUp(0);
+    const states = new Set(), speeds = [];
+    const hp = t.player.hp;
+    let thrown = 0;
+    for (let i = 0; i < 300 && t.player.hp === hp; i++) {
+      t.step(1);
+      states.add(b.state);
+      if (b.state === 'charge') speeds.push(Math.abs(b.vx));
+      thrown = Math.min(thrown, t.player.vx);
+    }
+    const hit = { braced: states.has('brace'), charged: speeds.length > 0, faster: speeds.length > 5 && speeds[speeds.length - 1] > speeds[0] + 0.5, hurt: t.player.hp < hp, thrown: thrown < -2 };
+    // Past the party into a wall: the party is lifted out of the way once it is running.
+    b = setUp(18);
+    let stunned = null;
+    for (let i = 0; i < 400 && !stunned; i++) {
+      if (b.state === 'charge') { t.player.y = 0; t.player.invulnerable = 9999; }
+      t.step(1);
+      if (b.state === 'stunned') stunned = { armour: b.armour };
+    }
+    let after = null;
+    for (let i = 0; i < 300 && stunned && !after; i++) { t.step(1); if (b.state !== 'stunned') after = { armour: b.armour, state: b.state }; }
+    // Already up against the crates when it sets off: it does not stick there.
+    b = setUp(29);
+    t.step(40); // past the fade in, when nothing moves
+    b.x = 30 * 16; b.state = 'charge'; b.vx = -0.6; b.run = 0; b.facing = -1;
+    t.step(5);
+    const stuck = b.state === 'charge';
+    return { hit, stunned, after, stuck };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.hit, { braced: true, charged: true, faster: true, hurt: true, thrown: true });
+  assert.deepEqual(r.stunned, { armour: 0 }, 'it ran into the wall and was not stunned');
+  assert.ok(r.after && r.after.armour > 0 && r.after.state === 'chase', 'it did not come out of being stunned');
+  assert.equal(r.stuck, false, 'a charge that starts against a wall never ends');
+});
+
+test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal them', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, c = t.crystal;
+    t.dev.hooks.jumpTo(2);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    const count = () => c.powers.sapping + Object.values(c.equipped).filter((k) => k === 'sapping').length;
+    t.recruit('malloc');
+    const joined = { wears: c.equipped.malloc, count: count() };
+    t.recruit('malloc');
+    const again = count();
+    // A kill, with motes left to arrive: does whoever is on screen heal?
+    const killHeals = (id, source) => {
+      t.enterAmbush(null, 0);
+      t.step(40);
+      const who = t.characters.find((x) => x.id === id);
+      if (!t.party.includes(who)) t.party.push(who);
+      t.player.setCharacter(who, t.world);
+      t.player.health[id] = 2;
+      const w = t.world, b = w.beasts[0];
+      w.beasts = [b];
+      b.x = t.player.x + 30; b.y = t.player.y;
+      w.damageHunter(b, 999, true, source);
+      for (let i = 0; i < 200; i++) { t.player.invulnerable = 999; t.step(1); }
+      return t.player.health[id] > 2;
+    };
+    const mallocHeals = killHeals('malloc', 'needle');
+    t.assign('malloc', null);
+    t.assign('jasper', 'sapping');
+    const mallocWithout = killHeals('malloc', 'needle');
+    const jasperWith = killHeals('jasper', 'debris');
+    // A save from before the crystal: Malloc on the roster and it nowhere.
+    t.assign('jasper', null);
+    c.powers.sapping = 0;
+    t.save();
+    return { joined, again, mallocHeals, mallocWithout, jasperWith, random: t.characters.length };
+  });
+  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const loaded = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true;
+    t.step(2);
+    return t.crystal.equipped.malloc;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.joined, { wears: 'sapping', count: 1 });
+  assert.equal(r.again, 1, 'a second sapping crystal appeared');
+  assert.equal(r.mallocHeals, true, 'Malloc\'s kill did not heal him');
+  assert.equal(r.mallocWithout, false, 'Malloc healed without the crystal');
+  assert.equal(r.jasperWith, true, 'the crystal did not heal its new wearer');
+  assert.equal(loaded, 'sapping', 'an old save did not give Malloc his crystal');
+});
+
+test('a bear leaps a pit two tiles across to get at the party, and stops at a wider one', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = {};
+    for (const width of [2, 3]) {
+      t.enterAmbush(null, 0);
+      t.step(40);
+      const lv = t.level, w = t.world, floor = lv.height - 2;
+      for (let x = 0; x < lv.width; x++) for (let y = 0; y < floor; y++) lv.fg[y * lv.width + x] = 0;
+      for (let x = 20; x < 20 + width; x++) for (let y = floor; y < lv.height; y++) lv.fg[y * lv.width + x] = 0; // the pit
+      w.beasts = []; w.debris = []; w.shots = [];
+      w.addBeast('bear', 28 * 16, floor * 16, null);
+      const b = w.beasts[0];
+      b.state = 'charge';
+      t.player.x = 10 * 16; t.player.y = (floor - 2) * 16;
+      let crossed = false;
+      for (let i = 0; i < 300 && !crossed && b.hp > 0; i++) {
+        t.player.invulnerable = 9999; t.player.x = 10 * 16;
+        t.step(1);
+        crossed = b.x + b.w < 20 * 16 && b.onGround;
+      }
+      out[width] = { crossed, alive: b.hp > 0 };
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r[2], { crossed: true, alive: true }, 'the bear did not leap a pit two tiles across');
+  assert.deepEqual(r[3], { crossed: false, alive: true }, 'the bear went over or into a pit three tiles across');
 });
 
 test('a saved game comes back as it was', async () => {

@@ -49,6 +49,8 @@ const MIX = {
   drain: 1.3,
   nullify: 1.2,
   rumble: 1.8,
+  rev: 1.3,
+  crash: 1.6,
   inferno: 2,
   clanks: 1.5,
   flare: 1.3,
@@ -491,6 +493,22 @@ const SOUNDS = {
       o.connect(decay(ctx, t, 0.09, 0.55)).connect(out);
     }
     burst(ctx, out, t, 0.12, 'highpass', 5000, 0.2);
+  },
+
+  // The Cisguard robot setting off on a charge: a motor winding up under a
+  // heavy first step.
+  rev(ctx, out, t) {
+    const o = osc(ctx, 'sawtooth', 55, t, t + 0.6);
+    o.frequency.exponentialRampToValueAtTime(220, t + 0.55);
+    o.connect(filter(ctx, 'lowpass', 900, 2)).connect(decay(ctx, t, 0.22, 0.6, 0.05)).connect(out);
+    thump(ctx, out, t, 0.7, 110, 40, 0.25);
+  },
+
+  // The robot running into a wall: a crash of metal that rings a moment.
+  crash(ctx, out, t) {
+    thump(ctx, out, t, 1, 140, 36, 0.35);
+    burst(ctx, out, t, 0.7, 'bandpass', 1800, 0.3, 1.2);
+    for (const f of [410, 587, 911]) osc(ctx, 'square', f, t, t + 0.5).connect(filter(ctx, 'bandpass', f * 2, 3)).connect(decay(ctx, t, 0.05, 0.5)).connect(out);
   },
 
   // Calling the fire down: a long low roll of thunder.

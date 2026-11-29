@@ -1,5 +1,5 @@
 // Crystal a character wears. It turns up among unidentified crystal like the
-// other kinds, and is handed out at a hub: one piece to a character, changed
+// other kinds, and is handed out at a hub: one vial to a character, changed
 // freely there. What the party has not handed out it holds in common.
 // Someone who falls keeps theirs; it has to be taken off them at a hub.
 //
@@ -20,6 +20,11 @@
 //   leap      high jump: found once, in Alan's old room at the abandoned
 //             Village (main.js, "back at the Village"), and never anywhere
 //             else (`found`). Invented, to Doug's brief (2026-11-22).
+//   sapping   Malloc's: he comes wearing it when he is rescued (`crystal` in
+//             characters.js), and there is no other. Whoever wears it heals
+//             for each enemy they kill: the draining that stands in for the
+//             Regeneration on his sheet (docs/roster.md). It needs no
+//             identifying. A crystal of its own is Doug's brief (2026-11-22).
 // The numbers, and crystal as something found and worn, are invented.
 // Names and descriptions are in text.js (CRYSTAL_KINDS).
 //
@@ -46,12 +51,14 @@ export const POWERS = {
   // ticks; letting go springs, from an ordinary jump's height for a tap to
   // `height` pixels (nearly the height of the screen) for a full hold.
   leap: { found: true, charge: 60, height: 165 },
+  // Each kill the wearer makes heals them `heal` (world.js, wither).
+  sapping: { found: true, heal: 1 },
 };
 export const POWER_IDS = Object.keys(POWERS);
 // The kinds that can turn up among unidentified crystal, and that the Forge can make.
 export const RANDOM_POWER_IDS = POWER_IDS.filter((k) => !POWERS[k].found);
 
-// Of an unidentified piece turning out to be one of these (each kind as
+// Of an unidentified vial turning out to be one of these (each kind as
 // likely as the next). Reanimation is rolled first; the rest are biomedical.
 export const POWER_CHANCE = 0.2;
 

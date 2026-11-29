@@ -233,7 +233,12 @@ export function initInput(canvas, size, on) {
   // The page's own few words.
   document.getElementById('hint').textContent = PAGE.hint;
   document.getElementById('turn').textContent = PAGE.turn;
+  // The touch buttons carry the names of the keys they stand for, so the
+  // game's hints ("X TO CHOOSE") read the same by touch.
   document.getElementById('start').textContent = PAGE.menu;
+  document.getElementById('knob').textContent = PAGE.attack;
+  document.getElementById('jump').textContent = PAGE.jump;
+  document.getElementById('ability').textContent = PAGE.ability;
 
   initTouch(on.layout);
 }

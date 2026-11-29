@@ -2,7 +2,7 @@
 
 How the world map carries the player through the [plot](plot.md). Each section says what of it is built.
 
-**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. After the raid the Forge makes the anti-crystal and three pieces of the party's choosing, and the party goes straight back through the gate to Saigon. That is the time skip: the gate is damaged behind the party and the map is in its burning state (step 9; see The time skip). The party finds the Village abandoned, then goes back to Cisguard, which can be entered again and is a different place (arcs, jets of fire, crazed robots; `cisguardAfter` in `src/level.js`). A Scaper there says it has been months, and the track stops.
+**Built so far:** steps 1 to 8 of the build order. The story track, text screens, map reveal, saving, the Village, crystal, the Regan camp, generic ruins, and the larger map with the burning belt and the shut-down line exist. The track runs: intro, the Regan camp (the game drops straight into it, and every hunter there has to be killed), take the pages to Ryman, Saigon, report to Ryman, Cisguard, report to Ryman, the gate, the concourse hall on Molunis to the Forge, the spaceport, then defending the concourse from the raid, and stops there ("to be continued"). The Village moves to a new place on the map for the later reports. Saigon is its street, then a drop into the subway (low roof, packs of giant rats); the mall, the Klein and the gate are told in the text for now. Six ruins appear on the map as the story goes: three with Saigon, three with Cisguard. One of each three holds someone to rescue (Malloc, then Judas) instead of a cache. Ryman's last beat opens the gate in Saigon; taking it is the objective, and the first trip is a beat of its own (the arrival at the concourse). Molunis's map has the concourse, the laboratory (optional, with Burke) and the spaceport; see Molunis below. After the raid the Forge makes the anti-crystal and three vials of the party's choosing, and the party goes straight back through the gate to Saigon. That is the time skip: the gate is damaged behind the party and the map is in its burning state (step 9; see The time skip). The party finds the Village abandoned, then goes back to Cisguard, which can be entered again and is a different place (arcs, jets of fire, crazed robots; `cisguardAfter` in `src/level.js`). A Scaper there says it has been months, and the track stops.
 
 ## Decisions
 
@@ -61,7 +61,7 @@ What is on it:
 | Thing | Behaviour | Status |
 |---|---|---|
 | Ruin blocks | Walls. The Orion moves on the grid between them. | Built |
-| Protomac bikes | Circle fixed loops, chase the Orion if it comes within a tile, and start an ambush if they catch it | Built |
+| Protomac bikes | Circle fixed loops, chase the Orion if it comes within a tile, and start an ambush if they catch it. Five outriders ride back and forth along the streets round the outside of the city (Doug, 2026-11-22: skirting the edge was too easy) | Built |
 | Main areas | Appear when the story reveals them. Entered once per visit, in order. | Built |
 | The Village | A hub node. It sits in a different place in different chapters (the campaign used rendezvous points). | Built |
 | Generic ruins | Optional side areas. See below. | Built |
@@ -72,9 +72,9 @@ The map is 48 by 72 tiles: the old 48 by 36 map is its southern half.
 
 ### The belt and the line, as built
 
-- **The belt** is six rows across the whole map (rows 20 to 25). Fire travels along each row at a tile every 12 ticks, alternate rows in opposite directions. About six tiles in every seventeen are alight, and a tile's cracks glow for 36 ticks before it lights.
+- **The belt** is six rows across the whole map (rows 20 to 25). Fire travels along each row at a tile every 12 ticks, alternate rows in opposite directions. About ten tiles in every seventeen are alight, leaving a gap of about seven that travels with the fire, and a tile's cracks glow for 36 ticks before it lights. (It was six alight in seventeen; Doug, 2026-11-22, wanted the crossing to need sideways movement, not just waiting in one spot. Eleven in seventeen was brutally hard; ten is right.)
 - A flashfire under the Orion throws it back to the last tile it rested on outside the belt. Every living character loses 1 health, but never their last point: nobody dies on the map. The health cost and the throw-back are invented (approved by Doug); the log has a heat blast stripping the Orion's armour.
-- A blind dash straight across never works. Stepping one row at a time, each time the tile ahead is dark, always does. The best crossing takes a little over two seconds.
+- A blind dash straight across never works, and nor does sitting in one column: a gap passes over a tile in under a second and a half, and the gap in the row ahead often does not reach the same column in time (going straight up works in 14 columns of 48, and only at the right moment). Driving along with a gap until the one in the row ahead crosses it always gets across, even a little slower than the Orion goes. The best crossing takes about four and a half seconds, five and a half at worst.
 - **The line** is row 14. Driving north onto it with Cisguard on the map shows two pages (the Orion goes dark) and starts the road north on foot. Clearing the road leads straight into Cisguard without going back to the map. Clearing Cisguard puts the party on the map at Cisguard with the Orion working, and the line is gone, so the way back to the Village is across the belt again.
 - Before Cisguard is on the map the Orion simply will not cross the line. This is invented, to keep the main areas in order (approved by Doug).
 - **The road north** is a dirt road under a sky full of distant flashfires, with three bears, three swarms of insects, and an abandoned gas station half way along whose kiosk (the booth from log 2.1) holds a crystal cache. Clearing the road sends the party straight on to Cisguard, so crystal left lying there is lost, and the cache is gone once the road is cleared. The log names no enemies on the road; the animals are borrowed from the ruins (approved by Doug). A party that has walked the road and then loads a saved game goes from the line straight into Cisguard.
@@ -109,20 +109,20 @@ The loot and the healing economy in one.
 ### How it works
 
 1. Fallen foes sometimes drop **unidentified crystal**. The party picks it up. In the field it is all the same: a silver glob.
-2. At the Village, Ryman identifies each piece (on Molunis, Thomas does it at the concourse). Most turn out to be one of the kinds below. The first time a kind turns up he explains what it is for, once, whichever of the two is asked.
+2. At the Village, Ryman identifies each vial (on Molunis, Thomas does it at the concourse). Most turn out to be one of the kinds below. The first time a kind turns up he explains what it is for, once, whichever of the two is asked.
 3. Identified crystal is spent at a hub: the Village, or the concourse while Thomas is there.
 
 | Kind | Rarity | Effect |
 |---|---|---|
 | Biomedical | Common | Heals. Spent at the Village to restore health. |
 | Reanimation | Rare | Raises a fallen ally at half health |
-| Worn kinds | About 1 in 5 | A boon for whoever wears it. One piece each, handed out at a hub. See below. |
+| Worn kinds | About 1 in 5 | A boon for whoever wears it. One vial each, handed out at a hub. See below. |
 | Kinds that give an ability | Not built | To be decided: which abilities, and what button they go on. |
 | Story crystal | Given by the story | The anti-crystal (from Thomas's scene at the Forge) and the beacon (taken off the Epsilon). Never found among unidentified crystal, never made by the Forge, and nobody can wear it. Listed in yellow with what the party holds, and among the kinds on the ASSIGN CRYSTAL screen. The beacon is what points the party at the Epsilon encampment. |
 
 ### Crystal that is worn
 
-Built (Doug's brief, 2026-11-15). It turns up among unidentified crystal like the rest, so any piece can be one; this drops the earlier idea that only crystal users carry the exotic kinds.
+Built (Doug's brief, 2026-11-15). It turns up among unidentified crystal like the rest, so any vial can be one; this drops the earlier idea that only crystal users carry the exotic kinds.
 
 | Kind | Effect | From the notes |
 |---|---|---|
@@ -132,7 +132,7 @@ Built (Doug's brief, 2026-11-15). It turns up among unidentified crystal like th
 | Armour | 1 off every hit, which still does at least 1 | "Crystal Armor (DR 10)" |
 | Evasion | One hit in four misses | "Crystal Enhanced Defenses (Dodge +3)" |
 
-- One piece to a character. The hub's ASSIGN CRYSTAL screen lists everyone who has joined with what they wear; picking someone opens a list of every kind there is a spare of, the one they wear, and none, and choosing from it gives them that. What they wore goes back to the spares.
+- One vial to a character. The hub's ASSIGN CRYSTAL screen lists everyone who has joined with what they wear; picking someone opens a list of every kind there is a spare of, the one they wear, and none, and choosing from it gives them that. What they wore goes back to the spares.
 - Someone who falls keeps theirs. It does not go back to the spares until it is taken off them on that screen. Someone raised still wears it.
 - Vitality raises the top of the health bar. Someone unhurt stays unhurt when it goes on; someone hurt gains nothing until healed.
 - None of the five heals, on purpose: Malloc's draining stays the only healing away from a hub.
@@ -158,12 +158,12 @@ Invented for the game: crystal as a countable pickup, the biomedical and reanima
 
 | Number | Value |
 |---|---|
-| Chance a hunter carries a piece | 3 in 10 |
-| Chance a piece turns out to be reanimation | 12 in 100; the rest are biomedical |
+| Chance a hunter carries a vial | 3 in 10 |
+| Chance a vial turns out to be reanimation | 12 in 100; the rest are biomedical |
 | Health one biomedical crystal restores | 6, to whoever the player picks |
 | Health on being raised | Half, rounded up |
 
-- A dropped piece has to be touched to be picked up. One left behind when the party leaves the area is lost, and so is one that falls down a pit.
+- A dropped vial has to be touched to be picked up. One left behind when the party leaves the area is lost, and so is one that falls down a pit.
 - Ryman identifies everything the party holds at once.
 - Healing opens a list of everyone living, in the party or waiting at the Village, with their health. Picking someone spends one crystal on them. The list opens on whoever is missing the most, and stays open so several can be spent in a row.
 - All of the numbers are guesses to tune by playing.
@@ -171,7 +171,7 @@ Invented for the game: crystal as a countable pickup, the biomedical and reanima
 ### Settled
 
 - **Who drops it:** Protomac hunters carry crystal too. This stretches the notes, where crystal belongs to crystal users, and is accepted. The exotic kinds are saved for the real crystal users (Epsilon, Scapers and their robots).
-- **Whose it is:** one inventory for the whole party, so nothing is lost when a character dies. The kinds that are worn are the exception: a piece is on one character, swapped at a hub, and stays on them if they fall until it is taken back.
+- **Whose it is:** one inventory for the whole party, so nothing is lost when a character dies. The kinds that are worn are the exception: a vial is on one character, swapped at a hub, and stays on them if they fall until it is taken back.
 - **Where it is used:** only at a hub, for now: the Village, or the concourse while Thomas is there (invented, Doug's design). Getting back there is the cost of healing.
 
 - **Thomas sees it:** enemies carrying crystal have a subtle blue glow while Thomas is on screen. This is the Detect Crystal on his sheet. Built: it shows even on a hunter who is still hidden.
@@ -191,7 +191,7 @@ Optional places off the main path. No story, no name: a ruin to go into for crys
 
 - Four ruins on the map, in two layouts: a long street broken by four pits (the old Crossroads placeholder), and a shorter one with the cache at the back of a gutted building.
 - Two more ruins hold a person in place of a cache: Malloc (revealed with Saigon) and Judas (revealed with Cisguard). Rescuing them recruits them; see [the roster](roster.md).
-- The cache holds three to five pieces. Touching it spills them; they still have to be picked up.
+- The cache holds three to five vials. Touching it spills them; they still have to be picked up.
 - Either end of a ruin is a way out. Opening the cache and leaving finishes the ruin: it cannot be entered again. Leaving without opening it leaves the ruin open, and the animals are back next time.
 - **The bear:** 28 health, faster than anyone walks and faster than Jasper flies. It charges whoever it notices, hops low obstacles, will not run into a pit, and leaps about four tiles at anyone in the air above it. 4 damage, then it backs off for most of a second.
 - **The insects:** swarms of three or four, 2 health each. They drift toward whoever they notice a little slower than Jasper flies, weave, and dart from close in. 1 damage a sting, then they pull back.
@@ -247,10 +247,10 @@ In practice this is a second state of the same map: a different palette, more ha
 2. Pages: the Epsilon's offer (go free, if the quest is called off), which is refused without a word.
 3. The fight: the ambush street under the burning sky, walled at both ends, no pits, two carriers and three scouts. It ends with the party dead or the last of the Epsilon on his knees. A party lost with others waiting at the Village is hunted down again at once.
 4. The last one kneels, the view sweeps to him, and the screen fades out slowly. Pages: he talks until whoever was on screen kills him.
-5. The objective is the Village again, and nothing says why it matters. One piece of their crystal is a beacon, and the player first hears of it when Thomas identifies crystal there: it is listed with the rest, and his pages follow. From then it is story crystal. It puts two places on the map, both in a district of ruin in the north-east that only exists in the burning state: the Epsilon encampment at the end of a winding passage one tile wide, and a burning ruin with a cache down a spur off it. Four patches of flashfire burn along the way.
+5. The objective is the Village again, and nothing says why it matters. One vial of their crystal is a beacon, and the player first hears of it when Thomas identifies crystal there: it is listed with the rest, and his pages follow. From then it is story crystal. It puts two places on the map, both in a district of ruin in the north-east that only exists in the burning state: the Epsilon encampment at the end of a winding passage one tile wide, and a burning ruin with a cache down a spur off it. Four patches of flashfire burn along the way.
 6. Going into the encampment is a beat: what the beacon shows (a camp behind a camouflage field, tents packed to move, foot patrols, a command post), then the choice to raid it now or wait. Raiding it is crossing its own map on foot past Epsilon foot patrols, which alert the camp when one gets away, to the command post (a page, and the end of what is built). The armoury, the infirmary and the jail (Alan) are optional, off the narrow ways. Doug's brief (2026-11-17); see AGENTS.md.
 
-Two or three of the five Epsilon carry crystal, by count and not by chance, and whatever is left lying is picked up when the fight ends, so the party comes away with two or three pieces, one of which turns out to be the beacon.
+Two or three of the five Epsilon carry crystal, by count and not by chance, and whatever is left lying is picked up when the fight ends, so the party comes away with two or three vials, one of which turns out to be the beacon.
 
 7. The command post is Gan, the leader of the scouts. Pages: he knows Walter, but Walter comes and goes as he pleases, and the Epsilon never betray their own. The fight is in his tent and cannot be left; he ends on his knees, ready to talk: Walter went to an ancient port deep in the Sodam, picked over long ago, for reasons nobody knows. The party is put back on Throme's map with the encampment cleared, and 80 rows of empty desert open south of the city with the port at the far end (a page, and the end of what is built). Doug's brief (2026-11-22); see AGENTS.md.
 

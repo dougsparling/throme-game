@@ -118,7 +118,7 @@ function drawHud(player) {
 const CLEAR_BANNER_TICKS = 110;  // how long "cleared" shows before the overworld
 const AMBUSH_BANNER_TICKS = 80;
 const BIOMEDICAL_HEAL = 6;        // health one biomedical crystal restores
-const REANIMATION_CHANCE = 0.12;  // of an unidentified piece turning out to be reanimation crystal
+const REANIMATION_CHANCE = 0.12;  // of an unidentified vial turning out to be reanimation crystal
 const FLASHFIRE_DAMAGE = 1;       // health everyone loses when a flashfire catches the Orion
 const LOW_HEALTH_PART = 4;         // the warning sounds at a quarter of full health or less (never less than 1)
 const LOW_HEALTH_EVERY = 90;      // ticks between its beeps
@@ -282,6 +282,7 @@ async function start() {
   // Village. Returns true if they went into the party.
   function recruit(c) {
     recruited.add(c);
+    bringCrystal(c);
     if (party.includes(c)) return true;
     if (party.length < PARTY_SIZE && !fallen.has(c)) { party.push(c); return true; }
     return false;
@@ -403,7 +404,7 @@ async function start() {
   // hub. The player object reads `equipped` for the effects.
   const noPowers = () => Object.fromEntries(POWER_IDS.map((k) => [k, 0]));
   //
-  // `sorted` is how many of the unidentified pieces (they are counted in
+  // `sorted` is how many of the unidentified vials (they are counted in
   // `raw` too) are known to be of one sort, by where they were found: `worn`
   // from the Epsilon's armoury turn out to be kinds that are worn, and
   // `medical` from their infirmary biomedical or reanimation (see "the
@@ -533,6 +534,7 @@ async function start() {
     crystal.sorted = { ...noSorted(), ...data.crystal.sorted };
     crystal.equipped = { ...data.crystal.equipped };
     player.equipped = crystal.equipped;
+    for (const c of recruited) bringCrystal(c); // Malloc, in a save from before he came with his crystal
     applyCrystal();
     // A save made at the moment of a death names the one who died.
     const who = party.find((c) => c.id === data.character) || party[0];
@@ -551,6 +553,7 @@ async function start() {
 
   let ambush = false; // the current level is an overworld ambush, not a city
   let ambushBike = null;   // the bike that sprang it
+  let ambushDir = null;    // the way it was heading when it caught the vehicle
   let ambushSize = 0;      // how many enemies it started with
   let notice = null;       // a line shown briefly on the map: { text, ticks }
 
@@ -631,9 +634,9 @@ async function start() {
 
   // ---- the Forge ----
   // After the raid Thomas (brought back first, if he had fallen) has the Forge make the
-  // anti-crystal from one piece of the schematic crystal, and then offers
-  // the three pieces left: a screen listing every kind of crystal, where
-  // each press of attack spends a piece on the kind under the cursor. What
+  // anti-crystal from one vial of the schematic crystal, and then offers
+  // the three vials left: a screen listing every kind of crystal, where
+  // each press of attack spends a vial on the kind under the cursor. What
   // Thomas says of that kind when he identifies it is under the list. There
   // is no way out until all three are spent, and it comes once: it is part
   // of the beat's pages, so a game left part-way sees the pages and the
@@ -658,7 +661,7 @@ async function start() {
     });
   }
 
-  // Spend a piece of schematic crystal on `kind`. The last one closes the screen.
+  // Spend a vial of schematic crystal on `kind`. The last one closes the screen.
   function forgeMake(kind) {
     if (mode !== 'forge' || !FORGE_KINDS.includes(kind)) return;
     if (POWERS[kind]) crystal.powers[kind]++; else crystal[kind]++;
@@ -836,10 +839,10 @@ async function start() {
     save();
   }
 
-  // Ryman tells the party what each unidentified piece is. The first time a
+  // Ryman tells the party what each unidentified vial is. The first time a
   // kind turns up he (or Thomas) adds a page on what it is for.
   function identifyCrystal() {
-    // One piece of what the Epsilon carried is the beacon (see "the beacon").
+    // One vial of what the Epsilon carried is the beacon (see "the beacon").
     const beacon = beaconPending();
     if (beacon && crystal.raw > 0) crystal.raw--;
     let biomedical = 0, reanimation = 0;
@@ -884,7 +887,7 @@ async function start() {
 
   // ---- the beacon ----
   // After the fight with the Epsilon the party knows nothing about what it
-  // picked up: the objective is only to go back to the Village. One piece
+  // picked up: the objective is only to go back to the Village. One vial
   // of that crystal is a beacon, and it is Thomas who finds it, the next
   // time he identifies crystal there: it is listed with whatever else he
   // finds, and then the next beat is his, which gives the beacon as story
@@ -921,6 +924,20 @@ async function start() {
     // Someone unhurt stays unhurt when vitality raises their health; someone hurt is no better off.
     if (whole && !fallen.has(c)) player.health[c.id] = c.maxHealth;
     save();
+  }
+
+  // Someone who comes with a crystal of their own (`crystal` in
+  // characters.js: Malloc and the sapping crystal) is wearing it when they
+  // join, unless they wear something already, when it goes to the spares.
+  // There is only ever one: if the party has it anywhere, nothing happens.
+  // Not saved, and no save; a save loaded with them on the roster and the
+  // crystal nowhere (from before it existed) gets it here too.
+  function bringCrystal(c) {
+    const k = c.crystal;
+    if (!k || crystal.powers[k] > 0 || Object.values(crystal.equipped).includes(k)) return;
+    if (crystal.equipped[c.id]) crystal.powers[k]++;
+    else crystal.equipped[c.id] = k;
+    applyCrystal();
   }
 
   // What `c` can be given: the kinds there is a spare of and the one they
@@ -1049,9 +1066,10 @@ async function start() {
   // drones on Molunis. The party fights its way out on foot; getting off
   // either end of the street (or the stretch of sand) puts it back on the
   // map where it was. `street` forces one of the layouts; it is there for testing.
-  function enterAmbush(bike = null, street = undefined) {
+  function enterAmbush(bike = null, street = undefined, dir = null) {
     ambush = true;
     ambushBike = bike;
+    ambushDir = dir; // the way the bike was heading, for the knock it gives on the way out (leaveAmbush)
     if (map === campMap) startLevel(buildCampAmbush(Math.random, campAlert)); // a foot patrol, in the encampment
     else startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
     ambushSize = ambushLeft();
@@ -1059,16 +1077,24 @@ async function start() {
   const ambushLeft = () => world.beasts.length;
 
   // Back to the map. Killing more than half of the ambush party breaks the
-  // patrol: the bike, or the group of drones, that sprang it does not come back.
+  // patrol: the bike, or the group of drones, that sprang it does not come
+  // back, and the vehicle is left where it was. Otherwise the patrol knocks
+  // it aside and it blinks while the patrols leave it alone.
   function leaveAmbush() {
     const killed = ambushSize - ambushLeft();
-    if (ambushBike && killed > ambushSize / 2) {
+    const broken = ambushBike && killed > ambushSize / 2;
+    if (broken) {
       map.removeBike(ambushBike);
       (map === molunis ? dronesGone : map === campMap ? campGone : bikesGone).push(ambushBike.id);
       notice = { text: MAP.patrolBroken, ticks: NOTICE_TICKS };
-    } else if (ambushBike && map === campMap) alertCamp(); // it got away, and raises the alarm
+      map.vehicle.invulnerable = 0;
+    } else {
+      if (ambushBike && map === campMap) alertCamp(); // it got away, and raises the alarm
+      if (ambushDir !== null) map.recoil(ambushDir);
+      if (map === campMap) campMap.vehicle.invulnerable = CAMP_GRACE;
+    }
     ambushBike = null;
-    if (map === campMap) campMap.vehicle.invulnerable = CAMP_GRACE;
+    ambushDir = null;
     setMode('overworld');
   }
 
@@ -1090,7 +1116,7 @@ async function start() {
   // jogs faster. The alert, the broken patrols and the places done with
   // are saved. Doug's brief (2026-11-17); the numbers are invented.
   const CAMP_GRACE = 90; // ticks the patrols leave the party alone after it comes out of somewhere
-  const LOOT = { worn: 3, medical: 7 }; // the armoury's pieces, and the infirmary's
+  const LOOT = { worn: 3, medical: 7 }; // the armoury's vials, and the infirmary's
   const CAMP_BEAT = BEATS.findIndex((b) => b.campPrompt);
 
   // The patrols out at the camp's alert level, less those broken, all at the
@@ -1255,9 +1281,9 @@ async function start() {
 
   // The armoury or the infirmary: a page, and its crystal, once.
   function takeLoot(target) {
-    const pieces = LOOT[target.loot];
-    crystal.raw += pieces;
-    crystal.sorted[target.loot] += pieces;
+    const vials = LOOT[target.loot];
+    crystal.raw += vials;
+    crystal.sorted[target.loot] += vials;
     campMap.markCleared(target);
     campMap.parkAt(target);
     save();
@@ -1420,6 +1446,7 @@ async function start() {
     overworld.worm = null; // it has swallowed the Orion, and is gone from the map
     ambush = false;
     ambushBike = null;
+    ambushDir = null;
     city = { area: 'worm' };
     startLevel(buildWorm());
   }
@@ -1437,10 +1464,10 @@ async function start() {
   // kneel). Then nobody is in control: whoever is on screen comes to rest,
   // the view sweeps across to him and stays, and the screen fades out
   // slowly. Whatever crystal is still lying in the street is picked up (the
-  // party has all the time it wants). One piece of what the Epsilon dropped
+  // party has all the time it wants). One vial of what the Epsilon dropped
   // is the beacon, but it stays in the count of unidentified crystal, and
   // nothing says so, until Thomas sees it (see "the beacon"). If nothing
-  // was dropped at all, a piece is added, so that there is one for him to
+  // was dropped at all, a vial is added, so that there is one for him to
   // find. Then the next beat: he talks.
   const KNEEL_SWEEP = 90, KNEEL_HOLD = 50, KNEEL_FADE = 150; // ticks: the view crossing to him, resting on him, and the fade
   const KNEEL_FADE_STEPS = 10;
@@ -1863,7 +1890,7 @@ async function start() {
       }
       if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving) save();
       watchForWorm();
-      if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike));
+      if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike, undefined, event.dir));
       else if (event?.type === 'worm') swallowed();
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
@@ -1945,9 +1972,11 @@ async function start() {
     const centre = player.x + player.w / 2;
     // An area that has to be fought clear has no way out until it is.
     const open = !level.mustKillAll || world.foesLeft() === 0;
-    // The near end, where a level has one, and the far end.
+    // The near end, where a level has one, and the far end. The near end only
+    // takes someone walking out of it on purpose (left held): being knocked
+    // back past it, or shoved by Thomas's recoil, leaves them where they are.
     // (The tower's door is on its ground floor: `exitLeftBelow`.)
-    const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX && (!level.exitLeftBelow || player.y >= level.exitLeftBelow);
+    const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX && input.left && (!level.exitLeftBelow || player.y >= level.exitLeftBelow);
     // The way out can also be a place in the level rather than its far end: the tower's hatch, `exitRect`.
     const r = level.exitRect;
     const atHatch = r && centre >= r.x0 && centre < r.x1 && player.y + player.h > r.y0 && player.y < r.y1;
@@ -2453,7 +2482,7 @@ async function start() {
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
   }
 
-  // Who wears what, with how many pieces are left to hand out under the list. The one
+  // Who wears what, with how many vials are left to hand out under the list. The one
   // under the cursor is shown large on the left, over the name of their crystal.
   function renderAssign() {
     const list = rosterList(), pick = list[assignChoice];
@@ -2472,7 +2501,7 @@ async function start() {
         ctx.fillRect(84, y + 2, 3, 1);
       }
     }
-    // How many pieces nobody wears. Which kinds they are is on the list that picking someone opens.
+    // How many vials nobody wears. Which kinds they are is on the list that picking someone opens.
     const unused = POWER_IDS.reduce((n, k) => n + crystal.powers[k], 0);
     drawText(ctx, VILLAGE.unused(unused), 92, 104 + list.length * 10 + 4, unused ? '#b8d8c8' : '#3a5a4c');
     // What was just done, or what their crystal does; and under it, the buttons.
@@ -2562,7 +2591,7 @@ async function start() {
   }
 
   // What the Forge can make: every kind with how many the party holds, the
-  // pieces left to spend, and Thomas on the kind under the cursor.
+  // vials left to spend, and Thomas on the kind under the cursor.
   function renderForge() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -2776,6 +2805,7 @@ async function start() {
     notice = null;
     ambush = false;
     ambushBike = null;
+    ambushDir = null;
     raidBuggy = null;
     kneel = null;
     recallSquad();
@@ -2886,7 +2916,7 @@ async function start() {
     get hubNote() { return villageNote; },
     identify: identifyCrystal,
     assign: (id, kind = null) => setCrystal(byId(id), kind), // give someone a kind of crystal the party has spare, or none
-    // The screen where the Forge makes crystal: how many pieces are left
+    // The screen where the Forge makes crystal: how many vials are left
     // to spend (0 when it is not up), and spending one on a kind.
     get forgeLeft() { return mode === 'forge' ? forgeLeft : 0; },
     forgeMake,

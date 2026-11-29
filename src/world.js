@@ -33,7 +33,10 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 // Two of them run along the ground: the bear of the ruins and the giant rat
 // of the Saigon subway. Each charges whoever it notices, hops low obstacles,
 // or whoever hurts it, will not run into a pit, and leaps at anyone hanging
-// in the air above it.
+// in the air above it. The bear leaps a pit up to `gap` tiles across, to
+// land level with where it took off or lower, rather than stopping at the
+// edge (Doug, 2026-11-22: it stood there and was easy pickings); a wider
+// pit stops it.
 // After landing a hit it backs off for a moment, then comes again.
 // The bear is one heavy brute. Rats come in packs: quick and weak, each a
 // little faster or slower than the next so a pack strings out. A pack goes
@@ -50,6 +53,7 @@ const RUNNERS = {
     backOff: 0.5,    // how fast it backs off, as a fraction of its speed
     hop: -5.2, leap: -6.8,
     climb: 2,        // tiles high it can get over (see HOP_SPARE)
+    gap: 2,          // tiles across it can leap a pit, at a run (it springs `hop` high)
     stride: 10,      // pixels run per frame of the run cycle
   },
   rat: {
@@ -138,6 +142,13 @@ const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 //            does not need to touch: the probe arcs across a short gap.
 //   robot    A shambling humanoid. Very slow, armoured, and it takes a great
 //            deal of killing. In reach it raises an arm, then brings it down.
+//            Further off, on the same level, it braces, shaking, and then
+//            charges: straight along the floor the way it was facing,
+//            getting faster all the way. It cannot turn or stop short. If it
+//            hits someone it throws them; if it misses and runs into a wall
+//            or anything in its way, it is stunned for a moment, with its
+//            armour off. Running out of floor or of breath, it skids to a
+//            stop and stands a moment. Doug's brief (2026-11-22); invented.
 //   crazed   The same robot after the time skip, its armour gone and
 //            something in it burnt out. It runs straight at the party, and
 //            when it gets there it lights up for a moment and blows itself
@@ -168,6 +179,15 @@ const MACHINES = {
     hop: -4.6,                     // over anything a tile high, no more
     reach: 20, windup: 36,         // in reach it raises its arm for this long, then
     damage: 5, recover: 55,        // brings it down, and takes this long to straighten up
+    // The charge.
+    chargeFrom: 40, chargeTo: 128, chargeDy: 20, // it charges at someone this far off, on its own level
+    brace: 42,                     // ticks it braces, shaking, first
+    run0: 0.6, runAccel: 0.075, runMax: 3.6, // pixels a tick it starts at, gains each tick, and tops out at
+    runFar: 14 * TILE,             // the farthest it runs before it gives out
+    ramDamage: 5, ramThrow: 2.4,   // what hitting someone does, and how much harder it throws them than a hit
+    skid: 0.18,                    // pixels a tick it loses, skidding to a stop
+    stunned: 110,                  // ticks it stands stunned after running into something
+    chargeRest: 70,                // ticks before it will charge again
   },
   crazed: {
     w: 14, h: 28, spriteW: 20, spriteH: 30, hp: 8, armour: 0, sprite: 'robot',
@@ -328,7 +348,7 @@ const EPSILON_CRYSTAL = [2, 3];
 //             so, no more than `most` at once, and faster with the weak
 //             spot on the screen (level.polyps).
 //   nodule    hangs on the wall, and bursts at a touch: `crystalChance` of
-//             it holding a piece of crystal, and otherwise it sprays acid
+//             it holding a vial of crystal, and otherwise it sprays acid
 //             (ACID).
 //   membrane  in front of each knot of muscle that closes the gut. It does
 //             nothing but take hitting (each has its own health: the level
@@ -509,25 +529,31 @@ const TERMINAL_W = 16, TERMINAL_H = 32;
 // A cache: the reason to go into a ruin. Touching it spills its crystal.
 const CACHE_W = 12, CACHE_H = 10;
 
-// A hunter killed by Malloc's needles withers, and what is left of them
+// A hunter killed by whoever wears the sapping crystal (Malloc, unless it
+// has been handed on) withers, and what is left of them
 // streams back to him as red motes. He heals when they arrive.
 const WITHER_TICKS = 34;
 const DRAIN_MOTES = 9;
 const DRAIN_HEAL = 1;
 
-// A piece of crystal: a silver glob, 6x5, with a glint that comes and goes.
-// Also used for the count in the heads-up display.
+// A vial of crystal: a little stoppered glass vial, 6x5, the silver swarm
+// inside it catching a glint that comes and goes. Also used for the count in
+// the heads-up display.
 export function drawCrystal(ctx, x, y, tick = 0) {
-  ctx.fillStyle = '#16121f';
-  ctx.fillRect(x + 1, y, 4, 5);
-  ctx.fillRect(x, y + 1, 6, 3);
-  ctx.fillStyle = '#9aa6c0';
-  ctx.fillRect(x + 1, y + 1, 4, 3);
-  ctx.fillStyle = '#d8e4f8';
-  ctx.fillRect(x + 2, y + 1, 2, 1);
+  ctx.fillStyle = '#16121f';        // outline
+  ctx.fillRect(x + 2, y, 2, 2);
+  ctx.fillRect(x + 1, y + 1, 4, 4);
+  ctx.fillRect(x, y + 2, 6, 2);
+  ctx.fillStyle = '#9a6a3a';        // the stopper
+  ctx.fillRect(x + 2, y, 2, 1);
+  ctx.fillStyle = '#5a6278';        // the glass
+  ctx.fillRect(x + 1, y + 2, 4, 2);
+  ctx.fillStyle = '#b8c6e0';        // the crystal in it
+  ctx.fillRect(x + 2, y + 2, 2, 2);
+  ctx.fillRect(x + 1, y + 3, 4, 1);
   if (Math.floor(tick / 10) % 4 === 0) {
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 1, y + 1, 1, 1);
+    ctx.fillRect(x + 2, y + 2, 1, 1);
   }
 }
 
@@ -566,12 +592,12 @@ export class World {
     this.withering = []; // hunters killed by needles, mid-collapse: { x, y, facing, t }
     this.motes = [];     // what is drained out of them, on its way to Malloc
     this.crystals = [];  // dropped crystal waiting to be picked up: { x, y, vy, t }
-    this.crystalFound = 0; // pieces picked up and not yet counted; the game takes them from here
+    this.crystalFound = 0; // vials picked up and not yet counted; the game takes them from here
     this.detecting = false; // whoever is on screen can sense crystal (Thomas)
     this.tick = 0;
     this.beasts = [];    // every enemy: hunters, animals, machines, drones and Returners
     this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
-    this.cache = null;   // a crystal cache, if the level has one: { x, y, pieces, open }
+    this.cache = null;   // a crystal cache, if the level has one: { x, y, vials, open }
     this.golem = null;   // Squishy, while Burke is on screen
     this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
     this.rescued = null; // set to who was just found; the game takes it from here
@@ -598,7 +624,7 @@ export class World {
     }
     // In the tower, the floor each starts on, which it keeps (see inSight).
     if (level.floorOf) for (const b of this.beasts) b.floor = level.floorOf(b.y + b.h);
-    // A nodule in the worm holds a piece of crystal, or acid.
+    // A nodule in the worm holds a vial of crystal, or acid.
     for (const b of this.beasts) if (b.kind === 'nodule') b.crystal = Math.random() < WORM.nodule.crystalChance;
     // Some of the Epsilon carry crystal: which of them is chance, how many is not.
     const robes = this.beasts.filter((b) => EPSILON[b.kind]);
@@ -631,7 +657,7 @@ export class World {
       hp: HUNTER_HP, maxHp: HUNTER_HP, armour: HUNTER_ARMOUR,
       state: 'idle', // idle | aim | cool
       timer: 0, flash: 0, hurtFlash: 0, aimAt: null,
-      crystal: Math.random() < CRYSTAL_CHANCE, // carrying a piece
+      crystal: Math.random() < CRYSTAL_CHANCE, // carrying a vial
     });
     if (cover) {
       const cx = facing > 0 ? x + HUNTER_W + 8 : x - 8 - 14;
@@ -796,7 +822,7 @@ export class World {
     for (const hunter of this.targets()) {
       if (already.has(hunter) || !this.hits(hunter, x, y, w, h)) continue;
       already.add(hunter);
-      if (this.damageHunter(hunter, damage, false) > 0) this.knock(hunter, vx, vy);
+      if (this.damageHunter(hunter, damage, false, 'melee') > 0) this.knock(hunter, vx, vy);
     }
   }
 
@@ -887,12 +913,13 @@ export class World {
       for (const b of this.beasts) if (b.swarm === hunter.swarm && b.state === 'idle') this.rouse(b);
     }
     this.spark(cx, cy, '#ff7a5a', 3);
-    if (hunter.hp <= 0 && source === 'needle') this.wither(hunter);
+    // A kill by the party, with the sapping crystal worn, drains the body.
+    if (hunter.hp <= 0 && source && this.player && this.player.wears('sapping')) this.wither(hunter);
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
     return dealt;
   }
 
-  // The needle death: the body stays where it fell and collapses, and motes
+  // The sapping death: the body stays where it fell and collapses, and motes
   // rise out of it. One of them carries the healing.
   wither(hunter) {
     // Only hunters have the collapsing body; an animal just gives up its motes.
@@ -995,10 +1022,10 @@ export class World {
       && cache.x < player.x + player.w && cache.x + CACHE_W > player.x
       && cache.y < player.y + player.h && cache.y + CACHE_H > player.y) {
       cache.open = true;
-      for (let i = 0; i < cache.pieces; i++) {
+      for (let i = 0; i < cache.vials; i++) {
         this.crystals.push({
           x: cache.x + CACHE_W / 2 - CRYSTAL_W / 2, y: cache.y - 2,
-          vx: (i - (cache.pieces - 1) / 2) * 0.9, vy: -3 - Math.random() * 1.5, t: -i * 2,
+          vx: (i - (cache.vials - 1) / 2) * 0.9, vy: -3 - Math.random() * 1.5, t: -i * 2,
         });
       }
       this.spark(cache.x + CACHE_W / 2, cache.y, '#bfe0ff', 12);
@@ -1212,7 +1239,7 @@ export class World {
     if (Math.hypot(d.vx, d.vy) > DEBRIS_HURT_SPEED) {
       for (const hunter of this.targets()) {
         if (this.hits(hunter, d.x, d.y, d.w, d.h)) {
-          this.damageHunter(hunter, d.cover ? COVER_DAMAGE : DEBRIS_DAMAGE, false);
+          this.damageHunter(hunter, d.cover ? COVER_DAMAGE : DEBRIS_DAMAGE, false, 'debris');
           d.vx *= -0.3;
           d.vy = -2;
           break;
@@ -1304,6 +1331,26 @@ export class World {
     return true;
   }
 
+  // How many tiles across the pit in front of `b` is, going `want`, to the
+  // first column with ground at its feet's level or a little below (no more
+  // than MAX_DROP) and room above it to land. Infinity if there is none
+  // within a few tiles.
+  gapAhead(b, want) {
+    const dir = Math.sign(want);
+    // From the column under its back foot: it may already be half over the
+    // edge, braking, and the pit is measured from the edge, not from its nose.
+    const back = Math.floor((dir > 0 ? b.x : b.x + b.w - 1) / TILE), ty = Math.floor((b.y + b.h) / TILE);
+    let width = 0;
+    for (let i = 0; i <= 8; i++) {
+      const col = back + dir * i;
+      let ground = false;
+      for (let d = 0; d <= MAX_DROP; d++) if (this.level.solidAt(col, ty + d)) ground = true;
+      if (!ground) width++;
+      else if (width > 0) return this.level.solidAt(col, ty - 1) ? Infinity : width; // a wall on the far side: nowhere to land
+    }
+    return Infinity;
+  }
+
   // How hard `b` hops when it walks into something going `want`: just hard
   // enough to clear what is in front of it, if that is no more than `climb`
   // tiles high (and never less hard than its own `hop`, which may be more).
@@ -1354,8 +1401,8 @@ export class World {
       // Until it hits something it hurts what it hits, and itself.
       for (const t of this.targets()) {
         if (t === b || t.grip === 'held' || !this.hits(t, b.x, b.y, b.w, b.h)) continue;
-        this.damageHunter(t, b.launched ?? MAGNETIC[b.kind].hits, false);
-        this.damageHunter(b, THROWN_IMPACT, true);
+        this.damageHunter(t, b.launched ?? MAGNETIC[b.kind].hits, false, 'thrown');
+        this.damageHunter(b, THROWN_IMPACT, true, 'thrown');
         b.vx *= -0.3;
         b.vy = -2;
         b.thrown = 'tumbling';
@@ -1365,7 +1412,7 @@ export class World {
     this.moveBeast(b);
     if (b.thrown === 'flying' && (b.blocked || b.onGround || b.vy === 0)) { // a wall, the floor or a roof
       if (hard) {
-        this.damageHunter(b, THROWN_IMPACT, true);
+        this.damageHunter(b, THROWN_IMPACT, true, 'thrown');
         this.spark(cx, cy, '#ffd9a0', 4);
       }
       b.thrown = 'tumbling';
@@ -1448,7 +1495,13 @@ export class World {
     else if (b.state === 'recover') want = -Math.sign(dx) * r.backOff;
     if (want) b.facing = b.state === 'recover' ? -Math.sign(want) : Math.sign(want);
 
-    if (this.atEdge(b, want)) want = 0;
+    if (this.atEdge(b, want)) {
+      // At a pit: the bear leaps it if the far side is near enough, at a run.
+      if (r.gap && b.state === 'charge' && this.gapAhead(b, want) <= r.gap) {
+        b.vy = r.hop;
+        b.vx = want * b.speed;
+      } else want = 0;
+    }
     if (b.onGround && b.state === 'charge') {
       // Over low obstacles, and up at anyone hanging in the air overhead.
       if (b.blocked) b.vy = this.hopFor(b, b.facing, r.hop, r.climb || 1);
@@ -1572,6 +1625,7 @@ export class World {
     const m = MACHINES.robot;
     const { dx, dy } = this.offset(b, player);
     let want = 0;
+    if (b.chargeRest > 0) b.chargeRest--;
 
     if (b.state === 'idle') {
       if (Math.abs(dx) < m.notice && Math.abs(dy) < 90 && !player.dead) this.rouse(b);
@@ -1580,6 +1634,9 @@ export class World {
       if (Math.abs(dx) < m.reach && Math.abs(dy) < 40 && !player.dead) {
         b.state = 'windup';
         b.timer = m.windup;
+      } else if (!player.dead && b.onGround && !b.chargeRest && Math.abs(dx) >= m.chargeFrom && Math.abs(dx) <= m.chargeTo && Math.abs(dy) < m.chargeDy) {
+        b.state = 'brace';
+        b.timer = m.brace;
       } else want = Math.sign(dx);
     } else if (b.state === 'windup') {
       if (--b.timer <= 0) {
@@ -1594,9 +1651,69 @@ export class World {
       }
     } else if (b.state === 'recover') {
       if (--b.timer <= 0) b.state = 'chase';
+    } else if (b.state === 'brace') {
+      // Shaking where it stands, steam at its feet: the warning.
+      if (this.tick % 6 === 0) this.spark(b.x + b.w / 2 - b.facing * 6, b.y + b.h - 2, '#c2c8d6', 2);
+      if (--b.timer <= 0) {
+        b.state = 'charge';
+        b.vx = b.facing * m.run0;
+        b.run = 0;
+        sfx.play('rev');
+      }
+    } else if (b.state === 'charge' || b.state === 'skid') {
+      return this.robotRun(b, player, m);
+    } else if (b.state === 'stunned') {
+      if (this.tick % 9 === 0) this.spark(b.x + b.w / 2, b.y + 2, '#7ae8ff', 1);
+      if (--b.timer <= 0) {
+        b.armour = m.armour;
+        b.state = 'chase';
+        b.chargeRest = m.chargeRest;
+      }
     }
 
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  // The robot's charge, and the skid at the end of it. It goes straight on
+  // the way it set out, faster every tick, until it hits someone, hits
+  // something, runs out of floor, or has gone as far as it can.
+  robotRun(b, player, m) {
+    const dir = Math.sign(b.vx) || b.facing;
+    const speed = Math.abs(b.vx);
+    if (b.state === 'charge') {
+      b.vx = dir * Math.min(m.runMax, speed + m.runAccel);
+      b.run += Math.abs(b.vx);
+      if (this.tick % 4 === 0) this.spark(b.x + b.w / 2 - dir * 8, b.y + b.h - 1, '#ffd9a0', 1); // its feet striking sparks
+      if (!player.dead && player.invulnerable === 0 && this.hits(player, b.x, b.y, b.w, b.h)) {
+        if (player.hurt(m.ramDamage, dir)) player.vx += dir * m.ramThrow;
+        b.state = 'skid';
+      } else {
+        // Out of floor ahead, or out of breath: it skids.
+        const ahead = dir > 0 ? b.x + b.w + 2 : b.x - 2;
+        const floorAhead = this.level.solidAt(Math.floor(ahead / TILE), Math.floor((b.y + b.h + 2) / TILE));
+        if (!floorAhead || b.run >= m.runFar) b.state = 'skid';
+      }
+    } else {
+      b.vx = dir * Math.max(0, speed - m.skid);
+    }
+    this.moveBeast(b);
+    if (b.onGround) b.stride += Math.abs(b.vx);
+    if (b.blocked && speed > 1) {
+      // It ran into something: stunned, and its armour is no use for a moment.
+      b.state = 'stunned';
+      b.timer = m.stunned;
+      b.vx = 0;
+      b.armour = 0;
+      this.spark(b.x + b.w / 2 + dir * 8, b.y + b.h / 2, '#ffffff', 10);
+      sfx.play('crash');
+    } else if (b.blocked || (b.state === 'skid' && Math.abs(b.vx) < 0.05)) {
+      // Stopped: at the end of a skid, or against something before it had
+      // got going (too slow to hurt itself).
+      b.vx = 0;
+      b.state = 'recover';
+      b.timer = m.recover;
+      b.chargeRest = m.chargeRest;
+    }
   }
 
   // A crazed robot: straight at the party, and when it is on them it lights
@@ -2981,7 +3098,7 @@ export class World {
     for (const b of this.beasts) {
       if (b.kind === 'drone' || b.kind === 'hunter' || b.hp <= 0 || this.tick < (b.grazedUntil || 0)) continue;
       if (b.x < g.x + GOLEM_W && b.x + b.w > g.x && b.y < g.y + GOLEM_H && b.y + b.h > g.y) {
-        this.damageHunter(b, GOLEM_GRAZE, true);
+        this.damageHunter(b, GOLEM_GRAZE, true, 'golem');
         b.grazedUntil = this.tick + GOLEM_GRAZE_EVERY;
       }
     }
@@ -3279,13 +3396,14 @@ export class World {
       const firing = b.telling || b.burstLeft > 0 || (robed && b.state === 'windup'); // a Returner's gun is up, or an Epsilon's hand or staff
       const sw = r || m ? (r || m).spriteW : drone ? DRONE_SPRITE_W : INSECT_SPRITE_W, sh = r || m ? (r || m).spriteH : drone ? DRONE_SPRITE_H : INSECT_SPRITE_H;
       // A gun in Jasper's grip shakes on its mounting.
-      const shake = b.grip === 'pinned' ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
+      // So does the robot bracing to charge.
+      const shake = b.grip === 'pinned' || (b.kind === 'robot' && b.state === 'brace') ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
       const x = Math.round(b.x - camX) - (sw - b.w) / 2 + shake, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > ctx.canvas.width + 40) continue;
       const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
-        : b.kind === 'robot' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 5) % 2)
+        : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)
         : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
         : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
@@ -3348,6 +3466,15 @@ export class World {
           const near = Math.cos(a - glint) > 0.9;
           ctx.fillStyle = flare ? '#ffffff' : near ? '#e8fbff' : 'rgba(122, 232, 255, 0.8)';
           ctx.fillRect(Math.round(cx + Math.cos(a) * rx - 0.5), Math.round(cy + Math.sin(a) * ry - 0.5), 1, 1);
+        }
+      }
+      if (b.kind === 'robot' && b.state === 'stunned') {
+        // Stunned: sparks going round over its head.
+        const cx = Math.round(b.x - camX + b.w / 2), cy = Math.round(b.y) - 4;
+        for (let i = 0; i < 3; i++) {
+          const a = this.tick / 8 + (i / 3) * Math.PI * 2;
+          ctx.fillStyle = i ? '#7ae8ff' : '#ffffff';
+          ctx.fillRect(Math.round(cx + Math.cos(a) * 8), Math.round(cy + Math.sin(a) * 2), 2, 1);
         }
       }
       if (b.grip === 'held' || b.grip === 'dragged' || b.grip === 'pinned') {
