@@ -19,12 +19,17 @@ BACKGROUND = "Background: a large empty flat light grey space with nothing else 
 # 0 idle, 1-4 walk (contact, pass, other contact, pass), 5 airborne,
 # 6-11 the same six with the attack arm out.
 
-# The model will not draw six to a row (it draws five), so the sheet is three
-# rows of four, and ORDER puts the figures back in the game's frame order.
-WALK = ["walking with the left leg forward", "walking with the legs passing under him",
-        "walking with the right leg forward", "walking with the legs passing under him"]
-# frame -> figure: row 1 is frames 1-4, row 2 frames 7-10, row 3 frames 0, 5, 6, 11
-ORDER = [8, 0, 1, 2, 3, 9, 10, 4, 5, 6, 7, 11]
+# The model draws five to a row, and a walk's two "legs passing" frames can be
+# the same figure, so a person is two rows of five: idle, left leg forward,
+# passing, right leg forward, jumping; then the same with the attack arm out.
+# ORDER puts the figures back in the game's frame order.
+POSES = ["standing idle with arms at his sides", "walking with the left leg forward",
+         "walking with the legs passing under him", "walking with the right leg forward",
+         "jumping in the air with knees tucked up"]
+ORDER = [0, 1, 2, 3, 2, 4, 5, 6, 7, 8, 7, 9]
+# A person's hi-res frame is bigger than twice the old 16x32: 48x80, the feet
+# where they were and the figure free to stand taller and wider (src/hd.js).
+PERSON_FRAME = (48, 80)
 
 PEOPLE = {
     # name: (who, what he carries in the top row, the attack pose for the bottom row)
@@ -85,25 +90,21 @@ EXTRAS = {
 def person(name):
     who, carry, attack = PEOPLE[name]
     extras = EXTRAS.get(name, [])
-    rows = [("walking", "; ".join(w + carry for w in WALK)),
-            (f"walking, and in each one {attack}", "; ".join(WALK)),
-            ("standing and jumping", f"standing idle with arms at his sides{carry}; jumping in the air with knees tucked up{carry}; "
-                                     f"standing, {attack}; jumping in the air with knees tucked up, {attack}")]
+    rows = [("from left to right", "; ".join(p + carry for p in POSES)),
+            (f"the same five poses, but in each one {attack}, from left to right", "; ".join(POSES))]
     if extras:
-        rows.append(("extra poses", "; ".join(extras)))
-    names = ["First", "Second", "Third", "Fourth"]
-    text = " ".join(f"{names[i]} row, exactly {len(r[1].split('; '))} figures, {r[0]}, from left to right: {r[1]}."
-                    for i, r in enumerate(rows))
+        rows.append(("from left to right", "; ".join(extras)))
+    names = ["Top", "Middle" if extras else "Bottom", "Bottom"]
+    text = " ".join(f"{names[i]} row, exactly {len(r[1].split('; '))} figures, {r[0]}: {r[1]}." for i, r in enumerate(rows))
     prompt = (f"{TRIGGER}, a game sprite sheet of one character: {len(rows)} rows of figures of the same {who}, "
               f"every figure the same size and colours, all seen exactly from the side and facing right, evenly spaced "
               f"on a grid with wide empty gaps between them, a crisp dark outline on each. {text} {BACKGROUND}")
-    order = ORDER + [12 + i for i in range(len(extras))]
+    order = ORDER + [10 + i for i in range(len(extras))]
     outputs = {name: order[:12 + {"jasper": 1, "judas": 2}.get(name, 0)]}
     if name == "redman":
-        outputs["walter_call"] = [12, 13]
-    sizes = {"walter_call": (32, 64)}
-    return dict(prompt=prompt, size=(1280, 1920) if extras else (1280, 1600), count=12 + len(extras), outputs=outputs,
-                frames={a: sizes.get(a, (32, 64)) for a in outputs}, anchor="head")
+        outputs["walter_call"] = [10, 11]
+    return dict(prompt=prompt, size=(1536, 1792) if extras else (1536, 1280), count=10 + len(extras), outputs=outputs,
+                frames={a: PERSON_FRAME for a in outputs}, anchor="head")
 
 
 # ---- creatures, machines and props: short rows of frames ----

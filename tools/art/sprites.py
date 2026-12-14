@@ -59,6 +59,17 @@ def _clean(small, bg, tol=40, shadow_min=90):
         small[grow, 3] = 0
 
 
+def _despeck(a, most=2):
+    """Islands of `most` pixels or fewer, not touching the figure, are leftovers of the background."""
+    labels, n = ndimage.label(a[:, :, 3] > 0, np.ones((3, 3)))
+    if n > 1:
+        sizes = ndimage.sum(np.ones_like(labels), labels, range(1, n + 1))
+        for i, size in enumerate(sizes, 1):
+            if size <= most:
+                a[labels == i, 3] = 0
+    return a
+
+
 def _crop(a):
     ys, xs = np.nonzero(a[:, :, 3])
     return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else a
@@ -85,7 +96,7 @@ def figures(path):
     for row in rows:
         for ys, xs in sorted(row, key=lambda b: b[1].start):
             piece = small[max(0, ys.start - 2):ys.stop + 2, max(0, xs.start - 2):xs.stop + 2]
-            out.append(_crop(_clean(piece, bg)))
+            out.append(_crop(_despeck(_clean(piece, bg))))
     return out
 
 

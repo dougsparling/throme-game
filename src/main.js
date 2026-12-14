@@ -49,10 +49,10 @@ fitCanvas();
 // A sheet with hi-res art is loaded from assets/hd/ and marked with how much
 // bigger it is, which drawImage allows for (hd.js).
 function loadImage(path) {
-  const { src, scale } = hdSource(path);
+  const { src, scale, frame } = hdSource(path);
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => { if (scale > 1) img.hd = scale; resolve(img); };
+    img.onload = () => { if (scale > 1) { img.hd = scale; img.frame = frame; } resolve(img); };
     img.onerror = () => reject(new Error(`failed to load ${src}`));
     img.src = src;
   });
