@@ -66,7 +66,7 @@ def render(job, name, seed):
 def attempt(name, seed, path=None):
     """The candidate sheets from one seed (or an existing render), or None if it did not come out right."""
     job = JOBS[name]
-    figs = sprites.figures(path or render(job, name, seed), job["rows"])
+    figs = sprites.figures(path or render(job, name, seed), job["rows"], tails=job["anchor"] == "bottom")
     if len(figs) != job["count"]:
         print(f"  {name} seed {seed}: {len(figs)} figures, wanted {job['count']}", flush=True)
         return None

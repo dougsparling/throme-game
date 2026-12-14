@@ -75,7 +75,7 @@ def _crop(a):
     return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else a
 
 
-def figures(path, rows=None):
+def figures(path, rows=None, tails=False):
     """Each figure on the render, cleaned and cropped, in reading order.
 
     `rows` is how many figures each row should have. Figures that touch (a
@@ -113,11 +113,7 @@ def figures(path, rows=None):
             grouped[near] += bits
         if len(grouped) != len(rows):
             return []
-    out = []
-    if rows:  # a piece much shorter than the others is half a figure, cut wrongly
-        flat = [m for row in grouped for m in row]
-        tall = np.median([bottom(m) - top(m) for m in flat])
-        mass = np.median([m.sum() for m in flat])
+    final = []
     for r, row in enumerate(grouped):
         row = sorted(row, key=left)
         want = rows[r] if rows else len(row)
@@ -143,23 +139,36 @@ def figures(path, rows=None):
             # (an arm and its hand are both thin next to a body)
             seg = cols[lo:hi + 1]
             thin = seg <= max(seg.min() + 2, 0.3 * cols.max())
+            # creatures are the other way round: a tail trails back from the
+            # next one, so cut at the near end, where it leaves the one in front
             j = int(np.argmin(seg))
-            while j + 1 < len(seg) and thin[j + 1]:
-                j += 1
-            cut = lo + j + 1
+            if tails:
+                while j > 0 and thin[j - 1]:
+                    j -= 1
+                cut = lo + j
+            else:
+                while j + 1 < len(seg) and thin[j + 1]:
+                    j += 1
+                cut = lo + j + 1
             a, b = m.copy(), m.copy()
             a[:, cut:] = False
             b[:, :cut] = False
             row[i:i + 1] = [a, b]
             row.sort(key=left)
-        if rows and any(bottom(m) - top(m) < tall * 0.5 or m.sum() < mass * 0.3 for m in row):
+        final += row
+    if rows:  # a piece much shorter than the others is half a figure, cut wrongly
+        # (measured after the cutting, so a chain of touching figures counts as several)
+        tall = np.median([bottom(m) - top(m) for m in final])
+        mass = np.median([m.sum() for m in final])
+        if any(bottom(m) - top(m) < tall * 0.5 or m.sum() < mass * 0.3 for m in final):
             return []
-        for m in row:
-            ys, xs = np.nonzero(m)
-            window = (slice(max(0, ys.min() - 2), ys.max() + 3), slice(max(0, xs.min() - 2), xs.max() + 3))
-            piece = small[window].copy()
-            piece[~ndimage.binary_dilation(m[window]), 3] = 0
-            out.append(_crop(_despeck(_clean(piece, bg))))
+    out = []
+    for m in final:
+        ys, xs = np.nonzero(m)
+        window = (slice(max(0, ys.min() - 2), ys.max() + 3), slice(max(0, xs.min() - 2), xs.max() + 3))
+        piece = small[window].copy()
+        piece[~ndimage.binary_dilation(m[window]), 3] = 0
+        out.append(_crop(_despeck(_clean(piece, bg))))
     return out
 
 
