@@ -77,7 +77,7 @@ def attempt(name, seed, path=None):
         # their plain poses; a standing attack without it is replaced by the
         # walk's passing attack (feet nearly together), and a jumping one by the
         # plain jump.
-        missing = [i for i in range(5) if sprites.reach(figs[5 + i]) - sprites.reach(figs[i]) < REACH]
+        missing = [i for i in range(5) if sprites.reach(figs[5 + i]) - sprites.reach(figs[i]) < job.get("reach", REACH)]
         if any(i in missing for i in (1, 2, 3)):
             print(f"  {name} seed {seed}: attack missing in walking poses {missing}", flush=True)
             return None

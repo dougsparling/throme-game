@@ -198,3 +198,6 @@ def thing(name):
 
 
 JOBS = {**{n: person(n) for n in PEOPLE}, **{n: thing(n) for n in THINGS}}
+# The carrier's staff stands in front of him, so it is most of his front edge and
+# an arm reaching past it measures only 4-6 (a missing arm still measures 0).
+JOBS["carrier"]["reach"] = 3
