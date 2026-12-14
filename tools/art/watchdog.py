@@ -7,7 +7,8 @@ whatever listens on port 8188 and starts DIR/go.sh) when:
   - it has not answered for 3 minutes (crashed or hung),
   - one render has been running for over 15 minutes (the longest normal one is
     about 8), or
-  - swap use is over 16 GB (its memory has grown; a restart frees it).
+  - swap use is over 16 GB and has grown 3 GB since the last restart (its
+    memory has grown; macOS is slow to shrink swap after, so growth is the sign).
 At most once every 10 minutes. make.py waits for ComfyUI to come back and
 renders again whatever was lost. Logs to art/raw/watchdog.log; exits when make.py does.
 """
@@ -72,6 +73,7 @@ def main():
     a = ap.parse_args()
     log("watching")
     last_restart = 0
+    swap_at_restart = swap_gb()
     down_since = None
     prompt, prompt_since = None, time.time()
     while batch_running():
@@ -88,11 +90,12 @@ def main():
                 prompt, prompt_since = p, now
             elif p and now - prompt_since > STUCK:
                 why = f"one render running for {(now - prompt_since) / 60:.0f} minutes"
-            elif swap_gb() > SWAP_GB:
+            elif swap_gb() > max(SWAP_GB, swap_at_restart + 3):
                 why = f"swap at {swap_gb():.1f} GB"
         if why and now - last_restart > GAP:
             restart(a.comfy, why)
             last_restart, down_since, prompt, prompt_since = time.time(), None, None, time.time()
+            swap_at_restart = swap_gb()
         time.sleep(30)
     log("make.py has finished; stopping")
 
