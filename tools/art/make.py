@@ -1,0 +1,104 @@
+"""Render candidates for the hi-res art.
+
+  make.py [JOB ...] [--candidates 4] [--max-seeds 10]
+
+Needs ComfyUI with Krea 2 Turbo running on 127.0.0.1:8188 (see README.md).
+For each job (all of jobs.JOBS by default), renders seeds 1, 2, ... until it has
+the wanted number of good candidates: a seed is good when the render splits
+into exactly the number of figures asked for. Works round-robin, so every job
+gets its first candidate before any gets its second.
+
+Writes, for each asset a job makes:
+  art/candidates/<asset>/<n>.png   the hi-res sheet, ready for assets/hd/
+  art/review/<asset>.png           the old sheet and every candidate, to compare
+and keeps the renders in art/raw/<job>/<seed>-<prompt hash>.png (not committed).
+"""
+import argparse, hashlib, json, sys, time
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).parent))
+from jobs import JOBS, LORA
+from render import graph, run
+import sprites
+
+ROOT = Path(__file__).resolve().parents[2]
+RAW, CAND, REVIEW = ROOT / "art" / "raw", ROOT / "art" / "candidates", ROOT / "art" / "review"
+
+
+def render(job, name, seed):
+    # keyed on the prompt and size too, so a changed job never reuses an old render
+    key = hashlib.sha1(f"{job['prompt']}|{job['size']}".encode()).hexdigest()[:8]
+    out = RAW / name / f"{seed}-{key}.png"
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        t = time.time()
+        out.write_bytes(run(graph(job["prompt"], seed, [LORA], None, job["size"], 4.0, "beta", 8)))
+        print(f"  rendered {name} seed {seed} in {time.time() - t:.0f}s", flush=True)
+    return out
+
+
+def attempt(name, seed):
+    """The candidate sheets from one seed, or None if it did not come out right."""
+    job = JOBS[name]
+    figs = sprites.figures(render(job, name, seed))
+    if len(figs) != job["count"]:
+        print(f"  {name} seed {seed}: {len(figs)} figures, wanted {job['count']}", flush=True)
+        return None
+    sheets = {}
+    for asset, idx in job["outputs"].items():
+        img, s = sprites.assemble([figs[i] for i in idx], job["frames"][asset], job["anchor"])
+        sheets[asset] = img
+        if s < 1:
+            print(f"  {asset} seed {seed}: scaled by {s:.2f} to fit", flush=True)
+    return sheets
+
+
+def review(asset):
+    """The old sheet (drawn at 2x) above each candidate, at 3x, numbered."""
+    paths = sorted((CAND / asset).glob("*.png"), key=lambda p: int(p.stem))
+    old = Image.open(ROOT / "assets" / f"{asset}.png").convert("RGBA")
+    rows = [("old", old.resize((old.width * 2, old.height * 2), Image.NEAREST))]
+    rows += [(p.stem, Image.open(p).convert("RGBA")) for p in paths]
+    S, pad = 3, 24
+    W = max(r.width for _, r in rows) * S + 2 * pad
+    H = sum(r.height * S + pad for _, r in rows) + pad
+    canvas = Image.new("RGBA", (W, H), (150, 152, 160, 255))
+    d, y = ImageDraw.Draw(canvas), pad
+    for label, r in rows:
+        d.text((4, y), label, fill=(0, 0, 0, 255))
+        big = r.resize((r.width * S, r.height * S), Image.NEAREST)
+        canvas.alpha_composite(big, (pad, y))
+        y += big.height + pad
+    REVIEW.mkdir(parents=True, exist_ok=True)
+    canvas.save(REVIEW / f"{asset}.png")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("jobs", nargs="*")
+    ap.add_argument("--candidates", type=int, default=4)
+    ap.add_argument("--max-seeds", type=int, default=10)
+    a = ap.parse_args()
+    names = a.jobs or list(JOBS)
+    state_file = ROOT / "art" / "raw" / "state.json"
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    for k in range(1, a.candidates + 1):
+        for name in names:
+            st = state.setdefault(name, {"next_seed": 1, "made": 0})
+            while st["made"] < k and st["next_seed"] <= a.max_seeds:
+                seed = st["next_seed"]; st["next_seed"] += 1
+                sheets = attempt(name, seed)
+                if sheets:
+                    st["made"] += 1
+                    for asset, img in sheets.items():
+                        (CAND / asset).mkdir(parents=True, exist_ok=True)
+                        img.save(CAND / asset / f"{st['made']}.png")
+                        review(asset)
+                    print(f"{name}: candidate {st['made']} from seed {seed}", flush=True)
+                state_file.parent.mkdir(parents=True, exist_ok=True)
+                state_file.write_text(json.dumps(state, indent=1))
+
+
+if __name__ == "__main__":
+    main()
