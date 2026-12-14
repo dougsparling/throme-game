@@ -64,3 +64,15 @@ to, so it can be stopped and run again.
 - Size is set by how much room each figure has on the canvas, not by words.
   Shrinking a figure afterwards turns it to mush.
 - About 2 to 4 minutes a render on an M4 Max.
+
+## Not tried yet
+
+If sizes, proportions or poses give trouble: start from an image instead of
+noise (img2img). Lay the old sprite's frames out, enlarged to the size wanted,
+in the sheet's rows on the grey background, and render with partial denoise
+(try 0.55, 0.7, 0.85). The figure count, layout and size come from the start,
+and the poses are the game's own frames, attack arm included. Risks: Turbo is
+distilled to 8 steps, and partial denoise on flat colour has given a plaster
+texture with masked inpainting. If it does, the Ostris edit nodes
+(`ComfyUI-Krea2-Ostris-Edit`, installed) take the old sheet as a reference
+and keep its layout by design.
