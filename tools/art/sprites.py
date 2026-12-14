@@ -147,18 +147,18 @@ def figures(path, rows=None):
 
 
 def reach(frame):
-    """How far a figure reaches in front of its head (facing right), in pixels:
-    the furthest opaque column in the upper two thirds, less the head's centre."""
+    """How far something sticks out in front of a figure (facing right), in
+    pixels: its furthest-forward row between 15% and 70% of the way down, less
+    the median front edge of all its rows. An outstretched arm or a levelled
+    rifle sticks out well past the median; arms at the sides do not, and what is
+    carried behind (a sword's hilt) is not at the front."""
     a = frame[:, :, 3] > 0
-    ys = np.nonzero(a.any(1))[0]
-    if not len(ys):
+    rows = [y for y in range(a.shape[0]) if a[y].any()]
+    if not rows:
         return 0
-    t, b = ys.min(), ys.max()
-    head = a[t:t + max(1, (b - t) // 5)]
-    hc = np.nonzero(head.any(0))[0]
-    upper = a[t:t + (b - t) * 2 // 3]
-    uc = np.nonzero(upper.any(0))[0]
-    return (uc.max() - (hc.min() + hc.max()) / 2) if len(hc) and len(uc) else 0
+    front = np.array([np.nonzero(a[y])[0].max() for y in rows])
+    n = len(rows)
+    return int(front[int(n * 0.15):int(n * 0.70)].max() - np.median(front))
 
 
 def assemble(figs, frame, anchor="head", colours=32):

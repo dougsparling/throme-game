@@ -52,6 +52,13 @@ def render(job, name, seed):
         out.parent.mkdir(parents=True, exist_ok=True)
         t = time.time()
         out.write_bytes(patiently(lambda: run(graph(job["prompt"], seed, [LORA], None, job["size"], 4.0, "beta", 8))))
+        # let ComfyUI drop its models and caches after each render: left alone over
+        # hours of big renders its memory grows into swap (reloading costs seconds)
+        try:
+            urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8188/free", data=b'{"unload_models": true, "free_memory": true}',
+                                                          headers={"Content-Type": "application/json"}), timeout=10)
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            pass
         print(f"  rendered {name} seed {seed} in {time.time() - t:.0f}s", flush=True)
     return out
 
@@ -64,13 +71,23 @@ def attempt(name, seed):
         print(f"  {name} seed {seed}: {len(figs)} figures, wanted {job['count']}", flush=True)
         return None
     if job["attack"]:
-        # figures 0-4 are the five poses, 5-9 the same with the attack: each of
-        # those should reach further forward. The standing one (5) is the one
-        # seen most; let one other go without.
+        # figures 0-4 are the five poses, 5-9 the same attacking. The model puts
+        # the attack on the middle of a row and drifts back to the plain pose at
+        # its ends, so: the three walking attacks must reach further forward than
+        # their plain poses; a standing attack without it is replaced by the
+        # walk's passing attack (feet nearly together), and a jumping one by the
+        # plain jump.
         missing = [i for i in range(5) if sprites.reach(figs[5 + i]) - sprites.reach(figs[i]) < REACH]
-        if 0 in missing or len(missing) > 1:
-            print(f"  {name} seed {seed}: attack arm missing in poses {missing}", flush=True)
+        if any(i in missing for i in (1, 2, 3)):
+            print(f"  {name} seed {seed}: attack missing in walking poses {missing}", flush=True)
             return None
+        figs = list(figs)
+        if 0 in missing:
+            figs[5] = figs[7]
+        if 4 in missing:
+            figs[9] = figs[4]
+        if missing:
+            print(f"  {name} seed {seed}: stood in for attack poses {missing}", flush=True)
     sheets = {}
     for asset, idx in job["outputs"].items():
         img, s = sprites.assemble([figs[i] for i in idx], job["frames"][asset], job["anchor"])
