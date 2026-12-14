@@ -88,13 +88,23 @@ EXTRAS = {
 }
 
 
+# One-armed attacks (not a rifle or a staff held in both hands) also say where
+# the other arm is: left to itself the model drew it hanging at the side as
+# well, two arms on the near side (Burke, 2026-12-13).
+OTHER_ARM = ", the other arm hidden behind the body"
+
+
 def person(name):
     who, carry, attack = PEOPLE[name]
     extras = EXTRAS.get(name, [])
-    rows = [("from left to right", "; ".join(p + carry for p in POSES)),
+    she = name == "woman"
+    poses = [p.replace("his", "her").replace("him", "her") for p in POSES] if she else POSES
+    if attack.startswith("with "):  # one arm out; "holding ..." uses both hands
+        attack += OTHER_ARM
+    rows = [("from left to right", "; ".join(p + carry for p in poses)),
             # the attack spelled out on every figure: told "the same five poses, but in
             # each one ...", the model copies the top row for the first figure or two
-            ("every one of them attacking, from left to right", "; ".join(f"{p}, {attack}" for p in ["standing"] + POSES[1:]))]
+            ("every one of them attacking, from left to right", "; ".join(f"{p}, {attack}" for p in ["standing"] + poses[1:]))]
     if extras:
         rows.append(("from left to right", "; ".join(extras)))
     names = ["Top", "Middle" if extras else "Bottom", "Bottom"]

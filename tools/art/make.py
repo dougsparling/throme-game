@@ -63,10 +63,10 @@ def render(job, name, seed):
     return out
 
 
-def attempt(name, seed):
-    """The candidate sheets from one seed, or None if it did not come out right."""
+def attempt(name, seed, path=None):
+    """The candidate sheets from one seed (or an existing render), or None if it did not come out right."""
     job = JOBS[name]
-    figs = sprites.figures(render(job, name, seed), job["rows"])
+    figs = sprites.figures(path or render(job, name, seed), job["rows"])
     if len(figs) != job["count"]:
         print(f"  {name} seed {seed}: {len(figs)} figures, wanted {job['count']}", flush=True)
         return None
@@ -136,18 +136,18 @@ def main():
                 for old in (CAND / asset).glob("*.png"):
                     old.unlink()
             made = 0
-            for seed in range(1, state[name]["next_seed"]):
-                key = hashlib.sha1(f"{JOBS[name]['prompt']}|{JOBS[name]['size']}".encode()).hexdigest()[:8]
-                if not (RAW / name / f"{seed}-{key}.png").exists():
-                    continue
-                sheets = attempt(name, seed)
+            # every render the job has, whatever prompt made it, oldest seed first
+            renders = sorted((RAW / name).glob("*-*.png"), key=lambda p: (int(p.stem.split("-")[0]), p.stat().st_mtime))
+            for path in renders:
+                seed = int(path.stem.split("-")[0])
+                sheets = attempt(name, seed, path)
                 if sheets and made < a.candidates:
                     made += 1
                     for asset, img in sheets.items():
                         (CAND / asset).mkdir(parents=True, exist_ok=True)
                         img.save(CAND / asset / f"{made}.png")
                         review(asset)
-                    print(f"{name}: candidate {made} from seed {seed}", flush=True)
+                    print(f"{name}: candidate {made} from {path.name}", flush=True)
             state[name]["made"] = made
         state_file.write_text(json.dumps(state, indent=1))
         return
