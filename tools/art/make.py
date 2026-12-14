@@ -13,7 +13,7 @@ Writes, for each asset a job makes:
   art/review/<asset>.png           the old sheet and every candidate, to compare
 and keeps the renders in art/raw/<job>/<seed>-<prompt hash>.png (not committed).
 """
-import argparse, hashlib, json, sys, time
+import argparse, hashlib, json, sys, time, urllib.error, urllib.request
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -26,6 +26,23 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW, CAND, REVIEW = ROOT / "art" / "raw", ROOT / "art" / "candidates", ROOT / "art" / "review"
 
 
+def patiently(fn):
+    """fn(), and if ComfyUI goes away (restarted, or out of memory), wait for it
+    to come back and try again: the render it was doing is lost with it."""
+    while True:
+        try:
+            return fn()
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            print(f"  ComfyUI unreachable ({e}); waiting for it", flush=True)
+            while True:
+                time.sleep(15)
+                try:
+                    urllib.request.urlopen("http://127.0.0.1:8188/system_stats", timeout=5)
+                    break
+                except (urllib.error.URLError, ConnectionError, TimeoutError):
+                    pass
+
+
 def render(job, name, seed):
     # keyed on the prompt and size too, so a changed job never reuses an old render
     key = hashlib.sha1(f"{job['prompt']}|{job['size']}".encode()).hexdigest()[:8]
@@ -33,7 +50,7 @@ def render(job, name, seed):
     if not out.exists():
         out.parent.mkdir(parents=True, exist_ok=True)
         t = time.time()
-        out.write_bytes(run(graph(job["prompt"], seed, [LORA], None, job["size"], 4.0, "beta", 8)))
+        out.write_bytes(patiently(lambda: run(graph(job["prompt"], seed, [LORA], None, job["size"], 4.0, "beta", 8))))
         print(f"  rendered {name} seed {seed} in {time.time() - t:.0f}s", flush=True)
     return out
 
