@@ -160,25 +160,32 @@ THINGS = {
 def thing(name):
     what, frames, size = THINGS[name]
     n = len(frames)
-    if n == 1:
+    # On a wide canvas the model draws four of a two-frame creature whatever the
+    # words say, so ask for four (the two poses twice) and keep the first two.
+    drawn = frames * 2 if n == 2 else frames
+    m = len(drawn)
+    if m == 1:
         body = f"one {what}, {frames[0]}, alone in the centre of the frame, seen exactly from the side, facing right"
         prompt = f"{TRIGGER}, a game sprite: {body}, a crisp dark outline. {BACKGROUND}"
     else:
-        listing = "; ".join(frames)
-        prompt = (f"{TRIGGER}, a game sprite sheet: one row of {n} figures of the same {what}, every figure the same size "
+        listing = "; ".join(drawn)
+        prompt = (f"{TRIGGER}, a game sprite sheet: one row of {m} figures of the same {what}, every figure the same size "
                   f"and colours, all seen exactly from the side and facing right, evenly spaced from left to right with wide "
-                  f"empty gaps between them, a crisp dark outline on each. From left to right: {listing}. {BACKGROUND}")
+                  f"empty gaps between them, standing on a line across the middle of the image with empty space below, "
+                  f"a crisp dark outline on each. From left to right: {listing}. {BACKGROUND}")
     if name == "debris":
         prompt = prompt.replace("of the same " + what, "of " + what).replace(", every figure the same size and colours", "")
     # Size comes from room, not words: the LoRA draws one sprite pixel per 8x8
-    # cell and the model fills about half of each figure's share of the canvas,
-    # so give each figure about twice its frame (in cells) to land near it.
+    # cell, and in a row the model makes each figure about as wide as its share
+    # of the canvas (four bears on 1920 came out ~52 cells wide for a 60 frame).
+    # A lone figure fills about half. Height gets room to spare, so feet are
+    # not cut off at the bottom edge.
     fw, fh = size
-    slot_w, slot_h = max(fw * 16, 256), max(fh * 16, 512)
-    w, h = n * slot_w, slot_h
+    slot_w = fw * 8 if m > 1 else fw * 16
+    w, h = max(m * slot_w, 512), max(fh * 24, 512)
     k = min(1.0, (2.4e6 / (w * h)) ** 0.5)
-    canvas = (max(512, int(w * k) // 64 * 64), max(512, int(h * k) // 64 * 64))
-    return dict(prompt=prompt, size=canvas, count=n, rows=[n], attack=False, outputs={name: list(range(n))},
+    canvas = (int(w * k) // 64 * 64, int(h * k) // 64 * 64)
+    return dict(prompt=prompt, size=canvas, count=m, rows=[m], attack=False, outputs={name: list(range(n))},
                 frames={name: size}, anchor="bottom")
 
 
