@@ -82,20 +82,25 @@ def figures(path):
     bg = _background(small)
     fg = np.linalg.norm(small[:, :, :3].astype(int) - bg, axis=2) > 40
     labels, _ = ndimage.label(ndimage.binary_closing(fg, np.ones((3, 3))), np.ones((3, 3)))
-    boxes = [b for b in ndimage.find_objects(labels) if b[0].stop - b[0].start >= 4 or b[1].stop - b[1].start >= 6]
+    # (slice, label): a figure is its own connected pixels, not everything in its box,
+    # or a neighbour's outstretched hand or boot comes along with it
+    boxes = [(b, lab) for lab, b in enumerate(ndimage.find_objects(labels), 1)
+             if b is not None and b[0].stop - b[0].start >= 4 or b[1].stop - b[1].start >= 6]
     # rows: a figure starts a new row when its top is below the middle of the row so far
-    boxes.sort(key=lambda b: b[0].start)
+    boxes.sort(key=lambda b: b[0][0].start)
     rows, cur = [], []
     for b in boxes:
-        if cur and b[0].start > np.mean([(c[0].start + c[0].stop) / 2 for c in cur]):
+        if cur and b[0][0].start > np.mean([(c[0][0].start + c[0][0].stop) / 2 for c in cur]):
             rows.append(cur); cur = []
         cur.append(b)
     if cur:
         rows.append(cur)
     out = []
     for row in rows:
-        for ys, xs in sorted(row, key=lambda b: b[1].start):
-            piece = small[max(0, ys.start - 2):ys.stop + 2, max(0, xs.start - 2):xs.stop + 2]
+        for (ys, xs), lab in sorted(row, key=lambda b: b[0][1].start):
+            window = (slice(max(0, ys.start - 2), ys.stop + 2), slice(max(0, xs.start - 2), xs.stop + 2))
+            piece = small[window].copy()
+            piece[~ndimage.binary_dilation(labels[window] == lab), 3] = 0
             out.append(_crop(_despeck(_clean(piece, bg))))
     return out
 

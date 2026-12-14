@@ -96,10 +96,35 @@ def main():
     ap.add_argument("jobs", nargs="*")
     ap.add_argument("--candidates", type=int, default=4)
     ap.add_argument("--max-seeds", type=int, default=10)
+    ap.add_argument("--reassemble", action="store_true",
+                    help="rebuild the candidates from the renders already made (after a change to sprites.py), rendering nothing")
     a = ap.parse_args()
     names = a.jobs or list(JOBS)
     state_file = ROOT / "art" / "raw" / "state.json"
     state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    if a.reassemble:
+        for name in names:
+            if name not in state:
+                continue
+            for asset in JOBS[name]["outputs"]:
+                for old in (CAND / asset).glob("*.png"):
+                    old.unlink()
+            made = 0
+            for seed in range(1, state[name]["next_seed"]):
+                key = hashlib.sha1(f"{JOBS[name]['prompt']}|{JOBS[name]['size']}".encode()).hexdigest()[:8]
+                if not (RAW / name / f"{seed}-{key}.png").exists():
+                    continue
+                sheets = attempt(name, seed)
+                if sheets and made < a.candidates:
+                    made += 1
+                    for asset, img in sheets.items():
+                        (CAND / asset).mkdir(parents=True, exist_ok=True)
+                        img.save(CAND / asset / f"{made}.png")
+                        review(asset)
+                    print(f"{name}: candidate {made} from seed {seed}", flush=True)
+            state[name]["made"] = made
+        state_file.write_text(json.dumps(state, indent=1))
+        return
     for k in range(1, a.candidates + 1):
         for name in names:
             st = state.setdefault(name, {"next_seed": 1, "made": 0})
