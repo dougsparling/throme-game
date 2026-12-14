@@ -41,7 +41,8 @@ PEOPLE = {
                "leather gloves, brown leather trousers and dark boots", "",
                "with one arm thrust straight out in front at shoulder height, fingers spread"),
     "michael": ("man with short dark hair and a burn scar across one cheek, in a grey military battle suit and dark boots", "",
-                "with one arm thrust straight out in front at shoulder height, fingers spread"),
+                # steering his arrowhead: pointing, not a palm (Doug, 2026-12-13)
+                "with one arm stretched straight out in front at shoulder height, pointing ahead with his index finger"),
     "judas": ("skinny man with long wavy red hair and light brown skin, in a grey urban camouflage suit "
               "under an olive flak jacket, with leather gloves and dark boots",
               ", a rifle slung on his back",
