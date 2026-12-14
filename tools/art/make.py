@@ -91,6 +91,8 @@ def attempt(name, seed, path=None):
     sheets = {}
     for asset, idx in job["outputs"].items():
         img, s = sprites.assemble([figs[i] for i in idx], job["frames"][asset], job["anchor"])
+        if job.get("dim_lamp"):
+            img = sprites.dim_lamp(img, job["frames"][asset][0])
         sheets[asset] = img
         if s < 1:
             print(f"  {asset} seed {seed}: scaled by {s:.2f} to fit", flush=True)

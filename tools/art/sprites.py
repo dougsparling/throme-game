@@ -222,3 +222,13 @@ def assemble(figs, frame, anchor="head", colours=32):
         q.putalpha(alpha.point(lambda a: 255 if a else 0))
         img = q
     return img, s
+
+
+def dim_lamp(img, fw):
+    """The first frame with its lit yellow (a lamp) darkened to an unlit brown."""
+    a = np.array(img)
+    f = a[:, :fw]
+    r, g, b = (f[:, :, i].astype(int) for i in range(3))
+    lit = (f[:, :, 3] > 0) & (r > 170) & (g > 120) & (b < 110) & (r - b > 90)
+    f[lit, :3] = (f[lit, :3] * 0.4).astype(np.uint8)
+    return Image.fromarray(a, "RGBA")

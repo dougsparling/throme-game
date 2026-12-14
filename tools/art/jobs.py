@@ -149,7 +149,7 @@ THINGS = {
     "hunter": ("a sniper in a green camouflage battle suit and helmet lying prone on his belly, aiming a long rifle to the right",
                ["lying still"], (52, 20)),
     "buggy": ("an armoured six-wheeled raider buggy, dark grey with a red stripe along the side, a gun mounted on top "
-              "and a glass windshield at the front", ["driving, lamp dark", "driving, a yellow lamp lit"], (128, 64)),
+              "and a glass windshield at the front and a yellow lamp lit on the roof", ["driving"], (128, 64)),
     "scrap": ("a flat ragged plate of scrap metal, grey and rust-flecked", ["lying flat"], (40, 10)),
     "cover": ("a heavy chest-high crate of dented metal with a sandbag slumped on it", ["standing"], (28, 28)),
     "debris": ("small chunks of debris: broken concrete, twisted metal, a brick, a rusty pipe, a tyre, a girder fragment",
@@ -185,8 +185,13 @@ def thing(name):
     w, h = max(m * slot_w, 512), max(fh * 24, 512)
     k = min(1.0, (2.4e6 / (w * h)) ** 0.5)
     canvas = (int(w * k) // 64 * 64, int(h * k) // 64 * 64)
-    return dict(prompt=prompt, size=canvas, count=m, rows=[m], attack=False, outputs={name: list(range(n))},
-                frames={name: size}, anchor="bottom")
+    job = dict(prompt=prompt, size=canvas, count=m, rows=[m], attack=False, outputs={name: list(range(n))},
+               frames={name: size}, anchor="bottom")
+    if name == "buggy":
+        # A row of buggies always comes out five small ones, so it is drawn alone
+        # and big, lamp lit, and the first frame (not firing) has the lamp dimmed.
+        job.update(outputs={name: [0, 0]}, dim_lamp=True)
+    return job
 
 
 JOBS = {**{n: person(n) for n in PEOPLE}, **{n: thing(n) for n in THINGS}}
