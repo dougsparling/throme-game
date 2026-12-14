@@ -1,3 +1,4 @@
+import { VIEW_W } from './view.js';
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { POWERS } from './crystal.js';
@@ -2016,7 +2017,7 @@ export class World {
   // The worm's things, drawn in code: there are no sheets for them.
   drawWormThing(ctx, b, camX) {
     const x = Math.round(b.x - camX), y = Math.round(b.y);
-    if (x < -40 || x > ctx.canvas.width + 40) return;
+    if (x < -40 || x > VIEW_W + 40) return;
     const flash = b.hurtFlash > 0;
     if (b.kind === 'nodule') {
       // A swollen sac on a stalk, throbbing.
@@ -2089,7 +2090,7 @@ export class World {
   drawDrips(ctx, camX) {
     for (const drop of this.drips) {
       const x = Math.round(drop.x - camX), y = Math.round(drop.y);
-      if (x < -8 || x > ctx.canvas.width + 8) continue;
+      if (x < -8 || x > VIEW_W + 8) continue;
       if (!drop.spray && drop.t < ACID.form) {
         const n = 1 + Math.floor(3 * drop.t / ACID.form); // swelling
         ctx.fillStyle = '#a8f060';
@@ -3189,7 +3190,7 @@ export class World {
   drawDebris(ctx, camX) {
     for (const d of this.debris) {
       const x = Math.round(d.x - camX), y = Math.round(d.y);
-      if (x < -16 || x > ctx.canvas.width + 16) continue;
+      if (x < -16 || x > VIEW_W + 16) continue;
       if (d.cover) ctx.drawImage(this.sprites.cover, x, y);
       else ctx.drawImage(this.sprites.debris, d.variant * 8, 0, 8, 8, x, y, 8, 8);
       if (d.state === 'held') {
@@ -3209,7 +3210,7 @@ export class World {
   // A Protomac hunter, lying prone.
   drawHunter(ctx, hunter, camX) {
     const x = Math.round(hunter.x - camX), y = Math.round(hunter.y);
-    if (x < -40 || x > ctx.canvas.width + 40) return;
+    if (x < -40 || x > VIEW_W + 40) return;
 
     // Camouflage: hard to make out until they start aiming.
     ctx.save();
@@ -3278,7 +3279,7 @@ export class World {
     const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
     for (const [n, h] of (this.level.hazards || []).entries()) {
       const x = Math.round(h.x - camX);
-      if (x < -20 || x > ctx.canvas.width + 20) continue;
+      if (x < -20 || x > VIEW_W + 20) continue;
       const { state, length } = this.hazardState(h);
       if (h.kind === 'arc') {
         // A node in the ceiling and one in the floor.
@@ -3399,7 +3400,7 @@ export class World {
       // So does the robot bracing to charge.
       const shake = b.grip === 'pinned' || (b.kind === 'robot' && b.state === 'brace') ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
       const x = Math.round(b.x - camX) - (sw - b.w) / 2 + shake, y = Math.round(b.y) - (sh - b.h);
-      if (x < -40 || x > ctx.canvas.width + 40) continue;
+      if (x < -40 || x > VIEW_W + 40) continue;
       const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
@@ -3505,7 +3506,7 @@ export class World {
     for (const s of this.shells) {
       if (s.boom > 0) continue;
       const x = Math.round(s.x - camX), y = Math.round(s.y);
-      if (x < -s.radius || x > ctx.canvas.width + s.radius) continue;
+      if (x < -s.radius || x > VIEW_W + s.radius) continue;
       const total = RETURNERS.buggy.shellFlight;
       const near = 1 - s.t / total; // 0 as it is fired, 1 as it lands
       const pulse = 0.5 + 0.5 * Math.sin(near * near * 60);

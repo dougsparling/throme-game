@@ -1,3 +1,4 @@
+import { VIEW_W, VIEW_H } from './view.js';
 import { TILE, makeRng } from './level.js';
 import { drawText, textWidth, drawCentred } from './font.js';
 import { PLACES, MAP, CAMP } from './text.js';
@@ -1665,7 +1666,7 @@ export class Overworld {
   // `goal` is the city the story is sending the party to, if any. When it is
   // off screen an arrow at the edge points the way.
   draw(ctx, goal = null) {
-    const viewW = ctx.canvas.width, viewH = ctx.canvas.height;
+    const viewW = VIEW_W, viewH = VIEW_H; // the view, not the canvas, which is bigger (hd.js)
     this.viewW = viewW;
     this.viewH = viewH;
     const cam = this.camera(viewW, viewH);

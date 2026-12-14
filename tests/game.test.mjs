@@ -47,7 +47,7 @@ async function open({ touch = false } = {}) {
     if (!sessionStorage.getItem('keepSave')) localStorage.clear(); // a fresh game, unless a test is reloading on purpose
   });
   await page.goto(URL_);
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   return { page, errors, close: () => context.close() };
 }
 
@@ -380,7 +380,7 @@ test('crystal that is worn: handed out at a hub, felt in an area, kept by the fa
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   const after = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; // CONTINUE
@@ -527,7 +527,7 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   const after = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
     t.input.pressed.attack = true; // CONTINUE
@@ -1194,7 +1194,7 @@ test('a game saved after the time skip with Thomas fallen (as older games could 
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   const r = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true;
@@ -1484,7 +1484,7 @@ test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   const loaded = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true;
@@ -1544,7 +1544,7 @@ test('a saved game comes back as it was', async () => {
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   const after = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; // CONTINUE is first on the title menu when there is a save
@@ -1562,7 +1562,7 @@ test('a game saved during the fight with Gan, or after it, comes back with the c
   const reload = async () => {
     await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
     await page.reload();
-    await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+    await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
     return page.evaluate(() => { const t = window.throme; t.input.pressed.attack = true; t.step(2); });
   };
   await page.evaluate(() => {
@@ -1831,7 +1831,7 @@ test('the blow that would kill Walter stops everything, his own flashfire burns 
     return { end, ships };
   });
   await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
   const loaded = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; // CONTINUE

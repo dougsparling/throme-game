@@ -1,5 +1,6 @@
 import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
+import { SCALE, loadManifest, hdSource } from './hd.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
@@ -31,19 +32,27 @@ const canvas = document.getElementById('screen');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
+// The canvas itself is SCALE times the view (hd.js), so with a keyboard the
+// whole number is of the canvas's pixels, not the view's.
+canvas.width = VIEW_W * SCALE;
+canvas.height = VIEW_H * SCALE;
+
 function fitCanvas() {
-  const fit = Math.min(window.innerWidth / VIEW_W, (window.innerHeight - (touch.used ? 0 : 40)) / VIEW_H);
+  const fit = Math.min(window.innerWidth / (VIEW_W * SCALE), (window.innerHeight - (touch.used ? 0 : 40)) / (VIEW_H * SCALE));
   const scale = touch.used ? fit : Math.max(1, Math.floor(fit));
-  canvas.style.width = `${VIEW_W * scale}px`;
-  canvas.style.height = `${VIEW_H * scale}px`;
+  canvas.style.width = `${VIEW_W * SCALE * scale}px`;
+  canvas.style.height = `${VIEW_H * SCALE * scale}px`;
 }
 window.addEventListener('resize', fitCanvas);
 fitCanvas();
 
-function loadImage(src) {
+// A sheet with hi-res art is loaded from assets/hd/ and marked with how much
+// bigger it is, which drawImage allows for (hd.js).
+function loadImage(path) {
+  const { src, scale } = hdSource(path);
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => { if (scale > 1) img.hd = scale; resolve(img); };
     img.onerror = () => reject(new Error(`failed to load ${src}`));
     img.src = src;
   });
@@ -130,6 +139,7 @@ const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
 async function start() {
+  await loadManifest();
   const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
@@ -2616,6 +2626,7 @@ async function start() {
   }
 
   function render() {
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); // everything is drawn in the view's units (hd.js)
     renderScene();
     if (fade) drawFade();
   }
