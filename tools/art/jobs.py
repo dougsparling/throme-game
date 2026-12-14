@@ -92,7 +92,9 @@ def person(name):
     who, carry, attack = PEOPLE[name]
     extras = EXTRAS.get(name, [])
     rows = [("from left to right", "; ".join(p + carry for p in POSES)),
-            (f"the same five poses, but in each one {attack}, from left to right", "; ".join(POSES))]
+            # the attack spelled out on every figure: told "the same five poses, but in
+            # each one ...", the model copies the top row for the first figure or two
+            ("every one of them attacking, from left to right", "; ".join(f"{p}, {attack}" for p in ["standing"] + POSES[1:]))]
     if extras:
         rows.append(("from left to right", "; ".join(extras)))
     names = ["Top", "Middle" if extras else "Bottom", "Bottom"]
@@ -104,7 +106,8 @@ def person(name):
     outputs = {name: order[:12 + {"jasper": 1, "judas": 2}.get(name, 0)]}
     if name == "redman":
         outputs["walter_call"] = [10, 11]
-    return dict(prompt=prompt, size=(1536, 1792) if extras else (1536, 1280), count=10 + len(extras), outputs=outputs,
+    return dict(prompt=prompt, size=(1536, 1792) if extras else (1536, 1280), count=10 + len(extras),
+                rows=[5, 5] + ([len(extras)] if extras else []), attack=True, outputs=outputs,
                 frames={a: PERSON_FRAME for a in outputs}, anchor="head")
 
 
@@ -160,7 +163,8 @@ def thing(name):
     canvas = (1536, 768) if n >= 3 else (1024, 768) if n == 2 else (1024, 1024)
     if name == "buggy":
         canvas = (1536, 768)
-    return dict(prompt=prompt, size=canvas, count=n, outputs={name: list(range(n))}, frames={name: size}, anchor="bottom")
+    return dict(prompt=prompt, size=canvas, count=n, rows=[n], attack=False, outputs={name: list(range(n))},
+                frames={name: size}, anchor="bottom")
 
 
 JOBS = {**{n: person(n) for n in PEOPLE}, **{n: thing(n) for n in THINGS}}

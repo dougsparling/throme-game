@@ -23,6 +23,7 @@ from render import graph, run
 import sprites
 
 ROOT = Path(__file__).resolve().parents[2]
+REACH = 5  # pixels further forward an attack pose must reach than its plain one
 RAW, CAND, REVIEW = ROOT / "art" / "raw", ROOT / "art" / "candidates", ROOT / "art" / "review"
 
 
@@ -58,10 +59,18 @@ def render(job, name, seed):
 def attempt(name, seed):
     """The candidate sheets from one seed, or None if it did not come out right."""
     job = JOBS[name]
-    figs = sprites.figures(render(job, name, seed))
+    figs = sprites.figures(render(job, name, seed), job["rows"])
     if len(figs) != job["count"]:
         print(f"  {name} seed {seed}: {len(figs)} figures, wanted {job['count']}", flush=True)
         return None
+    if job["attack"]:
+        # figures 0-4 are the five poses, 5-9 the same with the attack: each of
+        # those should reach further forward. The standing one (5) is the one
+        # seen most; let one other go without.
+        missing = [i for i in range(5) if sprites.reach(figs[5 + i]) - sprites.reach(figs[i]) < REACH]
+        if 0 in missing or len(missing) > 1:
+            print(f"  {name} seed {seed}: attack arm missing in poses {missing}", flush=True)
+            return None
     sheets = {}
     for asset, idx in job["outputs"].items():
         img, s = sprites.assemble([figs[i] for i in idx], job["frames"][asset], job["anchor"])
@@ -95,7 +104,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("jobs", nargs="*")
     ap.add_argument("--candidates", type=int, default=4)
-    ap.add_argument("--max-seeds", type=int, default=10)
+    ap.add_argument("--max-seeds", type=int, default=14)
     ap.add_argument("--reassemble", action="store_true",
                     help="rebuild the candidates from the renders already made (after a change to sprites.py), rendering nothing")
     a = ap.parse_args()

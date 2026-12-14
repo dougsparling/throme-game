@@ -75,34 +75,90 @@ def _crop(a):
     return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else a
 
 
-def figures(path):
-    """Each separate figure on the render, cleaned and cropped, in reading order."""
+def figures(path, rows=None):
+    """Each figure on the render, cleaned and cropped, in reading order.
+
+    `rows` is how many figures each row should have. Figures that touch (a
+    levelled rifle reaching the next figure's back) are cut apart at their
+    thinnest column, and loose bits are given to the nearest figure, until each
+    row has its count; a render whose rows cannot be made to match gives []."""
     raw = np.array(Image.open(path).convert("RGBA"))
     small = cell_mode(raw, GRID, GRID)
     bg = _background(small)
     fg = np.linalg.norm(small[:, :, :3].astype(int) - bg, axis=2) > 40
-    labels, _ = ndimage.label(ndimage.binary_closing(fg, np.ones((3, 3))), np.ones((3, 3)))
-    # (slice, label): a figure is its own connected pixels, not everything in its box,
-    # or a neighbour's outstretched hand or boot comes along with it
-    boxes = [(b, lab) for lab, b in enumerate(ndimage.find_objects(labels), 1)
-             if b is not None and b[0].stop - b[0].start >= 4 or b[1].stop - b[1].start >= 6]
+    joined = ndimage.binary_closing(fg, np.ones((3, 3)))  # a figure's loose parts (a gap of a cell)
+    labels, n = ndimage.label(joined, np.ones((3, 3)))
+    masks = [labels == i for i in range(1, n + 1)]
+    masks = [m for m in masks if m.sum() >= 6]
     # rows: a figure starts a new row when its top is below the middle of the row so far
-    boxes.sort(key=lambda b: b[0][0].start)
-    rows, cur = [], []
-    for b in boxes:
-        if cur and b[0][0].start > np.mean([(c[0][0].start + c[0][0].stop) / 2 for c in cur]):
-            rows.append(cur); cur = []
-        cur.append(b)
+    def top(m): return np.nonzero(m.any(1))[0][0]
+    def bottom(m): return np.nonzero(m.any(1))[0][-1]
+    def left(m): return np.nonzero(m.any(0))[0][0]
+    def right(m): return np.nonzero(m.any(0))[0][-1]
+    masks.sort(key=top)
+    grouped, cur = [], []
+    for m in masks:
+        if cur and top(m) > np.mean([(top(c) + bottom(c)) / 2 for c in cur]):
+            grouped.append(cur); cur = []
+        cur.append(m)
     if cur:
-        rows.append(cur)
+        grouped.append(cur)
+    # stray bits that started a row of their own go to the nearest row
+    if rows:
+        while len(grouped) > len(rows):
+            smallest = min(range(len(grouped)), key=lambda i: sum(m.sum() for m in grouped[i]))
+            bits = grouped.pop(smallest)
+            centre = np.mean([(top(m) + bottom(m)) / 2 for m in bits])
+            near = min(range(len(grouped)), key=lambda i: abs(np.mean([(top(m) + bottom(m)) / 2 for m in grouped[i]]) - centre))
+            grouped[near] += bits
+        if len(grouped) != len(rows):
+            return []
     out = []
-    for row in rows:
-        for (ys, xs), lab in sorted(row, key=lambda b: b[0][1].start):
-            window = (slice(max(0, ys.start - 2), ys.stop + 2), slice(max(0, xs.start - 2), xs.stop + 2))
+    for r, row in enumerate(grouped):
+        row = sorted(row, key=left)
+        want = rows[r] if rows else len(row)
+        while len(row) > want:  # the smallest piece joins its nearest neighbour
+            i = min(range(len(row)), key=lambda i: row[i].sum())
+            piece = row.pop(i)
+            c = (left(piece) + right(piece)) / 2
+            j = min(range(len(row)), key=lambda j: min(abs(left(row[j]) - c), abs(right(row[j]) - c)))
+            row[j] = row[j] | piece
+        while len(row) < want:  # the widest piece is two figures touching: cut at its thinnest column
+            i = max(range(len(row)), key=lambda i: right(row[i]) - left(row[i]))
+            m = row[i]
+            l, rt = left(m), right(m)
+            if rt - l < 8:
+                return []
+            cols = m.sum(0)
+            lo, hi = l + (rt - l) // 5, rt - (rt - l) // 5
+            cut = lo + int(np.argmin(cols[lo:hi + 1]))
+            a, b = m.copy(), m.copy()
+            a[:, cut:] = False
+            b[:, :cut] = False
+            row[i:i + 1] = [a, b]
+            row.sort(key=left)
+        for m in row:
+            ys, xs = np.nonzero(m)
+            window = (slice(max(0, ys.min() - 2), ys.max() + 3), slice(max(0, xs.min() - 2), xs.max() + 3))
             piece = small[window].copy()
-            piece[~ndimage.binary_dilation(labels[window] == lab), 3] = 0
+            piece[~ndimage.binary_dilation(m[window]), 3] = 0
             out.append(_crop(_despeck(_clean(piece, bg))))
     return out
+
+
+def reach(frame):
+    """How far a figure reaches in front of its head (facing right), in pixels:
+    the furthest opaque column in the upper two thirds, less the head's centre."""
+    a = frame[:, :, 3] > 0
+    ys = np.nonzero(a.any(1))[0]
+    if not len(ys):
+        return 0
+    t, b = ys.min(), ys.max()
+    head = a[t:t + max(1, (b - t) // 5)]
+    hc = np.nonzero(head.any(0))[0]
+    upper = a[t:t + (b - t) * 2 // 3]
+    uc = np.nonzero(upper.any(0))[0]
+    return (uc.max() - (hc.min() + hc.max()) / 2) if len(hc) and len(uc) else 0
 
 
 def assemble(figs, frame, anchor="head", colours=32):
