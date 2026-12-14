@@ -123,6 +123,8 @@ def figures(path, rows=None):
         want = rows[r] if rows else len(row)
         while len(row) > want:  # the smallest piece joins its nearest neighbour
             i = min(range(len(row)), key=lambda i: row[i].sum())
+            if row[i].sum() > 0.25 * max(m.sum() for m in row):
+                return []  # a whole extra figure, not a loose bit: the count is wrong
             piece = row.pop(i)
             c = (left(piece) + right(piece)) / 2
             j = min(range(len(row)), key=lambda j: min(abs(left(row[j]) - c), abs(right(row[j]) - c)))

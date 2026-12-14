@@ -170,9 +170,14 @@ def thing(name):
                   f"empty gaps between them, a crisp dark outline on each. From left to right: {listing}. {BACKGROUND}")
     if name == "debris":
         prompt = prompt.replace("of the same " + what, "of " + what).replace(", every figure the same size and colours", "")
-    canvas = (1536, 768) if n >= 3 else (1024, 768) if n == 2 else (1024, 1024)
-    if name == "buggy":
-        canvas = (1536, 768)
+    # Size comes from room, not words: the LoRA draws one sprite pixel per 8x8
+    # cell and the model fills about half of each figure's share of the canvas,
+    # so give each figure about twice its frame (in cells) to land near it.
+    fw, fh = size
+    slot_w, slot_h = max(fw * 16, 256), max(fh * 16, 512)
+    w, h = n * slot_w, slot_h
+    k = min(1.0, (2.4e6 / (w * h)) ** 0.5)
+    canvas = (max(512, int(w * k) // 64 * 64), max(512, int(h * k) // 64 * 64))
     return dict(prompt=prompt, size=canvas, count=n, rows=[n], attack=False, outputs={name: list(range(n))},
                 frames={name: size}, anchor="bottom")
 
