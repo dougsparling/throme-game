@@ -53,7 +53,7 @@ PEOPLE = {
     "burke": ("short skinny balding man with blue eyes and round spectacles, in a white lab coat, "
               "leather gloves and heavy boots", "",
               "with one arm thrust straight out in front at shoulder height, fingers spread"),
-    "alan": ("young man with fair hair and goggles pushed up on his forehead, in teal mechanic's coveralls "
+    "alan": ("young man in his twenties with bright golden-yellow blond hair and cyan-lensed goggles pushed up on his forehead, in teal mechanic's coveralls "
              "with a tool belt and brown boots", "",
              "with his throwing arm flung straight out in front, as if he has just thrown something"),
     "thomas": ("tall skinny man with short brown hair and light tan skin, in a long tan leather duster and heavy boots", "",
