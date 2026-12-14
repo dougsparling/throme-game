@@ -59,7 +59,7 @@ def _clean(small, bg, tol=40, shadow_min=90):
         small[grow, 3] = 0
 
 
-def _despeck(a, most=2):
+def _despeck(a, most=6):
     """Islands of `most` pixels or fewer, not touching the figure, are leftovers of the background."""
     labels, n = ndimage.label(a[:, :, 3] > 0, np.ones((3, 3)))
     if n > 1:
@@ -114,6 +114,10 @@ def figures(path, rows=None):
         if len(grouped) != len(rows):
             return []
     out = []
+    if rows:  # a piece much shorter than the others is half a figure, cut wrongly
+        flat = [m for row in grouped for m in row]
+        tall = np.median([bottom(m) - top(m) for m in flat])
+        mass = np.median([m.sum() for m in flat])
     for r, row in enumerate(grouped):
         row = sorted(row, key=left)
         want = rows[r] if rows else len(row)
@@ -131,12 +135,23 @@ def figures(path, rows=None):
                 return []
             cols = m.sum(0)
             lo, hi = l + (rt - l) // 5, rt - (rt - l) // 5
-            cut = lo + int(np.argmin(cols[lo:hi + 1]))
+            # every figure faces right, so what sticks out (a hand, a barrel)
+            # reaches forward into the next one: cut at the far end of the thin
+            # stretch, where it meets the next figure's back, not in its middle
+            # (an arm and its hand are both thin next to a body)
+            seg = cols[lo:hi + 1]
+            thin = seg <= max(seg.min() + 2, 0.3 * cols.max())
+            j = int(np.argmin(seg))
+            while j + 1 < len(seg) and thin[j + 1]:
+                j += 1
+            cut = lo + j + 1
             a, b = m.copy(), m.copy()
             a[:, cut:] = False
             b[:, :cut] = False
             row[i:i + 1] = [a, b]
             row.sort(key=left)
+        if rows and any(bottom(m) - top(m) < tall * 0.5 or m.sum() < mass * 0.3 for m in row):
+            return []
         for m in row:
             ys, xs = np.nonzero(m)
             window = (slice(max(0, ys.min() - 2), ys.max() + 3), slice(max(0, xs.min() - 2), xs.max() + 3))
