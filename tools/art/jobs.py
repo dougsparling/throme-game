@@ -66,9 +66,9 @@ PEOPLE = {
     "redman": ("tall man in long red robes with a deep hood that hides his face in shadow, two small glowing yellow eyes "
                "in the dark of the hood, a gold sash at his waist", "",
                "with one arm thrust straight out in front at shoulder height, fingers spread"),
-    "scout": ("grey-skinned man in long red robes with the hood up, his dark grey face shadowed under the hood", "",
+    "scout": ("man with ash-grey skin the colour of stone, grey face and grey hands, in long red robes with the hood up", "",
               "with one arm thrust straight out in front at shoulder height, his open hand glowing"),
-    "gan": ("grey-skinned man in deep crimson robes with the hood up, a gold sash, square badges covering the front "
+    "gan": ("clean-shaven man with ash-grey skin the colour of stone, grey face and grey hands, in deep crimson robes with the hood up, a gold sash, square badges covering the front "
             "of his robe, and a glass reservoir hanging at his belt", "",
             "with one arm thrust straight out in front at shoulder height, fingers spread"),
     "carrier": ("grey-skinned man in long red robes with the hood up and a steel sash of armour across his chest",
