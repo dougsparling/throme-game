@@ -60,10 +60,13 @@ to, so it can be stopped and run again.
 - The LoRA draws on an exact 8x8 grid, so a render snaps to real pixels without loss.
 - Asked for a sheet, the model keeps to the layout and keeps a character the
   same from figure to figure, which is what makes animation frames possible.
-  It will not draw six to a row (it draws five), so people are three rows of four.
+  It will not draw six to a row (it draws five), so people are two rows of five
+  (the walk's two passing frames share a figure).
 - Size is set by how much room each figure has on the canvas, not by words.
   Shrinking a figure afterwards turns it to mush.
-- About 2 to 4 minutes a render on an M4 Max.
+- People's frames are bigger than twice the old ones (48x80) so they can stand
+  two tiles tall; `src/hd.js` draws them round the old spot.
+- On an M4 Max a render takes 2 to 3 minutes for a creature and 4 to 6 for a person.
 
 ## Not tried yet
 
