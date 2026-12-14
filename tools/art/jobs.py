@@ -190,7 +190,10 @@ def thing(name):
     if name == "buggy":
         # A row of buggies always comes out five small ones, so it is drawn alone
         # and big, lamp lit, and the first frame (not firing) has the lamp dimmed.
-        job.update(outputs={name: [0, 0]}, dim_lamp=True)
+        # Alone on 4:3 it filled only about half its frame: ask for it large, on
+        # a canvas of its own shape.
+        job.update(outputs={name: [0, 0]}, dim_lamp=True, size=(2048, 1024),
+                   prompt=prompt.replace("alone in the centre of the frame", "large, filling most of the width of the image"))
     return job
 
 
