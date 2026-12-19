@@ -1,13 +1,13 @@
 // Crystal a character wears. It turns up among unidentified crystal like the
-// other kinds, and is handed out at a hub: one vial to a character, changed
-// freely there. What the party has not handed out it holds in common.
+// other kinds, and is handed out at a hub: up to two vials to a character
+// (SLOTS, below), changed freely there. What the party has not handed out it holds in common.
 // Someone who falls keeps theirs; it has to be taken off them at a hub.
 //
 // Five kinds are boons that are always on (passive crystal powers, in the
 // campaign's terms: crystal.txt). Three give an ability, used with the
 // ability button (active powers; there is no fatigue here, each has a wait
 // of its own instead). A character has one ability at most: the one their
-// crystal gives, or failing that one of their own (`ability` in
+// crystal gives (they wear one active kind at most), or failing that one of their own (`ability` in
 // characters.js: Thomas has the punch, from his ring). Where each comes from:
 //   vitality  "Crystal HP (30)" on the Epsilon Carrier (factions/epsilion.txt)
 //   haste     "Crystal Flight (move 14)" on the Epsilon Scout
@@ -55,6 +55,26 @@ export const POWERS = {
   sapping: { found: true, heal: 1 },
 };
 export const POWER_IDS = Object.keys(POWERS);
+
+// A character wears two vials at most: two passive kinds, or one active
+// (an ability: `ability` above) and one passive. Never two abilities, so
+// there is only ever one on the ability button, and never two of a kind.
+// Doug's brief (2026-12-19); it was one vial each.
+export const SLOTS = 2;
+export const isActive = (k) => !!POWERS[k].ability;
+export function canWear(kinds) {
+  return kinds.length <= SLOTS && kinds.filter(isActive).length <= 1 && new Set(kinds).size === kinds.length;
+}
+// What `worn` becomes with `kind` put on: an ability takes the place of
+// the one worn, and a passive kind the place of the passive one beside an
+// ability. Null if there is no room: two passive kinds worn, one has to come off first.
+export function putOn(worn, kind) {
+  if (worn.includes(kind)) return worn;
+  if (isActive(kind) && worn.some(isActive)) return worn.map((k) => (isActive(k) ? kind : k));
+  if (worn.length < SLOTS) return [...worn, kind];
+  if (!isActive(kind) && worn.some(isActive)) return worn.map((k) => (isActive(k) ? k : kind));
+  return null;
+}
 // The kinds that can turn up among unidentified crystal, and that the Forge can make.
 export const RANDOM_POWER_IDS = POWER_IDS.filter((k) => !POWERS[k].found);
 

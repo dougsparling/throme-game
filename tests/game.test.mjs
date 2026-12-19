@@ -409,7 +409,7 @@ test('the ending plays through unskipped, with everyone alive on the hill', asyn
   assert.equal(r.after, r.from, 'leaving did not go back to where it was started from');
 });
 
-test('crystal that is worn: handed out at a hub, felt in an area, kept by the fallen, and saved', async () => {
+test('crystal that is worn: two vials at most, one ability at most, handed out at a hub, felt in an area, kept by the fallen, and saved', async () => {
   const { page, errors, close } = await open();
   const before = await page.evaluate(() => {
     const t = window.throme;
@@ -432,12 +432,29 @@ test('crystal that is worn: handed out at a hub, felt in an area, kept by the fa
     const wentBack = { kinds: t.assignKinds.length, worn: t.crystal.equipped[first.id] || null };
     // With the buttons: attack on the first person, down once to haste, up again, attack on vitality.
     for (const key of ['attack', 'down', 'up', 'attack']) { t.input.pressed[key] = true; t.step(1); }
-    const closed = t.assignKinds.length;
+    const open = t.assignKinds.length > 0; // it stays open, for a second vial
     const vitality = { kind: t.crystal.equipped[first.id], max: first.maxHealth - base, health: t.player.health[first.id] ?? first.maxHealth, left: t.crystal.powers.vitality };
-    // What they wear stays on the list, with none spare, and choosing it again changes nothing.
-    t.assignPick(first.id);
+    // What they wear stays on the list, with none spare, and choosing it again takes it off.
     const relisted = t.assignKinds.includes('vitality');
     t.assignChoose('vitality');
+    const off = { kind: t.crystal.equipped[first.id] || null, left: t.crystal.powers.vitality };
+    t.assignChoose('vitality');
+    // Two passive kinds; then no room for a third, nor for an ability.
+    t.assignChoose('haste');
+    const slots = { two: [...t.crystal.equipped[first.id]] };
+    t.assignChoose('armour');
+    t.assignChoose('punch');
+    slots.full = [...t.crystal.equipped[first.id]];
+    slots.note = t.hubNote;
+    // One passive and one ability; another ability takes the place of the first.
+    t.assignChoose('haste');
+    t.assignChoose('punch');
+    slots.ability = [...t.crystal.equipped[first.id]];
+    t.assignChoose('barrier');
+    slots.swapped = [...t.crystal.equipped[first.id]];
+    slots.spares = { punch: t.crystal.powers.punch, haste: t.crystal.powers.haste };
+    t.input.pressed.jump = true; t.step(1);
+    const closed = t.assignKinds.length;
     const same = { kind: t.crystal.equipped[first.id], left: t.crystal.powers.vitality };
     t.assign(second.id, 'ward');
     // In an area the ward stops the first hit and not the second.
@@ -457,7 +474,7 @@ test('crystal that is worn: handed out at a hub, felt in an area, kept by the fa
     const takenBack = { wears: t.crystal.equipped[second.id] || null, spare: t.crystal.powers.ward };
     t.fallen.delete(second);
     t.save();
-    return { offAtFirst, listed, wentBack, closed, relisted, same, vitality, ward: { full, afterFirst, afterSecond }, kept, takenBack, equipped: { ...t.crystal.equipped }, powers: { ...t.crystal.powers }, max: first.maxHealth, who: first.id };
+    return { offAtFirst, listed, wentBack, open, off, slots, closed, relisted, same, vitality, ward: { full, afterFirst, afterSecond }, kept, takenBack, equipped: { ...t.crystal.equipped }, powers: { ...t.crystal.powers }, max: first.maxHealth, who: first.id };
   });
   await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
   await page.reload();
@@ -475,13 +492,19 @@ test('crystal that is worn: handed out at a hub, felt in an area, kept by the fa
   assert.ok(before.listed.kinds.length > 2 && before.listed.kinds[0] === 'vitality', 'the spare kinds were not listed');
   assert.equal(before.listed.worn, null, 'picking someone gave them crystal before one was chosen');
   assert.deepEqual(before.wentBack, { kinds: 0, worn: null }, 'going back from the list of kinds changed something');
-  assert.equal(before.closed, 0, 'choosing a kind left the list open');
+  assert.ok(before.open, 'choosing a kind closed the list');
+  assert.equal(before.closed, 0, 'going back left the list open');
   assert.ok(before.relisted, 'the kind they wear is not on their list');
-  assert.deepEqual(before.same, { kind: 'vitality', left: 0 }, 'choosing what they wear changed something');
-  assert.deepEqual(before.vitality, { kind: 'vitality', max: 4, health: before.max, left: 0 }, 'vitality was not handed out, or did not raise their health');
+  assert.deepEqual(before.off, { kind: null, left: 1 }, 'choosing what they wear did not take it off');
+  assert.deepEqual(before.slots, {
+    two: ['vitality', 'haste'], full: ['vitality', 'haste'], note: 'JASPER WEARS TWO ALREADY: TAKE ONE OFF',
+    ability: ['vitality', 'punch'], swapped: ['vitality', 'barrier'], spares: { punch: 1, haste: 1 },
+  });
+  assert.deepEqual(before.same, { kind: ['vitality', 'barrier'], left: 0 });
+  assert.deepEqual(before.vitality, { kind: ['vitality'], max: 4, health: before.max, left: 0 }, 'vitality was not handed out, or did not raise their health');
   assert.equal(before.ward.afterFirst, before.ward.full, 'the ward did not stop the first hit');
   assert.ok(before.ward.afterSecond < before.ward.full, 'the ward stopped a second hit');
-  assert.equal(before.kept, 'ward', 'the fallen lost their crystal');
+  assert.deepEqual(before.kept, ['ward'], 'the fallen lost their crystal');
   assert.deepEqual(before.takenBack, { wears: null, spare: 1 });
   assert.equal(before.who, 'jasper');
   assert.deepEqual({ equipped: after.equipped, powers: after.powers, max: after.max }, { equipped: before.equipped, powers: before.powers, max: before.max }, 'it was not saved');
@@ -1142,7 +1165,7 @@ test('back at the Village before the port: the Orion is upgraded, and Alan finds
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.before, { boost: 1, onThrome: true, goal: 'port' });
-  assert.ok(r.visit.upgraded && r.visit.boost > 1 && r.visit.alan === 'leap' && r.visit.pages === 2, `no visit: ${JSON.stringify(r.visit)}`);
+  assert.ok(r.visit.upgraded && r.visit.boost > 1 && r.visit.alan?.[0] === 'leap' && r.visit.pages === 2, `no visit: ${JSON.stringify(r.visit)}`);
   assert.equal(r.visit.again, 'village');
   assert.ok(r.tap.rise > 30 && r.tap.rise < 70, `a tap is not an ordinary jump: ${JSON.stringify(r.tap)}`);
   assert.ok(r.full.charging > 0 && r.full.rise > 140, `a full hold does not spring high: ${JSON.stringify(r.full)}`);
@@ -1532,7 +1555,7 @@ test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal
     const t = window.throme, c = t.crystal;
     t.dev.hooks.jumpTo(2);
     for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
-    const count = () => c.powers.sapping + Object.values(c.equipped).filter((k) => k === 'sapping').length;
+    const count = () => c.powers.sapping + Object.values(c.equipped).flat().filter((k) => k === 'sapping').length;
     t.recruit('malloc');
     const joined = { wears: c.equipped.malloc, count: count() };
     t.recruit('malloc');
@@ -1574,12 +1597,12 @@ test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.joined, { wears: 'sapping', count: 1 });
+  assert.deepEqual(r.joined, { wears: ['sapping'], count: 1 });
   assert.equal(r.again, 1, 'a second sapping crystal appeared');
   assert.equal(r.mallocHeals, true, 'Malloc\'s kill did not heal him');
   assert.equal(r.mallocWithout, false, 'Malloc healed without the crystal');
   assert.equal(r.jasperWith, true, 'the crystal did not heal its new wearer');
-  assert.equal(loaded, 'sapping', 'an old save did not give Malloc his crystal');
+  assert.deepEqual(loaded, ['sapping'], 'an old save did not give Malloc his crystal');
 });
 
 test('a bear leaps a pit two tiles across to get at the party, and stops at a wider one', async () => {
@@ -2176,4 +2199,69 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
   assert.deepEqual(r.inside, { laser: true, on: true, ceiling: true, burnt: true, shotsPass: true, off: true });
   assert.deepEqual(r.bridge, { beat: 'bridge', scene: 'flight', next: 'aboard', atVillage: true, flown: true, goal: null, thomas: true });
   assert.deepEqual(loaded, { gone: 4, flown: 1, beat: 'aboard' });
+});
+
+test('a new game asks how hard: easy halves the damage taken and fills caches fuller, and it is saved; a jetting soldier fires a few bursts, not a stream; an old save with one vial each still loads', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; t.step(1); // NEW GAME
+    const asked = { mode: t.mode, difficulty: t.difficulty };
+    t.input.pressed.down = true; t.step(1);
+    t.input.pressed.attack = true; t.step(1); // EASY
+    asked.chosen = t.difficulty;
+    asked.mode = t.mode;
+    // Half of each hit, the odd half point carried to the next.
+    t.dev.hooks.jumpTo(1);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    const p = t.player, hp = p.hp;
+    p.damage(1);
+    const half = { first: hp - p.hp };
+    p.damage(1);
+    half.second = hp - p.hp;
+    p.damage(4);
+    half.third = hp - p.hp;
+    // A cache holds one more than it was laid out with.
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(2);
+    const cache = t.world.cache.vials - t.level.cacheSpot.vials;
+    // A soldier on his jet.
+    t.enterRaid();
+    t.step(30);
+    const w = t.world, s = w.beasts.find((b) => b.kind === 'soldier');
+    w.beasts = [s, w.beasts.find((b) => b.kind === 'buggy')];
+    s.x = t.player.x + 60; s.y = t.player.y; s.state = 'chase'; s.onGround = true; s.jetWait = 0;
+    let shots = 0, aloft = 0;
+    t.player.invulnerable = 1e6;
+    const seen = new Set();
+    for (let i = 0; i < 400; i++) {
+      t.step(1);
+      if (s.jet > 0) aloft++;
+      for (const shot of w.shots) if (shot.hostile && !seen.has(shot)) { seen.add(shot); if (s.jet > 0) shots++; }
+      if (aloft && s.jet === 0) break;
+    }
+    // An old save, from when each wore one vial.
+    t.overworld.parkAt({ x: 10, y: 60 });
+    t.save();
+    const data = JSON.parse(localStorage.getItem('throme-save'));
+    data.crystal.equipped = { jasper: 'haste' };
+    data.crystal.powers.haste = 0;
+    localStorage.setItem('throme-save', JSON.stringify(data));
+    sessionStorage.setItem('keepSave', '1');
+    return { asked, half, cache, jet: { aloft: aloft > 0, shots } };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const loaded = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; t.step(2); // CONTINUE
+    return { difficulty: t.difficulty, worn: t.crystal.equipped.jasper, haste: t.player.character.id !== 'jasper' || t.player.wears('haste') };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.asked, { mode: 'story', difficulty: 'normal', chosen: 'easy' });
+  assert.deepEqual(r.half, { first: 0, second: 1, third: 3 });
+  assert.equal(r.cache, 1);
+  assert.ok(r.jet.aloft && r.jet.shots > 0 && r.jet.shots <= 6, JSON.stringify(r.jet));
+  assert.deepEqual(loaded, { difficulty: 'easy', worn: ['haste'], haste: true });
 });

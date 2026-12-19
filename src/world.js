@@ -2,6 +2,7 @@ import { VIEW_W } from './view.js';
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { POWERS } from './crystal.js';
+import { difficulty } from './difficulty.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
 // Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
@@ -240,8 +241,10 @@ const HAZARDS = {
 // behind things): every `jetEvery` ticks or so, or sooner if he has been
 // blocked or without a line to his target for `jetStuck` ticks, he goes up
 // `jetHeight` above the ground, swoops across to the far side of whoever he
-// is after, `jetReach` past them, and from `jetTell` ticks in hoses them
-// down, a shot every `hoseGap` ticks, until `jetTicks` are up and he drops.
+// is after, `jetReach` past them, to get a good angle on them. From
+// `jetTell` ticks in he fires `jetBursts` bursts of `burst` shots (`gap`
+// apart, thrown off by up to `jetSpread`), `jetBurstEvery` ticks apart,
+// and then he drops (Doug, 2026-12-19: it was a steady stream, too much).
 // No more than JET_ALOFT of them are up at once.
 //
 // The buggy also lobs shells (invented): one every `shellEvery` ticks
@@ -258,8 +261,8 @@ const RETURNERS = {
     notice: 170, speed: 1.1, accel: 0.1, near: 70, far: 110, hop: -5, climb: 2,
     shield: 120,
     range: 190, every: 120, tell: 22, burst: 3, gap: 7, spread: 0.3, shotSpeed: 3.6, damage: 1,
-    jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 130, jetTell: 30, jetHeight: 58, jetReach: 44, jetSpeed: 2.2,
-    hoseGap: 6, hoseSpread: 0.22,
+    jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 125, jetTell: 35, jetHeight: 58, jetReach: 44, jetSpeed: 2.2,
+    jetBursts: 2, jetBurstEvery: 45, jetSpread: 0.2,
   },
   turret: {
     w: 12, h: 8, spriteW: 16, spriteH: 12, hp: 8, armour: 1, pad: 2,
@@ -650,7 +653,7 @@ export class World {
     // In the tower, the floor each starts on, which it keeps (see inSight).
     if (level.floorOf) for (const b of this.beasts) b.floor = level.floorOf(b.y + b.h);
     // A nodule in the worm holds a vial of crystal, or acid.
-    for (const b of this.beasts) if (b.kind === 'nodule') b.crystal = Math.random() < WORM.nodule.crystalChance;
+    for (const b of this.beasts) if (b.kind === 'nodule') b.crystal = Math.random() < WORM.nodule.crystalChance * difficulty.crystal;
     // Some of the Epsilon carry crystal: which of them is chance, how many is not.
     const robes = this.beasts.filter((b) => EPSILON[b.kind]);
     const carrying = Math.min(robes.length, EPSILON_CRYSTAL[0] + Math.floor(Math.random() * (EPSILON_CRYSTAL[1] - EPSILON_CRYSTAL[0] + 1)));
@@ -659,7 +662,7 @@ export class World {
       [robes[i], robes[j]] = [robes[j], robes[i]];
     }
     for (const b of robes.slice(0, carrying)) b.crystal = true;
-    if (level.cacheSpot) this.cache = { ...level.cacheSpot, open: false };
+    if (level.cacheSpot) this.cache = { ...level.cacheSpot, vials: level.cacheSpot.vials + difficulty.cache, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
     for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
   }
@@ -682,7 +685,7 @@ export class World {
       hp: HUNTER_HP, maxHp: HUNTER_HP, armour: HUNTER_ARMOUR,
       state: 'idle', // idle | aim | cool
       timer: 0, flash: 0, hurtFlash: 0, aimAt: null,
-      crystal: Math.random() < CRYSTAL_CHANCE, // carrying a vial
+      crystal: Math.random() < CRYSTAL_CHANCE * difficulty.crystal, // carrying a vial (more often on easy: difficulty.js)
     });
     if (cover) {
       const cx = facing > 0 ? x + HUNTER_W + 8 : x - 8 - 14;
@@ -3022,11 +3025,13 @@ export class World {
         life: 5 + Math.floor(Math.random() * 6), color: i ? '#ffb040' : '#e8fbff',
       });
     }
-    // Hosing them down: a stream, not bursts, for as long as he has a line.
-    b.hosing = aloft >= m.jetTell && !player.dead;
+    // Once he has his angle: a few bursts, well apart, while he has a line.
+    const since = aloft - m.jetTell, inBurst = since >= 0 && since % m.jetBurstEvery < m.burst * m.gap
+      && Math.floor(since / m.jetBurstEvery) < m.jetBursts;
+    b.hosing = inBurst && !player.dead; // the rifle up (the firing frame)
     const mx = b.facing > 0 ? b.x + b.w + 5 : b.x - 5, my = b.y + 11;
-    if (b.hosing && aloft % m.hoseGap === 0 && this.lineOfSight(mx, my, px, py)) {
-      const angle = Math.atan2(py - my, px - mx) + (Math.random() * 2 - 1) * m.hoseSpread;
+    if (b.hosing && (since % m.jetBurstEvery) % m.gap === 0 && this.lineOfSight(mx, my, px, py)) {
+      const angle = Math.atan2(py - my, px - mx) + (Math.random() * 2 - 1) * m.jetSpread;
       this.addShot({
         kind: 'bullet', hostile: true, damage: m.damage,
         x: mx, y: my, vx: Math.cos(angle) * m.shotSpeed, vy: Math.sin(angle) * m.shotSpeed,

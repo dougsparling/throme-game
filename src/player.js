@@ -2,6 +2,7 @@ import { TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { letGo } from './world.js';
 import { POWERS } from './crystal.js';
+import { difficulty } from './difficulty.js';
 
 // The character on screen. One Player object persists; swapping characters
 // changes which character it is playing as.
@@ -160,8 +161,9 @@ export class Player {
     this.tick = 0;
     this.held = null;
     this.health = {};         // per character id; filled in on first use
-    this.equipped = {};       // the crystal each character wears, by id: a kind in crystal.js, or nothing
+    this.equipped = {};       // the crystal each character wears, by id: a list of kinds in crystal.js, two at most (crystal.js, canWear)
     this.wardDown = {};       // per character id: ticks until their ward is back
+    this.owed = {};           // per character id: a part of a point of damage carried to the next hit (difficulty.js)
     this.nulledFor = {};      // per character id: ticks until Walter's anti-crystal wears off (nullify)
     this.wardFlash = 0;       // ticks left of the flare when a ward takes a hit
     // Abilities (crystal.js). The waits are the party's, not each character's:
@@ -224,7 +226,7 @@ export class Player {
   // Whether whoever is on screen wears crystal of this kind (crystal.js).
   // Not while Walter's anti-crystal has it switched off (see nullify).
   wears(kind) {
-    return !this.nulled && this.equipped[this.character.id] === kind;
+    return !this.nulled && (this.equipped[this.character.id] || []).includes(kind);
   }
 
   // Walter's anti-crystal (world.js, EPSILON.walter) has reached whoever is
@@ -241,8 +243,8 @@ export class Player {
   // The ability whoever is on screen has, or null: what their crystal
   // gives, or failing that their own.
   get ability() {
-    const worn = this.nulled ? null : this.equipped[this.character.id];
-    return worn && POWERS[worn].ability ? worn : this.character.ability || null;
+    const worn = this.nulled ? [] : this.equipped[this.character.id] || [];
+    return worn.find((k) => POWERS[k].ability) || this.character.ability || null;
   }
 
   // Whether it can be used this moment.
@@ -301,6 +303,12 @@ export class Player {
     const c = this.character;
     let taken = c.armoured ? Math.ceil(amount / 2) : amount;
     if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
+    if (difficulty.damage !== 1) {
+      // Easier: a part of the hit, and the rest of a point carried to the next.
+      const due = (this.owed[c.id] || 0) + taken * difficulty.damage;
+      taken = Math.floor(due);
+      this.owed[c.id] = due - taken;
+    }
     this.health[c.id] = Math.max(0, this.hp - taken);
     if (this.health[c.id] === 0) this.dead = 'health';
     return this.health[c.id] === 0;

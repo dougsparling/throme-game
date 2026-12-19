@@ -14,7 +14,8 @@ import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
-import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL } from './crystal.js';
+import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
+import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
@@ -81,18 +82,21 @@ function drawLayer(tiles, level, layer, camX, tick = 0, camY = 0) {
 function drawHud(player) {
   const c = player.character;
   drawText(ctx, c.name, 8, 8, '#d8ffe0');
-  // The crystal they wear, after the name. A ward is dim while it recharges.
-  const worn = player.equipped[c.id];
-  const after = 8 + textWidth(c.name) + 6;
-  // Struck through while Walter's anti-crystal has it switched off.
-  if (worn) {
-    drawText(ctx, CRYSTAL_KINDS[worn].name, after, 8, player.nulled ? '#5a3a6a' : (worn === 'ward' && !player.warded) || (worn === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
-    if (player.nulled) { ctx.fillStyle = '#c07ae8'; ctx.fillRect(after - 1, 10, textWidth(CRYSTAL_KINDS[worn].name) + 1, 1); }
+  // The crystal they wear, after the name, one after the other. A ward is
+  // dim while it recharges, and an ability while it cannot be used.
+  const worn = player.equipped[c.id] || [];
+  let after = 8 + textWidth(c.name) + 6;
+  for (const k of worn) {
+    const name = CRYSTAL_KINDS[k].name;
+    drawText(ctx, name, after, 8, player.nulled ? '#5a3a6a' : (k === 'ward' && !player.warded) || (k === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
+    // Struck through while Walter's anti-crystal has it switched off.
+    if (player.nulled) { ctx.fillStyle = '#c07ae8'; ctx.fillRect(after - 1, 10, textWidth(name) + 1, 1); }
+    after += textWidth(name) + 6;
   }
   // An ability of their own (not from crystal) is named there too, in
-  // yellow: after their crystal, if they wear one. Dim while it cannot be used.
-  const own = player.ability && player.ability !== worn ? player.ability : null;
-  if (own) drawText(ctx, CRYSTAL_KINDS[own].name, after + (worn ? textWidth(CRYSTAL_KINDS[worn].name) + 6 : 0), 8, player.abilityReady ? '#ffd866' : '#6a5a2a');
+  // yellow, after their crystal. Dim while it cannot be used.
+  const own = player.ability && !worn.includes(player.ability) ? player.ability : null;
+  if (own) drawText(ctx, CRYSTAL_KINDS[own].name, after, 8, player.abilityReady ? '#ffd866' : '#6a5a2a');
   for (let i = 0; i < c.maxHealth; i++) {
     ctx.fillStyle = i < player.hp ? '#ff5a3c' : '#2a2030';
     ctx.fillRect(8 + i * 4, 16, 3, 4);
@@ -403,7 +407,7 @@ async function start() {
   //
   // Some kinds are worn (crystal.js): `powers` is how many of each the party
   // holds and has not handed out, and `equipped` is who wears what, by
-  // character id. Someone who falls keeps theirs until it is taken back at a
+  // character id: a list of kinds, two at most (crystal.js, canWear). Someone who falls keeps theirs until it is taken back at a
   // hub. The player object reads `equipped` for the effects.
   const noPowers = () => Object.fromEntries(POWER_IDS.map((k) => [k, 0]));
   //
@@ -415,6 +419,7 @@ async function start() {
   const noSorted = () => ({ worn: 0, medical: 0 });
   const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {} };
   player.equipped = crystal.equipped;
+  const wornBy = (c) => crystal.equipped[c.id] || [];
   for (const c of CHARACTERS) c.baseMaxHealth = c.maxHealth;
 
   // Vitality crystal is the one kind that changes a number on the character:
@@ -422,7 +427,7 @@ async function start() {
   // wears what changes.
   function applyCrystal() {
     for (const c of CHARACTERS) {
-      c.maxHealth = c.baseMaxHealth + (crystal.equipped[c.id] === 'vitality' ? POWERS.vitality.health : 0);
+      c.maxHealth = c.baseMaxHealth + (wornBy(c).includes('vitality') ? POWERS.vitality.health : 0);
       if (player.health[c.id] > c.maxHealth) player.health[c.id] = c.maxHealth;
     }
   }
@@ -462,6 +467,7 @@ async function start() {
       ammo: player.ammo,
       crystal,
       orionUpgraded: upgraded,
+      difficulty: difficulty.id,
       port: overworld.portState(), // the ships at the port: which the worm took, which was rammed, whether it has flown
     });
   }
@@ -469,6 +475,7 @@ async function start() {
   function restore(data) {
     story.index = data.beat;
     pagesRead = data.pagesRead;
+    setDifficulty(data.difficulty || 'normal'); // a save from before there was a choice is normal
     for (const saved of data.cities) {
       const c = overworld.cityFor(saved.area);
       if (!c) continue;
@@ -536,7 +543,8 @@ async function start() {
     // A save from before there was crystal to wear has none of this.
     crystal.powers = { ...noPowers(), ...data.crystal.powers };
     crystal.sorted = { ...noSorted(), ...data.crystal.sorted };
-    crystal.equipped = { ...data.crystal.equipped };
+    // A save from when each wore one vial has a kind where there is now a list.
+    crystal.equipped = Object.fromEntries(Object.entries(data.crystal.equipped).map(([id, k]) => [id, Array.isArray(k) ? k : [k]]));
     player.equipped = crystal.equipped;
     for (const c of recruited) bringCrystal(c); // Malloc, in a save from before he came with his crystal
     applyCrystal();
@@ -799,10 +807,11 @@ async function start() {
     upgraded = true;
     overworld.boost = ORION_BOOST;
     const alan = byId('alan'), alanHere = recruited.has(alan) && !fallen.has(alan);
-    const wears = alanHere && !crystal.equipped[alan.id];
+    // He wears it if he has room for it: it does not push anything else off.
+    const wears = alanHere && wornBy(alan).length < SLOTS && canWear([...wornBy(alan), 'leap']);
     if (alanHere) {
       crystal.powers.leap++;
-      if (wears) setCrystal(alan, 'leap');
+      if (wears) dress(alan, [...wornBy(alan), 'leap']);
     }
     save();
     const done = () => { villageNote = VILLAGE_VISIT.faster; setMode('village'); };
@@ -905,14 +914,17 @@ async function start() {
 
   // Handing out the crystal that is worn: a list of everyone who has joined,
   // the fallen included, with what each wears. Picking someone living opens
-  // a second list in place of the first: every kind the party has spare, the
-  // one they wear, and none. Choosing from it gives them that, and what they
-  // wore goes back to the spares. Picking someone fallen only takes theirs
-  // back: it stays on them until then.
+  // a second list in place of the first: every kind the party has spare,
+  // those they wear, and none. Choosing a kind they wear takes it off;
+  // choosing a spare one puts it on (crystal.js, putOn: two at most, one of
+  // them an ability at most), and whatever it pushes off goes back to the
+  // spares; none takes everything off. The list stays open until going back.
+  // Picking someone fallen only takes theirs back: it stays on them until then.
   let assignOpen = false, assignChoice = 0;
-  let assignPicking = false, assignKind = 0; // choosing a kind for whoever is under the cursor, and the cursor in that list
+  let assignPicking = false, assignKind = 0; // choosing kinds for whoever is under the cursor, and the cursor in that list
   const sparePowers = () => POWER_IDS.filter((k) => crystal.powers[k] > 0);
-  const anyToAssign = () => sparePowers().length > 0 || rosterList().some((c) => crystal.equipped[c.id]);
+  const anyToAssign = () => sparePowers().length > 0 || rosterList().some((c) => wornBy(c).length);
+  const kindNames = (kinds) => kinds.map((k) => CRYSTAL_KINDS[k].name).join(', ');
 
   function openAssign() {
     assignOpen = true;
@@ -921,63 +933,87 @@ async function start() {
     villageNote = '';
   }
 
-  // Give `c` the crystal `kind`, or none (null). What they wore goes back to the spares.
-  function setCrystal(c, kind) {
-    const old = crystal.equipped[c.id];
+  // Have `c` wear `kinds` (a list), and nothing else. What they wore and no
+  // longer do goes back to the spares; what is new comes from them.
+  function dress(c, kinds) {
+    const old = wornBy(c);
     const whole = healthOf(c) >= c.maxHealth;
-    if (old) crystal.powers[old]++;
-    if (kind) { crystal.powers[kind]--; crystal.equipped[c.id] = kind; } else delete crystal.equipped[c.id];
+    for (const k of old) if (!kinds.includes(k)) crystal.powers[k]++;
+    for (const k of kinds) if (!old.includes(k)) crystal.powers[k]--;
+    if (kinds.length) crystal.equipped[c.id] = [...kinds]; else delete crystal.equipped[c.id];
     applyCrystal();
     // Someone unhurt stays unhurt when vitality raises their health; someone hurt is no better off.
     if (whole && !fallen.has(c)) player.health[c.id] = c.maxHealth;
     save();
   }
 
+  // Put `kind` on `c` (or, with null, take everything off). Returns false if
+  // there is no room for it. For the dev tools and the tests.
+  function setCrystal(c, kind) {
+    if (!kind) { dress(c, []); return true; }
+    const next = putOn(wornBy(c), kind);
+    if (!next) return false;
+    dress(c, next);
+    return true;
+  }
+
   // Someone who comes with a crystal of their own (`crystal` in
   // characters.js: Malloc and the sapping crystal) is wearing it when they
-  // join, unless they wear something already, when it goes to the spares.
+  // join, unless they have no room for it, when it goes to the spares.
   // There is only ever one: if the party has it anywhere, nothing happens.
   // Not saved, and no save; a save loaded with them on the roster and the
   // crystal nowhere (from before it existed) gets it here too.
   function bringCrystal(c) {
     const k = c.crystal;
-    if (!k || crystal.powers[k] > 0 || Object.values(crystal.equipped).includes(k)) return;
-    if (crystal.equipped[c.id]) crystal.powers[k]++;
-    else crystal.equipped[c.id] = k;
+    if (!k || crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k))) return;
+    if (wornBy(c).length < SLOTS && canWear([...wornBy(c), k])) crystal.equipped[c.id] = [...wornBy(c), k];
+    else crystal.powers[k]++;
     applyCrystal();
   }
 
-  // What `c` can be given: the kinds there is a spare of and the one they
+  // What `c` can be given: the kinds there is a spare of and those they
   // wear, in the order of crystal.js, then none (null).
   // After those come the kinds the story has given, which are only listed: nobody can wear one.
-  const wearable = (c) => POWER_IDS.filter((k) => crystal.powers[k] > 0 || crystal.equipped[c.id] === k);
+  const wearable = (c) => POWER_IDS.filter((k) => crystal.powers[k] > 0 || wornBy(c).includes(k));
   const kindsFor = (c) => [...wearable(c), null, ...storyCrystal()];
 
-  // Picking `c` on the list: the list of kinds opens for them, on what they wear (or the first).
+  // Picking `c` on the list: the list of kinds opens for them, on the first they wear (or the first).
   function pickForCrystal(c) {
-    const old = crystal.equipped[c.id] || null;
+    const old = wornBy(c);
     if (fallen.has(c)) {
-      if (!old) { villageNote = VILLAGE.assignFallen(c.name); return; }
-      setCrystal(c, null);
-      villageNote = VILLAGE.takenBack(c.name, CRYSTAL_KINDS[old].name);
+      if (!old.length) { villageNote = VILLAGE.assignFallen(c.name); return; }
+      dress(c, []);
+      villageNote = VILLAGE.takenBack(c.name, kindNames(old));
       return;
     }
     const kinds = kindsFor(c);
     if (!wearable(c).length) { villageNote = VILLAGE.assignNone; return; } // they wear none, and there is none spare
     assignChoice = rosterList().indexOf(c);
     assignPicking = true;
-    assignKind = old ? kinds.indexOf(old) : 0;
+    assignKind = old.length ? kinds.indexOf(old[0]) : 0;
     villageNote = '';
   }
 
-  // Choosing `kind` (or none) from that list, which closes it.
+  // Choosing `kind` (or none) from that list. It stays open.
   function chooseCrystal(kind) {
-    const c = rosterList()[assignChoice], old = crystal.equipped[c.id] || null;
-    if (STORY_CRYSTAL.includes(kind)) { villageNote = VILLAGE.notWorn(CRYSTAL_KINDS[kind].name); return; } // the list stays open
-    assignPicking = false;
-    if (kind === old || !kindsFor(c).includes(kind)) { villageNote = ''; return; }
-    setCrystal(c, kind);
-    villageNote = kind ? VILLAGE.nowWears(c.name, CRYSTAL_KINDS[kind].name) : VILLAGE.nowBare(c.name);
+    const c = rosterList()[assignChoice], old = wornBy(c);
+    if (STORY_CRYSTAL.includes(kind)) { villageNote = VILLAGE.notWorn(CRYSTAL_KINDS[kind].name); return; }
+    if (!kindsFor(c).includes(kind)) { villageNote = ''; return; }
+    if (!kind) {
+      if (old.length) dress(c, []);
+      villageNote = VILLAGE.nowBare(c.name);
+    } else if (old.includes(kind)) {
+      dress(c, old.filter((k) => k !== kind));
+      villageNote = VILLAGE.tookOff(c.name, CRYSTAL_KINDS[kind].name);
+    } else {
+      const next = putOn(old, kind);
+      if (!next) { villageNote = VILLAGE.noRoom(c.name); return; }
+      dress(c, next);
+      villageNote = VILLAGE.nowWears(c.name, kindNames(next));
+    }
+    // The cursor stays on the kind, wherever it is in the list now.
+    const kinds = kindsFor(c);
+    assignKind = Math.max(0, kinds.indexOf(kind));
   }
 
   // Healing: a list of the living, in roster order. Picking someone spends
@@ -1386,7 +1422,7 @@ async function start() {
     raidBuggy = null;
     if (map === overworld) {
       // At the port there is no leaving: it was won. Its ship sends another before long.
-      if (buggy) overworld.removeBuggy(buggy);
+      if (buggy && overworld.raid) overworld.removeBuggy(buggy); // (none, for a fight started from the dev tools)
       overworld.huntRespite();
       notice = { text: MAP.buggyBroken, ticks: NOTICE_TICKS };
       setMode('overworld');
@@ -1798,7 +1834,7 @@ async function start() {
       const items = titleMenu(), n = items.length;
       if (pressed.up) titleChoice = (titleChoice + n - 1) % n;
       if (pressed.down) titleChoice = (titleChoice + 1) % n;
-      if (back && titleOptions) closeTitleOptions();
+      if (back && (titleOptions || titleDifficulty)) closeTitleOptions();
       else if (ok) items[titleChoice].run();
       input.jumpPressed = false;
       return;
@@ -2401,15 +2437,19 @@ async function start() {
     drawLogo(ctx, Math.floor((VIEW_W - LOGO_W) / 2), 44, modeTicks);
 
     const items = titleMenu();
-    const top = titleOptions ? 136 : 132;
-    if (titleOptions) drawCentred(ctx, TITLE.options, VIEW_W / 2, 118, '#7ab890');
+    const sub = titleOptions || titleDifficulty;
+    const top = sub ? 136 : 132;
+    if (sub) drawCentred(ctx, titleOptions ? TITLE.options : TITLE.difficulty, VIEW_W / 2, 118, '#7ab890');
     for (const [i, item] of items.entries()) {
       const chosen = i === titleChoice, y = top + i * 14;
       drawCentred(ctx, item.label, VIEW_W / 2, y, chosen ? '#d8ffe0' : '#5a8a70');
       if (chosen) drawCrystal(ctx, Math.round(VIEW_W / 2 - textWidth(item.label) / 2) - 11, y, modeTicks);
     }
-    if (items[titleChoice].warn) drawCentred(ctx, TITLE.newGameWarning, VIEW_W / 2, top + items.length * 14 + 6, '#ff8a6a');
-    drawCentred(ctx, titleOptions ? TITLE.optionsHint : TITLE.hint, VIEW_W / 2, VIEW_H - 14, '#5a8a70');
+    // What a difficulty does, and that starting erases the saved game.
+    const below = top + items.length * 14 + 6;
+    if (items[titleChoice].about) drawCentred(ctx, items[titleChoice].about, VIEW_W / 2, below, '#b8d8c8');
+    if (items[titleChoice].warn) drawCentred(ctx, TITLE.newGameWarning, VIEW_W / 2, below + (items[titleChoice].about ? 10 : 0), '#ff8a6a');
+    drawCentred(ctx, sub ? TITLE.optionsHint : TITLE.hint, VIEW_W / 2, VIEW_H - 14, '#5a8a70');
   }
 
   // Head and shoulders from the idle frame of a character sheet, at 3x, in a frame.
@@ -2576,16 +2616,18 @@ async function start() {
   // under the cursor is shown large on the left, over the name of their crystal.
   function renderAssign() {
     const list = rosterList(), pick = list[assignChoice];
-    const worn = crystal.equipped[pick.id];
+    const worn = wornBy(pick);
     drawPortrait(sprites[pick.id], 20, 104);
-    drawCentred(ctx, worn ? CRYSTAL_KINDS[worn].name : VILLAGE.noCrystal, 44, 152, worn ? '#7ae8ff' : '#3a5a4c');
+    if (!worn.length) drawCentred(ctx, VILLAGE.noCrystal, 44, 152, '#3a5a4c');
+    for (const [i, k] of worn.entries()) drawCentred(ctx, CRYSTAL_KINDS[k].name, 44, 152 + i * 8, '#7ae8ff');
     if (assignPicking) { renderAssignKinds(pick, worn); return; }
     for (const [i, c] of list.entries()) {
-      const y = 104 + i * 10, chosen = i === assignChoice, has = crystal.equipped[c.id];
+      const y = 104 + i * 10, chosen = i === assignChoice, has = wornBy(c);
       const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
       drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
-      drawText(ctx, has ? CRYSTAL_KINDS[has].name : VILLAGE.noCrystal, 132, y, has ? '#7ae8ff' : '#3a5a4c');
-      if (fallen.has(c)) drawText(ctx, ROSTER.fallen, 180, y, '#a04038');
+      const text = has.length ? kindNames(has) : VILLAGE.noCrystal;
+      drawText(ctx, text, 132, y, has.length ? '#7ae8ff' : '#3a5a4c');
+      if (fallen.has(c)) drawText(ctx, ROSTER.fallen, Math.max(180, 132 + textWidth(text) + 6), y, '#a04038');
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
         ctx.fillStyle = '#d8ffe0';
         ctx.fillRect(84, y + 2, 3, 1);
@@ -2595,8 +2637,8 @@ async function start() {
     const unused = POWER_IDS.reduce((n, k) => n + crystal.powers[k], 0);
     drawText(ctx, VILLAGE.unused(unused), 92, 104 + list.length * 10 + 4, unused ? '#b8d8c8' : '#3a5a4c');
     // What was just done, or what their crystal does; and under it, the buttons.
-    drawCentred(ctx, villageNote || (worn ? CRYSTAL_KINDS[worn].does : ''), VIEW_W / 2, 206, villageNote ? '#d8ffe0' : '#7ae8ff');
-    drawCentred(ctx, !fallen.has(pick) ? VILLAGE.assignHint : worn ? VILLAGE.assignHintFallen : ROSTER.back, VIEW_W / 2, 218, '#5a8a70');
+    drawCentred(ctx, villageNote || (worn.length === 1 ? CRYSTAL_KINDS[worn[0]].does : ''), VIEW_W / 2, 206, villageNote ? '#d8ffe0' : '#7ae8ff');
+    drawCentred(ctx, !fallen.has(pick) ? VILLAGE.assignHint : worn.length ? VILLAGE.assignHintFallen : ROSTER.back, VIEW_W / 2, 218, '#5a8a70');
   }
 
   // The list of kinds for `pick`, in place of the list of people: how many
@@ -2610,7 +2652,9 @@ async function start() {
       const given = STORY_CRYSTAL.includes(k); // the story's: listed, in another colour, and not to be worn
       drawText(ctx, k ? CRYSTAL_KINDS[k].name : VILLAGE.assignNothing, 92, y, chosen ? '#ffffff' : given ? '#ffd866' : k ? '#7ae8ff' : '#7ab890');
       if (k && crystal.powers[k] > 0) drawText(ctx, VILLAGE.spareCount(crystal.powers[k]), 140, y, '#b8d8c8');
-      if (k === (worn || null) && k) drawText(ctx, VILLAGE.worn, 160, y, '#5a8a70');
+      if (k && worn.includes(k)) drawText(ctx, VILLAGE.worn, 160, y, '#5a8a70');
+      // The abilities: one of them at most can be worn.
+      if (k && !given && isActive(k)) drawText(ctx, VILLAGE.ability, 182, y, '#6a8a9a');
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
         ctx.fillStyle = '#d8ffe0';
         ctx.fillRect(84, y + 2, 3, 1);
@@ -2827,10 +2871,20 @@ async function start() {
   }
 
   // The game opens on the title screen: carry on (with a saved game), start
-  // again, or options.
+  // again, or options. Starting again asks how hard first (difficulty.js).
   const savedGame = loadGame();
-  let titleChoice = 0, titleOptions = false;
+  let titleChoice = 0, titleOptions = false, titleDifficulty = false;
+  function newGame(id) {
+    setDifficulty(id);
+    if (savedGame) clearGame();
+    beginBeat(story.beat);
+  }
   function titleMenu() {
+    if (titleDifficulty) {
+      const items = DIFFICULTY_IDS.map((id) => ({ label: TITLE.difficulties[id].name, about: TITLE.difficulties[id].about, warn: !!savedGame, run: () => newGame(id) }));
+      items.push({ label: TITLE.back, run: closeTitleOptions });
+      return items;
+    }
     if (titleOptions) {
       const items = soundItems();
       if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
@@ -2840,13 +2894,15 @@ async function start() {
     }
     const items = [];
     if (savedGame) items.push({ label: TITLE.continue, run: () => { restore(savedGame); resume(); } });
-    items.push({ label: TITLE.newGame, warn: !!savedGame, run: () => { if (savedGame) clearGame(); beginBeat(story.beat); } });
+    items.push({ label: TITLE.newGame, warn: !!savedGame, run: () => { titleDifficulty = true; titleChoice = 0; } });
     items.push({ label: TITLE.options, run: () => { titleOptions = true; titleChoice = 0; } });
     return items;
   }
   function closeTitleOptions() {
-    titleOptions = false;
-    titleChoice = titleMenu().length - 1; // back on OPTIONS
+    const was = titleDifficulty;
+    titleOptions = titleDifficulty = false;
+    const items = titleMenu();
+    titleChoice = was ? items.findIndex((item) => item.label === TITLE.newGame) : items.length - 1; // back on NEW GAME, or OPTIONS
   }
   setMode('title');
 
@@ -3035,6 +3091,8 @@ async function start() {
     // The ships at the port: the fight at ship `i`'s launch tower (or at the last ship, or inside it once rammed), without driving to it.
     enterPort: (i) => enterPort(overworld.raid.ships[i]),
     get raidBuggy() { return raidBuggy; }, // the buggy whose fight the party is in
+    get difficulty() { return difficulty.id; }, // 'normal' or 'easy' (difficulty.js)
+    setDifficulty,
     get portShip() { return portShip; },   // the ship whose tower or hull the party is fighting at
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };
