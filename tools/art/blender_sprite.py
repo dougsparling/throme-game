@@ -61,6 +61,9 @@ def arm_down(side, deg=78):
     turn(f"upperarm_{side}", deg if side == "l" else -deg, "Y")
 
 
+ATTACK = SPEC.get("attack", "reach")  # "reach": near arm straight out; "hip_gun": a gun at the hip
+
+
 def pose(legs, arms, reach=False, lift=0.0):
     """legs/arms: {side: (upper swing, lower swing)} in degrees, forward positive."""
     for pb in rig.pose.bones:
@@ -75,10 +78,17 @@ def pose(legs, arms, reach=False, lift=0.0):
         if reach:
             continue
         fwd(f"upperarm_{side}", up); fwd(f"lowerarm_{side}", lo)
-    if reach:
+    r = Vector((SCREEN_RIGHT[0], SCREEN_RIGHT[1], 0.0))
+    if reach and ATTACK == "hip_gun":
+        # both hands on a gun held level at the hip, pointing at screen right
+        aim(f"upperarm_{NEAR}", r * 0.25 + Vector((0, 0, -1)))
+        aim(f"lowerarm_{NEAR}", r + Vector((0, 0, -0.05)))
+        aim(f"upperarm_{FAR}", r * 0.8 + Vector((0, 0, -1)))
+        aim(f"lowerarm_{FAR}", r + Vector((0, 0, 0.05)))
+    elif reach:
         # straight out toward screen right (the model's forward would point at the camera)
-        aim(f"upperarm_{NEAR}", (SCREEN_RIGHT[0], SCREEN_RIGHT[1], 0.08))
-        aim(f"lowerarm_{NEAR}", (SCREEN_RIGHT[0], SCREEN_RIGHT[1], 0.08))
+        aim(f"upperarm_{NEAR}", r + Vector((0, 0, 0.08)))
+        aim(f"lowerarm_{NEAR}", r + Vector((0, 0, 0.08)))
         fwd(f"upperarm_{FAR}", -12); fwd(f"lowerarm_{FAR}", 15)  # held back, out of the way
     # stand on the ground: drop the figure so its lowest point touches z = 0
     dg = bpy.context.evaluated_depsgraph_get()
@@ -127,9 +137,10 @@ names = list(PAL)
 K = len(names)
 
 
-def feat(c):
-    """Brightness counts for less than colour, so lighting in the paint matters less."""
-    c = np.atleast_2d(c) ** (1 / 2.2)
+def feat(c, painted=False):
+    """Brightness counts for less than colour, so lighting in the paint matters less.
+    Painted colours are stored as the picture's display values; palette ones linear."""
+    c = np.atleast_2d(c) if painted else np.atleast_2d(c) ** (1 / 2.2)
     l = c @ [0.3, 0.59, 0.11]
     return np.c_[l * 0.6, (c[:, 0] - c[:, 1]) * 1.5, ((c[:, 0] + c[:, 1]) / 2 - c[:, 2]) * 1.5]
 
@@ -137,7 +148,14 @@ def feat(c):
 # entries with no "match" are for props and regions only, never matched to paint
 match = feat(np.array([hexc(PAL[n].get("match", "#000000")) for n in names]))
 miss = np.array([0 if "match" in PAL[n] else 1e9 for n in names])
-lab = (((feat(vc)[:, None] - match[None]) ** 2).sum(2) + miss[None]).argmin(1)
+cost = ((feat(vc, painted=True)[:, None] - match[None]) ** 2).sum(2) + miss[None]
+# an entry can be kept to a band of height ("z": [lo, hi]): hair and boots can share a colour
+vz = np.array([v.co.z for v in me.vertices])
+for k, n in enumerate(names):
+    if "z" in PAL[n]:
+        lo, hi = PAL[n]["z"]
+        cost[(vz < lo) | (vz > hi), k] += 1e6
+lab = cost.argmin(1)
 ed = np.array([e.vertices[:] for e in me.edges])
 for _ in range(6):  # each point takes its neighbourhood's commonest material: no speckles
     votes = np.zeros((len(vc), K)); np.add.at(votes, (np.arange(len(vc)), lab), 1.5)
@@ -149,24 +167,45 @@ for name, (x0, x1, y0, y1, z0, z1) in SPEC.get("regions", {}).items():
     inside = (co[:, 0] >= x0) & (co[:, 0] <= x1) & (co[:, 1] >= y0) & (co[:, 1] <= y1) & (co[:, 2] >= z0) & (co[:, 2] <= z1)
     lab[inside] = names.index(name)
 
-# a stiff skirt: armour plates hanging below the belt follow the pelvis, not the
-# thighs (weighted to the legs they swing and stretch like red trousers)
+# a stiff skirt: armour plates (or a coat) hanging below the belt follow the
+# pelvis, not the thighs (weighted to the legs they swing and stretch like
+# trousers); "skirt_stiff" under 1 lets a long coat swing partway with each leg
 skirt_top = SPEC.get("skirt", [0, 0])[1]
 if skirt_top:
     gidx = {g.name: g.index for g in body.vertex_groups}
     pelvis = body.vertex_groups["pelvis"]
     legs_ = {gidx[n] for n in gidx if n.startswith(("thigh", "calf", "pelvis", "spine_01"))}
+    # arms by distance from the bones, not by weight: a coat panel hanging beside
+    # the hand gets bound to the hand, and raising the arm drags it along
+    segs = []
+    for side in "lr":
+        for b in ("lowerarm", "hand"):
+            eb = rig.data.bones[f"{b}_{side}"]
+            segs.append((Vector(eb.head_local), Vector(eb.tail_local)))
+    pose_rest = [rig.matrix_world @ a for a, _ in segs]
+
+    def near_arm(p, r=SPEC.get("sleeve_radius", 0.07)):
+        for a, b in segs:
+            ab = b - a
+            t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+            if (a + ab * t - p).length < r:
+                return True
+        return False
+
     moved = 0
     for v in me.vertices:
         if lab[v.index] != names.index(SPEC.get("skirt_material", "armour")):
             continue
         if not (SPEC["skirt"][0] <= v.co.z <= skirt_top) or not v.groups:
             continue
-        if max(v.groups, key=lambda g: g.weight).group not in legs_:
-            continue  # a hand or forearm hanging beside the skirt
+        if near_arm(v.co):
+            continue  # a sleeve or hand hanging beside the skirt
         for g in list(v.groups):
             body.vertex_groups[g.group].remove([v.index])
-        pelvis.add([v.index], 1.0, "REPLACE")
+        stiff = SPEC.get("skirt_stiff", 1.0)  # below 1, a long coat swings partway with the leg
+        pelvis.add([v.index], stiff, "REPLACE")
+        if stiff < 1:
+            body.vertex_groups["thigh_l" if v.co.x > 0 else "thigh_r"].add([v.index], 1 - stiff, "REPLACE")
         moved += 1
     print("skirt points", moved)
 
@@ -191,50 +230,122 @@ for poly in me.polygons:
 print("materials", dict(zip(names, np.bincount(lab, minlength=K).tolist())))
 
 
-def prop_sword(sp):
-    """A sheathed sword on the back: blade, crossguard and grip as boxes, on a spine bone."""
-    import bmesh
-    hilt, tip = Vector(sp["hilt"]), Vector(sp["tip"])
-    ax = (hilt - tip).normalized()
-    across = ax.cross(Vector((0, 1, 0))).normalized()
-    bm = bmesh.new()
-    parts = []
+import bmesh
 
-    def box(a, b, w, t, mat):
-        d = (b - a); n = d.normalized()
-        side = n.cross(Vector((0, 1, 0))).normalized() * w / 2
-        up = Vector((0, 1, 0)) * t / 2
-        vs = [bm.verts.new(p) for p in (a - side - up, a + side - up, a + side + up, a - side + up,
-                                         b - side - up, b + side - up, b + side + up, b - side + up)]
-        for f in ((0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)):
-            face = bm.faces.new([vs[i] for i in f]); face.material_index = names.index(mat)
 
-    box(tip, hilt, sp.get("width", 0.10), 0.04, sp["blade"])
-    box(hilt - across * 0.17, hilt + across * 0.17, 0.05, 0.06, sp["guard"])
-    box(hilt, hilt + ax * sp.get("grip_len", 0.22), 0.045, 0.045, sp["grip"])
-    box(hilt + ax * sp.get("grip_len", 0.22), hilt + ax * (sp.get("grip_len", 0.22) + 0.06), 0.08, 0.07, sp["guard"])
-    m = bpy.data.meshes.new("sword"); bm.to_mesh(m); bm.free()
+def box(bm, a, b, w, t, mat):
+    """A box from a to b, w across (in the plane with Y) and t thick along Y."""
+    n = (b - a).normalized()
+    side = n.cross(Vector((0, 1, 0))).normalized() * w / 2
+    up = Vector((0, 1, 0)) * t / 2
+    vs = [bm.verts.new(p) for p in (a - side - up, a + side - up, a + side + up, a - side + up,
+                                     b - side - up, b + side - up, b + side + up, b - side + up)]
+    for f in ((0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)):
+        bm.faces.new([vs[i] for i in f]).material_index = names.index(mat)
+
+
+def finish(bm, name):
+    m = bpy.data.meshes.new(name); bm.to_mesh(m); bm.free()
     for mt in mats: m.materials.append(mt)
-    o = bpy.data.objects.new("sword", m)
+    o = bpy.data.objects.new(name, m)
     scene.collection.objects.link(o)
-    o.parent, o.parent_type, o.parent_bone = rig, "BONE", sp.get("bone", "spine_03")
-    bpy.context.view_layer.update()
-    o.matrix_world = Matrix()
     m.color_attributes.new("depth", "FLOAT_COLOR", "POINT")
     m.color_attributes.active_color = m.color_attributes["depth"]
     return o
 
 
+def prop_sword(sp):
+    """A sheathed sword on the back: blade, crossguard and grip as boxes, on a spine bone."""
+    hilt, tip = Vector(sp["hilt"]), Vector(sp["tip"])
+    ax = (hilt - tip).normalized()
+    across = ax.cross(Vector((0, 1, 0))).normalized()
+    bm = bmesh.new()
+    g = sp.get("grip_len", 0.22)
+    box(bm, tip, hilt, sp.get("width", 0.10), 0.04, sp["blade"])
+    box(bm, hilt - across * 0.17, hilt + across * 0.17, 0.05, 0.06, sp["guard"])
+    box(bm, hilt, hilt + ax * g, 0.045, 0.045, sp["grip"])
+    box(bm, hilt + ax * g, hilt + ax * (g + 0.06), 0.08, 0.07, sp["guard"])
+    o = finish(bm, "sword")
+    o.parent, o.parent_type, o.parent_bone = rig, "BONE", sp.get("bone", "spine_03")
+    bpy.context.view_layer.update()
+    o.matrix_world = Matrix()
+    return o
+
+
+def prop_gun(sp):
+    """A long gun along +X, the grip at the origin; placed in the near hand each frame."""
+    bm = bmesh.new()
+    V = lambda x, z: Vector((x, 0, z))
+    L = sp.get("length", 0.8)
+    box(bm, V(-0.12, 0.03), V(0.16, 0.03), 0.10, 0.06, sp["metal"])          # receiver
+    box(bm, V(0.16, 0.05), V(L - 0.12, 0.05), 0.045, 0.045, sp["metal"])     # barrel
+    box(bm, V(0.22, 0.0), V(0.42, 0.0), 0.05, 0.06, sp["wood"])              # pump
+    box(bm, V(-0.40, -0.03), V(-0.12, 0.02), 0.09, 0.05, sp["wood"])         # stock
+    box(bm, V(0.0, -0.06), V(0.08, -0.06), 0.10, 0.05, sp["metal"])          # magazine
+    return finish(bm, "gun")
+
+
+def prop_skirt(sp):
+    """Coat tails or a robe skirt: a flared shell from the waist down, open at the
+    front, deformed by the pelvis and (more toward the hem) the thigh on its side."""
+    top, bottom = sp["top"], sp["bottom"]
+    co = np.array([v.co for v in me.vertices])
+    ring = co[np.abs(co[:, 2] - top) < 0.03]
+    ring = ring[np.abs(ring[:, 0]) < 0.35]  # the body, not hands hanging at that height
+    cx, cy = (ring[:, 0].min() + ring[:, 0].max()) / 2, (ring[:, 1].min() + ring[:, 1].max()) / 2
+    ax = (ring[:, 0].max() - ring[:, 0].min()) / 2 + sp.get("pad", 0.02)
+    ay = (ring[:, 1].max() - ring[:, 1].min()) / 2 + sp.get("pad", 0.02)
+    N, M = 32, 8
+    gap = math.radians(sp.get("open", 50)) / 2
+    angs = np.linspace(gap, 2 * math.pi - gap, N)  # 0 is the front (-Y)
+    bm = bmesh.new()
+    grid = []
+    for r in range(M + 1):
+        t = r / M
+        z = top + (bottom - top) * t
+        f = 1 + (sp.get("flare", 1.3) - 1) * t ** 1.5
+        grid.append([bm.verts.new((cx + math.sin(a) * ax * f, cy - math.cos(a) * ay * f, z)) for a in angs])
+    k = names.index(sp["material"])
+    for r in range(M):
+        for i in range(N - 1):
+            bm.faces.new((grid[r][i], grid[r][i + 1], grid[r + 1][i + 1], grid[r + 1][i])).material_index = k
+    o = finish(bm, "skirt")
+    stiff = sp.get("stiff", 0.6)
+    gp = o.vertex_groups.new(name="pelvis")
+    gl, gr = o.vertex_groups.new(name="thigh_l"), o.vertex_groups.new(name="thigh_r")
+    flag = np.zeros(len(o.data.vertices))
+    for v in o.data.vertices:
+        t = (top - v.co.z) / (top - bottom)
+        side = max(-1.0, min(1.0, (v.co.x - cx) / ax))  # +1 the figure's left
+        leg = (1 - stiff) * t
+        gp.add([v.index], 1 - leg, "REPLACE")
+        gl.add([v.index], leg * (1 + side) / 2, "REPLACE")
+        gr.add([v.index], leg * (1 - side) / 2, "REPLACE")
+        flag[v.index] = v.co.x > cx + 0.02  # the far half in the darker shade
+    o.parent = rig
+    md = o.modifiers.new("rig", "ARMATURE"); md.object = rig
+    o["far"] = flag.tolist()
+    return o
+
+
+def place_gun(o):
+    h = rig.matrix_world @ rig.pose.bones[f"hand_{NEAR}"].tail
+    x = Vector(SCREEN_RIGHT).normalized()
+    z = Vector((0, 0, 1)); y = z.cross(x)
+    o.matrix_world = Matrix.Translation(h) @ Matrix((x, y, z)).transposed().to_4x4()
+
+
 PROPS = []
 for name, sp in SPEC.get("props", {}).items():
-    PROPS.append((prop_sword(sp), sp))
+    make = {"gun": prop_gun, "skirt": prop_skirt}.get(sp.get("type"), prop_sword)
+    PROPS.append((make(sp), sp))
 
 
 def ramp(c):
     """Shadow, base and light for one material: shadows lean purple, lights warm."""
     h, l, s_ = colorsys.rgb_to_hls(*np.clip(c, 0, 1) ** (1 / 2.2))  # work in display space
     toward = lambda h, t, a: (h + ((t - h + 0.5) % 1 - 0.5) * a) % 1
-    sh = colorsys.hls_to_rgb(toward(h, 0.72, 0.12), max(0, l * 0.62), min(1, s_ * 1.1))
+    sh = colorsys.hls_to_rgb(toward(h, 0.72, 0.07), max(0, l * 0.66), s_ * 0.85)
     mid = colorsys.hls_to_rgb(h, l, s_)
     lt = colorsys.hls_to_rgb(toward(h, 0.14, 0.10), min(1, l * 1.25 + 0.06), s_)
     return np.array([sh, mid, lt]) ** 2.2  # back to linear, as the image stores it
@@ -304,8 +415,12 @@ frames = []
 for reach in (False, True):
     for p in POSES:
         pose(**p, reach=reach, lift=0.25 if not WALK and p is POSES[5] else 0.0)
+        for o, sp in PROPS:
+            if sp.get("type") == "gun":
+                place_gun(o)
+        bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
-        for ob, flag in [(body, far)] + [(o, np.zeros(len(o.data.vertices))) for o, _ in PROPS]:
+        for ob, flag in [(body, far)] + [(o, np.array(o["far"]) if "far" in o else np.zeros(len(o.data.vertices))) for o, _ in PROPS]:
             em = ob.evaluated_get(dg).to_mesh()
             xs = np.array([np.dot(ob.matrix_world @ v.co, VIEW) for v in em.vertices])
             ob.evaluated_get(dg).to_mesh_clear()
@@ -313,7 +428,8 @@ for reach in (False, True):
             ob.data.color_attributes["depth"].data.foreach_set("color", np.c_[d, flag, np.zeros_like(d), np.ones_like(d)].ravel())
             ob.data.update()
         for o, sp in PROPS:
-            o.hide_render = reach and sp.get("hide_when_reaching", False)
+            o.hide_render = (reach and sp.get("hide_when_reaching", False)) or (not reach and sp.get("type") == "gun")
+
         ids = blocks(shot("FLAT", "MATERIAL"))
         lit = blocks(shot("FLAT", "SINGLE", cavity=True))
         dp = blocks(shot("FLAT", "VERTEX"))
@@ -355,12 +471,14 @@ for reach in (False, True):
 # seams) and on the far limbs; inner lines in the darker shade, or the outline
 # colour where the pixel is already dark
 base = np.median(LIT)
+NO_CREASE = np.array([0 if PAL[n].get("crease", True) else 1 for n in names])  # noisy cloth: off
 CREASE = opt("--crease", 0.88)
 out_frames = []
 for kmap, vmap, line, farmap in frames:
     small = np.zeros((H, W, 4))
     solid = kmap >= 0
-    dark = solid & ((vmap < base * CREASE) | farmap)
+    creased = NO_CREASE[np.maximum(kmap, 0)] == 0
+    dark = solid & (((vmap < base * CREASE) & creased) | farmap)
     band = np.where(dark, 0, 1)
     small[solid, :3] = RAMPS[kmap[solid], band[solid]]
     small[solid, 3] = 1
@@ -375,6 +493,8 @@ edge = np.zeros_like(solid)
 edge[1:] |= solid[:-1]; edge[:-1] |= solid[1:]; edge[:, 1:] |= solid[:, :-1]; edge[:, :-1] |= solid[:, 1:]
 edge &= ~solid
 sheet[edge] = [*OUTLINE, 1]
+# the palette is held linear; the PNG is written as given, so encode for display
+sheet[..., :3] = np.clip(sheet[..., :3], 0, 1) ** (1 / 2.2)
 im = bpy.data.images.new("sheet", sheet.shape[1], sheet.shape[0], alpha=True)
 im.pixels = sheet.ravel()
 im.filepath_raw = out; im.file_format = "PNG"; im.save()

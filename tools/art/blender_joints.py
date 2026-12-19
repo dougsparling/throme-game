@@ -35,7 +35,7 @@ ankle = slab(0.07 * H)
 ankle = ankle[np.abs(ankle[:, 0] - lx) < 0.1]
 
 # hands: the outermost points; the arm runs from the shoulder to them
-low = L[L[:, 2] < 0.5 * H]  # hands hang below the hips; elbows can stick out as far
+low = L[L[:, 2] < 0.6 * H]  # hands hang below the chest; elbows can stick out as far
 hand = low[low[:, 0] > 0.85 * low[:, 0].max()]
 hz = hand[:, 2]
 wrist = np.array([np.percentile(hand[:, 0], 20), np.median(hand[:, 1]), np.percentile(hz, 80)])

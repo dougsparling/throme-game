@@ -99,6 +99,50 @@ bpy.ops.object.parent_set(type="ARMATURE_AUTO")
 groups = {g.name for g in body.vertex_groups}
 print("weighted groups", len(groups))
 
+# Automatic weights bind anything near a hand to it: a coat panel hanging beside
+# the hand in the A-pose would follow the arm up into a wing. A point further
+# than the arm's thickness from every arm bone loses its arm weights.
+R = J.get("arm_radius", 0.1)
+ARM = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
+segs = [(b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones
+        if b.name.startswith(("upperarm", "lowerarm", "hand"))]
+
+
+def dist(p):
+    d = 9.0
+    for a_, b_ in segs:
+        ab = b_ - a_
+        t = max(0.0, min(1.0, (p - a_).dot(ab) / ab.length_squared))
+        d = min(d, (a_ + ab * t - p).length)
+    return d
+
+
+gname = {g.index: g.name for g in body.vertex_groups}
+arm_groups = [g for g in body.vertex_groups if g.name.startswith(ARM)]
+freed = 0
+on_arm, off_arm = set(), set()
+for v in body.data.vertices:
+    if not any(gname[g.group].startswith(ARM) and g.weight > 0.01 for g in v.groups):
+        continue
+    if dist(v.co) <= R:
+        on_arm.add(v.index)
+        continue
+    off_arm.add(v.index)
+    for g in arm_groups:
+        g.remove([v.index])
+    if not any(g.weight > 0.01 for g in v.groups):
+        body.vertex_groups["pelvis" if v.co.z < J["spine"][1] else "spine_03"].add([v.index], 1.0, "REPLACE")
+    freed += 1
+print("freed from the arms", freed)
+# where the mesh fused a hand to the coat, faces join the two; cut them, or they
+# stretch into wedges when the arm moves
+import bmesh
+bm = bmesh.new(); bm.from_mesh(body.data)
+cut = [f for f in bm.faces if any(v.index in on_arm for v in f.verts) and any(v.index in off_arm for v in f.verts)]
+bmesh.ops.delete(bm, geom=cut, context="FACES")
+bm.to_mesh(body.data); bm.free()
+print("faces cut between arm and body", len(cut))
+
 # arms back up to the T, then make that the rest pose for both
 bpy.ops.object.mode_set(mode="POSE")
 for side in ("l", "r"):

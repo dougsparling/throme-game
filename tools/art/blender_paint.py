@@ -100,12 +100,14 @@ def project(path, horiz, flip=False):
     pxs = np.clip((x0 + u * (x1 - x0)).round().astype(int), 0, w - 1)
     pys = np.clip((y0 + t * (y1 - y0)).round().astype(int), 0, h - 1)
     cols = px[pys, pxs].copy()
-    cx = int((x0 + x1) / 2)
-    for i in np.nonzero(~fg[pys, pxs])[0]:  # off the silhouette: step inwards to the figure
-        for s_ in np.linspace(0, 1, 40):
-            xx = int(round(pxs[i] + (cx - pxs[i]) * s_))
-            if fg[pys[i], xx]:
-                cols[i] = px[pys[i], xx]; break
+    # off the silhouette: the nearest figure pixel in the same row, either way (stepping
+    # toward the middle finds only background between the legs); none close: unknown
+    for i in np.nonzero(~fg[pys, pxs])[0]:
+        row = np.nonzero(fg[pys[i]])[0]
+        if len(row) and np.abs(row - pxs[i]).min() < 0.04 * (x1 - x0 + y1 - y0):
+            cols[i] = px[pys[i], row[np.abs(row - pxs[i]).argmin()]]
+        else:
+            cols[i] = np.nan
     return cols
 
 
@@ -126,7 +128,9 @@ def seen(direction):
     return np.array([tree.ray_cast(p + d * 1e-3, d)[0] is None for p in pts])
 
 
-views = [(project(ref, 0), seen((0, -1, 0)), -nrm[:, 1])]  # front: the camera is on -Y
+front = project(ref, 0)
+views = [(front, seen((0, -1, 0)), -nrm[:, 1]),         # front: the camera is on -Y
+         (front, seen((0, 1, 0)), nrm[:, 1] * 0.99)]    # the back, as the front mirrored
 if "--side" in args:
     side = project(args[args.index("--side") + 1], 1)  # from his left (+X), facing left
     views.append((side, seen((1, 0, 0)), nrm[:, 0]))
@@ -134,7 +138,7 @@ if "--side" in args:
 best = np.full(len(pts), -9.0)
 cols = np.zeros((len(pts), 3))
 for c, vis, facing in views:
-    take = vis & (facing > best)
+    take = vis & (facing > best) & ~np.isnan(c).any(1)
     cols[take], best[take] = c[take], facing[take]
 known = best > -9
 print("seen by a view", int(known.sum()), "of", len(pts))
