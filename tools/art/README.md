@@ -1,5 +1,8 @@
 # The hi-res art
 
+People can also be made from 3D models, with walks that alternate their legs
+properly: see [3D.md](3D.md).
+
 An experiment, on the `art-2x` branch: the game draws at twice the NES
 resolution (`src/hd.js`), and sprites are remade at that size by an image model
 instead of being drawn in code. Mechanically nothing changes: the game still
