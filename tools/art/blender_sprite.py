@@ -57,6 +57,22 @@ def aim(bone, target):
 SCREEN_RIGHT = (0.0, -1.0, 0.0)  # set once the camera is placed
 
 
+def reach_to(side, target, pole=(0, 0, -1)):
+    """Two-bone IK: put the hand at target (armature space), elbow bent toward pole."""
+    up, lo = rig.pose.bones[f"upperarm_{side}"], rig.pose.bones[f"lowerarm_{side}"]
+    l1, l2 = up.length, lo.length
+    S, T = up.head.copy(), Vector(target)
+    d = min((T - S).length, (l1 + l2) * 0.999)
+    u = (T - S).normalized()
+    a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+    h = math.sqrt(max(0.0, l1 * l1 - a * a))
+    p = Vector(pole) - u * Vector(pole).dot(u)
+    p = p.normalized() if p.length > 1e-6 else Vector((0, 0, -1))
+    E = S + u * a + p * h
+    aim(f"upperarm_{side}", E - S)
+    aim(f"lowerarm_{side}", (S + u * d) - rig.pose.bones[f"lowerarm_{side}"].head)
+
+
 def arm_down(side, deg=78):
     turn(f"upperarm_{side}", deg if side == "l" else -deg, "Y")
 
@@ -83,8 +99,9 @@ def pose(legs, arms, reach=False, lift=0.0):
         # both hands on a gun held level at the hip, pointing at screen right
         aim(f"upperarm_{NEAR}", r * 0.25 + Vector((0, 0, -1)))
         aim(f"lowerarm_{NEAR}", r + Vector((0, 0, -0.05)))
-        aim(f"upperarm_{FAR}", r * 0.8 + Vector((0, 0, -1)))
-        aim(f"lowerarm_{FAR}", r + Vector((0, 0, 0.05)))
+        # the far hand on the pump, a little ahead of the near hand along the gun
+        grip = rig.pose.bones[f"hand_{NEAR}"].tail
+        reach_to(FAR, grip + r * SPEC.get("pump", 0.32), pole=Vector((0, 0, -1)) - r * 0.3)
     elif reach:
         # straight out toward screen right (the model's forward would point at the camera)
         aim(f"upperarm_{NEAR}", r + Vector((0, 0, 0.08)))
@@ -149,7 +166,8 @@ def feat(c, painted=False):
 match = feat(np.array([hexc(PAL[n].get("match", "#000000")) for n in names]))
 miss = np.array([0 if "match" in PAL[n] else 1e9 for n in names])
 cost = ((feat(vc, painted=True)[:, None] - match[None]) ** 2).sum(2) + miss[None]
-# an entry can be kept to a band of height ("z": [lo, hi]): hair and boots can share a colour
+# an entry can be kept to a band of height ("z": [lo, hi]): hair and boots can share a colour.
+# Heights (and region boxes) are in the rig's rest pose, the T: hands are at shoulder height
 vz = np.array([v.co.z for v in me.vertices])
 for k, n in enumerate(names):
     if "z" in PAL[n]:
@@ -411,7 +429,7 @@ def blocks(a):
     return a.reshape(H, S, W, S, -1).transpose(0, 2, 1, 3, 4).reshape(H, W, S * S, -1)
 
 
-DEPTH_STEP = opt("--edge", 0.12)  # metres nearer that draws a line on the farther pixel
+DEPTH_STEP = opt("--edge", float(SPEC.get("edge", 0.12)))  # metres nearer that draws a line on the farther pixel
 LIT = []
 frames = []
 for reach in (False, True):
