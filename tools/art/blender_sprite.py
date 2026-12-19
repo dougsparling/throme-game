@@ -142,7 +142,7 @@ def feat(c, painted=False):
     Painted colours are stored as the picture's display values; palette ones linear."""
     c = np.atleast_2d(c) if painted else np.atleast_2d(c) ** (1 / 2.2)
     l = c @ [0.3, 0.59, 0.11]
-    return np.c_[l * 0.6, (c[:, 0] - c[:, 1]) * 1.5, ((c[:, 0] + c[:, 1]) / 2 - c[:, 2]) * 1.5]
+    return np.c_[l * SPEC.get("lum_weight", 0.6), (c[:, 0] - c[:, 1]) * 1.5, ((c[:, 0] + c[:, 1]) / 2 - c[:, 2]) * 1.5]
 
 
 # entries with no "match" are for props and regions only, never matched to paint
@@ -163,9 +163,11 @@ for _ in range(6):  # each point takes its neighbourhood's commonest material: n
     lab = votes.argmax(1)
 # regions named in the spec are painted outright (a visor too thin to survive matching)
 co = np.array([v.co for v in me.vertices])
-for name, (x0, x1, y0, y1, z0, z1) in SPEC.get("regions", {}).items():
-    inside = (co[:, 0] >= x0) & (co[:, 0] <= x1) & (co[:, 1] >= y0) & (co[:, 1] <= y1) & (co[:, 2] >= z0) & (co[:, 2] <= z1)
-    lab[inside] = names.index(name)
+# (a region is one box or a list of boxes, applied in the spec's order)
+for name, boxes in SPEC.get("regions", {}).items():
+    for (x0, x1, y0, y1, z0, z1) in (boxes if isinstance(boxes[0], list) else [boxes]):
+        inside = (co[:, 0] >= x0) & (co[:, 0] <= x1) & (co[:, 1] >= y0) & (co[:, 1] <= y1) & (co[:, 2] >= z0) & (co[:, 2] <= z1)
+        lab[inside] = names.index(name)
 
 # a stiff skirt: armour plates (or a coat) hanging below the belt follow the
 # pelvis, not the thighs (weighted to the legs they swing and stretch like
@@ -471,14 +473,21 @@ for reach in (False, True):
 # seams) and on the far limbs; inner lines in the darker shade, or the outline
 # colour where the pixel is already dark
 base = np.median(LIT)
-NO_CREASE = np.array([0 if PAL[n].get("crease", True) else 1 for n in names])  # noisy cloth: off
 CREASE = opt("--crease", 0.88)
+# per material: true (the default threshold), false (none: noisy cloth), or a number
+# (a stricter threshold, so only deep folds show)
+CREASES = np.array([CREASE if PAL[n].get("crease", True) is True else
+                    (0.0 if PAL[n].get("crease") is False else float(PAL[n]["crease"])) for n in names])
 out_frames = []
 for kmap, vmap, line, farmap in frames:
     small = np.zeros((H, W, 4))
     solid = kmap >= 0
-    creased = NO_CREASE[np.maximum(kmap, 0)] == 0
-    dark = solid & (((vmap < base * CREASE) & creased) | farmap)
+    crease = solid & (vmap < base * CREASES[np.maximum(kmap, 0)])
+    # a crease pixel with no crease neighbour is a speck of surface noise, not a fold
+    nb = np.zeros_like(crease)
+    nb[1:] |= crease[:-1]; nb[:-1] |= crease[1:]; nb[:, 1:] |= crease[:, :-1]; nb[:, :-1] |= crease[:, 1:]
+    crease &= nb
+    dark = solid & (crease | farmap)
     band = np.where(dark, 0, 1)
     small[solid, :3] = RAMPS[kmap[solid], band[solid]]
     small[solid, 3] = 1
