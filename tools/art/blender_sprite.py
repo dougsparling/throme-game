@@ -1,6 +1,6 @@
 """Pose a rigged figure into the game's 12 frames and render them from the side.
 
-  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png [--w 48 --h 80 --px 66 --scale 4]
+  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png [--w 48 --h 80 --px 66 --scale 4 --shift 0 --yaw 35]
 
 SPEC.json is the character's (see art/3d/atlas.json): its palette names each
 material with the colour it has in the painted mesh ("match") and the colour
@@ -89,15 +89,32 @@ def pose(legs, arms, reach=False, lift=0.0):
     bpy.context.view_layer.update()
 
 
+def gait(t):
+    """The walk as one continuous cycle, t in [0, 1): 0 has the near leg forward
+    and planted, 0.25 the far leg passing (lifted), 0.5 the far leg forward,
+    0.75 the near leg passing. Arms swing against the legs."""
+    legs, arms = {}, {}
+    for side, ph in ((NEAR, 0.0), (FAR, 0.5)):
+        p = (t + ph) % 1
+        thigh = 26 * math.cos(2 * math.pi * p)
+        # the knee gives a little in stance and folds up through the swing
+        flex = 60 * math.sin(math.pi * (p - 0.5) / 0.5) if p >= 0.5 else 8 * math.sin(math.pi * p / 0.5)
+        if 0.38 < p < 0.5:  # pushing off: the trailing knee starts to bend
+            flex = 30 * (p - 0.38) / 0.12
+        legs[side] = (thigh, -flex)
+        arms[side] = (-22 * math.cos(2 * math.pi * p), 10 + 10 * max(0, -math.cos(2 * math.pi * p)))
+    return dict(legs=legs, arms=arms)
+
+
 # (thigh, calf) per leg and (upper, fore) per arm, near (r) and far (l)
 POSES = [
     dict(legs={"r": (0, 0), "l": (0, 0)}, arms={"r": (-4, 8), "l": (4, 8)}),                 # idle
-    dict(legs={"r": (26, -6), "l": (-22, -18)}, arms={"r": (-22, 10), "l": (24, 20)}),       # near leg forward
-    dict(legs={"r": (2, 0), "l": (24, -55)}, arms={"r": (0, 8), "l": (2, 8)}),               # passing, far leg lifted
-    dict(legs={"r": (-22, -18), "l": (26, -6)}, arms={"r": (24, 20), "l": (-22, 10)}),       # far leg forward
-    dict(legs={"r": (24, -55), "l": (2, 0)}, arms={"r": (2, 8), "l": (0, 8)}),               # passing, near leg lifted
+    gait(0.0), gait(0.25), gait(0.5), gait(0.75),                                            # walk
     dict(legs={"r": (45, -70), "l": (10, -45)}, arms={"r": (30, 30), "l": (-20, 30)}),       # airborne
 ]
+WALK = opt("--walk", 0)  # render only a walk cycle of this many frames (plain, then arm out)
+if WALK:
+    POSES = [gait(i / WALK) for i in range(WALK)]
 
 # ---- flat colour regions: group the painted colours into a few materials ----
 import colorsys
@@ -131,6 +148,27 @@ co = np.array([v.co for v in me.vertices])
 for name, (x0, x1, y0, y1, z0, z1) in SPEC.get("regions", {}).items():
     inside = (co[:, 0] >= x0) & (co[:, 0] <= x1) & (co[:, 1] >= y0) & (co[:, 1] <= y1) & (co[:, 2] >= z0) & (co[:, 2] <= z1)
     lab[inside] = names.index(name)
+
+# a stiff skirt: armour plates hanging below the belt follow the pelvis, not the
+# thighs (weighted to the legs they swing and stretch like red trousers)
+skirt_top = SPEC.get("skirt", [0, 0])[1]
+if skirt_top:
+    gidx = {g.name: g.index for g in body.vertex_groups}
+    pelvis = body.vertex_groups["pelvis"]
+    legs_ = {gidx[n] for n in gidx if n.startswith(("thigh", "calf", "pelvis", "spine_01"))}
+    moved = 0
+    for v in me.vertices:
+        if lab[v.index] != names.index(SPEC.get("skirt_material", "armour")):
+            continue
+        if not (SPEC["skirt"][0] <= v.co.z <= skirt_top) or not v.groups:
+            continue
+        if max(v.groups, key=lambda g: g.weight).group not in legs_:
+            continue  # a hand or forearm hanging beside the skirt
+        for g in list(v.groups):
+            body.vertex_groups[g.group].remove([v.index])
+        pelvis.add([v.index], 1.0, "REPLACE")
+        moved += 1
+    print("skirt points", moved)
 
 # the far arm and leg (the figure's left) are drawn in the darker shade
 gname = {g.index: g.name for g in body.vertex_groups}
@@ -230,6 +268,9 @@ VIEW = np.array([math.sin(ya), -math.cos(ya), 0.0])  # camera position direction
 cam.location = (10 * VIEW[0], 10 * VIEW[1], cam.data.ortho_scale / 2 - px)
 cam.rotation_euler = (math.radians(90), 0, ya)
 SCREEN_RIGHT = (-VIEW[1], VIEW[0], 0.0)
+SHIFT = opt("--shift", 0.0)  # sprite pixels to set the figure back (left), making room for a reach
+cam.location.x += SCREEN_RIGHT[0] * SHIFT * px
+cam.location.y += SCREEN_RIGHT[1] * SHIFT * px
 
 import tempfile, os
 path = os.path.join(tempfile.gettempdir(), "sprite_pass.png")
@@ -262,7 +303,7 @@ LIT = []
 frames = []
 for reach in (False, True):
     for p in POSES:
-        pose(**p, reach=reach, lift=0.25 if p is POSES[5] else 0.0)
+        pose(**p, reach=reach, lift=0.25 if not WALK and p is POSES[5] else 0.0)
         dg = bpy.context.evaluated_depsgraph_get()
         for ob, flag in [(body, far)] + [(o, np.zeros(len(o.data.vertices))) for o, _ in PROPS]:
             em = ob.evaluated_get(dg).to_mesh()

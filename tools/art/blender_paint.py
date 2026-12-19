@@ -1,6 +1,6 @@
 """Colour a Hunyuan3D mesh from its front reference and save it lighter.
 
-  blender -b -P blender_paint.py -- IN.glb REF.png OUT.blend [--faces 80000] [--side SIDE.png]
+  blender -b -P blender_paint.py -- IN.glb REF.png OUT.blend [--faces 80000] [--side SIDE.png] [--decard]
 
 With --side (the figure in profile from its left, facing left in the picture),
 each point is coloured from whichever view faces it more squarely.
@@ -27,6 +27,49 @@ if len(objs) > 1: bpy.ops.object.join()
 ob = bpy.context.view_layer.objects.active
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 ob.name = "body"
+
+# Hunyuan3D sometimes builds a thin flat card behind a narrow figure, through its
+# middle: drop points that face front or back and are under 3 cm thick, or have
+# nothing behind them at all
+if "--decard" in args:
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+    tree = BVHTree.FromBMesh(bm)
+    scale = 1.8 / (max(v.co.z for v in bm.verts) - min(v.co.z for v in bm.verts))
+    thin = []
+    for v in bm.verts:
+        n = v.normal
+        if abs(n.y) < 0.5:
+            continue
+        hit = tree.ray_cast(v.co - n * 1e-4, -n)
+        if hit[0] is None or hit[3] * scale < 0.03:  # a single open sheet has no back
+            thin.append(v)
+    # the card is flat: keep only thin points at the commonest depth, which spares
+    # thin armour plates elsewhere
+    ys = np.array([v.co.y for v in thin])
+    hist, edges = np.histogram(ys, bins=60)
+    plane = (edges[hist.argmax()] + edges[hist.argmax() + 1]) / 2
+    thin = [v for v in thin if abs(v.co.y - plane) < 0.02 / scale]
+    print("card points", len(thin), "of", len(bm.verts))
+    bmesh.ops.delete(bm, geom=thin, context="VERTS")
+    bm.to_mesh(ob.data); bm.free()
+
+# keep the largest connected piece
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.mesh.separate(type="LOOSE")
+bpy.ops.object.mode_set(mode="OBJECT")
+parts = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+keep = max(parts, key=lambda o: len(o.data.vertices))
+for o in parts:
+    if o is not keep:
+        bpy.data.objects.remove(o)
+ob = keep
+ob.name = "body"
+bpy.context.view_layer.objects.active = ob
+ob.select_set(True)
+print("pieces", len(parts))
 
 # put the feet on the ground at the origin, height 1.8 (a person in metres)
 co = np.array([v.co for v in ob.data.vertices])
@@ -66,12 +109,47 @@ def project(path, horiz, flip=False):
     return cols
 
 
-cols = project(ref, 0)
+# each point takes its colour from a view that can actually see it: a point behind
+# something (a thigh behind the skirt) would otherwise take that thing's colour
+import bmesh
+from mathutils.bvhtree import BVHTree
+bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+tree = BVHTree.FromBMesh(bm)
+pts = [v.co.copy() for v in bm.verts]
+nrm = np.array([v.normal[:] for v in bm.verts])
+bm.free()
+
+
+def seen(direction):
+    """Points with nothing between them and a camera far off along direction."""
+    d = Vector(direction)
+    return np.array([tree.ray_cast(p + d * 1e-3, d)[0] is None for p in pts])
+
+
+views = [(project(ref, 0), seen((0, -1, 0)), -nrm[:, 1])]  # front: the camera is on -Y
 if "--side" in args:
-    side = project(args[args.index("--side") + 1], 1)  # facing left: image left is -Y, the front
-    n = np.array([v.normal for v in ob.data.vertices])
-    use_side = np.abs(n[:, 0]) > np.abs(n[:, 1]) * 1.2
-    cols[use_side] = side[use_side]
+    side = project(args[args.index("--side") + 1], 1)  # from his left (+X), facing left
+    views.append((side, seen((1, 0, 0)), nrm[:, 0]))
+    views.append((side, seen((-1, 0, 0)), -nrm[:, 0]))  # his right: the left view mirrored
+best = np.full(len(pts), -9.0)
+cols = np.zeros((len(pts), 3))
+for c, vis, facing in views:
+    take = vis & (facing > best)
+    cols[take], best[take] = c[take], facing[take]
+known = best > -9
+print("seen by a view", int(known.sum()), "of", len(pts))
+# the rest (seen by no view: between the legs, under the arms) from their neighbours
+ed = np.array([e.vertices[:] for e in ob.data.edges])
+for _ in range(200):
+    if known.all():
+        break
+    acc = np.zeros((len(pts), 3)); cnt = np.zeros(len(pts))
+    for i, j in ((0, 1), (1, 0)):
+        k = known[ed[:, i]]
+        np.add.at(acc, ed[k, j], cols[ed[k, i]]); np.add.at(cnt, ed[k, j], 1)
+    fill = ~known & (cnt > 0)
+    cols[fill] = acc[fill] / cnt[fill, None]
+    known |= fill
 
 attr = ob.data.color_attributes.new("col", "FLOAT_COLOR", "POINT")
 attr.data.foreach_set("color", np.c_[cols, np.ones(len(cols))].ravel())
