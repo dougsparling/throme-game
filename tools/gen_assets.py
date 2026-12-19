@@ -3718,6 +3718,109 @@ TILES += [tile_grate]
 
 
 # --------------------------------------------------------------------------
+# Inside the Returners' last ship (level.js, buildShip): black and sleek,
+# sparse and military. Gloss-black wall panels, thin conduits along the top,
+# a grating underfoot, and every so often an access panel framed in
+# black-and-yellow hazard stripes. Doug's brief (2026-12-19); invented.
+# --------------------------------------------------------------------------
+
+SHIP_BLACK, SHIP_SHEEN, SHIP_EDGE, SHIP_SEAM = rgb("0c0d10"), rgb("181a20"), rgb("262a32"), rgb("050506")
+SHIP_PIPE, SHIP_PIPE_LIT = rgb("23272e"), rgb("3a404a")
+HAZARD_Y, HAZARD_K = rgb("d0a82a"), rgb("121214")
+
+
+def tile_ship_wall(rng):
+    """A gloss-black panel: a seam at its edge and a faint sheen across it."""
+    t = Image(16, 16, SHIP_BLACK)
+    t.rect(0, 0, 1, 16, SHIP_SEAM)
+    t.rect(0, 15, 16, 1, SHIP_SEAM)
+    for i in range(6):                                        # the sheen, a slanted line
+        t.set(4 + i, 11 - i, SHIP_SHEEN)
+    t.set(13, 2, SHIP_SHEEN)
+    return t
+
+
+def tile_ship_panel(rng):
+    """An access panel in the wall, framed in hazard stripes."""
+    t = tile_ship_wall(rng)
+    for y in range(2, 14):
+        for x in range(2, 14):
+            if x in (2, 13) or y in (2, 13):
+                t.set(x, y, HAZARD_Y if (x + y) // 2 % 2 else HAZARD_K)
+    t.rect(4, 4, 8, 8, SHIP_SHEEN)
+    t.rect(4, 4, 8, 1, SHIP_EDGE)
+    t.rect(10, 7, 1, 2, SHIP_SEAM)                            # its catch
+    return t
+
+
+def tile_ship_conduit(rng):
+    """The top of the wall: two thin conduits running along under the ceiling, and a clamp."""
+    t = tile_ship_wall(rng)
+    for y in (2, 6):
+        t.rect(0, y, 16, 2, SHIP_PIPE)
+        t.rect(0, y, 16, 1, SHIP_PIPE_LIT)
+    t.rect(7, 1, 2, 8, SHIP_EDGE)
+    if rng.random() < 0.3:
+        t.set(8, 11, rgb("3a8aa0"))                          # a status pip, dim
+    return t
+
+
+def tile_ship_strip(rng):
+    """The same, with a strip of cold light under the conduits: one now and then."""
+    t = tile_ship_conduit(rng)
+    t.rect(2, 10, 12, 1, rgb("8ab4c8"))
+    t.rect(2, 11, 12, 1, rgb("2a3a44"))
+    return t
+
+
+def tile_ship_ceiling(rng):
+    """The ceiling: black, with a hard lit edge where it meets the corridor."""
+    t = Image(16, 16, SHIP_SEAM)
+    t.rect(0, 13, 16, 2, SHIP_BLACK)
+    t.rect(0, 15, 16, 1, SHIP_EDGE)
+    t.rect(0, 0, 1, 13, SHIP_BLACK)
+    return t
+
+
+def tile_ship_floor(rng):
+    """A grating underfoot: bars over the dark, a lit edge along the top."""
+    t = Image(16, 16, SHIP_SEAM)
+    t.rect(0, 0, 16, 2, SHIP_PIPE)
+    t.rect(0, 0, 16, 1, SHIP_PIPE_LIT)
+    for x in range(0, 16, 3):
+        t.rect(x, 2, 1, 11, SHIP_PIPE)
+    t.rect(0, 7, 16, 1, SHIP_PIPE)
+    t.rect(0, 13, 16, 3, SHIP_BLACK)
+    return t
+
+
+def tile_ship_base(rng):
+    t = Image(16, 16, SHIP_BLACK)
+    t.rect(0, 0, 16, 1, SHIP_SEAM)
+    t.rect(7, 1, 1, 15, SHIP_SEAM)
+    return t
+
+
+def tile_ship_block(rng):
+    """A locker bolted to the deck, matte black with a hazard band: cover, and a step up."""
+    t = Image(16, 16, SHIP_SHEEN)
+    t.rect(0, 0, 16, 1, SHIP_EDGE)
+    t.rect(0, 0, 1, 16, SHIP_EDGE)
+    t.rect(15, 0, 1, 16, SHIP_SEAM)
+    t.rect(0, 15, 16, 1, SHIP_SEAM)
+    for x in range(1, 15):
+        t.set(x, 3, HAZARD_Y if x // 2 % 2 else HAZARD_K)
+        t.set(x, 4, HAZARD_Y if (x + 1) // 2 % 2 else HAZARD_K)
+    t.rect(3, 8, 10, 1, SHIP_SEAM)
+    t.set(12, 11, rgb("ff5a3c"))
+    return t
+
+
+TILES += [tile_ship_wall, tile_ship_panel, tile_ship_conduit, tile_ship_strip,
+          tile_ship_ceiling, tile_ship_floor, tile_ship_base, tile_ship_block]
+
+
+# --------------------------------------------------------------------------
 # Alan Zackary, rescued from the Epsilon's jail. From his notes: a young
 # man, attractive, a crystal engineer who carries talking equipment, an
 # omnitool among it (the intelligent wrench). Fair hair, the mechanic's

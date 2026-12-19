@@ -49,7 +49,10 @@
 //             (main.js, "Gan"), 'port' to reach the ancient port in the
 //             Sodam (a place with no area), 'tower' to climb the tower
 //             there, 'roof' to beat Walter on top of it (main.js,
-//             "Walter"), or null when there is nothing further
+//             "Walter"), 'ship' to reach the bridge of one of the ships
+//             that land round the port (main.js, "the ships"), 'flight' for
+//             the ship to come down at the Village, or null when there is
+//             nothing further
 //   campPrompt  after the pages, the choice to raid the encampment now or
 //             wait (main.js, "the encampment"), as going into it again does
 //   standsDown  once the pages are read the encampment stands down and is
@@ -59,6 +62,11 @@
 //   echoes    as the pages begin, Walter's laughter echoes (sfx.js, laughEcho)
 //   landing   once the pages are read, the Returners' ships land round the
 //             ancient port on Throme's map (main.js, "the ships")
+//   flies     once the pages are read, the ship the party has taken lifts
+//             off the pad and flies to the Village (overworld.js, the
+//             flight); its landing is the objective 'flight'
+//   boards    once the pages are read, everyone waiting at the Village is
+//             aboard with the party, Thomas too: he goes out again
 //
 // A beat's page can be a function of a name: it is filled in with whoever
 // is on screen when the pages start.
@@ -83,7 +91,10 @@
 // Sodam are Doug's brief (2026-11-22). The chapter 5 notes have the
 // Protomac launching a high-altitude grav vehicle from "an ancient port".
 // The tower, Walter on its roof, the way he dies and the ships landing are
-// Doug's brief (2026-11-22). What Walter can do is from his notes
+// Doug's brief (2026-11-22). Taking a ship (toppling the launch towers so
+// that the worms eat four of them, ramming the last and fighting through
+// it to the bridge) and flying it to the Village for Thomas and the rest,
+// on the way to Soltaris, are Doug's brief (2026-12-19). What Walter can do is from his notes
 // (neutral/Walter O'Dim: the carrier's sheet, anti-crystal, a crystal
 // reservoir, the blood theft, overconfidence).
 
@@ -151,8 +162,15 @@ const TRACK = [
   // with him burnt up by his own flashfire (main.js, "Walter").
   { id: 'walter', speaker: 'red', reveals: [], startsIn: 'roof', at: 'roof' },
   // His laughter, and the ships landing round the port (main.js, "the
-  // ships"). The end of what is built.
-  { id: 'ships', reveals: [], echoes: true, landing: true, at: null },
+  // ships"). The party means to take one: four are fed to the sandworms by
+  // toppling their launch towers on them, and the last is rammed and
+  // fought through to its bridge (level.js, buildShip).
+  { id: 'ships', reveals: [], echoes: true, landing: true, at: 'ship' },
+  // The bridge: the ship is theirs. It flies to the Village.
+  { id: 'bridge', reveals: [], flies: true, at: 'flight' },
+  // Down beside the Village: everyone there comes aboard, Thomas too. The
+  // end of what is built: from here the ship would go up to Soltaris.
+  { id: 'aboard', reveals: [], boards: true, at: null },
 ];
 
 // Each beat with its words filled in from text.js.

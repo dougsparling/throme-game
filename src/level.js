@@ -124,6 +124,15 @@ export const T = {
   FLESH_WALL: 104,
   // The tower at the ancient port
   GRATE: 105,
+  // Inside the Returners' last ship
+  SHIP_WALL: 106,
+  SHIP_PANEL: 107,
+  SHIP_CONDUIT: 108,
+  SHIP_STRIP: 109,
+  SHIP_CEILING: 110,
+  SHIP_FLOOR: 111,
+  SHIP_BASE: 112,
+  SHIP_BLOCK: 113,
 };
 
 const SOLID = new Set([
@@ -136,6 +145,7 @@ const SOLID = new Set([
   T.FAC_FLOOR, T.FAC_BASE, T.FAC_CEILING, T.FAC_BLOCK,
   T.SCAFFOLD_DECK, T.TOWER_TOP, T.PAD,
   T.FLESH, T.FLESH_DEEP, T.FLESH_ROOF, T.FLESH_WALL,
+  T.SHIP_CEILING, T.SHIP_FLOOR, T.SHIP_BASE, T.SHIP_BLOCK,
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
@@ -202,6 +212,11 @@ class Level {
     this.wallLeft = 0;
     this.wallRight = width;
     this.lastKneels = false; // the last of the Epsilon here does not die: he falls to his knees (world.js, main.js)
+    // Walls that something in the level holds up, and that go when it is
+    // destroyed (world.js, PORT): { x0, x1, y0, y1 } in tiles, inclusive,
+    // `on` while it stands. A `laser` wall stops bodies but lets shots and
+    // thrown debris through, so whatever powers it can be hit from this side.
+    this.walls = [];
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -217,9 +232,20 @@ class Level {
   }
 
   // Walls at the left and right edges of the map; open above and below.
-  solidAt(tx, ty) {
+  // With `shot`, what a shot or a thrown piece of debris hits: a laser wall
+  // (see `walls`) does not stop it.
+  solidAt(tx, ty, shot = false) {
     if (tx < this.wallLeft || tx >= this.wallRight) return true;
-    return SOLID.has(this.get(this.fg, tx, ty));
+    if (SOLID.has(this.get(this.fg, tx, ty))) return true;
+    for (const w of this.walls) {
+      if (w.on && !(shot && w.laser) && tx >= w.x0 && tx <= w.x1 && ty >= w.y0 && ty <= w.y1) return true;
+    }
+    return false;
+  }
+
+  // A wall from `walls` as a rectangle in pixels.
+  wallRect(w) {
+    return { x: w.x0 * TILE, y: w.y0 * TILE, w: (w.x1 - w.x0 + 1) * TILE, h: (w.y1 - w.y0 + 1) * TILE };
   }
 
   // Coming down from `from` (the bottom of something, in pixels) to `to`,
@@ -247,12 +273,12 @@ class Level {
     return grate;
   }
 
-  // True if the pixel rectangle overlaps any solid tile.
-  rectHitsSolid(x, y, w, h) {
+  // True if the pixel rectangle overlaps any solid tile. `shot`: see solidAt.
+  rectHitsSolid(x, y, w, h, shot = false) {
     const x0 = Math.floor(x / TILE), x1 = Math.floor((Math.ceil(x + w) - 1) / TILE);
     const y0 = Math.floor(y / TILE), y1 = Math.floor((Math.ceil(y + h) - 1) / TILE);
     for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) if (this.solidAt(tx, ty)) return true;
+      for (let tx = x0; tx <= x1; tx++) if (this.solidAt(tx, ty, shot)) return true;
     }
     return false;
   }
@@ -1675,14 +1701,25 @@ function buildSpaceport() {
 // fight is won by destroying the buggy; the soldiers do not have to die.
 // Either end is a way out, and leaving puts the buggy back on the map,
 // still on its way to the concourse. Invented for the game.
-export function buildRaid(rand = Math.random) {
-  const W = 60;
-  const k = streetKit(PLACES.raid, W, 7715, [T.RED_SAND, T.RED_SAND_DEEP]);
+//
+// `where` is 'molunis', or where a buggy at the ancient port on Throme
+// caught the Orion: 'pad' (on the concrete) or 'sand'. There it is under
+// the burning sky, with Throme's rock and the port's broken slabs, and
+// there is no way out at either end (Doug's brief, 2026-12-19): the fight
+// is won or lost.
+const RAID_LOOKS = {
+  molunis: { ground: [T.RED_SAND, T.RED_SAND_DEEP], rock: T.RED_ROCK, strut: T.STRUT },
+  pad: { ground: [T.STREET, T.GROUND], rock: T.SLAB, strut: T.GIRDER },
+  sand: { ground: [T.SAND, T.SAND_DEEP], rock: T.ROCK, strut: T.GIRDER },
+};
+export function buildRaid(rand = Math.random, where = 'molunis') {
+  const W = 60, look = RAID_LOOKS[where];
+  const k = streetKit(where === 'molunis' ? PLACES.raid : PLACES.portRaid, W, 7715, look.ground);
   const lv = k.lv, FLOOR = k.FLOOR;
   lv.kind = 'raid';
-  lv.backdrop = 'molunis';
-  lv.music = 'molunisArea';
-  lv.banner = PLACES.raid;
+  lv.backdrop = where === 'molunis' ? 'molunis' : 'burning';
+  lv.music = where === 'molunis' ? 'molunisArea' : null;
+  lv.banner = where === 'molunis' ? PLACES.raid : PLACES.portRaid;
   // The fight is kept to the middle. There are twelve tiles of empty sand
   // at each end between it and the way out, and the soldiers will not walk
   // into them, so that nobody leaves by accident chasing one that is
@@ -1690,12 +1727,12 @@ export function buildRaid(rand = Math.random) {
   const EDGE = 12;
   lv.pen = { x0: EDGE * TILE, x1: (W - EDGE) * TILE };
 
-  k.solid(T.RED_ROCK, 14, 1, 2, 1);
-  k.solid(T.RED_ROCK, 23, 1);
-  k.solid(T.RED_ROCK, 24, 2, 1, 2);
-  k.solid(T.RED_ROCK, 41, 1, 2, 1);
+  k.solid(look.rock, 14, 1, 2, 1);
+  k.solid(look.rock, 23, 1);
+  k.solid(look.rock, 24, 2, 1, 2);
+  k.solid(look.rock, 41, 1, 2, 1);
   for (const [x, h] of [[4, 5], [10, 4], [18, 5], [46, 4], [52, 6], [56, 4]]) {
-    for (let up = 1; up <= h; up++) lv.set(lv.bg, x, FLOOR - up, T.STRUT);
+    for (let up = 1; up <= h; up++) lv.set(lv.bg, x, FLOOR - up, look.strut);
   }
   k.debris([11, 17, 21, 27]);
 
@@ -1712,6 +1749,13 @@ export function buildRaid(rand = Math.random) {
 
   lv.spawn = { x: 8 * TILE, y: (FLOOR - 3) * TILE };
   lv.exitLeftX = 2 * TILE;
+  if (where !== 'molunis') {
+    // No way out: the sides of the fight are closed off.
+    lv.exitLeftX = null;
+    lv.exitX = Infinity;
+    lv.wallLeft = 2;
+    lv.wallRight = W - 2;
+  }
   return lv;
 }
 
@@ -1989,6 +2033,142 @@ function buildTowerRoof() {
   return lv;
 }
 
+// ---- the ships at the ancient port ------------------------------------------
+// Once Walter is dead the Returners' ships sit on the port's pad, each
+// beside a launch tower (overworld.js, "the ships"). Driving the Orion into
+// a tower is a fight on foot across the pad to its foot (buildLaunch),
+// where two support beams hold it up; bringing both down topples it, and
+// the dust and the noise bring a sandworm up under the ship beside it. The
+// last ship is taken instead: the party clears a way to the foot of it
+// through the barricades round it (buildApproach), the Orion rams the hull,
+// and the party fights through the inside to the bridge (buildShip).
+// Returner soldiers keep coming in from the left (`stream`) until it is
+// over. Doug's brief (2026-12-19); the layouts and numbers are invented.
+
+// The open pad, and its cover: what both fights outside a ship are laid out on.
+function padKit(name, W, seed) {
+  const k = streetKit(name, W, seed, [T.STREET, T.GROUND]);
+  const lv = k.lv;
+  lv.backdrop = 'burning';
+  lv.banner = name;
+  lv.wallLeft = 1;
+  lv.wallRight = W - 1;
+  lv.exitX = Infinity;
+  lv.exitLeftX = null;
+  lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 3) * TILE };
+  // Soldiers keep coming in from just off the left of the screen.
+  lv.stream = { kind: 'soldier', every: 330, max: 2, from: 'left', floor: k.FLOOR * TILE };
+  // Floodlight poles, long dead, along the pad.
+  for (let x = 6; x < W - 12; x += 13) k.deadLamp(x);
+  return k;
+}
+
+function buildLaunch() {
+  const W = 64;
+  const k = padKit(PLACES.launch, W, 4471);
+  const lv = k.lv, FLOOR = k.FLOOR;
+  lv.kind = 'launch';
+  // Cover: broken slabs and the Returners' crates.
+  k.solid(T.SLAB, 10, 1, 2, 1);
+  k.solid(T.CRATE, 17, 2, 1, 2);
+  k.solid(T.SLAB, 24, 1, 3, 1);
+  k.solid(T.CRATE, 31, 1);
+  k.solid(T.CRATE, 37, 2, 1, 2);
+  k.solid(T.SLAB, 43, 1, 2, 1);
+  for (const tx of [14, 21, 28, 34, 41, 46]) lv.beastSpots.push({ kind: 'soldier', x: tx * TILE + 3, y: FLOOR * TILE });
+  k.debris([8, 13, 20, 27, 35, 42, 49]);
+  // The tower: its body going up out of sight, with girders crossing it,
+  // and a support beam braced against it on each side.
+  const TOWER_X = W - 9;
+  for (let y = 0; y < FLOOR; y++) {
+    for (let x = TOWER_X; x < TOWER_X + 3; x++) lv.set(lv.bg, x, y, x === TOWER_X + 1 && y % 3 === 1 ? T.GIRDER : T.TOWER);
+  }
+  lv.launchTower = { x0: TOWER_X * TILE, x1: (TOWER_X + 3) * TILE };
+  lv.beastSpots.push({ kind: 'beam', x: (TOWER_X - 4) * TILE, y: FLOOR * TILE, lean: 1 });
+  lv.beastSpots.push({ kind: 'beam', x: (TOWER_X + 5) * TILE, y: FLOOR * TILE, lean: -1 });
+  return lv;
+}
+
+// Where the barricades stand round the last ship, in tiles, and the soldiers behind each.
+const BARRICADES = [[18, [21, 23]], [32, [35, 37]], [45, [48, 50]]];
+function buildApproach() {
+  const W = 62;
+  const k = padKit(PLACES.approach, W, 2713);
+  const lv = k.lv, FLOOR = k.FLOOR;
+  lv.kind = 'approach';
+  k.solid(T.SLAB, 9, 1, 2, 1);
+  k.solid(T.CRATE, 27, 1);
+  k.solid(T.SLAB, 40, 1, 2, 1);
+  for (const tx of [11, 14]) lv.beastSpots.push({ kind: 'soldier', x: tx * TILE + 3, y: FLOOR * TILE });
+  // Each barricade is a wall four tiles high, too high for any jump, that
+  // goes when it is destroyed.
+  for (const [tx, guards] of BARRICADES) {
+    lv.walls.push({ x0: tx, x1: tx, y0: FLOOR - 4, y1: FLOOR - 1, on: true });
+    lv.beastSpots.push({ kind: 'barrier', x: tx * TILE - 4, y: FLOOR * TILE, wall: lv.walls.length - 1 });
+    for (const g of guards) lv.beastSpots.push({ kind: 'soldier', x: g * TILE + 3, y: FLOOR * TILE });
+  }
+  k.debris([6, 12, 16, 25, 30, 38, 43, 52]);
+  // The ship's hull, filling the far end, with a gun on it to each side of the landing strut.
+  const HULL = W - 6;
+  for (let y = 2; y < FLOOR; y++) for (let x = HULL; x < W; x++) lv.set(lv.fg, x, y, T.FAC_BLOCK);
+  for (let y = 0; y < 2; y++) for (let x = HULL + 2; x < W; x++) lv.set(lv.fg, x, y, T.FAC_BLOCK);
+  for (const up of [5, 9]) {
+    lv.set(lv.fg, HULL - 1, FLOOR - up, T.FAC_BLOCK); // its bracket
+    lv.beastSpots.push({ kind: 'turret', x: (HULL - 1) * TILE + 2, y: (FLOOR - up) * TILE });
+  }
+  lv.hull = { x: HULL * TILE };
+  lv.exitX = (HULL - 2) * TILE; // the foot of the ship, once every barricade is down
+  return lv;
+}
+
+// Inside the last ship, from the breach the Orion made to the bridge. A
+// long corridor with a low ceiling, black and sleek, sparse and military
+// (gloss-black panels, conduits along the top, a grating underfoot, access
+// panels in hazard stripes now and then), with guns hung from the ceiling, soldiers,
+// and three laser walls. Each wall is powered from a node on the far side
+// of it, which has to be shot from this side (a laser wall lets shots
+// through, not people). The breach is a way back out to the map. Reaching
+// the bridge clears it. Doug's brief (2026-12-19); the layout is invented.
+const SHIP_LASERS = [[28, 34, 2], [58, 63, 4], [84, 89, 1]]; // [the wall's tile, the node's tile, how far below the ceiling the node is]
+function buildShip() {
+  const W = 96;
+  const k = streetKit(PLACES.shipInside, W, 5512, [T.SHIP_FLOOR, T.SHIP_BASE]);
+  const lv = k.lv, FLOOR = k.FLOOR, CEIL = FLOOR - 6; // the ceiling's row: five tiles of headroom under it
+  lv.kind = 'ship';
+  lv.banner = PLACES.shipInside;
+  lv.backdrop = 'subway'; // nothing shows: the walls fill the view
+  lv.wallLeft = 1;
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y <= CEIL; y++) lv.set(lv.fg, x, y, T.SHIP_CEILING);
+    for (let y = CEIL + 1; y < FLOOR; y++) lv.set(lv.bg, x, y, T.SHIP_WALL);
+    lv.set(lv.bg, x, CEIL + 1, x % 11 === 5 ? T.SHIP_STRIP : T.SHIP_CONDUIT); // conduits along the top, a light now and then
+    if (x % 9 === 4) lv.set(lv.bg, x, FLOOR - 2, T.SHIP_PANEL);               // and an access panel every so often
+  }
+  // The breach the Orion tore in the hull, where the party comes in.
+  for (let y = CEIL + 1; y < FLOOR; y++) lv.set(lv.bg, 1, y, T.EMPTY);
+  for (let y = CEIL + 2; y < FLOOR - 1; y++) lv.set(lv.bg, 2, y, T.EMPTY);
+  // Cover.
+  for (const [x, h] of [[13, 1], [21, 2], [40, 1], [47, 2], [70, 1], [76, 2]]) k.solid(T.SHIP_BLOCK, x, h, 1, h);
+  // Guns on brackets from the ceiling, facing back down the corridor.
+  for (const gx of [19, 46, 74]) {
+    lv.set(lv.fg, gx, CEIL + 1, T.SHIP_BLOCK);
+    lv.beastSpots.push({ kind: 'turret', x: gx * TILE + 2, y: (CEIL + 2) * TILE + 8 });
+  }
+  for (const tx of [10, 16, 24, 38, 43, 52, 66, 69, 79, 92]) lv.beastSpots.push({ kind: 'soldier', x: tx * TILE + 3, y: FLOOR * TILE });
+  // The laser walls, floor to ceiling, and the node behind each.
+  for (const [wx, nx, down] of SHIP_LASERS) {
+    lv.walls.push({ x0: wx, x1: wx, y0: CEIL + 1, y1: FLOOR - 1, on: true, laser: true });
+    lv.beastSpots.push({ kind: 'node', x: nx * TILE + 3, y: (CEIL + 1 + down) * TILE + 10, wall: lv.walls.length - 1 });
+  }
+  k.debris([5, 12, 22, 26, 36, 44, 55, 65, 72, 82, 90]); // loose fittings, for Jasper
+  lv.spawn = { x: 3 * TILE, y: (FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;     // back out through the breach
+  lv.exitX = (W - 3) * TILE;   // the bridge
+  lv.bridge = { x: (W - 3) * TILE };
+  lv.lowCeiling = true;        // soldiers keep their jets off in here (world.js)
+  return lv;
+}
+
 export const AREAS = {
   regan: buildReganCamp,
   saigon: buildSaigonStreet,
@@ -2011,4 +2191,7 @@ export const AREAS = {
   spaceport: buildSpaceport, // on Molunis: where the man in red lights the beacon
   tower: buildTower,         // the communications tower at the ancient port; no place on the map of its own
   roof: buildTowerRoof,      // its roof: Walter
+  launch: buildLaunch,       // a launch tower at the port, once the ships are down
+  approach: buildApproach,   // the way to the foot of the last ship
+  ship: buildShip,           // inside the last ship, to the bridge
 };

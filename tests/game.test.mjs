@@ -1907,7 +1907,7 @@ test('the blow that would kill Walter stops everything, his own flashfire burns 
     ships.landed = o.raid.ships.filter((s) => s.landed).length;
     ships.buggies = o.raid.buggies.length;
     t.step(200);
-    ships.stillNone = o.raid.buggies.length;
+    ships.hunting = o.raid.buggies.length > 0; // and then their buggies come out after the Orion
     sessionStorage.setItem('keepSave', '1');
     return { end, ships };
   });
@@ -1923,7 +1923,7 @@ test('the blow that would kill Walter stops everything, his own flashfire burns 
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.end, { finale: true, alive: true, boss: false, frozen: true, beat: 'ships', echo: true });
-  assert.deepEqual(r.ships, { mode: 'overworld', landing: true, port: true, staggered: true, counterclockwise: true, seenLanding: 5, smooth: true, overlap: true, quick: true, byTowers: true, wormproof: true, noRoomInGaps: true, landed: 5, buggies: 0, stillNone: 0 });
+  assert.deepEqual(r.ships, { mode: 'overworld', landing: true, port: true, staggered: true, counterclockwise: true, seenLanding: 5, smooth: true, overlap: true, quick: true, byTowers: true, wormproof: true, noRoomInGaps: true, landed: 5, buggies: 0, hunting: true });
   assert.deepEqual(loaded, { mode: 'overworld', landed: 5, watching: false });
 });
 
@@ -1994,4 +1994,186 @@ test('in the tower, down and jump drops through a grating, and a floor\'s machin
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, { waiting: true, onIt: true, woke: true, jumped: true, backOn: true, dropped: true });
+});
+
+// Past Walter: the ships at the port. Skips story pages, as the tests above do.
+const SHIPS = `(t) => {
+  const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+  t.dev.hooks.jumpTo(22);
+  skip();
+  for (let i = 0; i < 1500 && t.overworld.watching; i++) t.step(1); // the landings
+  return skip;
+}`;
+
+test('the ships at the port hunt the Orion with buggies that spread out, and one that catches it is a fight with no way out; another comes five seconds after', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    const t = window.throme, o = t.overworld;
+    (${SHIPS})(t);
+    const start = { goal: t.story.beat.at, hunting: o.hunting, standing: o.standing().length };
+    o.wormRest = 1e9; // no worms: this is about the buggies
+    // Out on the pad, the buggies come out after it (and cannot catch it yet).
+    o.parkAt({ x: 31, y: 136 });
+    o.vehicle.invulnerable = 1e6;
+    t.step(200);
+    const parts = new Set(o.raid.buggies.map((b) => b.part));
+    // Heading east, each makes for a different place.
+    o.vehicle.dir = 1;
+    const at = o.vehicleTile();
+    const goals = o.raid.buggies.map((b) => { const g = o.huntGoal({ ...b, x: 0, y: 0 }, at); return g.x + ',' + g.y; });
+    const hunt = { out: o.raid.buggies.length, parts: parts.size, goals: new Set(goals).size };
+    // Far off, they go home.
+    o.parkAt({ x: 24, y: 60 });
+    t.step(1200);
+    hunt.home = o.raid.buggies.length;
+    hunt.mode = t.mode;
+    // Caught: a fight, and no way out of it at either end.
+    o.parkAt({ x: 31, y: 136 });
+    t.step(150);
+    o.vehicle.invulnerable = 0;
+    for (let i = 0; i < 1500 && t.mode === 'overworld'; i++) t.step(1);
+    const caught = t.mode;
+    t.step(30);
+    const b = t.raidBuggy;
+    const fight = { caught, mode: t.mode, kind: t.level.kind, near: t.level.exitLeftX, far: t.level.exitX, backdrop: t.level.backdrop };
+    t.player.x = 4; t.input.left = true; t.step(120); t.input.left = false;
+    fight.stillIn = t.mode === 'level';
+    for (const x of t.world.beasts) if (x.kind === 'buggy') x.hp = 0;
+    for (let i = 0; i < 400 && t.mode !== 'overworld'; i++) t.step(1);
+    fight.back = t.mode;
+    fight.gone = !o.raid.buggies.includes(b);
+    const ship = o.raid.ships[b.id];
+    fight.wait = ship.wait;
+    // A worm coming up under a buggy out on the sand takes it, and its ship sends another before long.
+    o.vehicle.invulnerable = 1e6;
+    t.step(400);
+    const prey = o.raid.buggies[0];
+    prey.x = 31 * 16 + 8; prey.y = 128 * 16 + 8;
+    o.worm = { x: prey.x, y: prey.y, t: 100, rise: 100, axis: 0, run: 1 };
+    t.step(1);
+    const eaten = { gone: !o.raid.buggies.includes(prey), wait: o.raid.ships[prey.id].wait > 290, notice: t.notice };
+    return { start, hunt, fight, eaten };
+  })()`);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.start, { goal: 'ship', hunting: true, standing: 5 });
+  assert.ok(r.hunt.out >= 3 && r.hunt.parts >= 3 && r.hunt.goals >= 3, JSON.stringify(r.hunt));
+  assert.equal(r.hunt.home, 0, JSON.stringify(r.hunt));
+  assert.deepEqual(r.eaten, { gone: true, wait: true, notice: 'THE WORM HAS TAKEN A BUGGY' });
+  assert.deepEqual(r.fight, { caught: 'level', mode: 'level', kind: 'raid', near: null, far: Infinity, backdrop: 'burning', stillIn: true, back: 'overworld', gone: true, wait: 300 });
+});
+
+test('a launch tower falls once both its beams are down and a worm takes its ship; the last ship is rammed, fought through to the bridge, and flown to the Village for everyone', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = (${SHIPS})(t);
+    o.wormRest = 1e9;
+    const ships = o.raid.ships;
+    // Driving into a launch tower is the fight at its foot.
+    const s0 = ships[0];
+    o.parkAt({ x: s0.tower.x, y: s0.tower.y - 1 });
+    o.vehicle.invulnerable = 1e6;
+    t.input.down = true; t.step(2); t.input.down = false;
+    for (let i = 0; i < 60 && t.mode !== 'level'; i++) t.step(1);
+    const tower = { mode: t.mode, kind: t.level.kind, beams: t.world.left('beam'), boss: t.world.boss() && t.world.boss().kind, near: t.level.exitLeftX };
+    // Soldiers keep coming from the left.
+    const before = t.world.beasts.filter((b) => b.kind === 'soldier').length;
+    for (const b of t.world.beasts) if (b.kind === 'soldier') b.hp = 0;
+    t.player.x = 30 * 16; t.player.invulnerable = 1e6;
+    t.step(700);
+    tower.streamed = t.world.beasts.filter((b) => b.kind === 'soldier').length;
+    tower.stillUp = t.mode === 'level';
+    for (const b of t.world.beasts) if (b.kind === 'beam') b.hp = 0;
+    t.step(2);
+    tower.clear = t.mode;
+    for (let i = 0; i < 400 && t.mode !== 'overworld'; i++) t.step(1);
+    const topple = { scene: o.scene && o.scene.kind, watching: o.watching };
+    for (let i = 0; i < 1500 && o.scene; i++) t.step(1);
+    topple.gone = s0.gone;
+    topple.tile = o.get(s0.x, s0.y);
+    topple.tower = o.get(s0.tower.x, s0.tower.y);
+    topple.standing = o.standing().length;
+    topple.mode = t.mode;
+    // Three more the quick way.
+    for (const i of [1, 2, 3]) {
+      t.enterPort(i);
+      for (const b of t.world.beasts) if (b.kind === 'beam') b.hp = 0;
+      for (let k = 0; k < 2500 && (t.mode !== 'overworld' || o.scene); k++) t.step(1);
+    }
+    topple.after = o.standing().length;
+    // The last: the barricades, then the foot of the ship.
+    const last = ships[4];
+    t.enterPort(4);
+    t.step(5);
+    const approach = { kind: t.level.kind, barriers: t.world.left('barrier'), walls: t.level.walls.length };
+    t.player.invulnerable = 1e6;
+    t.input.right = true; t.step(400); t.input.right = false;
+    approach.blocked = t.player.x < 18 * 16;
+    for (const b of t.world.beasts) if (b.kind === 'barrier') b.hp = 0;
+    t.step(2);
+    approach.open = t.level.walls.every((w) => !w.on);
+    for (let i = 0; i < 2000 && t.mode === 'level'; i++) { t.input.right = true; t.player.invulnerable = 99; t.step(1); }
+    t.input.right = false;
+    approach.clear = t.mode;
+    for (let i = 0; i < 400 && t.mode !== 'overworld'; i++) t.step(1);
+    const ram = { scene: o.scene && o.scene.kind };
+    for (let i = 0; i < 1500 && t.mode === 'overworld'; i++) t.step(1);
+    for (let i = 0; i < 60 && t.mode !== 'level'; i++) t.step(1);
+    t.step(30); // the fade in
+    ram.rammed = last.rammed;
+    ram.inside = t.level.kind;
+    // Inside: a laser wall stops whoever walks into it, and lets shots through to its node.
+    const lv = t.level, w0 = lv.walls[0];
+    const inside = { laser: w0.laser, on: w0.on, ceiling: lv.lowCeiling };
+    t.player.invulnerable = 0;
+    for (const b of t.world.beasts) if (b.kind !== 'node') b.hp = 0;
+    const hp = t.player.hp;
+    t.player.x = w0.x0 * 16 - t.player.w; // up against it
+    t.step(3);
+    inside.burnt = t.player.hp < hp;
+    inside.shotsPass = !lv.solidAt(w0.x0, 10, true) && lv.solidAt(w0.x0, 10);
+    for (const b of t.world.beasts) if (b.kind === 'node') b.hp = 0;
+    t.step(2);
+    inside.off = lv.walls.every((w) => !w.on);
+    // On to the bridge.
+    t.player.invulnerable = 1e6;
+    t.player.x = lv.exitX - 30;
+    t.input.right = true; t.step(40); t.input.right = false;
+    for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(1);
+    const bridge = { beat: t.story.beat.id };
+    skip();
+    bridge.scene = o.scene && o.scene.kind;
+    for (let i = 0; i < 2500 && t.story.beat.id === 'bridge'; i++) t.step(1);
+    bridge.next = t.story.beat.id;
+    skip();
+    const hub = o.cities.find((c) => c.hub), at = o.vehicleTile();
+    bridge.atVillage = Math.abs(at.x - hub.x) <= 2 && Math.abs(at.y - hub.y) <= 2;
+    bridge.flown = last.flown;
+    bridge.goal = t.story.beat.at;
+    // Thomas goes out again.
+    t.enterVillage();
+    t.rosterPick('thomas');
+    bridge.thomas = t.party.some((c) => c.id === 'thomas') || t.hubNote;
+    sessionStorage.setItem('keepSave', '1');
+    return { tower, topple, approach, ram, inside, bridge };
+  })()`);
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const loaded = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; t.step(5);
+    const o = t.overworld, ships = o.raid ? o.raid.ships : [];
+    return { gone: ships.filter((s) => s.gone).length, flown: ships.filter((s) => s.flown).length, beat: t.story.beat.id };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.tower, { mode: 'level', kind: 'launch', beams: 2, boss: 'beam', near: null, streamed: r.tower.streamed, stillUp: true, clear: 'clear' });
+  assert.ok(r.tower.streamed >= 2, `no soldiers came in: ${r.tower.streamed}`);
+  assert.deepEqual(r.topple, { scene: 'topple', watching: true, gone: true, tile: 2, tower: 6, standing: 4, mode: 'overworld', after: 1 });
+  assert.deepEqual(r.approach, { kind: 'approach', barriers: 3, walls: 3, blocked: true, open: true, clear: 'clear' });
+  assert.deepEqual(r.ram, { scene: 'ram', rammed: true, inside: 'ship' });
+  assert.deepEqual(r.inside, { laser: true, on: true, ceiling: true, burnt: true, shotsPass: true, off: true });
+  assert.deepEqual(r.bridge, { beat: 'bridge', scene: 'flight', next: 'aboard', atVillage: true, flown: true, goal: null, thomas: true });
+  assert.deepEqual(loaded, { gone: 4, flown: 1, beat: 'aboard' });
 });

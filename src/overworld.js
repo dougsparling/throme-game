@@ -207,6 +207,25 @@ const RAID_DEPLOY = 60;       // ticks after landing before its buggy drives out
 const RAID_SPEED = 0.13;      // a buggy: about two seconds a tile
 export const RAID_FLED_COOL = 240; // ticks a buggy cannot be caught again after the party leaves a fight with it
 
+// The ships at the ancient port on Throme, once they are down (see
+// updateHunt). Each sends out a buggy after the Orion while it is near the
+// pad, and another five seconds after that one is gone (Doug, 2026-12-19).
+const HUNT_SPEED = 1.15;      // pixels a tick: the Orion does 1.6, or 2 with the grav unit
+const HUNT_AGAIN = 300;       // ticks before a ship sends out another, after its buggy is destroyed or eaten
+const HUNT_FIRST = 45;        // ticks before the first goes out, once the Orion is in range
+const HUNT_RANGE = 24;        // tiles from the pad's middle the Orion has to be within for them to come after it
+const HUNT_CLOSE = 3;         // tiles: this close, a buggy drives straight at the Orion, whatever its part
+const HUNT_AHEAD = 4;         // tiles ahead of the Orion that a buggy heading it off makes for
+const HUNT_FLANK = 3;         // and to its side, for one coming round the flank
+export const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone after a fight with one
+// The part each ship's buggy plays, by the ship (see huntGoal).
+const HUNT_PARTS = ['chase', 'ahead', 'cutoff', 'flank', 'flank'];
+// The scenes on the map after a fight at the port (see updateScene), in ticks.
+const SCENE_EASE = 0.08;      // the view's speed toward where it is going, as a part of the way there a tick
+const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, dust: 110, back: 40 };
+const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
+const FLIGHT = { lift: 50, speed: 3.2, land: 50, height: 20 };
+
 // The Epsilon's skiff (see spawnChaser). The Orion does 1.6.
 const SKIFF_SPEED = 4;        // it cannot be outrun, and it turns as fast as it flies
 const SKIFF_FROM = 9;         // tiles from the Orion it appears, at least: off the screen
@@ -657,7 +676,13 @@ export const THROME = {
   // They come down one after another round the pad, each starting down
   // before the last is down, so that the whole of it is soon over, while the
   // view sweeps round the pad's middle (`round`) after them (startRaid).
-  raid: { sites: PORT_LANDINGS, shipTile: O.SHIP, landOnly: true, stagger: { every: 38, jitter: 12, round: PAD_MIDDLE } },
+  // Once they are down they hunt the Orion near the pad with buggies (`hunt`),
+  // and each stands beside its launch tower (`towers`, in the same order).
+  raid: {
+    sites: PORT_LANDINGS, shipTile: O.SHIP, landOnly: true, stagger: { every: 38, jitter: 12, round: PAD_MIDDLE },
+    towers: PORT_TOWERS.map(([dx, dy]) => ({ x: PORT_AT.x + dx, y: PORT_AT.y + dy })),
+    hunt: { middle: { x: Math.floor(PAD_MIDDLE.x), y: Math.floor(PAD_MIDDLE.y) }, range: HUNT_RANGE },
+  },
   // The belt's tiles show where each is in its cycle of fire, and a landed
   // ship's lights blink, each in its own time.
   animate(map, tx, ty, id) {
@@ -710,6 +735,11 @@ export class Overworld {
     this.wanted = 0; // index into DIRS of the direction pressed most recently
     this.safe = null; // the last tile the vehicle rested on outside the belt
     this.raid = null; // ships landing and buggies on their way: see startRaid
+    this.hunting = false; // the ships at the port send their buggies after the vehicle (main.js says when): see updateHunt
+    this.scene = null; // something shown on the map after a fight at the port, with nothing else moving: see startScene
+    this.sceneDone = null; // and the kind of the last one, once it is over, for the game to take
+    this.sounds = []; // sounds for the game to play (overworld.js has no sound of its own)
+    this.ate = 0; // buggies a worm has swallowed and the game has not yet been told of
     this.chaser = null; // the Epsilon's skiff, running the vehicle down: see spawnChaser
     this.worm = null; // the sandworm, under the sand or out of it: see updateWorm
     this.wormRest = WORM_FIRST; // ticks until the next one, while the vehicle is out in the desert
@@ -917,7 +947,12 @@ export class Overworld {
       target,
       ships: sites.map((site, i) => {
         const jitter = stagger && i ? Math.round((Math.random() * 2 - 1) * stagger.jitter) : 0;
-        return { ...this.nearestOpen(site), t: 0, landed: false, deployed: false, start: stagger ? i * stagger.every + jitter : 0 };
+        const towers = this.spec.raid.towers;
+        return {
+          ...this.nearestOpen(site), t: 0, landed: false, deployed: false, start: stagger ? i * stagger.every + jitter : 0,
+          // At the port: its launch tower, and what has become of it (see updateHunt).
+          tower: towers ? towers[i] : null, gone: false, rammed: false, flown: false, buggy: null, wait: HUNT_FIRST,
+        };
       }),
       buggies: [],
       // The landings being shown (see RAID_PAN): which ship, what the view
@@ -936,7 +971,7 @@ export class Overworld {
   }
 
   // True while the landings are being shown and nothing else moves.
-  get watching() { return !!this.raid && !!this.raid.show; }
+  get watching() { return (!!this.raid && !!this.raid.show) || !!this.scene; }
 
   land(ship) {
     ship.t = RAID_LAND;
@@ -1043,6 +1078,9 @@ export class Overworld {
 
   removeBuggy(buggy) {
     this.raid.buggies = this.raid.buggies.filter((b) => b !== buggy);
+    // At the port its ship sends out another before long.
+    const ship = this.raid.ships[buggy.id];
+    if (ship && ship.buggy === buggy) { ship.buggy = null; ship.wait = HUNT_AGAIN; }
   }
 
   // Returns { type: 'raid', buggy } when the vehicle runs into a buggy, or
@@ -1064,6 +1102,7 @@ export class Overworld {
         });
       }
     }
+    if (this.spec.raid.hunt) return this.hunting ? this.updateHunt() : null;
     for (const b of raid.buggies) {
       if (b.cool > 0) b.cool--;
       let left = RAID_SPEED;
@@ -1089,6 +1128,414 @@ export class Overworld {
       }
     }
     return null;
+  }
+
+  // ---- the ships at the port --------------------------------------------
+  // Throme, once Walter is dead and the Returners' ships are down round the
+  // ancient port, while main.js says the party is after them (`hunting`).
+  // While the Orion is within `hunt.range` of the pad's middle, each ship
+  // still standing sends out a buggy after it, and another HUNT_AGAIN
+  // ticks after that one is destroyed (a fight, which cannot be left) or
+  // eaten (a worm that comes up under it). Out of range they go home, and
+  // wait. They do not all drive straight at the Orion: each has a part,
+  // as the ghosts in an arcade maze do (HUNT_PARTS, huntGoal), so that
+  // between them they close the ways it could go. Driving into a ship's
+  // launch tower is a fight (main.js); driving into a ship that has been
+  // rammed is going aboard it. Doug's brief (2026-12-19); how the buggies
+  // hunt is invented.
+
+  // Whether the vehicle is on the port's concrete (a fight there is on it too).
+  onConcrete() {
+    const t = this.vehicleTile();
+    return HARD.has(this.get(t.x, t.y));
+  }
+
+  // The ships still standing on the pad.
+  standing() {
+    return this.raid ? this.raid.ships.filter((s) => s.landed && !s.gone && !s.flown) : [];
+  }
+
+  // The ship whose launch tower is at a tile, or which is itself at it: the
+  // one the Orion has driven into. A ship is only driven into when it is
+  // the last standing, or has been rammed; a tower only while its ship stands.
+  shipAt(tx, ty) {
+    if (!this.raid || !this.hunting) return null;
+    const left = this.standing();
+    return left.find((s) => (s.tower && s.tower.x === tx && s.tower.y === ty)
+      || (s.x === tx && s.y === ty && (s.rammed || left.length === 1))) || null;
+  }
+
+  // One tick of the hunt. Returns { type: 'raid', buggy } when a buggy runs into the Orion.
+  updateHunt() {
+    const raid = this.raid, o = this.vehicle, at = this.vehicleTile(), { middle, range } = this.spec.raid.hunt;
+    const near = Math.max(Math.abs(at.x - middle.x), Math.abs(at.y - middle.y)) <= range;
+    for (const [i, ship] of raid.ships.entries()) {
+      if (!ship.landed || ship.gone || ship.flown || ship.rammed) continue;
+      if (ship.wait > 0) { ship.wait--; continue; }
+      if (ship.buggy || !near) continue;
+      const from = this.nearestOpen(ship);
+      ship.buggy = { id: i, x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, dir: 0, cool: 0, route: [], home: from, part: HUNT_PARTS[i % HUNT_PARTS.length], side: i % 2 ? 1 : -1 };
+      raid.buggies.push(ship.buggy);
+    }
+    for (const b of [...raid.buggies]) {
+      if (b.cool > 0) b.cool--;
+      const tile = { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) };
+      // Out of range: home, and in again to wait.
+      if (!near && tile.x === b.home.x && tile.y === b.home.y && !b.route.length) {
+        raid.buggies = raid.buggies.filter((x) => x !== b);
+        const ship = raid.ships[b.id];
+        if (ship.buggy === b) { ship.buggy = null; ship.wait = HUNT_FIRST; }
+        continue;
+      }
+      this.driveBuggy(b, near ? () => this.huntGoal(b, at) : () => b.home);
+      const half = BIKE_SIZE / 2;
+      if (near && b.cool === 0 && o.invulnerable === 0 && b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
+        return { type: 'raid', buggy: b };
+      }
+    }
+    return null;
+  }
+
+  // Where a buggy makes for, by its part, from the Orion's tile and the way
+  // it is heading. Close in, every one of them goes straight for it.
+  //   chase   the Orion itself
+  //   ahead   HUNT_AHEAD tiles in front of it, to head it off
+  //   flank   in front of it and HUNT_FLANK to one side (`side`), to come round on it
+  //   cutoff  between it and the open sand: on the line out from the pad's
+  //           middle through the Orion, further out, so it is the way off the pad that is shut
+  huntGoal(b, at) {
+    const tile = { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) };
+    if (Math.abs(tile.x - at.x) + Math.abs(tile.y - at.y) <= HUNT_CLOSE || b.part === 'chase') return at;
+    const [hx, hy] = DIRS[this.vehicle.dir];
+    let gx = at.x, gy = at.y;
+    if (b.part === 'ahead') { gx += hx * HUNT_AHEAD; gy += hy * HUNT_AHEAD; }
+    else if (b.part === 'flank') { gx += hx * 2 - hy * HUNT_FLANK * b.side; gy += hy * 2 + hx * HUNT_FLANK * b.side; }
+    else {
+      const { middle } = this.spec.raid.hunt, dx = at.x - middle.x, dy = at.y - middle.y, d = Math.hypot(dx, dy);
+      if (d < 1) { gx += hx * HUNT_AHEAD; gy += hy * HUNT_AHEAD; } else { gx += Math.round((dx / d) * HUNT_AHEAD); gy += Math.round((dy / d) * HUNT_AHEAD); }
+    }
+    const goal = { x: Math.max(1, Math.min(this.width - 2, gx)), y: Math.max(0, Math.min(this.height - 1, gy)) };
+    return this.solidAt(goal.x, goal.y) ? this.nearestOpen(goal) : goal;
+  }
+
+  // A buggy on its way, a tile at a time, choosing its next tile toward
+  // `goal()` each time it is on one (the Orion moves, and so does where it is going).
+  driveBuggy(b, goal) {
+    let left = HUNT_SPEED;
+    while (left > 0) {
+      if (b.route.length === 0) {
+        const from = { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) }, to = goal();
+        b.route = this.route(from, to).slice(0, 1);
+        // Nowhere to go from here to there: straight for the Orion instead.
+        if (b.route.length === 0 && (from.x !== to.x || from.y !== to.y)) b.route = this.route(from, this.vehicleTile()).slice(0, 1);
+        if (b.route.length === 0) break; // there already: it waits
+      }
+      const next = b.route[0];
+      const dx = next.x * TILE + TILE / 2 - b.x, dy = next.y * TILE + TILE / 2 - b.y;
+      if (dx !== 0) {
+        const step = Math.min(Math.abs(dx), left);
+        b.x += Math.sign(dx) * step;
+        b.dir = dx > 0 ? 1 : 3;
+        left -= step;
+      } else if (dy !== 0) {
+        const step = Math.min(Math.abs(dy), left);
+        b.y += Math.sign(dy) * step;
+        b.dir = dy > 0 ? 2 : 0;
+        left -= step;
+      } else b.route.shift();
+    }
+  }
+
+  // After a fight with one of them: the rest leave the Orion alone for a moment.
+  huntRespite() {
+    if (this.raid) for (const b of this.raid.buggies) b.cool = HUNT_FIGHT_COOL;
+  }
+
+  // What is left of a ship the worm took, and of its launch tower: the
+  // tower lies in ruin where it stood, and the concrete round the ship is
+  // broken through to the sand.
+  wreck(ship) {
+    ship.gone = true;
+    if (ship.buggy) { ship.buggy = null; }
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const x = ship.x + i, y = ship.y + j;
+        if (ship.tower && x === ship.tower.x && y === ship.tower.y) continue;
+        this.set(x, y, (i + j) % 2 ? O.SAND : O.SAND_B);
+      }
+    }
+    if (ship.tower) this.set(ship.tower.x, ship.tower.y, O.RUBBLE);
+  }
+
+  // What of the ships is saved: which the worm took, which has been rammed, and whether it has flown.
+  portState() {
+    if (!this.raid || !this.spec.raid.towers) return null;
+    const ships = this.raid.ships;
+    return { gone: ships.filter((s) => s.gone).map((s) => ships.indexOf(s)), rammed: ships.findIndex((s) => s.rammed), flown: ships.some((s) => s.flown) };
+  }
+
+  // And put back. The ships must be down first (landNow).
+  restorePort(state) {
+    if (!state || !this.raid) return;
+    for (const i of state.gone) this.wreck(this.raid.ships[i]);
+    if (state.rammed >= 0) this.raid.ships[state.rammed].rammed = true;
+    if (state.flown && state.rammed >= 0) this.flyAway(this.raid.ships[state.rammed]);
+  }
+
+  // ---- the scenes at the port ----------------------------------------------
+  // After a fight at the port the map shows what came of it, with nothing
+  // else moving (`scene`, like the landings: see `watching`). The view goes
+  // to the ship and comes back. main.js is told by `sceneDone` once it is
+  // over, and plays the sounds in `sounds`.
+  //   topple  the launch tower falls, a cloud of dust puffs out three tiles
+  //           across round the ship, and a worm comes for it: the one under
+  //           the sand already, if there is one, or a new one. It comes up
+  //           under the ship and swallows it.
+  //   ram     the Orion backs off and drives into the last ship's hull.
+  //   flight  the ship, with the party aboard, lifts off the pad and flies
+  //           to the Village, and comes down beside it.
+  // Doug's brief (2026-12-19); how they look is invented.
+  startScene(kind, ship) {
+    this.scene = { kind, ship, t: 0, cam: this.followCamera(this.viewW, this.viewH), back: false, shake: 0 };
+    this.sceneDone = null;
+    const side = ship.tower ? Math.sign(ship.x - ship.tower.x) || 1 : 1;
+    if (kind === 'ram') {
+      // Back off from the hull, on the side away from the tower, facing it.
+      let k = 4;
+      while (k > 1 && [...Array(k).keys()].some((i) => this.solidAt(ship.x + side * (i + 1), ship.y))) k--;
+      this.parkAt({ x: ship.x + side * k, y: ship.y });
+      this.vehicle.dir = side > 0 ? 3 : 1;
+      this.scene.speed = 0.4;
+    }
+    if (kind === 'flight') {
+      const hub = this.cities.find((c) => c.hub);
+      const to = this.nearestOpen({ x: hub.x + 2, y: hub.y });
+      this.scene.from = { x: ship.x * TILE, y: ship.y * TILE };
+      this.scene.to = { x: to.x * TILE, y: to.y * TILE };
+      this.scene.at = { ...this.scene.from };
+      this.scene.hub = hub;
+      this.scene.dest = to;
+      this.set(ship.x, ship.y, O.PAD);
+      // Whatever buggies were still out are left behind at the port, for good.
+      this.raid.buggies = [];
+      for (const s of this.raid.ships) s.buggy = null;
+    }
+  }
+
+  updateScene(pressed) {
+    const sc = this.scene, ship = sc.ship;
+    sc.t++;
+    if (sc.shake > 0) sc.shake--;
+    let to = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + TILE / 2, this.viewW, this.viewH);
+    if (sc.kind === 'topple') this.updateTopple(sc, ship);
+    else if (sc.kind === 'ram') this.updateRam(sc, ship);
+    else {
+      this.updateFlight(sc, pressed);
+      to = this.clampCamera(sc.at.x + TILE / 2, sc.at.y + TILE / 2, this.viewW, this.viewH);
+      if (sc.kind === 'flight' && sc.landed) to = this.followCamera(this.viewW, this.viewH);
+    }
+    if (sc.back) to = this.followCamera(this.viewW, this.viewH);
+    const ease = sc.kind === 'flight' && !sc.landed ? 0.25 : SCENE_EASE;
+    sc.cam.x += (to.x - sc.cam.x) * ease;
+    sc.cam.y += (to.y - sc.cam.y) * ease;
+    if (sc.back && Math.hypot(to.x - sc.cam.x, to.y - sc.cam.y) < 2) {
+      this.sceneDone = sc.kind;
+      this.scene = null;
+    }
+  }
+
+  updateTopple(sc, ship) {
+    const T = TOPPLE;
+    if (sc.t === T.fall) { this.set(ship.tower.x, ship.tower.y, O.PAD); this.sounds.push('rumble'); }
+    if (sc.t === T.fall + T.falling) {
+      this.wreck({ ...ship, gone: false }); // the tower down, the concrete broken; the ship is still there
+      this.set(ship.x, ship.y, O.SHIP);
+      sc.dust = sc.t;
+      sc.shake = 14;
+      this.sounds.push('crash', 'boom');
+    }
+    if (sc.t === T.worm) {
+      // A worm already under the sand turns for the ship; if there is none, one comes.
+      const w = this.worm && this.worm.gulp === undefined && this.worm.t < this.worm.rise ? this.worm : null;
+      let from = w ? { x: Math.floor(w.x / TILE), y: Math.floor(w.y / TILE) } : null;
+      if (!from) {
+        const away = (x, y) => Math.abs(x - ship.x) + Math.abs(y - ship.y) >= 6;
+        from = this.nearestOpen({ x: ship.x, y: ship.y + 6 }, (x, y) => this.roomFor(x, y) && away(x, y));
+      }
+      this.worm = { x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, t: 0, rise: Infinity, axis: 0, run: 1, scripted: true };
+    }
+    const w = this.worm;
+    if (!w || !w.scripted) {
+      if (sc.t > T.worm && !sc.back) sc.back = true; // done
+      return;
+    }
+    w.t++;
+    if (w.t < w.rise) {
+      // Under the sand and the concrete, straight for the ship: across, then along.
+      const tx = ship.x * TILE + TILE / 2, ty = ship.y * TILE + TILE / 2;
+      const dx = tx - w.x, dy = ty - w.y;
+      if (dx) { w.x += Math.sign(dx) * Math.min(Math.abs(dx), T.wormSpeed); w.axis = 0; w.run = Math.sign(dx); }
+      else if (dy) { w.y += Math.sign(dy) * Math.min(Math.abs(dy), T.wormSpeed); w.axis = 1; w.run = Math.sign(dy); }
+      else if (w.rise === Infinity) w.rise = w.t + 24; // under it: a moment shaking, then up
+      return;
+    }
+    const up = w.t - w.rise;
+    if (up === 0) { w.burst = true; this.sounds.push('boom'); }
+    if (up === T.swallow) {
+      ship.gone = true;
+      this.set(ship.x, ship.y, O.SAND_B);
+      sc.gulped = sc.t;
+      this.sounds.push('rush');
+    }
+    if (up >= WORM_UP) {
+      this.worm = null;
+      this.wormRest = WORM_REST[1];
+      sc.back = true;
+    }
+  }
+
+  updateRam(sc, ship) {
+    const o = this.vehicle;
+    if (sc.t < RAM.start || sc.hit) {
+      if (sc.hit && sc.t - sc.hit >= RAM.hold) sc.back = true;
+      return;
+    }
+    sc.speed = Math.min(RAM.most, sc.speed + RAM.accel);
+    const side = o.dir === 3 ? -1 : 1, front = side > 0 ? o.x + o.w : o.x;
+    const hull = side > 0 ? ship.x * TILE + 2 : (ship.x + 1) * TILE - 2;
+    const step = Math.min(sc.speed, Math.abs(hull - front));
+    o.x += side * step;
+    if (Math.abs(hull - front) <= 0.01) {
+      sc.hit = sc.t;
+      sc.shake = RAM.shake;
+      ship.rammed = true;
+      this.sounds.push('crash', 'boom');
+      // It comes to rest on the tile beside the hull.
+      this.parkAt({ x: ship.x - side, y: ship.y });
+    }
+  }
+
+  updateFlight(sc, pressed) {
+    const F = FLIGHT;
+    if ((pressed.jump || pressed.attack) && !sc.landed) { sc.at = { ...sc.to }; sc.high = 0; sc.landing = F.land; }
+    if (sc.t < F.lift) { sc.high = (sc.t / F.lift) * F.height; return; }
+    if (!sc.landing) {
+      const dx = sc.to.x - sc.at.x, dy = sc.to.y - sc.at.y, d = Math.hypot(dx, dy);
+      if (d <= F.speed) { sc.at = { ...sc.to }; sc.landing = 1; } else { sc.at.x += (dx / d) * F.speed; sc.at.y += (dy / d) * F.speed; sc.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
+      return;
+    }
+    if (!sc.landed) {
+      sc.landing++;
+      sc.high = Math.max(0, F.height * (1 - sc.landing / F.land));
+      if (sc.landing >= F.land) {
+        sc.landed = true;
+        this.flyAway(sc.ship, sc.dest);
+        this.parkAt(this.nearestOpen({ x: sc.hub.x + 1, y: sc.hub.y }));
+        sc.back = true;
+      }
+    }
+  }
+
+  // The ship is gone from the pad and down beside the Village (`at`, or
+  // beside wherever the Village is).
+  flyAway(ship, at = null) {
+    if (!at) {
+      const hub = this.cities.find((c) => c.hub);
+      at = this.nearestOpen({ x: hub.x + 2, y: hub.y });
+    }
+    if (!ship.flown && this.get(ship.x, ship.y) === O.SHIP) this.set(ship.x, ship.y, O.PAD);
+    ship.flown = true;
+    ship.x = at.x;
+    ship.y = at.y;
+    this.set(at.x, at.y, O.SHIP);
+  }
+
+  // What a scene adds to the map: the tower falling, the dust, the ship
+  // going down the worm's throat, the dent and the sparks of the ram, the
+  // ship in the air.
+  drawScene(ctx, cam) {
+    const sc = this.scene, ship = sc.ship;
+    const sx = ship.x * TILE - cam.x, sy = ship.y * TILE - cam.y;
+    if (sc.kind === 'topple') {
+      const T = TOPPLE, f = sc.t - T.fall;
+      if (f >= 0 && f < T.falling) {
+        // The tower going over toward the ship, about its foot.
+        const side = Math.sign(ship.x - ship.tower.x) || 1, a = (f / T.falling) ** 2 * (Math.PI / 2) * side;
+        const fx = ship.tower.x * TILE - cam.x + TILE / 2, fy = ship.tower.y * TILE - cam.y + TILE;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.fillRect(Math.round(fx + (side > 0 ? 0 : -TILE * 2 * Math.abs(Math.sin(a)))), fy - 4, Math.round(TILE * 2 * Math.abs(Math.sin(a))), 4);
+        ctx.save();
+        ctx.translate(Math.round(fx), Math.round(fy));
+        ctx.rotate(a);
+        ctx.scale(1, 1 + Math.abs(Math.sin(a)));
+        ctx.drawImage(this.sprites.tiles, (O.LAUNCH - 1) * TILE, 0, TILE, TILE, -TILE / 2, -TILE, TILE, TILE);
+        ctx.restore();
+      }
+      if (sc.dust !== undefined) {
+        // The dust: three tiles across round the ship, thinning out.
+        const age = sc.t - sc.dust, left = 1 - age / T.dust;
+        if (left > 0) {
+          for (let j = -1; j <= 1; j++) {
+            for (let i = -1; i <= 1; i++) {
+              for (let k = 0; k < 3; k++) {
+                const px = sx + TILE / 2 + i * TILE + Math.sin(k * 2.1 + i * 3 + j) * 5 + i * age * 0.08;
+                const py = sy + TILE / 2 + j * TILE + Math.cos(k * 1.7 + j * 3 + i) * 5 + j * age * 0.08 - age * 0.05;
+                const r = 5 + age * 0.06 + k * 2;
+                ctx.fillStyle = `rgba(${200 - k * 20}, ${172 - k * 16}, ${140 - k * 14}, ${0.42 * left})`;
+                ctx.beginPath();
+                ctx.arc(Math.round(px), Math.round(py), r, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+      }
+    }
+    if (sc.kind === 'ram' && sc.hit && sc.t - sc.hit < 30) {
+      const g = sc.t - sc.hit;
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.6 * (1 - g / 30)})`;
+      ctx.fillRect(sx - 2, sy - 2, TILE + 4, TILE + 4);
+      ctx.fillStyle = g % 4 < 2 ? '#ffd070' : '#ff8a3a';
+      for (let i = 0; i < 10; i++) ctx.fillRect(Math.round(sx + TILE / 2 + Math.cos(i * 0.9) * (4 + g)), Math.round(sy + TILE / 2 + Math.sin(i * 1.3) * (3 + g * 0.6)), 1, 1);
+    }
+    if (sc.kind === 'flight' && !sc.landed) {
+      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y), high = Math.round(sc.high || 0);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillRect(x + 4, y + 6, 8, 5);
+      this.drawTurned(ctx, this.sprites.ship, x + TILE / 2, y + TILE / 2 - high, sc.dir || 0);
+      ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffe27a' : '#ffb040';
+      ctx.fillRect(x + 4, y - high + 15, 2, 3);
+      ctx.fillRect(x + 10, y - high + 15, 2, 3);
+    }
+  }
+
+  // Over the worm: the ship, dragged down into its throat.
+  drawSceneOver(ctx, cam) {
+    const sc = this.scene, ship = sc.ship;
+    if (sc.kind !== 'topple' || sc.gulped === undefined) return;
+    const g = (sc.t - sc.gulped) / 30;
+    if (g >= 1) return;
+    ctx.save();
+    ctx.translate(Math.round(ship.x * TILE - cam.x + TILE / 2), Math.round(ship.y * TILE - cam.y + TILE / 2));
+    ctx.rotate(g * 1.4);
+    ctx.scale(1 - g * 0.8, 1 - g * 0.8);
+    ctx.globalAlpha = 1 - g * 0.6;
+    ctx.drawImage(this.sprites.ship, -8, -8);
+    ctx.restore();
+  }
+
+  // The breach in the side of a rammed ship.
+  drawBreach(ctx, cam) {
+    for (const ship of this.raid.ships) {
+      if (!ship.rammed || ship.flown) continue;
+      const side = ship.tower ? Math.sign(ship.x - ship.tower.x) || 1 : 1;
+      const x = ship.x * TILE - cam.x + (side > 0 ? TILE - 5 : 1), y = ship.y * TILE - cam.y + 5;
+      ctx.fillStyle = '#0a0606';
+      ctx.fillRect(x, y, 4, 6);
+      ctx.fillRect(x + 1, y - 1, 2, 8);
+      ctx.fillStyle = Math.floor(this.tick / 10) % 2 ? '#ff8a3a' : '#c8302a';
+      ctx.fillRect(x + 1, y + 2, 1, 1);
+    }
   }
 
   // ---- the skiff -----------------------------------------------------------
@@ -1165,6 +1612,7 @@ export class Overworld {
   //   { type: 'hunted' }         the Epsilon's skiff ran the Orion down
   update(input, pressed) {
     this.tick++;
+    if (this.scene) { this.updateScene(pressed); return null; }
     if (this.watching) { this.updateShow(pressed); return null; }
     const o = this.vehicle;
 
@@ -1180,7 +1628,11 @@ export class Overworld {
         o.dir = dir;
         const tx = tile.x + DIRS[dir][0], ty = tile.y + DIRS[dir][1];
         if (ty === this.spec.lineY && tile.y > ty && this.lineUp()) event = { type: 'line' };
-        else this.driveTo(tx, ty, this.spec.speed * this.boost);
+        else if (!this.driveTo(tx, ty, this.spec.speed * this.boost)) {
+          // Driving into a launch tower at the port, or into a ship: a fight there, or going aboard.
+          const ship = this.shipAt(tx, ty);
+          if (ship) return { type: 'port', ship };
+        }
       }
     }
     if (o.moving) {
@@ -1323,6 +1775,15 @@ export class Overworld {
     }
     const up = w.t - w.rise;
     if (up === 0) w.burst = true;
+    // Anything else in its mouth is swallowed too: the port's buggies, out on the sand after the Orion.
+    if (up >= 0 && up < WORM_BITE && this.raid) {
+      for (const b of [...this.raid.buggies]) {
+        if (Math.abs(b.x - w.x) < WORM_REACH + BIKE_SIZE / 2 && Math.abs(b.y - w.y) < WORM_REACH + BIKE_SIZE / 2) {
+          this.removeBuggy(b);
+          this.ate++;
+        }
+      }
+    }
     if (up >= 0 && up < WORM_BITE && o.invulnerable === 0 && !this.cityUnderVehicle()
       && Math.abs(ox - w.x) < WORM_REACH + o.w / 2 && Math.abs(oy - w.y) < WORM_REACH + o.h / 2) {
       // Caught. The worm stays, swallowing, while the game shows it (gulp).
@@ -1623,6 +2084,10 @@ export class Overworld {
   }
 
   camera(viewW, viewH) {
+    if (this.scene) {
+      const k = this.scene.shake > 0 ? (this.tick % 2 ? 2 : -2) : 0;
+      return { x: Math.round(this.scene.cam.x) + k, y: Math.round(this.scene.cam.y) };
+    }
     if (this.watching) return { x: Math.round(this.raid.show.cam.x), y: Math.round(this.raid.show.cam.y) };
     return this.followCamera(viewW, viewH);
   }
@@ -1760,6 +2225,9 @@ export class Overworld {
       }
     }
 
+    if (this.raid && this.spec.raid.towers) this.drawBreach(ctx, cam);
+    if (this.scene) this.drawScene(ctx, cam);
+
     if (this.idle) {
       // The other party's vehicle, waiting where they left it.
       ctx.globalAlpha = 0.6;
@@ -1771,9 +2239,11 @@ export class Overworld {
     const wormUp = this.worm && this.worm.t >= this.worm.rise;
     if (this.worm && !wormUp) this.drawWorm(ctx, cam); // the sign, under the vehicle
     // In the worm's mouth it is drawn with the worm (drawGulp).
-    const hidden = (o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1) || (this.worm && this.worm.gulp !== undefined);
+    const hidden = (o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1) || (this.worm && this.worm.gulp !== undefined)
+      || (this.scene && this.scene.kind === 'flight' && !this.scene.landed); // aboard the ship
     if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
+    if (this.scene) this.drawSceneOver(ctx, cam);
 
     if (firelit) {
       // Red ash, falling like rain and drifting a little. It falls on the

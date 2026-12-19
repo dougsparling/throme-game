@@ -360,6 +360,25 @@ const WORM = {
   nodule: { w: 8, h: 8, hp: 1, armour: 0, pad: 2, crystalChance: 0.25 },
   membrane: { w: 22, h: 46, hp: 120, armour: 0 },
 };
+// The ships at the ancient port (level.js, buildLaunch, buildApproach,
+// buildShip). None of them moves or fights back. Invented, to Doug's brief
+// (2026-12-19).
+//   beam     one of the two that hold up a launch tower, braced against it
+//            (`lean` is which way). With both down the tower falls (main.js).
+//   barrier  a barricade round the last ship: a wall four tiles high
+//            (level.walls, `wall`) that goes when it is destroyed.
+//   node     what powers a laser wall inside the ship (`wall`), on the far
+//            side of it: destroyed, it switches the wall off.
+// A laser wall burns whoever walks into it for `damage` (LASER).
+const PORT = {
+  beam: { w: 16, h: 64, hp: 90, armour: 1 },
+  barrier: { w: 24, h: 64, hp: 45, armour: 1 },
+  node: { w: 10, h: 10, hp: 5, armour: 0, pad: 3 },
+};
+const LASER = { damage: 2 };
+// Whose health is along the bottom of the screen while one is in sight.
+const PORT_BARS = new Set(['beam', 'barrier']);
+
 // Acid: drips form on the roof and fall (level.drips), over whoever has
 // stood still too long as well as anywhere on the screen, and a nodule that
 // held no crystal bursts into a spray of drops. Any of it that lands on
@@ -451,7 +470,7 @@ export const FINALE = {
   sounds: [[105, 'rumble'], [335, 'inferno']],
 };
 
-const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || WORM[kind] || (kind === 'walter' ? WALTER : null);
+const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -575,6 +594,9 @@ const BEHAVIOUR = {
   polyp: (w, b, p) => w.updatePolyp(b, p),
   nodule: () => {},
   membrane: () => {},
+  beam: () => {},
+  barrier: () => {},
+  node: () => {},
   carrier: (w, b, p) => w.updateCarrier(b, p),
   scout: (w, b, p) => w.updateScout(b, p),
   gan: (w, b, p) => w.updateGan(b, p),
@@ -622,6 +644,8 @@ export class World {
       const b = this.beasts[this.beasts.length - 1];
       if (s.hp) b.hp = b.maxHp = s.hp; // a membrane: each its own toughness
       if (s.knot !== undefined) b.knot = s.knot;
+      if (s.wall !== undefined) b.wall = s.wall; // what it holds up (level.walls)
+      if (s.lean) b.lean = s.lean;
     }
     // In the tower, the floor each starts on, which it keeps (see inSight).
     if (level.floorOf) for (const b of this.beasts) b.floor = level.floorOf(b.y + b.h);
@@ -712,9 +736,24 @@ export class World {
   // The enemy whose health is shown along the bottom of the screen, if
   // there is one still fighting (Gan, Walter, or a membrane in the worm).
   boss() {
-    // A membrane only once it is in sight: the nearest still whole.
+    // A membrane only once it is in sight: the nearest still whole. A
+    // support beam or a barricade the same, the nearest to whoever is on screen.
     return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling) || (b.kind === 'walter' && !this.finale)
-      || (b.kind === 'membrane' && b === this.nextMembrane() && this.view && b.x < this.view.x + this.view.w)) || null;
+      || (b.kind === 'membrane' && b === this.nextMembrane() && this.view && b.x < this.view.x + this.view.w)
+      || (PORT_BARS.has(b.kind) && b === this.nearestOf(b.kind) && this.onScreen(b))) || null;
+  }
+
+  // The one of a kind nearest to whoever is on screen.
+  nearestOf(kind) {
+    const px = this.player ? this.player.x : 0;
+    let best = null;
+    for (const b of this.beasts) if (b.kind === kind && (!best || Math.abs(b.x - px) < Math.abs(best.x - px))) best = b;
+    return best;
+  }
+
+  // How many of a kind are left (the support beams round a launch tower, the barricades round the last ship).
+  left(kind) {
+    return this.beasts.filter((b) => b.kind === kind).length;
   }
 
   // The nearest membrane still whole, in the worm.
@@ -958,7 +997,7 @@ export class World {
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE))) return false;
+      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE), true)) return false;
     }
     return true;
   }
@@ -989,6 +1028,7 @@ export class World {
       if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
       else if (b.hp <= 0 && b.kind === 'nodule') this.acidSpray(b.x + b.w / 2, b.y + b.h / 2);
       if (b.hp <= 0 && WORM[b.kind] && !b.sank) this.burstFlesh(b);
+      if (b.hp <= 0 && PORT[b.kind]) this.portThingGone(b);
       if (b.hp <= 0 && b.kind === 'buggy') {
         // The buggy goes up properly.
         for (let i = 0; i < 5; i++) {
@@ -1014,6 +1054,7 @@ export class World {
     this.beasts = this.beasts.filter((b) => b.hp > 0);
     this.streamDrones(player, view);
     this.updateHazards(player);
+    this.updateLasers(player);
     this.updateWormGut(player, view);
     this.updateWalterThings(player);
 
@@ -1127,7 +1168,7 @@ export class World {
     if (!s.back) {
       s.x += s.vx;
       s.y += s.vy;
-      if (--s.out <= 0 || this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE))) {
+      if (--s.out <= 0 || this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE), true)) {
         if (s.out > 0) this.spark(s.x, s.y, '#ffffff', 3); // it rang off a wall
         s.back = true;
         s.struck.clear();
@@ -1167,7 +1208,7 @@ export class World {
     s.life--;
     const inside = (o) => s.x >= o.x && s.x < o.x + o.w && s.y >= o.y && s.y < o.y + o.h;
 
-    if (this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE))) {
+    if (this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE), true)) {
       this.spark(s.x - s.vx, s.y - s.vy, s.color, 2);
       s.life = 0;
       return;
@@ -1262,7 +1303,7 @@ export class World {
     }
 
     d.x += d.vx;
-    if (level.rectHitsSolid(d.x, d.y, d.w, d.h)) {
+    if (level.rectHitsSolid(d.x, d.y, d.w, d.h, true)) {
       if (d.vx > 0) d.x = Math.floor((Math.ceil(d.x + d.w) - 1) / TILE) * TILE - d.w;
       else d.x = (Math.floor(d.x / TILE) + 1) * TILE;
       if (Math.abs(d.vx) > 2) this.spark(d.x + d.w / 2, d.y + d.h / 2, '#ffd9a0', 3);
@@ -1271,7 +1312,7 @@ export class World {
 
     d.y += d.vy;
     let grounded = false;
-    if (level.rectHitsSolid(d.x, d.y, d.w, d.h)) {
+    if (level.rectHitsSolid(d.x, d.y, d.w, d.h, true)) {
       if (d.vy > 0) {
         d.y = Math.floor((Math.ceil(d.y + d.h) - 1) / TILE) * TILE - d.h;
         d.vy = d.vy > 2.5 ? -d.vy * 0.3 : 0;
@@ -1786,6 +1827,7 @@ export class World {
   streamDrones(player, view) {
     const st = this.level.stream;
     if (!st || !view || player.dead || player.x >= st.until || this.tick % st.every !== 0) return;
+    if (st.kind === 'soldier') { this.streamSoldier(st, view); return; }
     if (this.beasts.filter((b) => b.kind === 'drone').length >= st.max) return;
     this.streamSide = !this.streamSide;
     // Nothing comes from the left while the left of the screen is the start of the level.
@@ -1795,6 +1837,57 @@ export class World {
     const d = this.beasts[this.beasts.length - 1];
     d.state = 'chase';
     d.timer = Math.floor(Math.random() * DRONE_FIRE_EVERY * 0.6);
+  }
+
+  // Returner soldiers that keep coming (`level.stream` with `kind:
+  // 'soldier'`): one more every so often, walking in from just off the
+  // left of the screen, already after the party. Never more than `max` at
+  // once, and none while the start of the level is on screen.
+  streamSoldier(st, view) {
+    if (this.beasts.filter((b) => b.kind === 'soldier').length >= st.max) return;
+    const x = view.x - 14, m = RETURNERS.soldier;
+    if (x < (this.level.wallLeft + 1) * TILE || this.level.rectHitsSolid(x, st.floor - m.h, m.w, m.h)) return;
+    this.addBeast('soldier', x, st.floor);
+    const s = this.beasts[this.beasts.length - 1];
+    s.state = 'chase';
+    s.facing = 1;
+  }
+
+  // ---- the ships at the ancient port ---------------------------------------
+
+  // A support beam, a barricade or a node destroyed. What it held up goes
+  // with it: a barricade's wall, or a node's laser wall.
+  portThingGone(b) {
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    if (b.wall !== undefined) {
+      const w = this.level.walls[b.wall], r = this.level.wallRect(w);
+      w.on = false;
+      for (let y = r.y; y < r.y + r.h; y += 8) this.spark(r.x + r.w / 2, y, w.laser ? '#ff4a3a' : '#c8a060', w.laser ? 2 : 5);
+    }
+    if (b.kind === 'node') {
+      this.spark(cx, cy, '#ffffff', 6);
+      this.spark(cx, cy, '#ff4a3a', 10);
+      sfx.play('pop');
+      return;
+    }
+    for (let i = 0; i < 6; i++) {
+      const ex = b.x + Math.random() * b.w, ey = b.y + Math.random() * b.h;
+      this.spark(ex, ey, '#ffffff', 4);
+      this.spark(ex, ey, '#ffb040', 8);
+    }
+    sfx.play(b.kind === 'beam' ? 'crash' : 'boom');
+  }
+
+  // Walking into a laser wall burns.
+  updateLasers(player) {
+    if (player.dead) return;
+    for (const w of this.level.walls) {
+      if (!w.on || !w.laser) continue;
+      const r = this.level.wallRect(w);
+      if (player.x < r.x + r.w + 1 && player.x + player.w > r.x - 1 && player.y < r.y + r.h && player.y + player.h > r.y) {
+        if (player.hurt(LASER.damage, player.x + player.w / 2 < r.x + r.w / 2 ? -1 : 1)) this.spark(r.x + r.w / 2, player.y + 12, '#ff4a3a', 6);
+      }
+    }
   }
 
   // ---- the Returners, and the spaceport's guns ----------------------------
@@ -2015,6 +2108,90 @@ export class World {
   }
 
   // The worm's things, drawn in code: there are no sheets for them.
+  // A support beam, a barricade or a laser wall's node (PORT).
+  drawPortThing(ctx, b, camX) {
+    const x = Math.round(b.x - camX), y = Math.round(b.y), flash = b.hurtFlash > 0;
+    if (x < -120 || x > ctx.canvas.width + 120) return;
+    const worn = 1 - b.hp / b.maxHp; // how far gone it is
+    if (b.kind === 'beam') {
+      // A steel girder, braced from the pad up against the tower: the
+      // bottom of it (what can be hit) upright, then leaning in.
+      const foot = y + b.h, lean = b.lean || 1, shake = flash ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
+      for (let up = 0; up < 200; up += 2) {
+        const off = up < b.h ? 0 : Math.round((up - b.h) * 0.55) * lean;
+        const px = x + off + shake, py = foot - up - 2;
+        ctx.fillStyle = flash ? '#ffffff' : '#4a4e58';
+        ctx.fillRect(px, py, b.w, 2);
+        ctx.fillStyle = flash ? '#ffffff' : '#6a707c';
+        ctx.fillRect(px + 2, py, 2, 2);
+        ctx.fillRect(px + b.w - 4, py, 2, 2);
+        ctx.fillStyle = '#2a2c34';
+        ctx.fillRect(px + 6, py, 4, 2);
+        if (up % 12 === 0) { ctx.fillStyle = '#9aa0ac'; ctx.fillRect(px + 3, py, 1, 1); ctx.fillRect(px + b.w - 4, py, 1, 1); }
+      }
+      // Its foot, bolted to the pad.
+      ctx.fillStyle = '#2a2c34';
+      ctx.fillRect(x - 3, foot - 4, b.w + 6, 4);
+      // Cracks, and sparks, as it gives.
+      ctx.fillStyle = '#ffb040';
+      for (let i = 0; i < Math.floor(worn * 8); i++) ctx.fillRect(x + 3 + ((i * 5) % (b.w - 6)), foot - 10 - i * 7, 3, 1);
+      if (worn > 0.5 && this.tick % 20 === 0) this.spark(b.x + Math.random() * b.w, b.y + Math.random() * b.h, '#ffb040', 2);
+      return;
+    }
+    if (b.kind === 'barrier') {
+      // Stacked Returner crates, black with a yellow chevron, a red lamp on top.
+      const bx = x + 4, w = 16;
+      for (let i = 0; i < 4; i++) {
+        const cy = y + i * 16;
+        ctx.fillStyle = flash ? '#ffffff' : i % 2 ? '#24262c' : '#2c2e36';
+        ctx.fillRect(bx, cy, w, 16);
+        ctx.fillStyle = '#14151a';
+        ctx.fillRect(bx, cy + 15, w, 1);
+        ctx.fillStyle = '#c8a030';
+        for (let j = 0; j < 4; j++) ctx.fillRect(bx + 3 + j * 3, cy + 6 + (j % 2), 2, 2);
+      }
+      ctx.fillStyle = Math.floor(this.tick / 20) % 2 ? '#ff4a3a' : '#7a1a14';
+      ctx.fillRect(bx + 6, y - 3, 4, 3);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      for (let i = 0; i < Math.floor(worn * 6); i++) ctx.fillRect(bx + ((i * 7) % 12), y + 6 + i * 10, 4, 2);
+      return;
+    }
+    // A node: a cable up to the ceiling, and a box with a core that throbs red.
+    ctx.fillStyle = '#1a1c22';
+    ctx.fillRect(x + 4, y - 40, 2, 40);
+    ctx.fillStyle = flash ? '#ffffff' : '#3a3e48';
+    ctx.fillRect(x, y, b.w, b.h);
+    const glow = 0.6 + 0.4 * Math.sin(this.tick / 6);
+    ctx.fillStyle = `rgba(255, 74, 58, ${glow})`;
+    ctx.fillRect(x + 3, y + 3, 4, 4);
+    ctx.fillStyle = `rgba(255, 74, 58, ${0.18 * glow})`;
+    ctx.fillRect(x - 3, y - 3, b.w + 6, b.h + 6);
+  }
+
+  // The laser walls (level.walls with `laser`): an emitter in the ceiling
+  // and one in the floor, and while it is on, red light between them,
+  // never quite still.
+  drawLasers(ctx, camX) {
+    for (const w of this.level.walls) {
+      if (!w.laser) continue;
+      const r = this.level.wallRect(w), x = Math.round(r.x - camX) + r.w / 2;
+      if (x < -20 || x > ctx.canvas.width + 20) continue;
+      ctx.fillStyle = '#2a2c34';
+      ctx.fillRect(x - 5, r.y, 10, 4);
+      ctx.fillRect(x - 5, r.y + r.h - 4, 10, 4);
+      ctx.fillStyle = w.on ? '#ff4a3a' : '#3a1a18';
+      ctx.fillRect(x - 3, r.y + 3, 6, 1);
+      ctx.fillRect(x - 3, r.y + r.h - 4, 6, 1);
+      if (!w.on) continue;
+      ctx.fillStyle = 'rgba(255, 60, 40, 0.18)';
+      ctx.fillRect(x - 6, r.y + 4, 12, r.h - 8);
+      for (const dx of [-3, 0, 3]) {
+        ctx.fillStyle = (this.tick + dx) % 7 < 2 ? '#ffd0c0' : '#ff4a3a';
+        ctx.fillRect(x + dx - (Math.floor(this.tick / 3 + dx) % 2), r.y + 4, 1, r.h - 8);
+      }
+    }
+  }
+
   drawWormThing(ctx, b, camX) {
     const x = Math.round(b.x - camX), y = Math.round(b.y);
     if (x < -40 || x > VIEW_W + 40) return;
@@ -2791,7 +2968,7 @@ export class World {
       if (b.jetWait > 0) b.jetWait--;
       const stuck = b.blocked || !this.lineOfSight(mx, my, player.x + player.w / 2, player.y + 14);
       b.stuck = stuck ? b.stuck + 1 : Math.max(0, b.stuck - 1);
-      if (!player.dead && b.onGround && !b.telling && !b.burstLeft && Math.abs(dx) < m.jetRange
+      if (!player.dead && !level.lowCeiling && b.onGround && !b.telling && !b.burstLeft && Math.abs(dx) < m.jetRange
         && (b.jetWait === 0 || (b.stuck > m.jetStuck && b.jetWait < m.jetEvery / 2))
         && this.beasts.filter((o) => o.jet > 0).length < JET_ALOFT) {
         b.jet = m.jetTicks;
@@ -3385,10 +3562,12 @@ export class World {
     }
 
     this.drawWalterThings(ctx, camX);
+    this.drawLasers(ctx, camX);
     for (const b of this.beasts) {
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
       if (b.kind === 'walter') { this.drawWalter(ctx, b, camX); continue; }
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
+      if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';

@@ -64,6 +64,10 @@ export const PLACES = {
   tower: 'THE TOWER',         // the communications tower at the port: climbed inside
   roof: 'THE ROOF',           // the top of the tower, where Walter waits
   worm: 'THE SANDWORM',       // swallowed in the deep Sodam
+  portRaid: 'BUGGY',          // a Returner buggy caught the Orion at the port
+  launch: 'LAUNCH TOWER',     // the fight across the pad to the foot of a launch tower
+  approach: 'THE LAST SHIP',  // the fight through the barricades to the foot of the last ship
+  shipInside: 'THE SHIP',     // inside it, to the bridge
   campAmbush: 'FOOT PATROL',  // a patrol caught the party inside the encampment
 };
 
@@ -72,6 +76,8 @@ export const BOSSES = {
   gan: 'GAN',
   walter: 'WALTER',
   membrane: 'MEMBRANE',    // three of them, one in front of each knot in the sandworm
+  beam: 'SUPPORT BEAM',    // two hold up each launch tower at the port
+  barrier: 'BARRICADE',    // three round the last ship
 };
 
 // ---- the story ----------------------------------------------------------------
@@ -400,6 +406,34 @@ export const BEATS = {
     pages: [
       "THE FIRE IS GONE AS QUICKLY AS IT CAME. WHERE WALTER STOOD THERE IS A BLACK MARK ON THE ROOF, AND A LITTLE ASH, AND THE WIND TAKES THAT TOO.\n\nBUT HIS LAUGHTER GOES ON. IT ECHOES ROUND THE ROOF AND OFF THE HANGARS BELOW, LONG AFTER THE LAST OF THE CINDERS HAVE SCATTERED.",
       "THEN IT STOPS, AND THE PARTY LOOKS TO THE SKY.\n\nTHE DARK SHAPES OVER THE PORT ARE LOWER THAN THEY WERE. THEIR LIGHTS BLINK IN TIME NOW, AND THE AIR IS FULL OF THE SOUND OF ENGINES.\n\nTHE SHIPS ARE LANDING.",
+      (name) => `FIVE OF THEM, EACH COMING DOWN BESIDE ONE OF THE OLD LAUNCH TOWERS ON THE PAD.\n\n${name} WATCHES THEM SETTLE. 'WHEREVER THEY CAME FROM, ONE OF THOSE CAN TAKE US BACK THERE. WE NEED A SHIP.'`,
+      "BELOW, HATCHES SWING OPEN, AND BUGGIES ROLL OUT ONTO THE CONCRETE.\n\nTHE TOWERS LEAN OVER THE SHIPS, OLD AND RUSTED THROUGH. IF ONE OF THEM CAME DOWN, THE WHOLE DESERT WOULD HEAR IT.",
+    ],
+    goal: "TAKE A SHIP",
+    reminder: "THE RETURNERS' SHIPS ARE DOWN AT THE ANCIENT PORT. THE PARTY NEEDS ONE.",
+  },
+  // The bridge of the last ship: the party has it. Doug's brief
+  // (2026-12-19): commandeer the ship, and fly back to the Village for
+  // Thomas. The words are invented.
+  bridge: {
+    title: "THE BRIDGE",
+    pages: [
+      "THE LAST DOOR GIVES, AND THE BRIDGE IS EMPTY: A HALF RING OF SEATS UNDER A DOME OF GLASS, AND THE BURNING SODAM BEYOND IT.\n\nWHOEVER FLEW THE SHIP LEFT IN A HURRY. EVERY SCREEN IS STILL LIT, WAITING FOR AN ORDER.",
+      (name) => `${name} SITS DOWN IN THE MIDDLE SEAT. THE CONTROLS ARE STRANGE, BUT A GRAV VEHICLE IS A GRAV VEHICLE.\n\nTHE SHIP SHUDDERS, AND THE PAD FALLS AWAY.`,
+      "NOBODY HAS TO SAY WHERE THEY ARE GOING FIRST. NOT UP: NOT YET.\n\nHOME, TO THE VILLAGE, AND WHOEVER IS STILL THERE.",
+    ],
+    goal: "FLY TO THE VILLAGE",
+    reminder: "THE SHIP IS THE PARTY'S. THE VILLAGE IS WAITING.",
+  },
+  // Down beside the Village: Thomas and everyone else waiting there comes
+  // aboard (Doug, 2026-12-19: the whole party is along for the ride). The
+  // end of what is built: the next would be the flight up to Soltaris.
+  aboard: {
+    title: "THE VILLAGE",
+    pages: [
+      "THE SHIP COMES DOWN BESIDE THE BURST CRADLES, AND THROWS UP A CLOUD OF ASH.\n\nTHOMAS IS ALREADY OUT IN THE OPEN, SHOTGUN IN ONE HAND AND A SACK OF SALVAGE IN THE OTHER, STARING UP AT IT.",
+      "'I DID SAY I WOULD SEE IF ANYTHING WAS WORTH SALVAGING,' HE SAYS. 'I WAS NOT EXPECTING YOU TO BEAT ME TO IT QUITE SO SPECTACULARLY.'\n\nHE LOOKS AT THE HULL, THEN AT THE PARTY. 'WELL? IS THERE ROOM FOR EVERYONE?'",
+      "THERE IS. EVERYONE WHO IS LEFT COMES ABOARD: THOMAS, THE WOUNDED, AND WHAT THE VILLAGE STILL HAS WORTH CARRYING.\n\nABOVE THEM, PAST THE SMOKE, IS WHERE THE RETURNERS CAME FROM. SOLTARIS.",
     ],
     goal: "TO BE CONTINUED",
     reminder: "THAT PART OF THE STORY IS NOT BUILT YET.",
@@ -754,6 +788,13 @@ export const MAP = {
   flashfire: 'FLASHFIRE',
   lineClosed: 'NOTHING ON YOUR MAP LIES THIS WAY',
   shipsLanding: 'SHIPS ARE LANDING',
+  // The ships at the ancient port.
+  shipsLeft: (n) => `SHIPS LEFT: ${n}`,       // under the objective while the party is after one
+  shipEaten: 'THE WORM HAS TAKEN THE SHIP',
+  lastShip: 'ONE SHIP LEFT. IT IS YOURS FOR THE TAKING',
+  buggyEaten: 'THE WORM HAS TAKEN A BUGGY',
+  buggyBroken: 'BUGGY DESTROYED',
+  allAboard: 'EVERYONE IS ABOARD',
   raidBroken: 'RAIDING PARTY DESTROYED',
   raidersLeft: (n) => `RAIDERS LEFT: ${n}`,   // under the objective while the concourse is being defended
   // The second party, during a raid.

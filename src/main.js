@@ -186,7 +186,7 @@ async function start() {
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
   // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
   // `map` is whichever the party is on.
-  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff, ship }); // the ship: the Returners landing at the ancient port
+  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff, ship, raider: buggyMap }); // the ship: the Returners landing at the ancient port, and their buggies
   const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
   molunis.gateOpen = true; // from that side the gate always leads home
   // The Epsilon encampment is a map of its own as well, crossed on foot
@@ -231,7 +231,10 @@ async function start() {
   // that beat are read he will not go out, even if nobody else is alive to:
   // a party lost with only him left is the end of the game.
   const STAYS_BEAT = BEATS.findIndex((b) => b.thomasStays);
-  const thomasSalvaging = () => story.index > STAYS_BEAT || (story.index === STAYS_BEAT && pagesRead);
+  // Until the party comes for him in a ship, and he goes aboard with everyone else (the beat's `boards`).
+  const ABOARD_BEAT = BEATS.findIndex((b) => b.boards);
+  const thomasSalvaging = () => (story.index > STAYS_BEAT || (story.index === STAYS_BEAT && pagesRead))
+    && !(story.index > ABOARD_BEAT || (story.index === ABOARD_BEAT && pagesRead));
   const thomasWilling = () => !thomasSalvaging() && (story.index > BEACON_BEAT || (story.index === BEACON_BEAT && defending() && !!molunis.raid));
   const refuses = (c) => c === THOMAS && !thomasWilling();
   // Who can go out as a new party when the whole of one is lost: whoever is
@@ -459,6 +462,7 @@ async function start() {
       ammo: player.ammo,
       crystal,
       orionUpgraded: upgraded,
+      port: overworld.portState(), // the ships at the port: which the worm took, which was rammed, whether it has flown
     });
   }
 
@@ -488,7 +492,7 @@ async function start() {
     }
     if (timeSkipped()) overworld.burn();
     if (beatRead(DESERT_BEAT)) overworld.openDesert();
-    if (beatRead(LANDING_BEAT)) overworld.landNow();
+    if (beatRead(LANDING_BEAT)) { overworld.landNow(); overworld.restorePort(data.port); }
     keepPortOpen();
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
@@ -547,6 +551,7 @@ async function start() {
     // A game saved on Molunis after the Forge, from before the party was
     // sent straight on through the gate.
     if (pagesRead && story.beat.at === 'home' && map === molunis) takeGate();
+    else if (pagesRead && story.beat.at === 'flight') flyToVillage(); // saved on the bridge, before the ship was down at the Village
     else if (pagesRead) setMode('overworld');
     else beginBeat(story.beat);
   }
@@ -597,6 +602,7 @@ async function start() {
       if (beat.opensDesert) overworld.openDesert();
       if (beat.landing) shipsLand();
       if (beat.thomasStays) thomasLeavesParty();
+      if (beat.boards) notice = { text: MAP.allAboard, ticks: NOTICE_TICKS };
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
       else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
@@ -607,6 +613,7 @@ async function start() {
       else if (beat.campPrompt) { save(); openCampChoice(); }
       // Gan has talked: the fighting is over, and the party is back on Throme's map with the encampment done with.
       else if (beat.standsDown && map === campMap) { leaveCampNow(); save(); }
+      else if (beat.flies) flyToVillage();
       else setMode('overworld');
     };
     // Thomas saying he will stay, under his own portrait. He is always alive
@@ -1227,6 +1234,73 @@ async function start() {
     notice = { text: MAP.shipsLanding, ticks: NOTICE_TICKS };
   }
 
+  // Then the party goes after one (the objective 'ship'), and while it
+  // does the ships hunt the Orion with their buggies near the pad
+  // (overworld.js, updateHunt). A buggy that catches it is a fight on foot
+  // with no way out ("the raid", below). Driving into a ship's launch
+  // tower is a fight across the pad to its foot (level.js, buildLaunch);
+  // bringing down both its support beams topples it, and back on the map
+  // the tower falls, the dust goes up, and a worm comes up under the ship
+  // and takes it (overworld.js, the scenes). With one ship left, driving
+  // into its tower or its hull is instead the fight to clear a way to the
+  // foot of it (buildApproach), and then the Orion rams it, and the party
+  // goes in through the breach (buildShip). The breach is a way back out,
+  // and driving into the rammed ship again goes back in. The bridge is the
+  // objective. Which ships are gone, and which was rammed, is saved.
+  // Doug's brief (2026-12-19).
+  const takingShip = () => story.beat.at === 'ship' && pagesRead;
+  let portShip = null; // the ship whose tower or hull the party is fighting at
+  function enterPort(ship) {
+    portShip = ship;
+    if (ship.rammed) { enterShip(ship); return; }
+    ambush = false;
+    city = { area: overworld.standing().length === 1 ? 'approach' : 'launch', inside: true };
+    startLevel(AREAS[city.area]());
+  }
+  function enterShip(ship) {
+    portShip = ship;
+    ambush = false;
+    // Out through the breach, the Orion is where it stopped, beside the hull.
+    city = { area: 'ship', ...overworld.vehicleTile() };
+    startLevel(AREAS.ship());
+  }
+  // Both beams down, or a way clear to the last ship: back on the map to see what comes of it.
+  function leavePortFight() {
+    const kind = level.kind;
+    map = overworld;
+    setMode('overworld');
+    overworld.huntRespite();
+    overworld.startScene(kind === 'launch' ? 'topple' : 'ram', portShip);
+  }
+  function sceneOver(kind) {
+    if (kind === 'topple') {
+      notice = { text: overworld.standing().length === 1 ? MAP.lastShip : MAP.shipEaten, ticks: NOTICE_TICKS };
+      save();
+    } else if (kind === 'ram') {
+      save();
+      fadeThrough(() => enterShip(portShip));
+    } else if (kind === 'flight') {
+      const next = story.reached('flight');
+      if (next) beginBeat(next);
+    }
+  }
+  // The bridge is the party's: the ship flies to the Village with everyone aboard.
+  function flyToVillage() {
+    const ship = overworld.raid && overworld.raid.ships.find((s) => s.rammed);
+    map = overworld;
+    setMode('overworld');
+    if (!ship || ship.flown) { sceneOver('flight'); return; }
+    overworld.startScene('flight', ship);
+  }
+  // What the map has for the game this tick: sounds, a scene over, a buggy
+  // the worm has taken.
+  function watchThePort() {
+    for (const name of overworld.sounds) sfx.play(name);
+    overworld.sounds.length = 0;
+    if (overworld.ate) { overworld.ate = 0; sfx.play('rush'); notice = { text: MAP.buggyEaten, ticks: NOTICE_TICKS }; }
+    if (overworld.sceneDone) { const kind = overworld.sceneDone; overworld.sceneDone = null; sceneOver(kind); }
+  }
+
   // The encampment on Throme's map: the beat the first time, then the choice.
   function enterCamp(target) {
     const next = story.reached(target.area);
@@ -1303,12 +1377,21 @@ async function start() {
   function enterRaid(buggy) {
     ambush = false;
     raidBuggy = buggy;
-    startLevel(buildRaid(Math.random));
+    // At the port on Throme: on the concrete or the sand, whichever the Orion was caught on (level.js, buildRaid).
+    startLevel(buildRaid(Math.random, map === overworld ? (overworld.onConcrete() ? 'pad' : 'sand') : 'molunis'));
   }
 
   function leaveRaid(won) {
     const buggy = raidBuggy;
     raidBuggy = null;
+    if (map === overworld) {
+      // At the port there is no leaving: it was won. Its ship sends another before long.
+      if (buggy) overworld.removeBuggy(buggy);
+      overworld.huntRespite();
+      notice = { text: MAP.buggyBroken, ticks: NOTICE_TICKS };
+      setMode('overworld');
+      return;
+    }
     if (won) {
       molunis.removeBuggy(buggy);
       notice = { text: MAP.raidBroken, ticks: NOTICE_TICKS };
@@ -1872,7 +1955,9 @@ async function start() {
         return;
       }
       updateHunt();
+      overworld.hunting = takingShip();
       const event = map.update(input, pressed);
+      watchThePort();
       if (notice && --notice.ticks <= 0) notice = null;
       if (defending() && map === molunis) {
         if (!molunis.raid) {
@@ -1888,7 +1973,7 @@ async function start() {
           if (next) { recallSquad(); beginBeat(next); return; }
         }
       }
-      if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving) save();
+      if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving && !overworld.scene) save(); // not part way through a scene at the port
       watchForWorm();
       if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike, undefined, event.dir));
       else if (event?.type === 'worm') swallowed();
@@ -1896,6 +1981,7 @@ async function start() {
       else if (event?.type === 'line') reachLine();
       else if (event?.type === 'gate') takeGate();
       else if (event?.type === 'raid') fadeThrough(() => enterRaid(event.buggy));
+      else if (event?.type === 'port') fadeThrough(() => enterPort(event.ship));
       else if (event?.type === 'fallen') concourseFallen();
       else if (event?.type === 'hunted') caughtBySkiff();
       else if (event?.type === 'enter' && event.city.hub) enterVillage(event.city);
@@ -1909,6 +1995,7 @@ async function start() {
       if (modeTicks >= CLEAR_BANNER_TICKS) {
         fadeThrough(() => {
           if (level.kind === 'raid') { leaveRaid(true); return; }
+          if (level.kind === 'launch' || level.kind === 'approach') { leavePortFight(); return; }
           // `map` is the world the area is on: Throme, or Molunis.
           map.markCleared(city);
           if (city.leadsTo) {
@@ -1986,11 +2073,13 @@ async function start() {
       && player.y + player.h >= level.pixelHeight - 4;
     // A raiding party is beaten when its buggy is destroyed.
     const raidWon = level.kind === 'raid' && !world.beasts.some((b) => b.kind === 'buggy');
+    // A launch tower's fight is won when both its support beams are down.
+    const toppled = level.kind === 'launch' && world.left('beam') === 0;
     if (down) startLevel(AREAS[level.next]());
     else if (player.dead) characterDied();
     else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
     else if (world.finale) letGoOfEverything(); // Walter's last blow (see "Walter")
-    else if (raidWon) setMode('clear');
+    else if (raidWon || toppled) setMode('clear');
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && level.kind === 'breakout') fadeThrough(leaveCampNow); // through the held way out, and out of the camp
     else if (out && level.kind === 'worm') fadeThrough(leaveWorm); // out through the knot, and back onto the sand
@@ -2005,6 +2094,7 @@ async function start() {
   // always open, so they can still turn back. (Being knocked out of the far
   // end just short of the cache is no fun.)
   function farExitOpen() {
+    if (level.kind === 'approach') return world.left('barrier') === 0; // the foot of the last ship, past every barricade
     if (level.kind !== 'ruin') return true;
     if (world.rescue) return world.rescue.done;
     return !world.cache || world.cache.open;
@@ -2664,7 +2754,7 @@ async function start() {
         : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' // back to the Village (the first time, the party only thinks so)
         : (story.beat.at === 'command' || story.beat.at === 'tent') && map === overworld ? 'camp' // the command post is inside the encampment
         : story.beat.at === 'tent' ? 'command' // and Gan's tent is behind its door
-        : towerGoal() ? 'port' : story.beat.at; // and the tower is at the port
+        : towerGoal() || story.beat.at === 'ship' ? 'port' : story.beat.at; // and the tower and the ships are at the port
       // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
       const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
       map.draw(ctx, goal || null);
@@ -2679,6 +2769,11 @@ async function start() {
           const hint = otherSquad ? MAP.switchHint : MAP.dispatchHint;
           drawText(ctx, hint, VIEW_W - 8 - textWidth(hint), 35, '#a6e8b8');
         }
+      }
+      if (takingShip() && map === overworld) {
+        // How many ships are still standing on the pad.
+        const left = MAP.shipsLeft(overworld.standing().length);
+        drawText(ctx, left, VIEW_W - 8 - textWidth(left), 26, '#ff8a6a');
       }
       if (notice) {
         ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
@@ -2937,6 +3032,10 @@ async function start() {
     get pageCount() { return pages.length; }, // pages in the set being shown
     get pageWords() { return pages.map((lines) => lines.join(' ')); }, // and what they say
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
+    // The ships at the port: the fight at ship `i`'s launch tower (or at the last ship, or inside it once rammed), without driving to it.
+    enterPort: (i) => enterPort(overworld.raid.ships[i]),
+    get raidBuggy() { return raidBuggy; }, // the buggy whose fight the party is in
+    get portShip() { return portShip; },   // the ship whose tower or hull the party is fighting at
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };
 
