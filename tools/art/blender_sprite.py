@@ -98,10 +98,12 @@ def pose(legs, arms, reach=False, lift=0.0):
     if reach and ATTACK == "hip_gun":
         # both hands on a gun held level at the hip, pointing at screen right
         aim(f"upperarm_{NEAR}", r * 0.25 + Vector((0, 0, -1)))
-        aim(f"lowerarm_{NEAR}", r + Vector((0, 0, -0.05)))
+        aim(f"lowerarm_{NEAR}", r + Vector((0, 0, SPEC.get("gun_lift", 0.3))))  # up a little: room below for the far arm
         # the far hand on the pump, a little ahead of the near hand along the gun
         grip = rig.pose.bones[f"hand_{NEAR}"].tail
-        reach_to(FAR, grip + r * SPEC.get("pump", 0.32), pole=Vector((0, 0, -1)) - r * 0.3)
+        # from below: the hand just under the gun, the elbow down and back, so the
+        # forearm comes up into the pump rather than reaching over it
+        reach_to(FAR, grip + r * SPEC.get("pump", 0.28) + Vector((0, 0, -0.05)), pole=Vector((0, 0, -1)) - r * 1.0)
     elif reach:
         # straight out toward screen right (the model's forward would point at the camera)
         aim(f"upperarm_{NEAR}", r + Vector((0, 0, 0.08)))
