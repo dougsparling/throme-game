@@ -249,6 +249,8 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
         aim(f"lowerarm_{NEAR}", r + Vector((0, 0, 0.08)))
         if not HOLD:
             fwd(f"upperarm_{FAR}", -12); fwd(f"lowerarm_{FAR}", 15)  # held back, out of the way
+    if special == "crouch":  # bent forward from the hips, looking ahead
+        fwd("spine_01", -16); fwd("spine_02", -20); fwd("spine_03", -16); fwd("neck_01", 36)
     if special == "call1":  # the near arm half raised beside the head, hand open
         aim(f"upperarm_{NEAR}", r * 1.0 + Vector((0, 0, -0.15)))
         aim(f"lowerarm_{NEAR}", Vector((0, 0, 1)) + r * 0.1)
@@ -262,6 +264,8 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
     low = min((body.matrix_world @ v.co).z for v in m.vertices)
     body.evaluated_get(dg).to_mesh_clear()
     rig.location.z -= low - lift
+    if special == "crouch":  # leaning forward: set back so the head stays in the frame
+        rig.location -= r * 0.18
     bpy.context.view_layer.update()
 
 
@@ -294,6 +298,9 @@ EXTRA_POSES = {
     "cling": dict(legs={"r": (85, -120), "l": (75, -115)}, arms={"r": (40, 70), "l": (30, 70)}, lift=0.1),
     # the same, the rifle levelled (the attack's arms, with the gun shown)
     "cling_aim": dict(legs={"r": (85, -120), "l": (75, -115)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, lift=0.1),
+    # crouched low behind cover: knees drawn right up, leaning forward with the head up,
+    # the arms in close (the game's crouch; the lean is in pose(), special "crouch")
+    "crouch": dict(legs={"r": (110, -155), "l": (95, -155)}, arms={"r": (50, 70), "l": (40, 70)}, special="crouch"),
     # braced as if riding a hovering plate: feet apart, knees soft, arms out a little
     "ride": dict(legs={"r": (30, -30), "l": (-20, -20)}, arms={"r": (40, 15), "l": (-35, 15)}),
     # calling fire: one arm half raised beside the hood, then straight up

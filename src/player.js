@@ -127,14 +127,17 @@ const BLADE_LENGTH = 23;
 const DEG = Math.PI / 180;
 
 const BODY_W = 10, BODY_H = 28;
+const CROUCH_H = 19;          // crouched behind cover: two thirds of standing (Doug, 2026-12-20)
+const CROUCH_DROP = BODY_H - CROUCH_H; // how far the top of the hitbox comes down
 const PLATE_H = 4;            // how far the plate extends the hitbox below his feet
 const PLATE_W = 20, PLATE_SPRITE_H = 5;
 
 // Frame indices in the character sheets, set by tools/gen_assets.py.
 const FRAME_W = 16, FRAME_H = 32;
 const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
-const RIDE = 12;               // Jasper's sheet only: riding the plate
-const CLING = 12, CLING_ATTACK = 13; // Judas's sheet only: on a wall, and the same with the rifle levelled
+const CROUCH = 12;             // everyone in the party: crouched behind cover
+const RIDE = 13;               // Jasper's sheet only: riding the plate
+const CLING = 13, CLING_ATTACK = 14; // Judas's sheet only: on a wall, and the same with the rifle levelled
 const ATTACK_OFFSET = 6;      // frames 6-11 repeat 0-5 with the attack arm out
 const STRIDE = 9;             // pixels travelled per walk frame
 
@@ -202,6 +205,7 @@ export class Player {
     this.walkDistance = 0;
     this.lastSafe = { x: this.x, y: this.y }; // last place he stood on solid ground
     this.cling = 0;         // Judas on a wall: -1 on one to his left, 1 to his right
+    this.crouched = false;  // down held on the ground: shorter, still, and no attacking
     this.kickLock = 0;
     this.resetAttack();
     const riding = !!this.character.ridesPlate;
@@ -361,9 +365,55 @@ export class Player {
     this.rifleAim = 0;      // ticks Judas has been aiming
   }
 
+  // Where the top of the standing body is: the hitbox's top, or above it by
+  // the difference while crouched. The sprite and what is drawn round the
+  // body hang from here, so the feet stay where they are.
+  get top() {
+    return this.crouched ? this.y - CROUCH_DROP : this.y;
+  }
+
+  // Crouching: holding down on the ground takes cover. The hitbox is shorter
+  // (its top comes down, the feet stay), he cannot walk, attack or use an
+  // ability, only turn. Letting go stands him up, as does leaving the ground,
+  // if there is room overhead. Doug's brief (2026-12-20): a choice between
+  // attacking and defending. Jasper crouches on his plate: down flies him
+  // lower, and once the plate is down on the floor, holding down crouches him
+  // there (Doug, 2026-12-20).
+  updateCrouch(input, level) {
+    // It starts on down alone (so a thumb drifting low on the touch pad while
+    // walking does not crouch); once down, left and right only turn.
+    const down = this.crouched ? input.down : input.down && !input.left && !input.right;
+    const grounded = this.mode === 'hover' ? this.plateDown(level) : this.mode === 'foot' && this.onGround;
+    const want = down && !input.jumpPressed && !(this.mode === 'hover' && input.up) && grounded
+      && !this.cling && !this.swing && this.leapCharge < 0;
+    if (want && !this.crouched) {
+      this.crouched = true;
+      this.y += CROUCH_DROP;
+      this.h -= CROUCH_DROP;
+    } else if (!want && this.crouched) this.stand(level);
+  }
+
+  // Riding, whether the plate is down on something: a floor, or a grating.
+  plateDown(level) {
+    const feet = this.y + this.h;
+    return level.rectHitsSolid(this.x, feet, this.w, 1) || level.standsOnGrate(this.x, this.w, feet);
+  }
+
+  // Stand up from a crouch, if there is room. Returns whether he is standing.
+  stand(level) {
+    if (!this.crouched) return true;
+    const top = this.y - CROUCH_DROP;
+    if (level && level.rectHitsSolid(this.x, top, this.w, this.h + CROUCH_DROP)) return false;
+    this.y = top;
+    this.h += CROUCH_DROP;
+    this.crouched = false;
+    return true;
+  }
+
   // Swap to another character in place, keeping position and momentum.
   setCharacter(character, world) {
     if (character === this.character) return;
+    if (this.crouched) { this.y -= CROUCH_DROP; this.crouched = false; } // they come on standing
     this.resetAttack();
     this.character = character;
     this.mode = 'foot';
@@ -391,6 +441,9 @@ export class Player {
     for (const id in this.wardDown) if (this.wardDown[id] > 0) this.wardDown[id]--;
     for (const id in this.nulledFor) if (this.nulledFor[id] > 0) this.nulledFor[id]--;
     if (this.wardFlash > 0) this.wardFlash--;
+    // Crouched, there is no attacking and no ability: cover or a fight, not both.
+    this.updateCrouch(input, level);
+    if (this.crouched) input = { ...input, attack: false, ability: false };
     // Behind a barrier there is no attacking.
     if (this.updateAbility(input, world)) input = { ...input, attack: false };
     const telekinetic = c.attack === 'telekinesis';
@@ -400,6 +453,7 @@ export class Player {
     let dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (this.swing) dir = 0;
     if (dir) this.facing = dir;
+    if (this.crouched) dir = 0; // turning, but no walking
     // Attacking turns him toward the mouse, whichever way he is walking.
     // Atlas only turns before a swing, not during one.
     if (input.aim && !this.swing && (input.attack || this.aimTimer > 0 || this.held)) {
@@ -697,7 +751,7 @@ export class Player {
 
   updateHover(input, dir, level) {
     let dx = dir;
-    let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    let dy = this.crouched ? 0 : (input.down ? 1 : 0) - (input.up ? 1 : 0); // crouched on the plate, he stays put
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
     const speed = HOVER_SPEED * (this.wears('haste') ? POWERS.haste.speed : 1);
     this.vx = approach(this.vx, dx * speed, dx ? HOVER_ACCEL : HOVER_DRAG);
@@ -723,6 +777,7 @@ export class Player {
   // Get back on the plate if there is room for the taller hitbox, lifting him
   // off the floor by the plate's thickness when he is standing on something.
   tryMount(level) {
+    if (!this.stand(level)) return false;
     for (const lift of [0, PLATE_H]) {
       if (!level.rectHitsSolid(this.x, this.y - lift, this.w, BODY_H + PLATE_H)) {
         this.y -= lift;
@@ -779,7 +834,7 @@ export class Player {
   platePosition() {
     return {
       x: this.x + this.w / 2 - PLATE_W / 2,
-      y: this.y + BODY_H - 1,
+      y: this.top + BODY_H - 1,
     };
   }
 
@@ -808,7 +863,8 @@ export class Player {
       input = { ...input, jumpPressed: false };
     }
     if (this.dropping > 0) this.dropping--;
-    const wantsJump = input.jumpPressed && (upJumps || input.jump);
+    // Crouched with no room to stand (a low ceiling), there is no jumping either.
+    const wantsJump = input.jumpPressed && (upJumps || input.jump) && !this.crouched;
     const jumpHeld = input.jump || (upJumps && input.up);
 
     this.coyote = this.onGround ? COYOTE_TICKS : Math.max(0, this.coyote - 1);
@@ -927,6 +983,7 @@ export class Player {
   // ---- drawing ------------------------------------------------------------
 
   frame() {
+    if (this.crouched) return CROUCH;
     if (this.mode === 'hover') return RIDE;
     if (this.cling) return this.attacking() ? CLING_ATTACK : CLING;
     let f = IDLE;
@@ -961,8 +1018,8 @@ export class Player {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `rgba(255, 30, 40, ${0.26 * beat * this.throb / THROB_TICKS + 0.04})`;
       const bx = Math.round(this.x - camX), by = Math.round(this.y) + bob;
-      ctx.fillRect(bx - 2 - grow, by + 2 - grow, this.w + 4 + grow * 2, BODY_H - 2 + grow * 2);
-      ctx.fillRect(bx - grow, by - 2 - grow, this.w + grow * 2, BODY_H + 4 + grow * 2);
+      ctx.fillRect(bx - 2 - grow, by + 2 - grow, this.w + 4 + grow * 2, this.h - 2 + grow * 2);
+      ctx.fillRect(bx - grow, by - 2 - grow, this.w + grow * 2, this.h + 4 + grow * 2);
       ctx.restore();
     }
 
@@ -982,7 +1039,7 @@ export class Player {
     if (this.leapCharge > 0) {
       // Gathering for a high jump: a bar under the feet, filling, and light
       // rising off it once it is full.
-      const bx = Math.round(this.x - camX) - 2, by = Math.round(this.y) + BODY_H + 1, bw = this.w + 4;
+      const bx = Math.round(this.x - camX) - 2, by = Math.round(this.top) + BODY_H + 1, bw = this.w + 4;
       const full = this.leapCharge >= POWERS.leap.charge;
       ctx.fillStyle = '#16121f';
       ctx.fillRect(bx, by, bw, 2);
@@ -996,7 +1053,7 @@ export class Player {
 
     if (this.wardFlash > 0) {
       // The ward flaring as it takes a hit: a blue box round him, thinning.
-      const bx = Math.round(this.x - camX) - 3, by = Math.round(this.y) + bob - 3, bw = this.w + 6, bh = BODY_H + 6;
+      const bx = Math.round(this.x - camX) - 3, by = Math.round(this.y) + bob - 3, bw = this.w + 6, bh = this.h + 6;
       ctx.fillStyle = this.wardFlash > 6 ? '#ffffff' : '#7ae8ff';
       ctx.fillRect(bx, by, bw, 1);
       ctx.fillRect(bx, by + bh - 1, bw, 1);
@@ -1009,7 +1066,7 @@ export class Player {
 
     // The sprite is wider and taller than the body hitbox; feet and centre line up.
     const sx = Math.round(this.x - camX) - (FRAME_W - this.w) / 2;
-    const sy = Math.round(this.y) - (FRAME_H - BODY_H) + bob;
+    const sy = Math.round(this.top) - (FRAME_H - BODY_H) + bob;
     ctx.save();
     if (this.facing < 0) {
       ctx.translate(sx + FRAME_W, sy);

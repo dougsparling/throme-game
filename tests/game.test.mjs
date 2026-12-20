@@ -147,6 +147,87 @@ test("Atlas's blade knocks a bear back, and it comes again", async () => {
   assert.ok(r.cameAgain, 'the bear never landed and charged again');
 });
 
+test('crouching: shorter with the feet kept, no walking or attacking, and standing again', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    t.world.beasts = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'malloc'), t.world);
+    t.step(20);
+    const feet = p.y + p.h, standing = p.h;
+    const shots = () => t.world.shots.length;
+    t.input.down = true;
+    t.step(2);
+    const crouch = { crouched: p.crouched, h: p.h, feet: p.y + p.h, frame: p.frame() };
+    // Walking does nothing but turn; attacking does nothing at all.
+    const x = p.x;
+    t.input.left = true;
+    t.step(20);
+    t.input.left = false;
+    const moved = p.x !== x, facing = p.facing;
+    t.input.attack = true;
+    t.input.pressed.attack = true;
+    t.step(30);
+    const firedCrouched = shots();
+    t.input.attack = false;
+    t.input.down = false;
+    t.step(2);
+    const stood = { crouched: p.crouched, h: p.h, feet: p.y + p.h };
+    t.input.attack = true;
+    t.input.pressed.attack = true;
+    t.step(10);
+    t.input.attack = false;
+    return { feet, standing, crouch, moved, facing, firedCrouched, stood, firedStanding: shots() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.crouch.crouched, 'down on the ground did not crouch');
+  assert.ok(r.crouch.h < r.standing * 0.75, `crouched hitbox ${r.crouch.h} is not much shorter than ${r.standing}`);
+  assert.equal(r.crouch.feet, r.feet, 'crouching moved the feet');
+  assert.equal(r.crouch.frame, 12, 'not the crouching frame');
+  assert.ok(!r.moved, 'walked while crouched');
+  assert.equal(r.facing, -1, 'did not turn while crouched');
+  assert.equal(r.firedCrouched, 0, 'attacked while crouched');
+  assert.ok(!r.stood.crouched && r.stood.h === r.standing && r.stood.feet === r.feet, 'did not stand up where he crouched');
+  assert.ok(r.firedStanding > 0, 'could not attack again once standing');
+});
+
+test('Jasper flies down to the ground and crouches on his plate', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    t.world.beasts = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'michael'), t.world);
+    p.setCharacter(t.characters.find((c) => c.id === 'jasper'), t.world);
+    t.step(120); // the plate comes back and he gets on it
+    const riding = p.mode === 'hover', standing = p.h;
+    t.input.down = true;
+    t.step(90); // down to the floor, then crouched there
+    const crouch = { crouched: p.crouched, h: p.h, mode: p.mode, frame: p.frame(), feet: p.y + p.h };
+    const x = p.x;
+    t.input.right = true;
+    t.step(20);
+    t.input.right = false;
+    const moved = p.x !== x;
+    t.input.down = false;
+    t.step(2);
+    return { riding, standing, crouch, moved, stood: { crouched: p.crouched, h: p.h, feet: p.y + p.h } };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.riding, 'Jasper never got on his plate');
+  assert.ok(r.crouch.crouched && r.crouch.mode === 'hover', 'holding down on the floor did not crouch him on the plate');
+  assert.ok(r.crouch.h < r.standing, 'his hitbox did not get shorter');
+  assert.equal(r.crouch.frame, 12, 'not the crouching frame');
+  assert.ok(!r.moved, 'flew along while crouched');
+  assert.ok(!r.stood.crouched && r.stood.h === r.standing && r.stood.feet === r.crouch.feet, 'did not straighten up on the plate where he was');
+});
+
 test('the Regan camp only opens once every hunter is dead', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

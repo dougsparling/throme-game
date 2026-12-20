@@ -151,5 +151,8 @@
  ],
  "nes": {
   "eye": "#1e1a2a"
- }
+ },
+ "extras": [
+  "crouch"
+ ]
 }

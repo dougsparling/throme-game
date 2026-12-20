@@ -3,7 +3,8 @@
 The sheets come from art/3d/prompts/nes_all.py (see 3D.md, "NES size"): people's
 art/3d/nes/NAME16.png, and for creatures and things the game's frames picked out
 as NAME16_game.png. Each must be the same size as the sheet it replaces, frame
-for frame (the game's layout; see README.md), or it is skipped. tools/gen_assets.py
+for frame (the game's layout; see README.md), or it is skipped; a person's may
+be wider, by whole frames, when frames have been added (their order is the game's). tools/gen_assets.py
 leaves these names alone (FROM_3D there). Run with a python that has Pillow.
 """
 import os
@@ -25,7 +26,10 @@ for n in names:
     new, old = Image.open(src).convert("RGBA"), Image.open(dst)
     if n == "redman":
         new = new.crop((0, 0, 12 * 16, new.height))
-    if new.size != old.size:
+    # A person's sheet may have gained frames on the end (the party's crouch), so
+    # only the frame size has to match; anything else must be the same size.
+    fits = new.height == old.height and new.width % 16 == 0 if n in PEOPLE else new.size == old.size
+    if not fits:
         print(f"SKIPPED {n}: {SOURCES[n]} is {new.size}, assets/{n}.png is {old.size}")
         continue
     new.save(dst)

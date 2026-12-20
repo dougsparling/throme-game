@@ -165,6 +165,7 @@
  "skirt_material": "tunic",
  "skirt_stiff": 0.6,
  "extras": [
+  "crouch",
   "ride"
  ],
  "nes": {

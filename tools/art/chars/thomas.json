@@ -205,5 +205,8 @@
    "leather": "coat",
    "shirt": "coat"
   }
- }
+ },
+ "extras": [
+  "crouch"
+ ]
 }

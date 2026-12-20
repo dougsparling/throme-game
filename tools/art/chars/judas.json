@@ -196,6 +196,7 @@
   }
  },
  "extras": [
+  "crouch",
   "cling",
   "cling_aim"
  ]

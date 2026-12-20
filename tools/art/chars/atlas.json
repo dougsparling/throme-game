@@ -173,5 +173,8 @@
    }
   ],
   "head_back": 0.06
- }
+ },
+ "extras": [
+  "crouch"
+ ]
 }
