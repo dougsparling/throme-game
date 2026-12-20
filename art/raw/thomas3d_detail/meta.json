@@ -1,0 +1,11 @@
+{
+ "name": "thomas3d_detail",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A tall skinny young man with short messy brown hair and light tan skin, in a long tan leather duster coat that hangs to his knees, open at the front over a plain brown shirt, with clearly visible details in darker brown leather: a wide dark belt with a brass buckle cinched at the waist over the coat, large flap pockets at both hips, a short storm cape over the shoulders, buckled straps at the cuffs, and deep folds in the coat tails. Blue-grey trousers and heavy dark brown boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the coat, legs apart, whole figures from head to boots, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

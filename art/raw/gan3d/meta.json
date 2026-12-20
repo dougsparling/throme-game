@@ -1,0 +1,11 @@
+{
+ "name": "gan3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A clean-shaven man with ash-grey skin the colour of stone, grey face and grey hands, in a close-fitting long-sleeved deep crimson tunic with the hood up and close-fitting crimson trousers, with clearly visible details: a gold sash at the waist, small square gold and blue badges covering the front of the tunic, a small glass reservoir hanging at his belt, dark boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

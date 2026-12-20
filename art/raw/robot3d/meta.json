@@ -1,0 +1,11 @@
+{
+ "name": "robot3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same robot shown twice side by side at the same scale, on the left from the front, on the right in profile from its left side facing left. A bulky, boxy bipedal security robot, heavy and armoured like a walking safe: grey steel plates, a square boxy head with a single glowing red eye, a broad box chest with a glowing cyan screen set in its front, thick blocky arms with square fists, thick blocky legs with flat square feet, dark grey joints. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

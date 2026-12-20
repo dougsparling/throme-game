@@ -225,10 +225,33 @@ def assemble(figs, frame, anchor="head", colours=32):
 
 
 def dim_lamp(img, fw):
-    """The first frame with its lit yellow (a lamp) darkened to an unlit brown."""
+    """A lamp that tells firing from idle, on a sheet whose two frames are the same
+    figure. A lit yellow lamp is darkened to an unlit brown in the first frame; a
+    red one (the buggy usually comes out with a red roof light) is left red in the
+    first frame and lit yellow in the second, as the old sheet had it. Only the top
+    third of the figure counts, so a red stripe along the body is left alone."""
     a = np.array(img)
     f = a[:, :fw]
     r, g, b = (f[:, :, i].astype(int) for i in range(3))
     lit = (f[:, :, 3] > 0) & (r > 170) & (g > 120) & (b < 110) & (r - b > 90)
-    f[lit, :3] = (f[lit, :3] * 0.4).astype(np.uint8)
+    if lit.any():
+        f[lit, :3] = (f[lit, :3] * 0.4).astype(np.uint8)
+        return Image.fromarray(a, "RGBA")
+    rows = np.nonzero(f[:, :, 3].any(1))[0]
+    top = rows[0] + (rows[-1] - rows[0]) // 3
+    red = (f[:, :, 3] > 0) & (r > 150) & (r - g > 80) & (r - b > 80)
+    red[top:] = False
+    g2 = a[:, fw:2 * fw]
+    g2[red, :3] = (255, 214, 90)
+    return Image.fromarray(a, "RGBA")
+
+
+def dim_thrusters(img, fw):
+    """The first frame with its bright blue (thrusters flaring) dimmed, on a sheet
+    whose two frames are the same figure: two drawn drones never kept one shape."""
+    a = np.array(img)
+    f = a[:, :fw]
+    r, g, b = (f[:, :, i].astype(int) for i in range(3))
+    hot = (f[:, :, 3] > 0) & (b > 150) & (b - r > 60)
+    f[hot, :3] = (f[hot, :3] * np.array([0.35, 0.5, 0.6])).astype(np.uint8)
     return Image.fromarray(a, "RGBA")

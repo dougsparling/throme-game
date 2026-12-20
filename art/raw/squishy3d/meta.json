@@ -1,0 +1,11 @@
+{
+ "name": "squishy3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same creature shown twice side by side at the same scale, on the left from the front, on the right in profile from its left side facing left. A lumpy flesh golem, broad and heavy, with pinkish-brown skin covered in thick dark stitched seams, a small bald head sunk between massive shoulders with small glowing yellow eyes, long thick arms ending in huge fists, short thick legs, a ragged dark brown loincloth with a rope belt, bare feet. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

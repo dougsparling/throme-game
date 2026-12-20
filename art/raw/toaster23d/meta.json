@@ -1,0 +1,11 @@
+{
+ "name": "toaster23d",
+ "prompt": "turnaround sheet for a 3D modeller: the same robot shown twice side by side at the same scale, on the left from the front, on the right in profile from its left side facing left. A small squat boxy little robot character, cute but tough: one chunky cube-shaped grey steel body that is head and torso in one, wider than tall, a dark recessed visor across the upper front with two round glowing orange eyes, a small dark vent grille on the lower front, dark grey seams and rivets, short stubby arms with round hands held out from the sides, two short thick stubby legs with big flat feet planted apart, a short antenna on top. No slots, not an appliance. Whole robot in view, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

@@ -1,0 +1,11 @@
+{
+ "name": "shambler3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same creature shown twice side by side at the same scale, on the left from the front, on the right in profile from its left side facing left. An upright lab-grown zombie, gaunt, with rotting mottled green skin, dark purple-brown wounds and torn patches across its chest and arms, ragged dark grey trousers in tatters, bare green feet, a bald head with glowing pale green eyes and a slack jaw, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

@@ -1,9 +1,13 @@
 # The hi-res art
 
-People can also be made from 3D models, with walks that alternate their legs
-properly: see [3D.md](3D.md).
+**Shelved (2026-12-20).** The game no longer draws at 2x: `src/hd.js` and the
+2x canvas were taken out (they are in git history, commits 9758685 and cc6a67f),
+and the last `assets/hd/` was moved to `art/hd/assets-hd/`. The people and
+creatures in the game now come from the 3D pipeline at the NES size instead
+([3D.md](3D.md), "NES size", and `install_nes.py`). What follows describes the
+experiment as it was.
 
-An experiment, on the `art-2x` branch: the game draws at twice the NES
+An experiment, on the `art-2x` branch: the game drew at twice the NES
 resolution (`src/hd.js`), and sprites are remade at that size by an image model
 instead of being drawn in code. Mechanically nothing changes: the game still
 works in 256x240 units, and a hi-res sheet has the same layout as the old one,

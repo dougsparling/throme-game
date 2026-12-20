@@ -1,0 +1,11 @@
+{
+ "name": "ryman3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. An ancient elder, thin, with long straight white hair to his shoulders and pale wrinkled skin, in a fitted ceremonial jacket of fine brown fabric that reaches his hips, open over a white undershirt, with clearly visible details: a long flap of black fabric hanging down the front from collar to belt, a dark brown belt, gold trim at the cuffs. Close-fitting brown trousers and black shoes, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

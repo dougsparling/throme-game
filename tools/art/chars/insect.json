@@ -1,0 +1,156 @@
+{
+ "static": true,
+ "palette": {
+  "wing0": {
+   "match": "#b5a99f",
+   "show": "#b8c8e0",
+   "crease": false,
+   "z": [
+    0.95,
+    1.9
+   ]
+  },
+  "wing1": {
+   "match": "#c5bab2",
+   "show": "#b8c8e0",
+   "crease": false,
+   "z": [
+    0.95,
+    1.9
+   ]
+  },
+  "wing2": {
+   "match": "#aa9a8d",
+   "show": "#b8c8e0",
+   "crease": false,
+   "z": [
+    0.95,
+    1.9
+   ]
+  },
+  "wing3": {
+   "match": "#c0b4aa",
+   "show": "#b8c8e0",
+   "crease": false,
+   "z": [
+    0.95,
+    1.9
+   ]
+  },
+  "wing4": {
+   "match": "#e2dedc",
+   "show": "#b8c8e0",
+   "crease": false,
+   "z": [
+    0.95,
+    1.9
+   ]
+  },
+  "wing5": {
+   "match": "#d2ccc8",
+   "show": "#b8c8e0",
+   "crease": false,
+   "z": [
+    0.95,
+    1.9
+   ]
+  },
+  "shell0": {
+   "match": "#0b0302",
+   "show": "#2a2430"
+  },
+  "shell1": {
+   "match": "#6b5951",
+   "show": "#2a2430"
+  },
+  "shell2": {
+   "match": "#917e74",
+   "show": "#2a2430"
+  },
+  "band": {
+   "match": "#462c1c",
+   "show": "#5a4030"
+  },
+  "lowpale0": {
+   "match": "#b5a99f",
+   "show": "#2a2430",
+   "z": [
+    0.0,
+    0.95
+   ]
+  },
+  "lowpale1": {
+   "match": "#c5bab2",
+   "show": "#2a2430",
+   "z": [
+    0.0,
+    0.95
+   ]
+  },
+  "lowpale2": {
+   "match": "#aa9a8d",
+   "show": "#2a2430",
+   "z": [
+    0.0,
+    0.95
+   ]
+  },
+  "lowpale3": {
+   "match": "#c0b4aa",
+   "show": "#2a2430",
+   "z": [
+    0.0,
+    0.95
+   ]
+  },
+  "lowpale4": {
+   "match": "#e2dedc",
+   "show": "#2a2430",
+   "z": [
+    0.0,
+    0.95
+   ]
+  },
+  "lowpale5": {
+   "match": "#d2ccc8",
+   "show": "#2a2430",
+   "z": [
+    0.0,
+    0.95
+   ]
+  },
+  "eye": {
+   "show": "#ff5a3c",
+   "flat": true,
+   "keep": true,
+   "crease": false
+  }
+ },
+ "outline": "#16121f",
+ "edge": 0.12,
+ "regions": {
+  "eye": [
+   [
+    -0.3,
+    -0.05,
+    -0.8,
+    -0.45,
+    0.45,
+    0.85
+   ],
+   [
+    0.05,
+    0.3,
+    -0.8,
+    -0.45,
+    0.45,
+    0.85
+   ]
+  ]
+ },
+ "extras": [
+  "up",
+  "down"
+ ],
+ "flap": 40
+}

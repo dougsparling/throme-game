@@ -1,0 +1,11 @@
+{
+ "name": "woman3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same woman shown twice side by side at the same scale, on the left from the front, on the right in profile from her left side facing left. A crafty old saleswoman with grey hair tied back in a bun and a lined face, in a close-fitting long-sleeved dark purple bodice and close-fitting dark purple leggings, with clearly visible details: a narrow lilac shawl around her shoulders tied at the chest, a black belt, dark shoes, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

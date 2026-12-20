@@ -1,0 +1,11 @@
+{
+ "name": "alan3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A young man in his twenties with bright golden-yellow blond hair and goggles with cyan lenses pushed up on his forehead, in teal mechanic's coveralls with clearly visible details: a brown leather tool belt with pouches and spanners at the waist, darker teal knee patches and chest pockets, sleeves rolled to the elbow. Brown work boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

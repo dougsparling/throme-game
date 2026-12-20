@@ -1,0 +1,11 @@
+{
+ "name": "rat3dw",
+ "prompt": "turnaround sheet for a 3D modeller: the same animal shown twice side by side at the same scale, on the left from the front, on the right in profile from its left side facing left. A giant brown sewer rat standing square on all fours, lean, with coarse brown fur, a long bare pink tail held out straight behind it, pink feet and ears, and small glowing red eyes. The whole rat in view in both pictures, nose to the tip of its tail, with plenty of white space around it. Legs straight and apart, the four legs clearly separate. Whole animal in view, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3",
+ "lora": [],
+ "ref": null,
+ "size": "1792x896",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

@@ -1,0 +1,32 @@
+"""install_nes.py [NAME...]: copy the 3D pipeline's NES-size sheets into assets/.
+
+The sheets come from art/3d/prompts/nes_all.py (see 3D.md, "NES size"): people's
+art/3d/nes/NAME16.png, and for creatures and things the game's frames picked out
+as NAME16_game.png. Each must be the same size as the sheet it replaces, frame
+for frame (the game's layout; see README.md), or it is skipped. tools/gen_assets.py
+leaves these names alone (FROM_3D there). Run with a python that has Pillow.
+"""
+import os
+import sys
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+NES = os.path.join(ROOT, "art", "3d", "nes")
+PEOPLE = "alan atlas burke carrier gan jasper judas malloc michael ryman scout soldier thomas woman".split()
+THINGS = "bear hunter insect rat robot shambler squishy toaster".split()
+# The man in red's sheet has his two calling frames on the end; the game takes
+# those from walter_call.png, so only the first twelve go in redman.png.
+SOURCES = {**{n: f"{n}16.png" for n in PEOPLE}, **{n: f"{n}16_game.png" for n in THINGS},
+           "redman": "redman16.png", "walter_call": "walter_call16.png"}
+
+names = sys.argv[1:] or list(SOURCES)
+for n in names:
+    src, dst = os.path.join(NES, SOURCES[n]), os.path.join(ROOT, "assets", f"{n}.png")
+    new, old = Image.open(src).convert("RGBA"), Image.open(dst)
+    if n == "redman":
+        new = new.crop((0, 0, 12 * 16, new.height))
+    if new.size != old.size:
+        print(f"SKIPPED {n}: {SOURCES[n]} is {new.size}, assets/{n}.png is {old.size}")
+        continue
+    new.save(dst)
+    print(f"{n}.png <- {SOURCES[n]}")

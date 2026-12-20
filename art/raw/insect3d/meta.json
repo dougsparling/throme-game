@@ -1,0 +1,11 @@
+{
+ "name": "insect3d",
+ "prompt": "turnaround sheet for a 3D modeller: the same insect shown twice side by side at the same scale, on the left from the front, on the right in profile from its left side facing left. A giant bee-like flying insect seen with its wings spread: a dark glossy black-brown shell, a rounded abdomen with dark brown bands, a large glowing red eye, six thin dark legs tucked under it, and four large pale translucent wings held out flat from its back. Whole insect in view, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

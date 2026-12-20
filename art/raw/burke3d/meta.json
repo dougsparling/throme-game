@@ -1,0 +1,11 @@
+{
+ "name": "burke3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A short skinny balding man with blue eyes and round spectacles, in a pale sky-blue lab coat buttoned to the collar that hangs to his knees, with clearly visible details in dark grey: dark buttons, a breast pocket with pens, large hip pockets outlined in grey, and dark brown leather gloves. Dark grey trousers and heavy black boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

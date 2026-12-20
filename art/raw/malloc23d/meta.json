@@ -1,0 +1,11 @@
+{
+ "name": "malloc23d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A lean, wiry, gaunt man with a sinister sharp angular face, hollow cheeks and unnaturally chalk-white skin, black eyes, a thin short black beard, and long black hair swept straight back from his forehead and hanging down behind his shoulders, the whole white face clearly visible. He wears a tight fitted cropped black leather biker jacket that ends at the waist, zipped up, with no belt, with clearly visible details: a silver zip, silver studs on the collar, silver zips at the cuffs. Tight black leather trousers and black leather boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4,5,6",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

@@ -1,0 +1,11 @@
+{
+ "name": "atlas3d_slim",
+ "prompt": "character turnaround sheet for a 3D modeller: the same knight shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A tall, lean, athletic knight with long legs, a narrow waist and broad shoulders, in close-fitting red plate armour, a rounded red helmet with a narrow visor slit glowing yellow, red pauldrons, a brown leather belt, steel-grey greaves and boots, a dark undersuit at the joints, empty-handed. Both views in a relaxed A-pose, arms held straight down and slightly away from the body, whole figures from helmet to boots, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

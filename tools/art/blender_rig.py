@@ -91,6 +91,28 @@ for side, s in (("l", 1), ("r", -1)):
 
 bpy.ops.object.mode_set(mode="OBJECT")
 
+# small loose pieces (a fingertip the mesh cut off at the glove) get bound to
+# whatever they hang beside, the hip, and stay there in the air: drop them
+import bmesh
+bm = bmesh.new(); bm.from_mesh(body.data)
+seen, drop = set(), []
+for v0 in bm.verts:
+    if v0.index in seen:
+        continue
+    isl, stack = [], [v0]
+    seen.add(v0.index)
+    while stack:
+        v = stack.pop(); isl.append(v)
+        for e in v.link_edges:
+            o = e.other_vert(v)
+            if o.index not in seen:
+                seen.add(o.index); stack.append(o)
+    if len(isl) < 0.01 * len(bm.verts):
+        drop += isl
+bmesh.ops.delete(bm, geom=drop, context="VERTS")
+bm.to_mesh(body.data); bm.free()
+print("loose points dropped", len(drop))
+
 # bind
 bpy.ops.object.select_all(action="DESELECT")
 body.select_set(True); arm.select_set(True)
@@ -104,8 +126,10 @@ print("weighted groups", len(groups))
 # than the arm's thickness from every arm bone loses its arm weights.
 R = J.get("arm_radius", 0.1)
 ARM = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
+# (the finger bones too: long fingers reach past the hand bone, and freed
+# fingertips were left hanging in the air where the A-pose had them)
 segs = [(b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones
-        if b.name.startswith(("upperarm", "lowerarm", "hand"))]
+        if b.name.startswith(ARM)]
 
 
 def dist(p):
@@ -134,6 +158,30 @@ for v in body.data.vertices:
         body.vertex_groups["pelvis" if v.co.z < J["spine"][1] else "spine_03"].add([v.index], 1.0, "REPLACE")
     freed += 1
 print("freed from the arms", freed)
+# automatic weights can leave points with no weight at all (a fingertip, past the
+# hand's heat): they stay put in the air when the arm moves. Each takes the weights
+# of a weighted neighbour, spreading along the mesh's edges.
+me_ = body.data
+W_ = {v.index: [(g.group, g.weight) for g in v.groups if g.weight > 0.01] for v in me_.vertices}
+nbr = {i: [] for i in W_}
+for e in me_.edges:
+    a_, b_ = e.vertices
+    nbr[a_].append(b_); nbr[b_].append(a_)
+todo = {i for i, w in W_.items() if not w}
+print("unweighted points", len(todo))
+while todo:
+    done = {}
+    for i in todo:
+        src_ = next((n for n in nbr[i] if W_[n]), None)
+        if src_ is not None:
+            done[i] = W_[src_]
+    if not done:
+        break
+    for i, ws in done.items():
+        W_[i] = ws
+        for g, w in ws:
+            body.vertex_groups[g].add([i], w, "REPLACE")
+    todo -= set(done)
 # where the mesh fused a hand to the coat, faces join the two; cut them, or they
 # stretch into wedges when the arm moves
 import bmesh

@@ -1,0 +1,141 @@
+{
+ "outline": "#16121f",
+ "arm_radius": 0.35,
+ "pelvis": 0.779,
+ "spine": [
+  0.882,
+  1.021,
+  1.181
+ ],
+ "neck": 1.48,
+ "head": [
+  1.561,
+  1.8
+ ],
+ "shoulder": [
+  0.367,
+  -0.071,
+  1.341
+ ],
+ "elbow": [
+  0.6,
+  -0.138,
+  1.124
+ ],
+ "wrist": [
+  0.816,
+  -0.2,
+  0.924
+ ],
+ "hand_end": [
+  0.893,
+  -0.2,
+  0.72
+ ],
+ "hip": [
+  0.184,
+  -0.039,
+  0.729
+ ],
+ "knee": [
+  0.204,
+  -0.069,
+  0.4
+ ],
+ "ankle": [
+  0.204,
+  0.037,
+  0.121
+ ],
+ "toe": [
+  0.204,
+  -0.243,
+  0.031
+ ],
+ "palette": {
+  "steel0": {
+   "match": "#5a5f65",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "steel1": {
+   "match": "#6b7479",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "steel2": {
+   "match": "#7c868b",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "steel3": {
+   "match": "#474b52",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "dark0": {
+   "match": "#31353d",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "dark1": {
+   "match": "#1d1e24",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "dark2": {
+   "match": "#0a0a0d",
+   "show": "#454a52",
+   "crease": 0.55
+  },
+  "light0": {
+   "match": "#999ea1",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "light1": {
+   "match": "#b4bdbd",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "light2": {
+   "match": "#d9d9d9",
+   "show": "#7a8088",
+   "crease": 0.55
+  },
+  "screen": {
+   "show": "#7ae8ff",
+   "flat": true,
+   "crease": false
+  },
+  "eye": {
+   "show": "#ff5a3c",
+   "flat": true,
+   "keep": true,
+   "crease": false
+  }
+ },
+ "regions": {
+  "screen": [
+   -0.15,
+   0.15,
+   -0.5,
+   -0.2,
+   1.18,
+   1.34
+  ],
+  "eye": [
+   -0.06,
+   0.06,
+   -0.5,
+   -0.1,
+   1.6,
+   1.68
+  ]
+ },
+ "attack": "overhead",
+ "lum_weight": 0.3,
+ "nes": {
+  "head": 1.3
+ }
+}

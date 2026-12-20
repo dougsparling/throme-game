@@ -194,6 +194,10 @@ def thing(name):
         # a canvas of its own shape.
         job.update(outputs={name: [0, 0]}, dim_lamp=True, size=(2048, 1024),
                    prompt=prompt.replace("alone in the centre of the frame", "large, filling most of the width of the image"))
+    if name == "drone":
+        # The hovering and flaring drones came out different shapes in every
+        # render, so the flaring one is both frames, dimmed for the first.
+        job.update(outputs={name: [1, 1]}, dim_thrusters=True)
     return job
 
 

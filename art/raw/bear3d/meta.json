@@ -1,0 +1,11 @@
+{
+ "name": "bear3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same animal shown twice at the same scale, on the left from the front, on the right in profile from its left side facing left. A fast mutated bear standing square on all fours, lean and long-legged, with shaggy dark brown fur, a row of large pale ivory bone spikes jutting up along its spine from neck to tail, each spike long and sharp and clearly visible against the dark fur, and large glowing bright green eyes. Legs straight and apart, the four legs clearly separate, whole animal from head to tail, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

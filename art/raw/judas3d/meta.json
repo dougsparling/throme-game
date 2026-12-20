@@ -1,0 +1,11 @@
+{
+ "name": "judas3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A skinny man with long wavy red hair to his shoulders and light brown skin, in a grey urban camouflage suit under a short olive-green flak jacket, with clearly visible details: dark brown leather gloves, a dark belt, flap pockets on the jacket. Dark boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to feet, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

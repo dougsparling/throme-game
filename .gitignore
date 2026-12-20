@@ -2,4 +2,22 @@
 **/__pycache__
 node_modules
 .claude/
-art/raw/
+.DS_Store
+
+# art/: keep what it takes to make the sprites again, not what was made from it.
+# The 3D pipeline (tools/art/3D.md) starts from a prompt and seed (meta.json) and
+# the chosen turnaround split into front.png and left.png; the meshes, .blend files
+# and renders after that are made from those by script, so they stay out. The
+# finished sheets the game uses are in assets/, which is tracked.
+art/raw/**
+!art/raw/*/
+!art/raw/*/front.png
+!art/raw/*/left.png
+!art/raw/*/meta.json
+art/3d/**/*.png
+art/3d/**/*.gif
+# the shelved hi-res experiment's candidates, review sheets and viewer
+art/candidates/
+art/review/
+art/hd/
+art/index.html

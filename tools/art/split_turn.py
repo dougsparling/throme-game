@@ -39,7 +39,17 @@ im = Image.fromarray(a.astype(np.uint8))
 a = np.asarray(im)
 fg = a.min(2) < 250
 w = a.shape[1]; mid = w // 2
-gap = min(range(mid - 200, mid + 200), key=lambda x: fg[:, x].sum())
+# the gap between the figures: the longest run of (near) empty columns in the
+# middle half. A wide front figure (arms out) can reach past the middle, and the
+# emptiest column within 200 px of it then cut off its arm (the robot, 2026-12-19).
+cnt = fg.sum(0)
+lo_, hi_ = int(w * 0.25), int(w * 0.8)
+thr = cnt[lo_:hi_].min() + 3
+best, run, gap = 0, 0, mid
+for x in range(lo_, hi_):
+    run = run + 1 if cnt[x] <= thr else 0
+    if run > best:
+        best, gap = run, x - run // 2
 for name, (x0, x1) in (("front", (0, gap)), ("left", (gap, w))):
     ys, xs = np.nonzero(fg[:, x0:x1])
     crop = im.crop((x0 + xs.min(), ys.min(), x0 + xs.max() + 1, ys.max() + 1))
