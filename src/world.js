@@ -44,7 +44,7 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 // all at once, as soon as any one of it comes on screen (see rousePacks).
 const RUNNERS = {
   bear: {
-    w: 26, h: 16, spriteW: 30, spriteH: 20, hp: 28,
+    w: 26, h: 16, spriteW: 30, spriteH: 26, hp: 28, // the frame is taller than the bear standing, for its leap
     speed: 3.1,      // faster than anyone walks, or than Jasper flies
     spread: 0,       // how much one animal's speed varies from the next, as a fraction
     accel: 0.22,
@@ -3401,7 +3401,8 @@ export class World {
       const shake = b.grip === 'pinned' || (b.kind === 'robot' && b.state === 'brace') ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
       const x = Math.round(b.x - camX) - (sw - b.w) / 2 + shake, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > VIEW_W + 40) continue;
-      const frame = r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
+      const frame = bear && !b.onGround ? (b.vy < 0 ? 2 : 3) // in the air: rising, then coming down
+        : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)

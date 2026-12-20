@@ -1227,14 +1227,25 @@ def outlined(img, c):
     return out
 
 
-def bear_frame(legs):
-    """A mutated bear, facing right. 30x20. Heavy shoulders, bone spines
+def leg(img, x, dx, length, c):
+    """A leg three wide from (x, 12) slanting `dx` pixels by its foot, `length` long."""
+    for i in range(length):
+        img.rect(x + round(dx * i / max(1, length - 1)), 12 + i, 3, 1, c)
+
+
+BEAR_H = 26  # a bear frame's height (20 standing, the rest for a leap)
+
+
+def bear_frame(legs, tilt=0.0):
+    """A mutated bear, facing right. 30xBEAR_H. Heavy shoulders, bone spines
     through the hide, and the green eyes and teeth the notes give spitbeasts.
-    `legs` is the x of each of its four legs."""
+    `legs` is the x of each of its four legs, or (x, slant, length) for a leg
+    off the ground. `tilt` degrees raises the nose (negative lowers it)."""
     fur, dark, bone, green = rgb("4a3c34"), rgb("2e2622"), rgb("d8d0b8"), rgb("7aff8a")
     img = Image(30, 20)
-    for x in legs:
-        img.rect(x, 12, 3, 7, dark)
+    for l in legs:
+        x, dx, n = l if isinstance(l, tuple) else (l, 0, 7)
+        leg(img, x, dx, n, dark)
     ellipse(img, 13, 9, 12, 5.5, fur)        # body
     ellipse(img, 10, 6, 6, 4.5, fur)         # shoulders
     ellipse(img, 23, 8, 4.5, 4, fur)         # head
@@ -1248,13 +1259,36 @@ def bear_frame(legs):
     img.set(24, 7, green)
     for x in (26, 28):
         img.set(x, 12, green)
+    # frames are 26 tall: the bear stands on the bottom, with room above for a leap
+    tall = Image(30, BEAR_H)
+    tall.blit(img, 0, BEAR_H - 20)
+    img = tall
+    if tilt:  # turn the whole bear about its middle (nearest pixel), then set it back down on the bottom
+        a = math.radians(tilt)
+        ca, sa = math.cos(a), math.sin(a)
+        cx, cy = 14.5, BEAR_H - 9.5
+        tipped = Image(img.w, img.h)
+        for y in range(img.h):
+            for x in range(img.w):
+                # where this pixel comes from: turned back the other way (y is down)
+                u, v = x + 0.5 - cx, y + 0.5 - cy
+                p = img.get(math.floor(cx + u * ca - v * sa), math.floor(cy + u * sa + v * ca))
+                if p[3]:
+                    tipped.px[y][x] = p
+        low = max(y for y in range(img.h) for x in range(img.w) if tipped.get(x, y)[3])
+        img = Image(img.w, img.h)
+        img.blit(tipped, 0, img.h - 2 - low)  # one row spare for the outline, as the standing frames have
     return outlined(img, rgb("16121f"))
 
 
 def bear_sheet():
-    sheet = Image(60, 20)
+    sheet = Image(120, BEAR_H)
     sheet.blit(bear_frame((3, 8, 16, 21)), 0, 0)    # standing, and one stride
     sheet.blit(bear_frame((1, 10, 14, 23)), 30, 0)  # the other stride
+    # in the air: rising, nose up, hind legs trailing back and front paws tucked;
+    # then coming down, nose down, front legs reaching for the ground
+    sheet.blit(bear_frame(((5, -8, 4), (9, -8, 4), (17, 4, 4), (21, 4, 4)), tilt=30), 60, 0)
+    sheet.blit(bear_frame(((4, 3, 4), (8, 3, 4), (18, 4, 6), (22, 4, 6)), tilt=-6), 90, 0)
     return sheet
 
 
@@ -3972,36 +4006,49 @@ PATROL = [
 
 
 
+
+# Sheets drawn by the 3D pipeline (tools/art/3D.md, at the NES size) and copied
+# into assets/ by hand: this script leaves them alone. The functions that drew
+# them here stay, for the previews and in case one is wanted back.
+FROM_3D = {f"{n}.png" for n in (
+    "alan atlas bear burke carrier gan hunter insect jasper judas malloc michael rat redman "
+    "robot ryman scout shambler soldier squishy thomas toaster walter_call woman").split()}
+
+
+def put(img, name):
+    if name not in FROM_3D:
+        img.save(os.path.join(ROOT, "assets", name))
+
 def main():
     ow_tiles = overworld_sheet()
     orion, bike = from_grid(ORION, ORION_PAL, 16), from_grid(BIKE, BIKE_PAL, 16)
-    ow_tiles.save(os.path.join(ROOT, "assets", "tiles_overworld.png"))
-    orion.save(os.path.join(ROOT, "assets", "orion.png"))
-    bike.save(os.path.join(ROOT, "assets", "bike.png"))
-    molunis_sheet().save(os.path.join(ROOT, "assets", "tiles_molunis.png"))
-    hauler_sprite().save(os.path.join(ROOT, "assets", "hauler.png"))
-    RYMAN.sheet().save(os.path.join(ROOT, "assets", "ryman.png"))
-    WOMAN.sheet().save(os.path.join(ROOT, "assets", "woman.png"))
-    bear_sheet().save(os.path.join(ROOT, "assets", "bear.png"))
-    insect_sheet().save(os.path.join(ROOT, "assets", "insect.png"))
-    drone_sheet().save(os.path.join(ROOT, "assets", "drone.png"))
-    drone_patrol_sprite().save(os.path.join(ROOT, "assets", "drone_patrol.png"))
-    RED_MAN.sheet().save(os.path.join(ROOT, "assets", "redman.png"))
-    walter_calling().save(os.path.join(ROOT, "assets", "walter_call.png"))
-    SOLDIER.sheet().save(os.path.join(ROOT, "assets", "soldier.png"))
-    SCOUT.sheet().save(os.path.join(ROOT, "assets", "scout.png"))
-    GAN.sheet().save(os.path.join(ROOT, "assets", "gan.png"))
-    CARRIER.sheet().save(os.path.join(ROOT, "assets", "carrier.png"))
-    from_grid(SKIFF, SKIFF_PAL, 16).save(os.path.join(ROOT, "assets", "skiff.png"))
-    turret_sheet().save(os.path.join(ROOT, "assets", "turret.png"))
-    buggy_sheet().save(os.path.join(ROOT, "assets", "buggy.png"))
-    from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16).save(os.path.join(ROOT, "assets", "buggy_map.png"))
-    ship_sprite().save(os.path.join(ROOT, "assets", "ship.png"))
-    camp_sheet().save(os.path.join(ROOT, "assets", "tiles_camp.png"))
-    from_grid(WALKER, WALKER_PAL, 16).save(os.path.join(ROOT, "assets", "walker.png"))
-    from_grid(PATROL, PATROL_PAL, 16).save(os.path.join(ROOT, "assets", "foot_patrol.png"))
+    put(ow_tiles, "tiles_overworld.png")
+    put(orion, "orion.png")
+    put(bike, "bike.png")
+    put(molunis_sheet(), "tiles_molunis.png")
+    put(hauler_sprite(), "hauler.png")
+    put(RYMAN.sheet(), "ryman.png")
+    put(WOMAN.sheet(), "woman.png")
+    put(bear_sheet(), "bear.png")
+    put(insect_sheet(), "insect.png")
+    put(drone_sheet(), "drone.png")
+    put(drone_patrol_sprite(), "drone_patrol.png")
+    put(RED_MAN.sheet(), "redman.png")
+    put(walter_calling(), "walter_call.png")
+    put(SOLDIER.sheet(), "soldier.png")
+    put(SCOUT.sheet(), "scout.png")
+    put(GAN.sheet(), "gan.png")
+    put(CARRIER.sheet(), "carrier.png")
+    put(from_grid(SKIFF, SKIFF_PAL, 16), "skiff.png")
+    put(turret_sheet(), "turret.png")
+    put(buggy_sheet(), "buggy.png")
+    put(from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16), "buggy_map.png")
+    put(ship_sprite(), "ship.png")
+    put(camp_sheet(), "tiles_camp.png")
+    put(from_grid(WALKER, WALKER_PAL, 16), "walker.png")
+    put(from_grid(PATROL, PATROL_PAL, 16), "foot_patrol.png")
     rat = rat_sheet()
-    rat.save(os.path.join(ROOT, "assets", "rat.png"))
+    put(rat, "rat.png")
     sheets = {
         "jasper": jasper_sheet(),
         "thomas": THOMAS.sheet(),
@@ -4012,22 +4059,22 @@ def main():
         "burke": BURKE.sheet(),
         "alan": ALAN.sheet(),
     }
-    squishy_sheet().save(os.path.join(ROOT, "assets", "squishy.png"))
-    shambler_sheet().save(os.path.join(ROOT, "assets", "shambler.png"))
-    toaster_sheet().save(os.path.join(ROOT, "assets", "toaster.png"))
-    roller_sheet().save(os.path.join(ROOT, "assets", "roller.png"))
-    robot_sheet().save(os.path.join(ROOT, "assets", "robot.png"))
+    put(squishy_sheet(), "squishy.png")
+    put(shambler_sheet(), "shambler.png")
+    put(toaster_sheet(), "toaster.png")
+    put(roller_sheet(), "roller.png")
+    put(robot_sheet(), "robot.png")
     scrap = scrap_sprite()
     tiles = tile_sheet()
     for name, sheet in sheets.items():
-        sheet.save(os.path.join(ROOT, "assets", f"{name}.png"))
-    scrap.save(os.path.join(ROOT, "assets", "scrap.png"))
+        put(sheet, f"{name}.png")
+    put(scrap, "scrap.png")
     debris = debris_sheet()
-    debris.save(os.path.join(ROOT, "assets", "debris.png"))
+    put(debris, "debris.png")
     cover, hunter = cover_sprite(), hunter_sprite()
-    cover.save(os.path.join(ROOT, "assets", "cover.png"))
-    hunter.save(os.path.join(ROOT, "assets", "hunter.png"))
-    tiles.save(os.path.join(ROOT, "assets", "tiles_saigon.png"))
+    put(cover, "cover.png")
+    put(hunter, "hunter.png")
+    put(tiles, "tiles_saigon.png")
     print(", ".join(f"{n}.png {s.w}x{s.h}" for n, s in sheets.items())
           + f", scrap.png {scrap.w}x{scrap.h}, tiles_saigon.png {tiles.w}x{tiles.h}")
 
