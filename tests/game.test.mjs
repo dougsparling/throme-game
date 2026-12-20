@@ -106,11 +106,11 @@ test("Michael's arrowhead flies while attack is held, and burns out when it is l
   assert.deepEqual(r, { held: 1, released: 0, again: 1 });
 });
 
-test('Malloc has 10 health', async () => {
+test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);
   await close();
-  assert.equal(health, 10);
+  assert.equal(health, 6); // Doug's call (2026-11-22)
 });
 
 test("Atlas's blade knocks a bear back, and it comes again", async () => {

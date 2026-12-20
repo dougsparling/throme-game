@@ -34,7 +34,7 @@ One attack each, on a single attack button. There is no fatigue yet.
 
 ### Health and damage
 
-- Each character has their own health: Burke 3, Jasper 8, Judas 9, Thomas 10, Michael 10, Malloc 10, Atlas 20. Atlas also takes half damage. Michael's and Judas's numbers are invented; Burke's is Doug's ("super fragile").
+- Each character has their own health: Burke 3, Malloc 6, Jasper 8, Judas 9, Alan 9, Thomas 10, Michael 10, Atlas 20. Atlas also takes half damage. Michael's, Judas's and Alan's numbers are invented; Burke's is Doug's ("super fragile"), and so is Malloc's (2026-11-22).
 - A hit knocks the character back and makes them invulnerable for three quarters of a second.
 - Running out of health, or falling down a pit, kills the character for good (see above).
 - Enemies have armour, a number subtracted from every hit unless the hit ignores armour.

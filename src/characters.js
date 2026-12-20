@@ -64,7 +64,7 @@ export const CHARACTERS = [
     sheet: 'assets/malloc.png',
     attack: 'needles',     // hold for a long-range stream that ignores armour
     crystal: 'sapping',    // he comes wearing it (crystal.js): his kills heal him
-    maxHealth: 10,
+    maxHealth: 6,          // Doug's call (2026-11-22)
     ...STANDARD,
   },
   {
