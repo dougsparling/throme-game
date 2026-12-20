@@ -133,7 +133,14 @@ const STORY_LETTERS_PER_TICK = 2;
 const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 
+// Each run of start() is a game from the title screen. The game over screen
+// starts a new one in place, not by reloading the page: a reload takes away
+// the browser's leave to play sound, and the title's music would wait for a
+// key press. The old run's frame loop stops when it sees a newer one.
+let generation = 0;
+
 async function start() {
+  const run = ++generation;
   const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
@@ -420,7 +427,7 @@ async function start() {
   const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {} };
   player.equipped = crystal.equipped;
   const wornBy = (c) => crystal.equipped[c.id] || [];
-  for (const c of CHARACTERS) c.baseMaxHealth = c.maxHealth;
+  for (const c of CHARACTERS) { c.baseMaxHealth ??= c.maxHealth; c.maxHealth = c.baseMaxHealth; } // as they were, on a game after a game over
 
   // Vitality crystal is the one kind that changes a number on the character:
   // `maxHealth` is their own plus what they wear. Call this whenever who
@@ -1817,7 +1824,7 @@ async function start() {
     modeTicks++;
 
     if (mode === 'gameover') {
-      if (modeTicks > GAME_OVER_HOLD && (ok || back)) window.location.reload();
+      if (modeTicks > GAME_OVER_HOLD && (ok || back)) { dev.dispose(); letGoOfEverything(); start(); }
       return;
     }
 
@@ -2994,6 +3001,89 @@ async function start() {
     save();
   }
 
+  // Everyone living on the roster is dressed in a random mix of worn
+  // crystal: one or two kinds each, as many as they can wear. What they wore
+  // goes back to the spares first; a kind with a spare uses it, and one
+  // without is made. The kinds there is only one of (sapping, high jump) go
+  // to one person each at most.
+  function devDressAll() {
+    const alive = rosterList().filter((c) => !fallen.has(c));
+    for (const c of alive) dress(c, []);
+    const unique = new Set();
+    for (const c of alive) {
+      const kinds = [];
+      const pool = POWER_IDS.filter((k) => !(POWERS[k].found && unique.has(k))).sort(() => Math.random() - 0.5);
+      const want = 1 + Math.floor(Math.random() * SLOTS);
+      for (const k of pool) {
+        if (kinds.length >= want) break;
+        if (canWear([...kinds, k])) kinds.push(k);
+      }
+      for (const k of kinds) {
+        if (POWERS[k].found) unique.add(k);
+        if (!crystal.powers[k]) crystal.powers[k]++;
+      }
+      dress(c, kinds);
+    }
+  }
+
+  // Crystal for the hubs: biomedical and reanimation, and some unidentified.
+  function devGiveMedical() {
+    crystal.biomedical += 5;
+    crystal.reanimation += 2;
+    crystal.raw += 3;
+    save();
+  }
+
+  // A character on the panel's roster, clicked: someone who has not joined
+  // joins, someone waiting goes into the party if there is room, and someone
+  // in it comes out (not the last). The fallen are left alone: raise them first.
+  function devToggle(id) {
+    const c = byId(id);
+    if (fallen.has(c)) return;
+    if (!recruited.has(c)) recruited.add(c);
+    else if (party.includes(c)) { if (party.length > 1) party = party.filter((m) => m !== c); }
+    else if (party.length < PARTY_SIZE && !(otherSquad && otherSquad.party.includes(c))) party.push(c);
+    if (!party.includes(player.character)) {
+      menu.open = false;
+      swap = null;
+      player.revive(party[0], world);
+    }
+    save();
+  }
+
+  // A random party of up to four from everyone living who will go out.
+  function devShuffle() {
+    const pool = living().filter((c) => !refuses(c) && !(otherSquad && otherSquad.party.includes(c))).sort(() => Math.random() - 0.5);
+    if (!pool.length) return;
+    party = pool.slice(0, PARTY_SIZE);
+    menu.open = false;
+    swap = null;
+    player.revive(party[0], world);
+    save();
+  }
+
+  // Wherever the party is, it is put straight back at its world's hub, with
+  // the hub's menu up. The area it was in, if any, is left as if walked out of.
+  function devToHub() {
+    if (map === campMap) map = overworld;
+    fade = null;
+    swap = null;
+    helpOpen = false;
+    pauseOpen = false;
+    menu.open = false;
+    ambush = false;
+    ambushBike = null;
+    ambushDir = null;
+    raidBuggy = null;
+    kneel = null;
+    wipe = null;
+    choice = null;
+    devStandUp();
+    map.parkAt(hubOf(map));
+    if (mode !== 'village') enterVillage();
+    save();
+  }
+
   // After any of these there has to be a living party with one of them on
   // screen, even if the game was over or whoever was on screen had just died.
   function devStandUp() {
@@ -3033,12 +3123,17 @@ async function start() {
     jumpTo: devJumpTo,
     fillRoster: devFillRoster,
     healAll: devHealAll,
+    dressAll: devDressAll,
+    giveMedical: devGiveMedical,
+    toggle: devToggle,
+    shuffle: devShuffle,
+    toHub: devToHub,
     status: () => ({
       beat: story.index,
       world: map === molunis ? 'Molunis' : 'Throme',
       mode,
       roster: CHARACTERS.map((c) => ({
-        name: c.name,
+        id: c.id, name: c.name, worn: wornBy(c).map((k) => CRYSTAL_KINDS[k].name).join(', '),
         state: fallen.has(c) ? 'fallen' : party.includes(c) ? 'party' : recruited.has(c) ? 'waiting' : 'not joined',
         health: healthOf(c), maxHealth: c.maxHealth,
       })),
@@ -3100,6 +3195,7 @@ async function start() {
   let last = performance.now();
   let acc = 0;
   function frame(now) {
+    if (run !== generation) return; // a new game has started in place of this one
     acc += Math.min(100, now - last);
     last = now;
     if (dev.open) { letGoOfEverything(); acc = 0; } // the game waits while the dev tools are up

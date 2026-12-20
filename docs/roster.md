@@ -46,7 +46,7 @@ One attack each, on a single attack button. There is no fatigue yet.
 | Atlas's sword | 10 | 8 |
 | Jasper, thrown debris | 8 | 6 |
 | Jasper, thrown barricade | 14 | Kills outright |
-| Michael's arrowhead | 10 | 8 |
+| Michael's arrowhead | 13 | 11: one short of a kill (Doug, 2026-12-20) |
 | Judas's rifle | 14 | Kills outright |
 | Squishy's blow | 8 | 6 |
 

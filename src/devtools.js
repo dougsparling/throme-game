@@ -12,6 +12,11 @@
 //   status()    { beat, world, mode, roster: [{ name, state, health, maxHealth }] }
 //   ending(i)   play the ending's cutscene from part `i` (0 to 2)
 //   giveCrystal one of each kind of crystal that is worn, to hand out at a hub
+//   dressAll    everyone living wears a random mix of worn crystal
+//   giveMedical five biomedical, two reanimation and three unidentified
+//   toggle(id)  a name on the roster clicked: joins, into the party, or out of it
+//   shuffle     a random party of up to four from everyone who will go out
+//   toHub       the party is put straight back at its world's hub
 
 const TOGGLE_KEY = 'Backquote';
 
@@ -33,6 +38,9 @@ const CSS = `
   #dev td.fallen { color: #e07a7a; }
   #dev td.party { color: #a6e8b8; }
   #dev td.off { color: #5a6080; }
+  #dev tr { cursor: pointer; }
+  #dev tr:hover td { text-decoration: underline; }
+  #dev td.worn { color: #8ab4e8; padding-left: 12px; font-size: 11px; }
 `;
 
 const el = (tag, props = {}, ...children) => {
@@ -49,7 +57,7 @@ export class DevTools {
     this.hooks = hooks;
     this.open = false;
 
-    document.head.append(el('style', { textContent: CSS }));
+    if (!document.getElementById('dev-style')) document.head.append(el('style', { id: 'dev-style', textContent: CSS }));
     this.status = el('p');
     this.roster = el('table');
     this.beatButtons = hooks.beats.map((beat, i) => {
@@ -78,8 +86,14 @@ export class DevTools {
       el('h2', {}, 'Party'),
       act('Everyone joins, fill the party', hooks.fillRoster),
       act('Raise and fully heal everyone', hooks.healAll),
-      act('One of each crystal to wear', hooks.giveCrystal),
+      act('Random party of four', hooks.shuffle),
+      act('Back to the hub (closes the panel)', () => { hooks.toHub(); this.toggle(false); }),
+      el('p', {}, 'Click a name: joins, into the party, out of it.'),
       this.roster,
+      el('h2', {}, 'Crystal'),
+      act('One of each crystal to wear', hooks.giveCrystal),
+      act('Dress everyone in a random mix', hooks.dressAll),
+      act('+5 biomedical, +2 reanimation, +3 unknown', hooks.giveMedical),
       el('h2', {}, 'Ending'),
       ending('Play the ending', 0),
       ending('From part 2: the map', 1),
@@ -90,11 +104,18 @@ export class DevTools {
     );
     document.body.append(this.panel);
 
-    window.addEventListener('keydown', (e) => {
+    this.onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       if (e.code === TOGGLE_KEY) { e.preventDefault(); this.toggle(); }
       else if (e.code === 'Escape' && this.open) this.toggle(false);
-    });
+    };
+    window.addEventListener('keydown', this.onKey);
+  }
+
+  // Gone, for a new game started in place after a game over (main.js).
+  dispose() {
+    window.removeEventListener('keydown', this.onKey);
+    this.panel.remove();
   }
 
   toggle(open = !this.open) {
@@ -110,10 +131,13 @@ export class DevTools {
     this.beatButtons.forEach((b, i) => b.classList.toggle('current', i === s.beat));
     this.roster.replaceChildren(...s.roster.map((c) => {
       const cls = c.state === 'fallen' ? 'fallen' : c.state === 'party' ? 'party' : c.state === 'not joined' ? 'off' : '';
-      return el('tr', {},
+      const row = el('tr', { title: 'Click: joins, into the party, out of it' },
         el('td', { className: cls }, c.name),
         el('td', { className: cls }, c.state),
         el('td', { className: cls }, c.state === 'not joined' ? '' : `${c.health}/${c.maxHealth}`));
-    }));
+      row.addEventListener('click', () => { this.hooks.toggle(c.id); this.refresh(); });
+      if (!c.worn) return [row];
+      return [row, el('tr', {}, el('td', { className: 'worn', colSpan: 3 }, c.worn))];
+    }).flat());
   }
 }

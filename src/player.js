@@ -84,7 +84,7 @@ const NEEDLE_LIFE = 42;       // about a screen's width
 const ARROW_SPEED = 1.9;      // slow: there is time to steer it
 const ARROW_TURN = 0.07;      // radians a tick it can turn toward the mouse
 const ARROW_LIFE = 300;       // ticks: five seconds, then it burns out
-const ARROW_DAMAGE = 10;
+const ARROW_DAMAGE = 13;     // a Protomac hunter (12 health, 2 armour) is left on 1 (Doug, 2026-12-20)
 const ARROW_HIT_COOLDOWN = 30; // after it hits something, so it cannot be spammed point blank
 
 // Judas's rifle

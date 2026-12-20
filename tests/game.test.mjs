@@ -2265,3 +2265,54 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
   assert.ok(r.jet.aloft && r.jet.shots > 0 && r.jet.shots <= 6, JSON.stringify(r.jet));
   assert.deepEqual(loaded, { difficulty: 'easy', worn: ['haste'], haste: true });
 });
+
+test('after a game over the title comes back in place, with its music', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const t = window.throme;
+    t.input.pressed.attack = true; t.step(2); // NEW GAME
+    t.input.pressed.attack = true; t.step(2); // NORMAL
+    for (const c of t.party.slice(1)) t.fallen.add(c);
+    t.party.splice(1);
+    t.enterAmbush();
+    t.step(5);
+    t.player.hurt(99, 1);
+    for (let i = 0; i < 400 && t.mode === 'level'; i++) t.step(1);
+    const over = t.mode;
+    t.step(120);
+    t.input.pressed.attack = true; t.step(1);
+    // The new game loads its images before it is up.
+    for (let i = 0; i < 100 && window.throme === t; i++) await new Promise((res) => setTimeout(res, 20));
+    const n = window.throme;
+    return { over, mode: n.mode, music: n.music.wanted, fresh: n !== t, party: n.party.map((c) => c.id), fallen: n.fallen.size, panels: document.querySelectorAll('#dev').length };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { over: 'gameover', mode: 'title', music: 'title', fresh: true, party: ['jasper', 'michael', 'atlas'], fallen: 0, panels: 1 });
+});
+
+test('the dev panel dresses everyone, changes the party and sends it to the hub', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, h = t.dev.hooks;
+    h.jumpTo(5);
+    h.fillRoster();
+    h.dressAll();
+    const worn = Object.values(t.crystal.equipped);
+    const dressed = worn.length;
+    const fit = worn.every((k) => k.length >= 1 && k.length <= 2);
+    const sapping = worn.filter((k) => k.includes('sapping')).length;
+    h.toggle(t.party[0].id); // out of the party
+    const smaller = t.party.length;
+    h.shuffle();
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(5);
+    h.toHub();
+    t.step(2);
+    return { dressed, fit, sapping, smaller, shuffled: t.party.length, mode: t.mode, onScreen: t.party.includes(t.player.character) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.dressed >= 7 && r.fit && r.sapping <= 1, JSON.stringify(r));
+  assert.deepEqual({ smaller: r.smaller, shuffled: r.shuffled, mode: r.mode, onScreen: r.onScreen }, { smaller: 3, shuffled: 4, mode: 'village', onScreen: true });
+});
