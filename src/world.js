@@ -16,7 +16,10 @@ const DEBRIS_DAMAGE = 8;
 const COVER_DAMAGE = 14;       // a barricade is heavier than a scrap of pipe
 
 // Protomac hunters lie prone and shoot at whoever they have a clear line to.
-const HUNTER_W = 20, HUNTER_H = 10, HUNTER_SPRITE_W = 26;
+// The prone hunter: a 22x10 hitbox, and a 32x14 sprite (two tiles wide, Doug
+// 2026-12-20) standing on the hitbox's bottom, its feet HUNTER_SPRITE_X
+// pixels behind the hitbox and its rifle at the hitbox's front edge.
+const HUNTER_W = 22, HUNTER_H = 10, HUNTER_SPRITE_W = 32, HUNTER_SPRITE_H = 14, HUNTER_SPRITE_X = 5;
 const HUNTER_HP = 12;
 const HUNTER_ARMOUR = 2;       // subtracted from every hit that does not ignore armour
 const HUNTER_RANGE = 210;
@@ -473,7 +476,22 @@ export const FINALE = {
   sounds: [[105, 'rumble'], [335, 'inferno']],
 };
 
-const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
+// The Protomac who fight hand to hand: a blade in a battle suit, beside the
+// snipers (HUNTER_*). He walks in, raises his blade for `windup` ticks and
+// cuts what is in front of him for `damage`, then takes `recover` to come on
+// again; the same as the Epsilon carrier's staff (updateMelee). Doug's brief
+// (2026-12-20); the numbers are invented, the suit is the snipers'.
+const PROTOMAC = {
+  blade: {
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: HUNTER_HP, armour: HUNTER_ARMOUR,
+    notice: 170, speed: 1.45, accel: 0.14, hop: -5.2, climb: 2,
+    reach: 18, windup: 16, recover: 40, damage: 3, swingSfx: 'whoosh',
+  },
+};
+const BLADE_SWING = 7;          // ticks the cut is drawn sweeping through
+const BLADE_LENGTH = 10;        // pixels of steel, drawn in code (drawBladeOf)
+
+const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -505,7 +523,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout']);
+const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -600,7 +618,8 @@ const BEHAVIOUR = {
   beam: () => {},
   barrier: () => {},
   node: () => {},
-  carrier: (w, b, p) => w.updateCarrier(b, p),
+  carrier: (w, b, p) => w.updateMelee(b, p, EPSILON.carrier),
+  blade: (w, b, p) => w.updateMelee(b, p, PROTOMAC.blade),
   scout: (w, b, p) => w.updateScout(b, p),
   gan: (w, b, p) => w.updateGan(b, p),
   walter: (w, b, p) => w.updateWalter(b, p),
@@ -712,6 +731,7 @@ export class World {
       if (m.cloak) this.beasts[this.beasts.length - 1].seen = m.cloak * 2; // in plain sight to begin with
       if (m.jetEvery) Object.assign(this.beasts[this.beasts.length - 1], { jet: 0, jetWait: Math.floor(m.jetEvery * (0.4 + Math.random())), stuck: 0 });
       if (m.shellEvery) this.beasts[this.beasts.length - 1].shellTimer = m.shellFirst;
+      if (PROTOMAC[kind]) this.beasts[this.beasts.length - 1].crystal = Math.random() < CRYSTAL_CHANCE * difficulty.crystal; // as the snipers do
     } else if (kind === 'drone') {
       const slot = this.beasts.filter((b) => b.kind === 'drone' && b.pack === pack).length; // its place in the swarm
       this.beasts.push({ ...common, x, y, w: DRONE_W, h: DRONE_H, pad: DRONE_HIT_PAD, hp: DRONE_HP, maxHp: DRONE_HP, slot, timer: Math.floor(Math.random() * DRONE_FIRE_EVERY) });
@@ -723,10 +743,10 @@ export class World {
     return this.beasts;
   }
 
-  // How many Protomac hunters are left: some areas cannot be left, and some
-  // people cannot be reached, until there are none.
+  // How many Protomac are left, snipers and blades: some areas cannot be
+  // left, and some people cannot be reached, until there are none.
   huntersLeft() {
-    return this.beasts.filter((b) => b.kind === 'hunter').length;
+    return this.beasts.filter((b) => b.kind === 'hunter' || PROTOMAC[b.kind]).length;
   }
 
   // How many are left that keep a way shut or someone pinned down: Protomac
@@ -1934,8 +1954,10 @@ export class World {
 
   // ---- the Epsilon ----------------------------------------------------------
 
-  updateCarrier(b, player) {
-    const m = EPSILON.carrier;
+  // Walk in, wind up, strike what is in front, and stand back a moment: the
+  // carrier's staff and the Protomac blade. `m` is the kind's entry.
+  updateMelee(b, player, m) {
+    if (b.swing > 0) b.swing--;
     const { dx, dy } = this.offset(b, player);
     let want = 0;
     if (b.state === 'idle') {
@@ -1948,12 +1970,13 @@ export class World {
       } else want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
     } else if (b.state === 'windup') {
       if (--b.timer <= 0) {
-        // The staff comes down on whatever is in front of him.
+        // The staff comes down, or the blade cuts, on whatever is in front of him.
         const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
         const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 4;
         if (hit && player.hurt(m.damage, b.facing)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
-        this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
-        sfx.play('punch');
+        if (m.swingSfx) b.swing = BLADE_SWING;
+        else this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
+        sfx.play(m.swingSfx || 'punch');
         b.state = 'recover';
         b.timer = m.recover;
       }
@@ -3249,6 +3272,16 @@ export class World {
       return;
     }
 
+    // Spent after Burke's rage: slumped where he is, doing nothing, until
+    // the rest is over (player.js). Shots still stop in him.
+    if (player.spent > 0) {
+      g.swing = 0;
+      g.vx *= 0.8;
+      this.moveBeast(g);
+      if (g.y > this.level.pixelHeight + 40) g.state = 'gone';
+      return;
+    }
+
     // Walk toward the mouse, or after Burke.
     const gx = g.x + GOLEM_W / 2;
     const px = player.x + player.w / 2;
@@ -3295,7 +3328,8 @@ export class World {
     const g = this.golem;
     if (!g || g.state === 'gone') return;
     const x = Math.round(g.x - camX) - (GOLEM_SPRITE_W - GOLEM_W) / 2, y = Math.round(g.y) - (GOLEM_SPRITE_H - GOLEM_H);
-    const frame = g.swing > 0 ? 2 : Math.abs(g.vx) > 0.2 ? Math.floor(g.stride / 8) % 2 : 0;
+    const frame = this.player && this.player.spent > 0 && g.state === 'active' ? 3 // slumped, spent after a rage
+      : g.swing > 0 ? 2 : Math.abs(g.vx) > 0.2 ? Math.floor(g.stride / 8) % 2 : 0;
     ctx.save();
     if (g.state === 'summon') ctx.globalAlpha = 1 - g.timer / GOLEM_SUMMON;
     if (g.facing < 0) { ctx.translate(x + GOLEM_SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
@@ -3312,7 +3346,7 @@ export class World {
 
   hunterMuzzle(hunter) {
     return {
-      x: hunter.facing > 0 ? hunter.x + HUNTER_SPRITE_W : hunter.x - (HUNTER_SPRITE_W - HUNTER_W),
+      x: hunter.facing > 0 ? hunter.x + HUNTER_W : hunter.x, // the rifle's end is at the hitbox's front
       y: hunter.y + 4,
     };
   }
@@ -3392,6 +3426,32 @@ export class World {
   }
 
   // A Protomac hunter, lying prone.
+  // A Protomac blade's steel, in the sprite's own pixels (facing right; the
+  // caller has flipped for left). Held forward in a low guard; raised over
+  // his head while he winds up; swept down through a smear as he cuts.
+  drawBladeOf(ctx, b) {
+    let hx = 12, hy = 19, a = -0.35;
+    const smear = [];
+    if (b.state === 'windup') { hx = 9; hy = 2; a = -1.95; }
+    else if (b.swing > 0) {
+      const t = 1 - b.swing / BLADE_SWING; // 0 to 1 through the cut
+      hx = 13; hy = 12; a = -1.75 + t * 2.4;
+      for (let k = 1; k <= 3; k++) smear.push(a - k * 0.3);
+    }
+    for (const [k, sa] of smear.entries()) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.35 / (k + 1)})`;
+      for (let i = 3; i <= BLADE_LENGTH; i++) ctx.fillRect(Math.round(hx + Math.cos(sa) * i), Math.round(hy + Math.sin(sa) * i), 1, 1);
+    }
+    const at = (i) => [Math.round(hx + Math.cos(a) * i), Math.round(hy + Math.sin(a) * i)];
+    ctx.fillStyle = '#16121f';
+    for (let i = 0; i <= BLADE_LENGTH; i++) { const [x, y] = at(i); ctx.fillRect(x - 1, y - 1, 3, 3); }
+    for (let i = 0; i <= BLADE_LENGTH; i++) {
+      const [x, y] = at(i);
+      ctx.fillStyle = i < 2 ? '#4a3a2a' : i === 2 ? '#8a8a6a' : i % 4 === 0 ? '#ffffff' : '#c8ccd6';
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+
   drawHunter(ctx, hunter, camX) {
     const x = Math.round(hunter.x - camX), y = Math.round(hunter.y);
     if (x < -40 || x > VIEW_W + 40) return;
@@ -3399,17 +3459,18 @@ export class World {
     // Camouflage: hard to make out until they start aiming.
     ctx.save();
     ctx.globalAlpha = hunter.state === 'idle' && hunter.hurtFlash === 0 ? 0.55 : 1;
+    const top = y + HUNTER_H - HUNTER_SPRITE_H;
     if (hunter.facing < 0) {
-      ctx.translate(x + HUNTER_W, y);
+      ctx.translate(x + HUNTER_W + HUNTER_SPRITE_X, top);
       ctx.scale(-1, 1);
     } else {
-      ctx.translate(x, y);
+      ctx.translate(x - HUNTER_SPRITE_X, top);
     }
     ctx.drawImage(this.sprites.hunter, 0, 0);
     if (hunter.hurtFlash > 0) {
       ctx.globalAlpha = 0.6;
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(2, 3, HUNTER_W, 5);
+      ctx.fillRect(HUNTER_SPRITE_X, HUNTER_SPRITE_H - HUNTER_H + 1, HUNTER_W, HUNTER_H - 3);
     }
     ctx.restore();
 
@@ -3558,13 +3619,13 @@ export class World {
       const left = 1 - body.t / WITHER_TICKS;
       const x = Math.round(body.x - camX), y = Math.round(body.y);
       ctx.save();
-      ctx.translate(body.facing < 0 ? x + HUNTER_W : x, y + HUNTER_H);
+      ctx.translate(body.facing < 0 ? x + HUNTER_W + HUNTER_SPRITE_X : x - HUNTER_SPRITE_X, y + HUNTER_H);
       ctx.scale(body.facing < 0 ? -1 : 1, 0.25 + 0.75 * left);
       ctx.globalAlpha = Math.min(1, left * 1.6);
-      ctx.drawImage(this.sprites.hunter, 0, -HUNTER_H);
+      ctx.drawImage(this.sprites.hunter, 0, -HUNTER_SPRITE_H);
       ctx.globalAlpha = 0.55 * left * (body.t % 6 < 3 ? 1 : 0.5); // the throb
       ctx.fillStyle = '#ff2a2a';
-      ctx.fillRect(1, -7, HUNTER_W, 6);
+      ctx.fillRect(HUNTER_SPRITE_X + 1, -7, HUNTER_W, 6);
       ctx.restore();
     }
 
@@ -3594,6 +3655,7 @@ export class World {
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)
         : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
         : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
+        : PROTOMAC[b.kind] ? (!b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (b.state === 'windup' ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
@@ -3616,6 +3678,7 @@ export class World {
         ctx.globalCompositeOperation = 'source-over';
       }
       ctx.globalAlpha = 1;
+      if (PROTOMAC[b.kind]) this.drawBladeOf(ctx, b);
       if (robed && firing) {
         // The scout's hand, or the head of the carrier's staff, lit.
         ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : m.color || '#ffd27a';

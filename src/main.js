@@ -141,7 +141,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -178,6 +178,7 @@ async function start() {
     loadImage('assets/walker.png'),
     loadImage('assets/foot_patrol.png'),
     loadImage('assets/walter_call.png'),
+    loadImage('assets/blade.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -1073,7 +1074,7 @@ async function start() {
     if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
     // And any area entered from it plays the burning map's own fight theme.
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan, walter: redman, walterCall });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan, walter: redman, walterCall, blade });
     standoffRaw = crystal.raw;
     kneel = null;
     wipe = null;
@@ -2107,7 +2108,8 @@ async function start() {
     // back past it, or shoved by Thomas's recoil, leaves them where they are.
     // (The tower's door is on its ground floor: `exitLeftBelow`.)
     const nearEnd = open && level.exitLeftX !== null && centre <= level.exitLeftX && input.left && (!level.exitLeftBelow || player.y >= level.exitLeftBelow);
-    // The way out can also be a place in the level rather than its far end: the tower's hatch, `exitRect`.
+    // The way out can also be a place in the level rather than its far end: the tower's hatch, or the
+    // old woman's tent in the Regan camp (`exitRect`; `unmarked`, it has no EXIT over it).
     const r = level.exitRect;
     const atHatch = r && centre >= r.x0 && centre < r.x1 && player.y + player.h > r.y0 && player.y < r.y1;
     const out = nearEnd || (open && (centre >= level.exitX || atHatch) && farExitOpen());
@@ -2310,7 +2312,7 @@ async function start() {
       if (level.terminal) drawText(ctx, AREA.terminal, level.terminal.x + 8 - textWidth(AREA.terminal) / 2 - camX, level.terminal.y - 3 * TILE, '#d8ffe0');
       if (level.drop) drawText(ctx, AREA.down, (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
       if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, level.exitLeftBelow ? level.pixelHeight - 7 * TILE : 8 * TILE, '#d8ffe0');
-      if (level.exitRect) drawText(ctx, AREA.exit, (level.exitRect.x0 + level.exitRect.x1) / 2 - textWidth(AREA.exit) / 2 - camX, level.exitRect.y0 - 10, '#d8ffe0');
+      if (level.exitRect && !level.exitRect.unmarked) drawText(ctx, AREA.exit, (level.exitRect.x0 + level.exitRect.x1) / 2 - textWidth(AREA.exit) / 2 - camX, level.exitRect.y0 - 10, '#d8ffe0');
     }
     // People standing about, facing the way the party comes from.
     for (const npc of level.npcs) {

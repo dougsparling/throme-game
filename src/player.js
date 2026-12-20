@@ -415,14 +415,16 @@ export class Player {
   // (its top comes down, the feet stay), he cannot walk, attack or use an
   // ability, only turn. Letting go stands him up, as does leaving the ground,
   // if there is room overhead. Doug's brief (2026-12-20): a choice between
-  // attacking and defending. Jasper crouches on his plate: down flies him
-  // lower, and once the plate is down on the floor, holding down crouches him
-  // there (Doug, 2026-12-20).
+  // attacking and defending. Jasper crouches on his plate whenever he is
+  // flying down (down held, diagonals too, so he can still drift sideways),
+  // and stays crouched on it once it is down on the floor, where he only
+  // turns, as anyone does (Doug, 2026-12-20).
   updateCrouch(input, level) {
     // It starts on down alone (so a thumb drifting low on the touch pad while
     // walking does not crouch); once down, left and right only turn.
-    const down = this.crouched ? input.down : input.down && !input.left && !input.right;
-    const grounded = this.mode === 'hover' ? this.plateDown(level) : this.mode === 'foot' && this.onGround;
+    const hover = this.mode === 'hover';
+    const down = this.crouched || hover ? input.down : input.down && !input.left && !input.right;
+    const grounded = hover || (this.mode === 'foot' && this.onGround);
     const want = down && !input.jumpPressed && !(this.mode === 'hover' && input.up) && grounded
       && !this.cling && !this.swing && this.leapCharge < 0;
     if (want && !this.crouched) {
@@ -483,8 +485,10 @@ export class Player {
     if (this.suppressedFor > 0) this.suppressedFor--;
     // Spent after a rage: down where they are and helpless. Holding down for
     // them crouches them on landing (and brings Jasper's plate down first).
+    // Burke is the exception: his rage goes into Squishy, and it is Squishy
+    // who is spent (world.js, updateGolem); Burke walks on.
     this.updateRage();
-    if (this.spent > 0) {
+    if (this.spent > 0 && !c.golem) {
       input = { ...input, left: false, right: false, up: false, down: true, jump: false, jumpPressed: false, attack: false, ability: false };
     }
     // Crouched, there is no attacking and no ability: cover or a fight, not both.
@@ -499,7 +503,9 @@ export class Player {
     let dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (this.swing) dir = 0;
     if (dir) this.facing = dir;
-    if (this.crouched) dir = 0; // turning, but no walking
+    // Crouched on the ground, turning but no walking. (Jasper crouched in the
+    // air, flying down, still drifts sideways.)
+    if (this.crouched && (this.mode !== 'hover' || this.plateDown(level))) dir = 0;
     // Attacking turns him toward the mouse, whichever way he is walking.
     // Atlas only turns before a swing, not during one.
     if (input.aim && !this.swing && (input.attack || this.aimTimer > 0 || this.held)) {
@@ -797,7 +803,7 @@ export class Player {
 
   updateHover(input, dir, level) {
     let dx = dir;
-    let dy = this.crouched ? 0 : (input.down ? 1 : 0) - (input.up ? 1 : 0); // crouched on the plate, he stays put
+    let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
     const speed = HOVER_SPEED * this.speedUp;
     this.vx = approach(this.vx, dx * speed, dx ? HOVER_ACCEL : HOVER_DRAG);

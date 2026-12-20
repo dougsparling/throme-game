@@ -13,22 +13,31 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NES = os.path.join(ROOT, "art", "3d", "nes")
-PEOPLE = "alan atlas burke carrier gan jasper judas malloc michael ryman scout soldier thomas woman".split()
+PEOPLE = "alan atlas blade burke carrier gan jasper judas malloc michael ryman scout soldier thomas woman".split()
 THINGS = "bear hunter insect rat robot shambler squishy toaster".split()
 # The man in red's sheet has his two calling frames on the end; the game takes
 # those from walter_call.png, so only the first twelve go in redman.png.
 SOURCES = {**{n: f"{n}16.png" for n in PEOPLE}, **{n: f"{n}16_game.png" for n in THINGS},
            "redman": "redman16.png", "walter_call": "walter_call16.png"}
 
+# Sheets whose size has changed on purpose, with the game changed to match.
+RESIZED = {"hunter": (32, 14),  # two tiles wide (Doug, 2026-12-20; world.js, HUNTER_SPRITE_W)
+           "squishy": (80, 24)}  # a fourth frame, spent after a rage (Doug, 2026-12-20; world.js, drawGolem)
+
 names = sys.argv[1:] or list(SOURCES)
 for n in names:
     src, dst = os.path.join(NES, SOURCES[n]), os.path.join(ROOT, "assets", f"{n}.png")
-    new, old = Image.open(src).convert("RGBA"), Image.open(dst)
+    new = Image.open(src).convert("RGBA")
+    if not os.path.exists(dst):  # a new sheet: nothing to match yet
+        new.save(dst)
+        print(f"{n}.png <- {SOURCES[n]} (new)")
+        continue
+    old = Image.open(dst)
     if n == "redman":
         new = new.crop((0, 0, 12 * 16, new.height))
     # A person's sheet may have gained frames on the end (the party's crouch), so
     # only the frame size has to match; anything else must be the same size.
-    fits = new.height == old.height and new.width % 16 == 0 if n in PEOPLE else new.size == old.size
+    fits = new.height == old.height and new.width % 16 == 0 if n in PEOPLE else new.size == RESIZED.get(n, old.size)
     if not fits:
         print(f"SKIPPED {n}: {SOURCES[n]} is {new.size}, assets/{n}.png is {old.size}")
         continue

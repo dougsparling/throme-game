@@ -195,7 +195,7 @@ test('crouching: shorter with the feet kept, no walking or attacking, and standi
   assert.ok(r.firedStanding > 0, 'could not attack again once standing');
 });
 
-test('Jasper flies down to the ground and crouches on his plate', async () => {
+test('Jasper crouches on his plate while he flies down, and stays crouched on the floor', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -206,8 +206,15 @@ test('Jasper flies down to the ground and crouches on his plate', async () => {
     p.setCharacter(t.characters.find((c) => c.id === 'jasper'), t.world);
     t.step(120); // the plate comes back and he gets on it
     const riding = p.mode === 'hover', standing = p.h;
-    t.input.down = true;
-    t.step(90); // down to the floor, then crouched there
+    p.y -= 40; // up off the floor
+    t.step(2);
+    t.input.down = true; t.input.right = true;
+    t.step(4);
+    const y0 = p.y, x0 = p.x;
+    t.step(4);
+    const air = { crouched: p.crouched, plateDown: p.plateDown(t.level), falling: p.y > y0, drifting: p.x > x0 };
+    t.input.right = false;
+    t.step(90); // down to the floor, still crouched there
     const crouch = { crouched: p.crouched, h: p.h, mode: p.mode, frame: p.frame(), feet: p.y + p.h };
     const x = p.x;
     t.input.right = true;
@@ -216,11 +223,12 @@ test('Jasper flies down to the ground and crouches on his plate', async () => {
     const moved = p.x !== x;
     t.input.down = false;
     t.step(2);
-    return { riding, standing, crouch, moved, stood: { crouched: p.crouched, h: p.h, feet: p.y + p.h } };
+    return { riding, standing, air, crouch, moved, stood: { crouched: p.crouched, h: p.h, feet: p.y + p.h } };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.ok(r.riding, 'Jasper never got on his plate');
+  assert.deepEqual(r.air, { crouched: true, plateDown: false, falling: true, drifting: true }, 'not crouched while flying down, or could not drift');
   assert.ok(r.crouch.crouched && r.crouch.mode === 'hover', 'holding down on the floor did not crouch him on the plate');
   assert.ok(r.crouch.h < r.standing, 'his hitbox did not get shorter');
   assert.equal(r.crouch.frame, 12, 'not the crouching frame');
@@ -228,23 +236,58 @@ test('Jasper flies down to the ground and crouches on his plate', async () => {
   assert.ok(!r.stood.crouched && r.stood.h === r.standing && r.stood.feet === r.crouch.feet, 'did not straighten up on the plate where he was');
 });
 
-test('the Regan camp only opens once every hunter is dead', async () => {
+test('Protomac blades: half the camp, counted with the snipers, and they walk in and cut', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
-    const t = window.throme, w = () => t.world;
+    const t = window.throme, w = () => t.world, p = t.player;
+    t.enterCity(t.overworld.cityFor('regan'));
+    t.step(20);
+    const kinds = w().beasts.map((b) => b.kind).sort().join(',');
+    const left = w().huntersLeft();
+    // One blade, a little way off on the floor; everything else gone.
+    const blade = w().beasts.find((b) => b.kind === 'blade');
+    w().beasts = [blade];
+    blade.x = p.x + 60;
+    blade.y = p.y + p.h - blade.h;
+    const hp = p.hp;
+    let woundUp = false, closed = Infinity;
+    for (let i = 0; i < 240 && p.hp === hp; i++) {
+      t.step(1);
+      if (blade.state === 'windup') woundUp = true;
+      closed = Math.min(closed, Math.abs(blade.x - p.x));
+    }
+    return { kinds, left, woundUp, closed, hurt: p.hp < hp };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.kinds, 'blade,blade,blade,hunter,hunter,hunter');
+  assert.equal(r.left, 6, 'the blades are not counted with the snipers');
+  assert.ok(r.closed < 30, `the blade never came close (${r.closed})`);
+  assert.ok(r.woundUp && r.hurt, 'the blade never raised and cut');
+});
+
+test('the Regan camp is left by the old woman\'s tent, once every Protomac is dead', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, w = () => t.world, p = t.player;
     t.enterCity(t.overworld.cityFor('regan'));
     t.step(20); // past the fade in, which holds everything still
-    t.player.x = t.level.exitX + 4;
+    const tent = t.level.exitRect;
+    const inTent = () => { p.x = (tent.x0 + tent.x1) / 2 - p.w / 2; p.y = tent.y1 - p.h; p.vx = p.vy = 0; };
+    const farEnd = t.level.exitX;
+    inTent();
     t.step(2);
     const shut = t.mode;
     for (const b of w().beasts) { b.crystal = true; w().damageHunter(b, 99, true); }
     t.step(1);
-    t.player.x = t.level.exitX + 4;
+    inTent();
     t.step(1);
-    return { shut, open: t.mode, left: w().huntersLeft(), dropped: w().crystals.length };
+    return { farEnd, unmarked: !!tent.unmarked, shut, open: t.mode, left: w().huntersLeft(), dropped: w().crystals.length };
   });
   await close();
   assert.deepEqual(errors, []);
+  assert.equal(r.farEnd, Infinity, 'the camp still has a far end');
+  assert.ok(r.unmarked, 'the tent is marked EXIT');
   assert.equal(r.shut, 'level');
   assert.equal(r.open, 'clear');
   assert.equal(r.left, 0);
@@ -1413,6 +1456,40 @@ test('rage: double damage, faster, a point off every hit, then spent on the grou
   assert.ok(r.spent.on && r.spent.crouched && r.spent.overRage, 'not spent and crouched after the rage');
   assert.ok(r.helpless, 'moved or attacked while spent');
   assert.deepEqual(r.after, { spent: 0, crouched: false });
+});
+
+test('rage on Burke: Squishy is spent, Burke is not', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.giveCrystal();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    w.beasts = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'burke'), w);
+    t.assign('burke', 'rage');
+    t.step(60); // Squishy comes together beside him
+    t.input.ability = true; t.step(1); t.input.ability = false; t.step(1);
+    t.step(p.rage + 30);
+    const g = w.golem;
+    const spent = p.spent > 0, crouched = p.crouched;
+    const bx = p.x, gx = g.x;
+    t.input.right = true;
+    t.step(40);
+    t.input.right = false;
+    const walked = p.x - bx, golemMoved = Math.abs(g.x - gx);
+    t.step(p.spent + 2);
+    return { spent, crouched, walked, golemMoved, state: g.state };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.spent, 'the rest did not start');
+  assert.equal(r.crouched, false, 'Burke went down after his rage');
+  assert.ok(r.walked > 20, `Burke walked ${r.walked} while Squishy was spent`);
+  assert.ok(r.golemMoved < 4, `Squishy moved ${r.golemMoved} while spent`);
+  assert.equal(r.state, 'active');
 });
 
 test('music and sound effects are turned off separately, and M does both', async () => {

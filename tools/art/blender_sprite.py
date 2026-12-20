@@ -249,8 +249,8 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
         aim(f"lowerarm_{NEAR}", r + Vector((0, 0, 0.08)))
         if not HOLD:
             fwd(f"upperarm_{FAR}", -12); fwd(f"lowerarm_{FAR}", 15)  # held back, out of the way
-    if special == "crouch":  # bent forward from the hips, looking ahead
-        fwd("spine_01", -16); fwd("spine_02", -20); fwd("spine_03", -16); fwd("neck_01", 36)
+    if special == "slump":  # bent over from the waist, the head down
+        fwd("spine_01", -20); fwd("spine_02", -15); fwd("spine_03", -10); fwd("neck_01", -15)
     if special == "call1":  # the near arm half raised beside the head, hand open
         aim(f"upperarm_{NEAR}", r * 1.0 + Vector((0, 0, -0.15)))
         aim(f"lowerarm_{NEAR}", Vector((0, 0, 1)) + r * 0.1)
@@ -264,8 +264,8 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
     low = min((body.matrix_world @ v.co).z for v in m.vertices)
     body.evaluated_get(dg).to_mesh_clear()
     rig.location.z -= low - lift
-    if special == "crouch":  # leaning forward: set back so the head stays in the frame
-        rig.location -= r * 0.18
+    if special == "ride":  # the far arm out behind: brought forward so his back is in the frame
+        rig.location += r * NUDGE_RIDE
     bpy.context.view_layer.update()
 
 
@@ -298,16 +298,22 @@ EXTRA_POSES = {
     "cling": dict(legs={"r": (85, -120), "l": (75, -115)}, arms={"r": (40, 70), "l": (30, 70)}, lift=0.1),
     # the same, the rifle levelled (the attack's arms, with the gun shown)
     "cling_aim": dict(legs={"r": (85, -120), "l": (75, -115)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, lift=0.1),
-    # crouched low behind cover: knees drawn right up, leaning forward with the head up,
-    # the arms in close (the game's crouch; the lean is in pose(), special "crouch")
-    "crouch": dict(legs={"r": (110, -155), "l": (95, -155)}, arms={"r": (50, 70), "l": (40, 70)}, special="crouch"),
+    # down on one knee behind cover, the classic way (Doug, 2026-12-20): the near
+    # leg an L with the knee out in front, the far knee down by the ground with
+    # the shin folded behind, and the body above the hips as it stands (the
+    # idle's arms). Folded a little past a strict kneel, which at the NES size's
+    # short legs only came down two pixels.
+    "crouch": dict(legs={"r": (100, -130), "l": (40, -165)}, arms={"r": (-4, 8), "l": (4, 8)}),
     # braced as if riding a hovering plate: feet apart, knees soft, arms out a little
-    "ride": dict(legs={"r": (30, -30), "l": (-20, -20)}, arms={"r": (40, 15), "l": (-35, 15)}),
+    "ride": dict(legs={"r": (30, -30), "l": (-20, -20)}, arms={"r": (40, 15), "l": (-35, 15)}, special="ride"),
     # calling fire: one arm half raised beside the hood, then straight up
     "call1": dict(legs={"r": (0, 0), "l": (0, 0)}, arms={"r": (0, 0), "l": (4, 8)}, special="call1"),
     # lying prone, a rifle aimed ahead (the hunter); the gun shows as in an attack
     "prone": dict(legs={"r": (0, 0), "l": (-4, 0)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, special="prone"),
     "call2": dict(legs={"r": (0, 0), "l": (0, 0)}, arms={"r": (0, 0), "l": (4, 8)}, special="call2"),
+    # spent (Squishy after a rage): down on both knees, slumped forward, head
+    # hanging, arms limp to the ground in front
+    "slump": dict(legs={"r": (95, -150), "l": (85, -150)}, arms={"r": (25, 10), "l": (15, 10)}, special="slump"),
 }
 def quad_gait(t):
     """A diagonal-pair walk, t in [0, 1): the near front and far back legs together."""
@@ -719,6 +725,7 @@ VIEW = np.array([math.sin(ya), -math.cos(ya), 0.0])  # camera position direction
 cam.location = (10 * VIEW[0], 10 * VIEW[1], VIEW_H / 2 - px)
 cam.rotation_euler = (math.radians(90), 0, ya)
 SCREEN_RIGHT = (-VIEW[1], VIEW[0], 0.0)
+NUDGE_RIDE = 0.06  # metres: a pixel at the NES size
 SHIFT = opt("--shift", 0.0)  # sprite pixels to set the figure back (left), making room for a reach
 cam.location.x += SCREEN_RIGHT[0] * SHIFT * px
 cam.location.y += SCREEN_RIGHT[1] * SHIFT * px
@@ -882,6 +889,16 @@ if NES:  # no outline spilling across from the next frame (a sword hilt at its l
     e_[1:] |= sp_[:-1]; e_[:-1] |= sp_[1:]; e_[:, :, 1:] |= sp_[:, :, :-1]; e_[:, :, :-1] |= sp_[:, :, 1:]
     edge = (e_ & ~sp_).reshape(H, -1)
 sheet[edge] = [*OUTLINE, 1]
+# Whatever runs into the side or the top of its frame (a reaching arm, a stride,
+# a back too wide for 16 pixels) is closed off there with the outline, not cut
+# off raw (Doug, 2026-12-20: Jasper's back on his plate). The bottom is the
+# ground the feet stand on, and is left alone.
+fr_ = sheet.reshape(H, -1, W, 4)  # rows bottom-up, so the top is row H - 1
+for c_ in (0, W - 1):
+    col_ = fr_[:, :, c_]
+    col_[col_[..., 3] > 0] = [*OUTLINE, 1]
+top_ = fr_[H - 1]
+top_[top_[..., 3] > 0] = [*OUTLINE, 1]
 # the palette is held linear; the PNG is written as given, so encode for display
 sheet[..., :3] = np.clip(sheet[..., :3], 0, 1) ** (1 / 2.2)
 im = bpy.data.images.new("sheet", sheet.shape[1], sheet.shape[0], alpha=True)

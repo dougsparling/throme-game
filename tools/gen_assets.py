@@ -4118,8 +4118,14 @@ FROM_3D = {f"{n}.png" for n in (
     "robot ryman scout shambler soldier squishy thomas toaster walter_call woman").split()}
 
 
+# Sheets picked from the image model's candidates (tools/art/README.md), halved
+# to the NES size, and copied into assets/ by hand: left alone as well.
+#   buggy  candidate 4 (Doug, 2026-12-20); the raiders' buggy, its lamp lit in the second frame
+PICKED = {"buggy.png"}
+
+
 def put(img, name):
-    if name not in FROM_3D:
+    if name not in FROM_3D and name not in PICKED:
         img.save(os.path.join(ROOT, "assets", name))
 
 def main():

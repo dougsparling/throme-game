@@ -128,6 +128,9 @@
    ]
   ]
  },
+ "extras": [
+  "slump"
+ ],
  "nes": {
   "head": 1.0,
   "legs": 0.85

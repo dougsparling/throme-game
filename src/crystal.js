@@ -55,6 +55,7 @@ export const POWERS = {
   // land for `rest` ticks, unable to move, attack or swap out, with no
   // cover to speak of. `cool` is ticks from using it to using it again. The
   // screen goes red while it lasts and the red fades through the rest.
+  // On Burke it is Squishy who is spent, and Burke walks on (Doug, 2026-12-20).
   rage: { ability: true, ticks: 420, rest: 180, damage: 2, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
   // On the ground, jump gathers instead of jumping, for up to `charge`
   // ticks; letting go springs, from an ordinary jump's height for a tap to

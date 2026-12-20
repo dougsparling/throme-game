@@ -449,6 +449,14 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       lv.hunterSpots.push({ x: tx * TILE, y: top(tx) * TILE - 10, facing, cover });
     },
 
+    // A Protomac blade (world.js, PROTOMAC), standing on whatever is highest
+    // in the column. He comes for the party once he sees it. Where the
+    // Protomac hold a place, about half are blades on the ground and the
+    // rest snipers, on the high ground where there is any (Doug, 2026-12-20).
+    blade(tx) {
+      lv.beastSpots.push({ kind: 'blade', x: tx * TILE + 3, y: top(tx) * TILE });
+    },
+
     // An Epsilon tent: red cloth `h` tiles high under a sloping top, `w`
     // tiles wide, with crystal light showing through a seam here and there.
     // Decoration: nothing stands on cloth.
@@ -498,13 +506,17 @@ function buildReganCamp() {
   k.lantern(71);
   k.pavilion(72, 6, 3, true);          // the old woman's tent
   k.npc('woman', 75);
+  // The way out is her tent, once the raiders are dead: walking into it is
+  // going to her, and no sign says so (Doug, 2026-12-20). There is no far end.
+  k.lv.exitX = Infinity;
+  k.lv.exitRect = { x0: 72 * TILE, x1: 78 * TILE, y0: (k.FLOOR - 4) * TILE, y1: k.FLOOR * TILE, unmarked: true };
 
   k.debris([4, 12, 18, 24, 34, 38, 46, 52, 60, 67]);
 
-  k.hunter(20, true);
+  k.blade(20);
   k.hunter(30, false);                 // up on a canopy
-  k.hunter(40, true);
-  k.hunter(54, true);
+  k.blade(40);
+  k.blade(54);
   k.hunter(61, false);
   k.hunter(69, true);
   return k.lv;
@@ -561,11 +573,11 @@ function buildSaigonStreet() {
 
   k.debris([6, 9, 11, 15, 18, 26, 40, 45, 55, 61, 66, 78, 83]);
 
-  k.hunter(31, true);    // on the street before the first pit
+  k.blade(31);           // on the street before the first pit
   k.hunter(27, false);   // up on the hanging floor, with a view down the street
-  k.hunter(51, true);
+  k.blade(51);
   k.hunter(60, false);   // on a high ledge
-  k.hunter(71, true);
+  k.blade(71);
   k.hunter(86, true);    // guarding the way down
   return k.lv;
 }
@@ -907,10 +919,10 @@ function buildJudasRuin() {
 
   k.debris([6, 12, 17, 25, 32, 38, 44, 57]);
   k.hunter(22, false, 1);              // up on the hanging floor, covering the door
-  k.hunter(31, true, 1);
+  k.blade(31);
   k.hunter(37, true, 1);
   k.hunter(45, false, -1);             // on the warehouse roof
-  k.hunter(57, true, -1);              // round the back
+  k.blade(57);                         // round the back
   lv.rescue = { who: 'judas', x: 49 * TILE, y: k.FLOOR * TILE, needsClear: true };
   lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
   lv.exitLeftX = 2 * TILE;
@@ -1234,7 +1246,12 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
     [spots[i], spots[j]] = [spots[j], spots[i]];
   }
   const count = Math.min(spots.length, 3 + Math.floor(rand() * 4));
-  for (const [tx, cover, facing] of spots.slice(0, count)) k.hunter(tx, cover, facing);
+  // Half of them (rounded down) blades, on the ground (where the barricades
+  // go); whoever is up high stays a sniper.
+  let blades = Math.floor(count / 2);
+  for (const [tx, cover, facing] of spots.slice(0, count)) {
+    if (cover && blades > 0) { k.blade(tx); blades--; } else k.hunter(tx, cover, facing);
+  }
 
   k.lv.spawn = ambushSpawn(k.lv);
   k.lv.exitLeftX = 2 * TILE;

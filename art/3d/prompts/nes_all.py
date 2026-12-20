@@ -11,12 +11,12 @@ ROOT = "/path/to/throme-game"
 PY = os.path.expanduser("~/Programming/diffusion/ComfyUI/.venv/bin/python")
 OUT = f"{ROOT}/art/3d/nes"
 PX = 30  # a person's 1.8 m in pixels before the chibi proportions (they end about 29 tall)
-PEOPLE = "atlas thomas jasper michael judas malloc burke alan ryman soldier carrier scout gan redman woman hunter".split()
-RIG = {"atlas": "atlas_slim", "thomas": "thomas_detail"}
+PEOPLE = "atlas thomas jasper michael judas malloc burke alan ryman soldier carrier scout gan redman woman hunter blade".split()
+RIG = {"atlas": "atlas_slim", "thomas": "thomas_detail", "blade": "hunter"}  # blade: a Protomac with a sword, on the sniper's rig
 # name: (w, h, px, shift, extra args, game frames, gif panels as (label, first, count))
 THINGS = {
     "shambler": (20, 24, 23, 1.5, [], [7, 9], [("walk", 1, 4), ("reach", 7, 4)]),
-    "squishy": (20, 24, 22, 1.5, [], [1, 3, 6], [("walk", 1, 4), ("punch", 7, 4)]),
+    "squishy": (20, 24, 22, 1.5, [], [1, 3, 6, 12], [("walk", 1, 4), ("punch", 7, 4), ("spent", 12, 1)]),
     "robot": (20, 30, 20, 0.5, [], [1, 3, 6], [("walk", 1, 4), ("smash", 7, 4)]),
     "bear": (30, 26, 17, 0, ["--yaw", "15"], [12, 13, 14, 15], [("walk", 1, 4), ("game", 12, 2), ("jump", 14, 2)]),
     "rat": (16, 10, 6, 1, ["--yaw", "15"], [12, 13], [("walk", 1, 4), ("game", 12, 2)]),
@@ -49,9 +49,9 @@ for n in names:
     if n in PEOPLE:
         s = blender(RIG.get(n, n), spec, f"{OUT}/{n}16.png", 16, 32, PX, 1)
         gif(f"{OUT}/{n}16_walk.gif", [f"walk={s}:1:4:16", f"attack={s}:7:4:16"])
-        if n == "hunter":  # the game's prone frame, 26x10
-            g = blender(n, spec, f"{ROOT}/art/raw/hunter3d/sheet26.png", 26, 10, 17, 8)
-            pick(g, 26, f"{OUT}/hunter16_game.png", [12])
+        if n == "hunter":  # the game's prone frame, 32x14: two tiles wide (Doug, 2026-12-20; it was 26x10)
+            g = blender(n, spec, f"{ROOT}/art/raw/hunter3d/sheet32.png", 32, 14, 21, 8)
+            pick(g, 32, f"{OUT}/hunter16_game.png", [12])
     elif n == "toaster":
         # pass 3: the boxy robot redo (rig toaster2; v1 was toaster, px 11, default yaw)
         a = blender("toaster2", spec, f"{ROOT}/art/raw/toaster23d/nes_idle.png", 16, 16, 13.5, 0, ["--yaw", "55"])
