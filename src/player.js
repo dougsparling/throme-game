@@ -128,6 +128,7 @@ const BLADE_LENGTH = 23;
 const DEG = Math.PI / 180;
 
 const BODY_W = 10, BODY_H = 28;
+export const SUPPRESSED_TICKS = 90; // how long CRYSTAL SUPPRESSED shows over the head
 const CROUCH_H = 19;          // crouched behind cover: two thirds of standing (Doug, 2026-12-20)
 const CROUCH_DROP = BODY_H - CROUCH_H; // how far the top of the hitbox comes down
 const PLATE_H = 4;            // how far the plate extends the hitbox below his feet
@@ -174,6 +175,9 @@ export class Player {
     this.barrierSide = 1;     // which side of him the barrier stands
     this.barrierLeft = POWERS.barrier.max; // ticks of barrier in hand
     this.slow = 0;            // ticks left of slowed time
+    this.suppressedFor = 0;   // ticks left of CRYSTAL SUPPRESSED over their head (nullify)
+    this.rage = 0;            // ticks left of the rage crystal's fury
+    this.spent = 0;           // ticks left of resting after it, crouched and helpless
     this.invulnerable = 0;
     this.dead = null;         // 'health' or 'pit' once whoever is on screen has died
     this.ammo = SHOTGUN_MAG;  // shells in Thomas's shotgun
@@ -190,6 +194,7 @@ export class Player {
     this.invulnerable = 0;
     this.barrierUp = false;
     this.slow = 0;
+    this.rage = this.spent = 0;
     this.respawn();
   }
 
@@ -233,8 +238,11 @@ export class Player {
   // on screen: for `ticks` their crystal does nothing, and neither do
   // Malloc's needles heal him. Each character's runs out on its own, on
   // screen or not, as a ward recharges.
+  // It says so over their head (main.js draws `suppressedFor`): it does no
+  // damage, and without a word it looked like a miss (Doug, 2026-12-20).
   nullify(ticks) {
     this.nulledFor[this.character.id] = Math.max(this.nulledFor[this.character.id] || 0, ticks);
+    this.suppressedFor = SUPPRESSED_TICKS;
   }
   get nulled() {
     return (this.nulledFor[this.character.id] || 0) > 0;
@@ -288,8 +296,29 @@ export class Player {
       this.slow = POWERS.timesense.ticks;
       this.abilityCool = POWERS.timesense.cool;
       sfx.play('slow');
+    } else if (a === 'rage') {
+      this.rage = POWERS.rage.ticks;
+      this.abilityCool = POWERS.rage.cool;
+      sfx.play('rumble');
     }
     return this.barrierUp;
+  }
+
+  // How much faster than usual whoever is on screen moves, and how much
+  // higher they jump (as a multiple of the height): haste and rage.
+  get speedUp() {
+    return (this.wears('haste') ? POWERS.haste.speed : 1) * (this.rage > 0 ? POWERS.rage.speed : 1);
+  }
+  get jumpVelocity() {
+    return this.character.jumpVelocity * (this.rage > 0 ? Math.sqrt(POWERS.rage.jump) : 1);
+  }
+
+  // The rage crystal's clock: the fury runs out into the rest, and Walter's
+  // anti-crystal cuts the fury short (into the rest all the same).
+  updateRage() {
+    if (this.rage > 0 && this.nulled) this.rage = 1;
+    if (this.rage > 0 && --this.rage === 0) this.spent = POWERS.rage.rest;
+    else if (this.spent > 0) this.spent--;
   }
 
   // Whether their ward is up: it is worn, and not recharging.
@@ -303,6 +332,7 @@ export class Player {
     const c = this.character;
     let taken = c.armoured ? Math.ceil(amount / 2) : amount;
     if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
+    if (this.rage > 0) taken = Math.max(1, taken - POWERS.rage.off);
     if (difficulty.damage !== 1) {
       // Easier: a part of the hit, and the rest of a point carried to the next.
       const due = (this.owed[c.id] || 0) + taken * difficulty.damage;
@@ -353,6 +383,7 @@ export class Player {
   revive(character, world) {
     const cause = this.dead;
     this.dead = null;
+    this.rage = this.spent = 0;
     this.setCharacter(character, world);
     if (cause === 'pit') {
       this.x = this.lastSafe.x;
@@ -449,6 +480,13 @@ export class Player {
     for (const id in this.wardDown) if (this.wardDown[id] > 0) this.wardDown[id]--;
     for (const id in this.nulledFor) if (this.nulledFor[id] > 0) this.nulledFor[id]--;
     if (this.wardFlash > 0) this.wardFlash--;
+    if (this.suppressedFor > 0) this.suppressedFor--;
+    // Spent after a rage: down where they are and helpless. Holding down for
+    // them crouches them on landing (and brings Jasper's plate down first).
+    this.updateRage();
+    if (this.spent > 0) {
+      input = { ...input, left: false, right: false, up: false, down: true, jump: false, jumpPressed: false, attack: false, ability: false };
+    }
     // Crouched, there is no attacking and no ability: cover or a fight, not both.
     this.updateCrouch(input, level);
     if (this.crouched) input = { ...input, attack: false, ability: false };
@@ -761,7 +799,7 @@ export class Player {
     let dx = dir;
     let dy = this.crouched ? 0 : (input.down ? 1 : 0) - (input.up ? 1 : 0); // crouched on the plate, he stays put
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
-    const speed = HOVER_SPEED * (this.wears('haste') ? POWERS.haste.speed : 1);
+    const speed = HOVER_SPEED * this.speedUp;
     this.vx = approach(this.vx, dx * speed, dx ? HOVER_ACCEL : HOVER_DRAG);
     this.vy = approach(this.vy, dy * speed, dy ? HOVER_ACCEL : HOVER_DRAG);
 
@@ -855,7 +893,7 @@ export class Player {
     if (dir) {
       const turning = this.vx !== 0 && Math.sign(this.vx) !== dir;
       const accel = !this.onGround ? (c.airAccel ?? AIR_ACCEL) : turning ? c.turnDecel : c.walkAccel;
-      this.vx = approach(this.vx, dir * c.walkSpeed * (this.wears('haste') ? POWERS.haste.speed : 1), accel);
+      this.vx = approach(this.vx, dir * c.walkSpeed * this.speedUp, accel);
     } else if (this.kickLock === 0) {
       this.vx = approach(this.vx, 0, this.onGround ? c.walkFriction : AIR_FRICTION);
     }
@@ -886,7 +924,7 @@ export class Player {
       if (!this.onGround || this.swing) this.leapCharge = -1; // walked off, or struck: lost
       else if (jumpHeld) this.leapCharge = Math.min(leap.charge, this.leapCharge + 1);
       else {
-        const least = (c.jumpVelocity * c.jumpVelocity) / (2 * GRAVITY);
+        const least = (this.jumpVelocity * this.jumpVelocity) / (2 * GRAVITY);
         const height = least + (leap.height - least) * (this.leapCharge / leap.charge);
         this.vy = -Math.sqrt(2 * GRAVITY * height);
         this.leaping = true;
@@ -896,7 +934,7 @@ export class Player {
       }
     } else if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
       if (this.wears('leap') && this.onGround) this.leapCharge = 0;
-      else this.vy = c.jumpVelocity;
+      else this.vy = this.jumpVelocity;
       this.jumpBuffer = 0;
       if (this.leapCharge < 0) this.coyote = 0;
     }
@@ -931,7 +969,7 @@ export class Player {
     if (input.jumpPressed) {
       this.cling = 0;
       this.vx = -wall * WALL_KICK;
-      this.vy = this.character.jumpVelocity;
+      this.vy = this.jumpVelocity;
       this.kickLock = WALL_KICK_LOCK;
       this.facing = -wall;
       return true;

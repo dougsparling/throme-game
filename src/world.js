@@ -915,6 +915,8 @@ export class World {
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
     if (hunter.kneeling) return 0; // he is beaten: see kneel
+    // Everything that comes here is the party's doing: in a rage it hits twice as hard.
+    if (this.player && this.player.rage > 0) damage *= POWERS.rage.damage;
     if (hunter.kind === 'walter' && this.finale) return 0;
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
     const field = hunter.kind && specOf(hunter.kind) && specOf(hunter.kind).shield;

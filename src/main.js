@@ -1,7 +1,7 @@
 import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
-import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD } from './player.js';
+import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD, SUPPRESSED_TICKS } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE } from './world.js';
@@ -88,7 +88,7 @@ function drawHud(player) {
   let after = 8 + textWidth(c.name) + 6;
   for (const k of worn) {
     const name = CRYSTAL_KINDS[k].name;
-    drawText(ctx, name, after, 8, player.nulled ? '#5a3a6a' : (k === 'ward' && !player.warded) || (k === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
+    drawText(ctx, name, after, 8, player.nulled ? '#5a3a6a' : k === 'rage' && player.rage > 0 ? '#ff5a3c' : (k === 'ward' && !player.warded) || (k === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
     // Struck through while Walter's anti-crystal has it switched off.
     if (player.nulled) { ctx.fillStyle = '#c07ae8'; ctx.fillRect(after - 1, 10, textWidth(name) + 1, 1); }
     after += textWidth(name) + 6;
@@ -2167,6 +2167,7 @@ async function start() {
   let swapRefused = 0;          // ticks left of the "land first" note
 
   function canSwap() {
+    if (player.rage > 0 || player.spent > 0) return false; // the rage crystal's fury and rest are not to be got out of
     if (player.onGround) return true;
     return player.mode === 'hover' && level.rectHitsSolid(player.x, player.y + player.h, player.w, 8);
   }
@@ -2327,12 +2328,26 @@ async function start() {
     if (swap) drawSwap(camX);
     else if (!player.dead) player.draw(ctx, camX);
     if (swapRefused > 0 && !swap) {
-      const label = AREA.landFirst;
+      const label = player.rage > 0 || player.spent > 0 ? AREA.raging : AREA.landFirst;
       drawText(ctx, label, Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2), Math.round(player.y) - 12, '#ffd866');
+    } else if (player.suppressedFor > 0 && !swap && !player.dead) {
+      // Walter's ring got them: say so, rising a little, flickering as it goes.
+      const label = AREA.suppressed, gone = SUPPRESSED_TICKS - player.suppressedFor;
+      if (player.suppressedFor > 24 || Math.floor(player.suppressedFor / 3) % 2) {
+        const x = Math.max(2, Math.min(VIEW_W - 2 - textWidth(label), Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2)));
+        drawText(ctx, label, x, Math.round(player.top) - 12 - Math.min(6, Math.floor(gone / 4)), Math.floor(gone / 4) % 2 ? '#f0d8ff' : '#c07ae8');
+      }
     }
     world.drawShots(ctx, camX);
     ctx.restore();
     drawLevelLight(ctx, level, camX, tick);
+    if (player.rage > 0 || player.spent > 0) {
+      // The rage crystal: the screen goes red while it lasts, and the red
+      // drains away through the rest after it.
+      const a = 0.16 * (player.rage > 0 ? 1 : player.spent / POWERS.rage.rest);
+      ctx.fillStyle = `rgba(255, 30, 20, ${a.toFixed(3)})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     if (player.slow > 0) {
       // Slowed time: everything goes blue, and flickers as it runs out.
       if (player.slow > 40 || Math.floor(player.slow / 5) % 2) {

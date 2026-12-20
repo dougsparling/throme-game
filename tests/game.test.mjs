@@ -319,9 +319,9 @@ test('each kind of crystal is explained the first time it is identified, and not
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.equal(r.kinds, 10, 'biomedical, reanimation and the eight that are worn');
-  assert.equal(r.spare, 8, 'a kind that is worn did not turn up');
-  assert.equal(r.first, 11, 'the list, then a page for each kind');
+  assert.equal(r.kinds, 11, 'biomedical, reanimation and the nine that are worn');
+  assert.equal(r.spare, 9, 'a kind that is worn did not turn up');
+  assert.equal(r.first, 12, 'the list, then a page for each kind');
   assert.equal(r.second, 1, 'a kind was explained twice');
 });
 
@@ -1372,6 +1372,49 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
   assert.deepEqual({ right, key, up }, { right: true, key: true, up: false });
 });
 
+test('rage: double damage, faster, a point off every hit, then spent on the ground', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.giveCrystal();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    p.setCharacter(t.characters.find((c) => c.id === 'malloc'), w);
+    t.assign('malloc', 'rage');
+    const bear = w.beasts.find((b) => b.kind === 'bear');
+    w.beasts = []; // hit directly, out of the level, so it never comes for him
+    t.step(10);
+    const hit = () => { const hp = bear.hp; w.damageHunter(bear, 3, true); return hp - bear.hp; };
+    const calm = { dealt: hit(), speed: p.speedUp, jump: p.jumpVelocity };
+    t.input.ability = true; t.step(1); t.input.ability = false; t.step(1);
+    const health = p.hp;
+    p.damage(3);
+    const raging = { on: p.rage > 0, dealt: hit(), speed: p.speedUp, jump: p.jumpVelocity, took: health - p.hp };
+    t.step(p.rage + 30); // the fury runs out; they come down crouched
+    const spent = { on: p.spent > 0, crouched: p.crouched, overRage: p.rage === 0 };
+    t.input.right = true; t.input.attack = true;
+    const x = p.x;
+    t.step(30);
+    const helpless = p.x === x && w.shots.length === 0;
+    t.input.right = t.input.attack = false;
+    t.step(p.spent + 2);
+    return { assigned: p.ability, calm, raging, spent, helpless, after: { spent: p.spent, crouched: p.crouched } };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.assigned, 'rage');
+  assert.ok(r.raging.on, 'the ability button did not start the rage');
+  assert.equal(r.raging.dealt, r.calm.dealt * 2, 'damage was not doubled');
+  assert.equal(r.raging.speed, r.calm.speed * 1.5, 'not half as fast again');
+  assert.ok(Math.abs((r.raging.jump / r.calm.jump) ** 2 - 1.5) < 1e-9, 'not half as high again');
+  assert.equal(r.raging.took, 2, 'a point did not come off the hit');
+  assert.ok(r.spent.on && r.spent.crouched && r.spent.overRage, 'not spent and crouched after the rage');
+  assert.ok(r.helpless, 'moved or attacked while spent');
+  assert.deepEqual(r.after, { spent: 0, crouched: false });
+});
+
 test('music and sound effects are turned off separately, and M does both', async () => {
   const { page, errors, close } = await open();
   const state = () => page.evaluate(() => [window.throme.music.muted, window.throme.sfx.muted]);
@@ -1836,7 +1879,7 @@ test("Walter's field lets only part of a hit through until he attacks; he steals
     const wore = p.wears('haste');
     walter.state = 'pulse'; walter.timer = 1;
     for (let i = 0; i < 60 && !p.nulled; i++) t.step(1);
-    const ring = { wore, nulled: p.nulled, wears: p.wears('haste') };
+    const ring = { wore, nulled: p.nulled, wears: p.wears('haste'), said: p.suppressedFor > 0 };
     for (let i = 0; i < 600; i++) { hold(); t.step(1); }
     ring.back = p.wears('haste');
     // Driven to the edge of the roof by his fire, there is always one last tile to stand on.
@@ -1868,7 +1911,7 @@ test("Walter's field lets only part of a hit through until he attacks; he steals
   assert.deepEqual(errors, []);
   assert.deepEqual(r.blows, { reduced: true, full: true, hurt: true });
   assert.deepEqual(r.thread, { open: true, drained: true, bled: true, healed: true, crate: false });
-  assert.deepEqual(r.ring, { wore: true, nulled: true, wears: false, back: true });
+  assert.deepEqual(r.ring, { wore: true, nulled: true, wears: false, said: true, back: true });
   assert.deepEqual(r.lastTile, { safe: true, standing: true, column: -1, fell: true });
   assert.deepEqual(r.fell, { menu: true, laughing: true, still: true, over: true });
 });

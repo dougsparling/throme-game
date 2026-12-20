@@ -17,6 +17,8 @@
 //   punch     "Force Punch" on Thomas's sheet (his ring)
 //   barrier   "Create Barrier" on the Epsilon Carrier; Thomas's bracers
 //   timesense "Enhanced Time Sense" on Thomas's sheet
+//   rage      Doug's brief (2026-12-20), from nothing in the notes: a burst of
+//             fury that leaves its wearer spent. The numbers are his.
 //   leap      high jump: found once, in Alan's old room at the abandoned
 //             Village (main.js, "back at the Village"), and never anywhere
 //             else (`found`). Invented, to Doug's brief (2026-11-22).
@@ -47,6 +49,13 @@ export const POWERS = {
   // Everything in the level but the wearer runs at one tick in `rate`, for
   // `ticks` ticks; `cool` is ticks from using it to using it again.
   timesense: { ability: true, ticks: 180, rate: 3, cool: 1200 },
+  // For `ticks` the wearer does `damage` times the damage, moves `speed`
+  // times as fast, jumps `jump` times as high, and takes `off` less from
+  // every hit (never less than 1). Then they are spent: crouched where they
+  // land for `rest` ticks, unable to move, attack or swap out, with no
+  // cover to speak of. `cool` is ticks from using it to using it again. The
+  // screen goes red while it lasts and the red fades through the rest.
+  rage: { ability: true, ticks: 420, rest: 180, damage: 2, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
   // On the ground, jump gathers instead of jumping, for up to `charge`
   // ticks; letting go springs, from an ordinary jump's height for a tap to
   // `height` pixels (nearly the height of the screen) for a full hold.
