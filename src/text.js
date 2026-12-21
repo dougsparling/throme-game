@@ -68,6 +68,8 @@ export const PLACES = {
   launch: 'LAUNCH TOWER',     // the fight across the pad to the foot of a launch tower
   approach: 'THE LAST SHIP',  // the fight through the barricades to the foot of the last ship
   shipInside: 'THE SHIP',     // inside it, to the bridge
+  deck: 'THE BRIDGE',         // the same ship's bridge, on the way up to Soltaris
+  dock: 'THE SHIP',           // docked at Soltaris: the hub there
   campAmbush: 'FOOT PATROL',  // a patrol caught the party inside the encampment
 };
 
@@ -435,9 +437,110 @@ export const BEATS = {
       "'I DID SAY I WOULD SEE IF ANYTHING WAS WORTH SALVAGING,' HE SAYS. 'I WAS NOT EXPECTING YOU TO BEAT ME TO IT QUITE SO SPECTACULARLY.'\n\nHE LOOKS AT THE HULL, THEN AT THE PARTY. 'WELL? IS THERE ROOM FOR EVERYONE?'",
       "THERE IS. EVERYONE WHO IS LEFT COMES ABOARD: THOMAS, THE WOUNDED, AND WHAT THE VILLAGE STILL HAS WORTH CARRYING.\n\nABOVE THEM, PAST THE SMOKE, IS WHERE THE RETURNERS CAME FROM. SOLTARIS.",
     ],
+    goal: "UP",
+    reminder: "THE SHIP IS WAITING.",
+  },
+  // On the way up, with Throme falling away behind them: Thomas and
+  // whoever else is alive (`name`, chosen at random) wonder whether there
+  // is any point, and settle on Ryman. Then the ship says how long, and
+  // everyone sleeps, and its hospital mends them all. Doug's brief
+  // (2026-12-21); the words are invented.
+  voyage: {
+    title: "ABOARD",
+    pages: [
+      (name) => `THE SHIP CLIMBS, AND THROME DROPS AWAY UNDER IT: THE CITY, THE DESERT, THE FIRES, SMALLER AND SMALLER, UNTIL IT IS ALL ONE RED SMUDGE IN THE DARK.\n\n${name} WATCHES IT GO FROM THE WINDOW, AND THOMAS COMES TO STAND BESIDE THEM.`,
+      (name) => `'IT IS BURNING,' ${name} SAYS. 'ALL OF IT. WHILE WE WERE GONE IT JUST KEPT BURNING, AND NOBODY WAS THERE TO DO ANYTHING ABOUT IT.'\n\n'NOBODY IS THERE NOW,' THOMAS SAYS.`,
+      (name) => `'THAT IS WHAT I MEAN. THE VILLAGE IS GONE. RYMAN IS GONE. THE RETURNERS ARE COMING WITH EVERYTHING THE FORGE COULD MAKE, AND WE ARE FLYING AT THEM IN ONE OF THEIR OWN SHIPS.'\n\n${name} LAUGHS, NOT VERY WELL. 'TELL ME IT IS NOT TOO LATE.'`,
+      "THOMAS DOES NOT MAKE A JOKE. HE TAKES A LONG TIME ANSWERING.\n\n'IT PROBABLY IS. I DO NOT KNOW. I AM THE WRONG PERSON TO ASK, I GET MOST THINGS WRONG.'",
+      "'BUT RYMAN DID NOT THINK IT WAS. HE SENT US THROUGH THE GATE, AND HE STAYED BEHIND, AND HE GAVE UP EVERYTHING HE HAD SO THAT SOMEBODY WOULD SEE THIS THROUGH.\n\nSO WE SEE IT THROUGH. FOR RYMAN.'",
+      (name) => `${name} NODS, AND AFTER A WHILE SAYS IT BACK. 'FOR RYMAN.'`,
+      "A VOICE COMES FROM EVERYWHERE AT ONCE, LEVEL AND POLITE, IN WORDS THAT NOBODY ABOARD HAS EVER HEARD SPOKEN ALOUD.\n\n'COURSE SET FOR SOLTARIS. ESTIMATED ARRIVAL: ONE DAY. CREW ARE ADVISED TO REST.'",
+      "NOBODY ARGUES. THE PARTY FINDS BUNKS IN THE BELLY OF THE SHIP, AND FOR THE FIRST TIME IN A LONG TIME, SLEEPS.\n\nWHILE THEY DO, THE SHIP'S HOSPITAL GOES QUIETLY ABOUT ITS WORK. IN THE MORNING THE WOUNDED ARE WHOLE, AND EVEN THE FALLEN WAKE, BLINKING, IN PODS OF WARM BLUE LIGHT.",
+    ],
+    goal: "READ THE SHIP'S RECORDS",
+    reminder: "THE SHIP IS ON ITS WAY. ITS RECORDS ARE ON THE BRIDGE.",
+  },
+  // Soltaris: the ship docks, and the party splits in two for the chamber's
+  // two entryways (DECK, the third console). Doug's brief (2026-12-21); the
+  // words are invented. The end of what is built.
+  arrival: {
+    title: "SOLTARIS",
+    pages: [
+      "THE SHIP SETTLES INTO A CLAMP ON THE SHELL WITH A JOLT THAT EVERYONE FEELS IN THEIR TEETH, AND GOES STILL.\n\nOUTSIDE THERE IS NOTHING BUT BLACK GLASS, AND STARS, AND SOMEWHERE UNDER THEIR FEET, THE SUN.",
+      "THE CRYSTAL CHAMBER HAS TWO WAYS IN, AND THE OVERRIDES HAVE TO BE THROWN AT BOTH AT ONCE.\n\nSO THE PARTY SPLITS IN TWO.",
+    ],
     goal: "TO BE CONTINUED",
     reminder: "THAT PART OF THE STORY IS NOT BUILT YET.",
   },
+};
+
+// ---- the bridge ---------------------------------------------------------------
+
+// The bridge of the ship on the way up to Soltaris (level.js, buildDeck).
+// Jasper has the run of it. Each of the three consoles shows the next of
+// these, in this order, whichever console it is: the readout, then what
+// Jasper makes of it. Anyone standing about can be talked to: Jasper asks
+// how they are doing. Doug's brief (2026-12-21): the three readouts and
+// Jasper's three thoughts. The numbers are a sphere round the sun as far out
+// as Throme, a metre of obsidian thick: rough, but in proportion. The rest
+// of the words are invented.
+export const DECK = {
+  title: "SHIP'S RECORDS",
+  consoles: [
+    [
+      "SOLTARIS\n\nCLASS: STELLAR ENCLOSURE, SPHERICAL\nRADIUS: 149,600,000 KM\nSURFACE: 281,000,000,000,000,000 SQUARE KM\nOUTPUT: 382,800,000,000,000,000,000,000,000 W\nMASS: 670,000,000,000,000,000,000,000,000 KG",
+      "JASPER READS IT TWICE, THEN A THIRD TIME, MOVING HIS LIPS.\n\n'I HAVE NO IDEA WHAT ANY OF THAT MEANS,' HE SAYS AT LAST. 'BUT THOSE ARE SOME VERY LARGE NUMBERS.'",
+    ],
+    [
+      "HANS TOLOWAY\n\nLEAD ROBOTICS ENGINEER, SOLTARIS PROJECT\nBORN: SAIGON, O.N.A.N.\nWHEREABOUTS: UNKNOWN\nORIGIN: 2254, ZYGOTE INCUBATOR SECTION D\n...",
+      "TOLOWAY. JASPER STARES AT THE NAME FOR A LONG TIME, AND AT THE LIST UNDER IT, WHICH GOES ON AND ON.\n\n'GRANDPA RYMAN SPENT HIS WHOLE LIFE ON ONE TORN BOOK,' HE SAYS QUIETLY. 'HE SHOULD HAVE SEEN THIS.'",
+    ],
+    [
+      "COMMAND AND CONTROL\n\nSOLTARIS IS OPERATED AUTONOMOUSLY FROM A CENTRAL CRYSTAL HOUSING CHAMBER.\n\nIN AN EMERGENCY, HUMAN ACCESS REQUIRES SIMULTANEOUS OVERRIDES FROM CHAMBER ENTRYWAYS A AND B...",
+      "JASPER READS IT, AND READS IT AGAIN, AND SLOWLY STARTS TO GRIN.\n\n'IF WE CAN GET THE SHIP IN CLOSE TO THAT CHAMBER, SPLIT UP AND GET INSIDE IT,' HE SAYS, 'THAT ANTI-CRYSTAL THOMAS IS CARRYING COULD DO SOME SERIOUS DAMAGE.'",
+    ],
+  ],
+  // Over whatever is nearest, while it can be used.
+  read: `${X}: READ`,
+  talk: `${X}: TALK`,
+  left: (n) => `RECORDS READ: ${n} OF 3`,   // top right
+  // Talking to someone standing about, by character id: Jasper asks, they answer.
+  crew: {
+    michael: [
+      "'HOW ARE YOU HOLDING UP, MICHAEL?'\n\n'I KEEP REACHING FOR MY RADAR,' MICHAEL SAYS, 'AND THERE IS NOTHING OUT THERE FOR IT TO FIND. NOTHING FOR A HUNDRED MILLION MILES. I HAVE NEVER FELT SO ALONE IN MY LIFE, AND I HAVE BEEN SET ON FIRE.'",
+    ],
+    atlas: [
+      "'ATLAS. HOW ARE YOU DOING?'\n\nATLAS IS STANDING VERY STILL WITH BOTH HANDS ON HIS SWORD. 'I DO NOT LIKE THAT THERE IS NO DOWN, JASPER. A KNIGHT SHOULD KNOW WHERE DOWN IS.'\n\nHE LOOKS AT JASPER, AND AT JASPER'S PLATE. 'AND I WILL KNOW IF YOU THROW ME AT ANYTHING.'",
+    ],
+    thomas: [
+      "'THOMAS. HOW ARE YOU DOING?'\n\n'BETTER THAN LAST NIGHT,' THOMAS SAYS. 'I HAVE BEEN DOWN TO LOOK AT THE HOSPITAL. IT DOES WHAT I DO, ONLY PROPERLY. I AM TRYING NOT TO TAKE IT PERSONALLY.'\n\nHE PATS HIS COAT, WHERE THE ANTI-CRYSTAL IS. 'STILL THERE. I CHECK EVERY FEW MINUTES.'",
+    ],
+    malloc: [
+      "'MALLOC. HOW ARE YOU DOING?'\n\n'A SHIP IN THE DARK, A SHELL ROUND THE SUN, AND ME WITH A NUMBER WHERE A NAME SHOULD BE,' MALLOC SAYS. 'I HAVE BEEN WORSE. I HAVE BEEN IN A WALL.'",
+    ],
+    judas: [
+      "'JUDAS. HOW ARE YOU DOING?'\n\nJUDAS DOES NOT LOOK AWAY FROM THE WINDOW. 'COUNTING WAYS IN AND WAYS OUT. IT IS A HABIT.'\n\n'AND?'\n\n'ONE WAY IN. I HAVE NOT FOUND THE WAY OUT YET.'",
+    ],
+    burke: [
+      "'BURKE. HOW ARE YOU DOING?'\n\n'WONDERFULLY,' BURKE SAYS. 'HAVE YOU SEEN THE MEDICAL BAY? THE INSTRUMENTS! I COULD DO SUCH WORK WITH THEM.'\n\nSQUISHY, BEHIND HIM, MAKES A NOISE THAT MIGHT BE HOPE OR MIGHT BE DREAD.",
+    ],
+    alan: [
+      "'ALAN. HOW ARE YOU DOING?'\n\nALAN HAS A PANEL OFF THE WALL AND BOTH ARMS IN IT. 'THIS SHIP HAS A GRAV CORE THE SIZE OF THE WHOLE VILLAGE,' HE SAYS. 'I COULD LIVE IN HERE. I MIGHT.'\n\nHIS WRENCH SAYS SOMETHING RUDE ABOUT THE WIRING.",
+    ],
+  },
+};
+
+// ---- splitting the party ------------------------------------------------------
+
+// At Soltaris, once the ship has docked: everyone is in one party or the
+// other, each of one to four. Doug's brief (2026-12-21); the words are invented.
+export const SPLIT = {
+  title: 'SPLIT THE PARTY',
+  about: 'TWO WAYS INTO THE CHAMBER. WHO GOES WHICH WAY?',
+  groups: ['PARTY A', 'PARTY B'],
+  go: 'SET OUT',
+  goOff: 'EACH PARTY NEEDS ONE TO FOUR',
+  hint: `${X} TO MOVE THEM TO THE OTHER PARTY`,
 };
 
 // Shown when the Orion reaches the shut-down line on the way to Cisguard.
@@ -586,12 +689,12 @@ export function help(touch) {
     'AIM|MOUSE',
     'LOOK AHEAD|MOUSE TOWARD EITHER SIDE',
   ]),
-  `IN AN AREA, ${ENTER} SWAPS CHARACTER, ON THE GROUND. ON THE MAP IT OPENS A MENU: SWAP, HELP, MUSIC, SOUND, FULL SCREEN.`,
-  `EVERYWHERE ELSE, ${X} CHOOSES AND ${Z} GOES BACK. IN STORY TEXT, ${X} GOES ON AND ${Z} SKIPS THE REST. ON THE MAP IN A RAID, ${Z} CHANGES PARTY.`,
+  `IN AN AREA, ${ENTER} SWAPS CHARACTER, ON THE GROUND. ON THE MAP IT OPENS A MENU: SWAP, HELP, MUSIC, SOUND, FULL SCREEN, AND THOMAS, WHEN HE IS IN THE PARTY.`,
+  `EVERYWHERE ELSE, ${X} CHOOSES AND ${Z} GOES BACK. IN STORY TEXT, ${X} GOES ON AND ${Z} SKIPS THE REST. ON THE MAP IN A RAID, AND AT SOLTARIS, ${Z} CHANGES PARTY.`,
   ...(touch ? [] : ['ON THE KEYBOARD ONLY: H OPENS THIS HELP, M MUTES MUSIC AND SOUND, ESCAPE GOES BACK, AND R RELOADS THOMAS\'S SHOTGUN EARLY.']),
   'CROUCH ON THE GROUND TO TAKE COVER: LOWER, BEHIND A CRATE OR A WALL, SHOTS AIMED AT YOU HIT IT INSTEAD. CROUCHED, YOU CANNOT MOVE, ATTACK OR USE AN ABILITY, ONLY TURN. JASPER CROUCHES ON HIS PLATE WHILE HE FLIES DOWN, AND STAYS DOWN ON THE GROUND.',
   ':THE PARTY',
-  'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE. ON MOLUNIS, THOMAS SEES TO CRYSTAL AT THE CONCOURSE.',
+  'UP TO FOUR GO OUT. CHOOSE THEM, AND RAISE THE FALLEN, FROM THE ROSTER AT THE VILLAGE. ON MOLUNIS, THOMAS SEES TO CRYSTAL AT THE CONCOURSE. WITH HIM IN THE PARTY HE DOES IT WHEREVER YOU ARE, FOR THOSE WITH HIM: CHOOSE THOMAS FROM THE MAP\'S MENU.',
   'SOME CRYSTAL IS WORN: UP TO TWO VIALS EACH, HANDED OUT AT THE VILLAGE AND CHANGED THERE AS OFTEN AS YOU LIKE. IT MAKES ITS WEARER TOUGHER, FASTER OR HARDER TO HIT, OR GIVES THEM AN ABILITY. ONE OF THE TWO CAN BE AN ABILITY, NOT BOTH. THE FALLEN KEEP THEIRS UNTIL IT IS TAKEN BACK.',
   `HIGH JUMP CRYSTAL: ON THE GROUND, HOLD ${Z} AND LET GO. THE LONGER THE HOLD, THE HIGHER THE SPRING, UP TO NEARLY THE TOP OF THE SCREEN. A TAP IS AN ORDINARY JUMP.`,
   `ABILITIES ARE ON ${C}. THE PUNCH THROWS WHAT IS IN FRONT INTO WHAT IS BEHIND IT. THE BARRIER STOPS SHOTS WHILE ${C} IS HELD, FOR A FEW SECONDS. TIME SENSE SLOWS EVERYTHING ELSE FOR THREE SECONDS, THEN RESTS FOR TWENTY. RAGE GIVES SEVEN SECONDS OF DOUBLE DAMAGE, MORE SPEED AND A HIGHER JUMP, AND A POINT OFF EVERY HIT, THEN LEAVES ITS WEARER SPENT ON THE GROUND FOR THREE, AND THERE IS NO SWAPPING OUT UNTIL IT IS OVER. THOMAS HAS THE PUNCH WITHOUT ANY CRYSTAL.`,
@@ -615,6 +718,7 @@ export function help(touch) {
   'THE SPACEPORT IS HARD. ITS TOWER GUNS FIRE BURSTS AT WHOEVER THEY CAN SEE: A DECK OVERHEAD IS COVER, AND SO IS THE FOOT OF THE TOWER. DRONES KEEP COMING FROM BOTH SIDES UNTIL YOU REACH THE PAD, SO KEEP MOVING.',
   'RAIDERS: RUN THEIR BUGGIES DOWN ON THE MAP BEFORE ONE REACHES THE CONCOURSE. RED ARROWS POINT TO THEM. A FIGHT IS WON BY DESTROYING THE BUGGY. THE SOLDIERS KEEP THEIR DISTANCE AND FIRE IN BURSTS OF THREE. EACH HAS A FORCE FIELD THAT STOPS ONE HIT AND COMES BACK IN TWO SECONDS: HIT THEM AGAIN QUICKLY. NOW AND THEN ONE JETS UP OVER YOUR HEAD AND FIRES DOWN: KEEP MOVING. THE BUGGY ALSO LOBS SHELLS, FROM ANY DISTANCE. THE GROUND GLOWS RED WHERE ONE WILL LAND: GET OFF IT.',
   `ONCE THE SHIPS ARE DOWN, ${Z} ON THE MAP SENDS A SECOND PARTY OUT FROM THE CONCOURSE IN ANOTHER HAULER, MADE UP OF WHOEVER WAS WAITING THERE. ${Z} AGAIN GOES BACK AND FORTH BETWEEN THE TWO.`,
+  `AT SOLTARIS THE PARTY SPLITS IN TWO FOR GOOD. ${Z} ON THE MAP GOES BACK AND FORTH BETWEEN THEM. ON THE SHIP'S BRIDGE ON THE WAY, ${X} READS A CONSOLE OR TALKS TO WHOEVER IS BESIDE YOU.`,
   ':THE MAP',
   `STEER THE ORION AND PRESS ${X} ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP.`,
   ':',
@@ -770,6 +874,7 @@ export const SWAP = {
 export const PAUSE = {
   title: 'PAUSED',
   swap: 'SWAP CHARACTER',
+  crystal: 'THOMAS: CRYSTAL',   // while Thomas is in the party: what he does with crystal at a hub, wherever the party is
   help: 'HELP',
   // Music and sound effects, each as it stands; choosing one changes it.
   musicOn: 'MUSIC: ON',
@@ -819,6 +924,7 @@ export const MAP = {
   thomasGoes: 'THOMAS TAKES UP HIS SHOTGUN AND GOES WITH THEM', // the second party, with Thomas in it
   otherParty: 'THE OTHER PARTY',
   otherCarriesOn: 'THE PARTY IS LOST. THE OTHER CARRIES ON.',
+  splitUp: 'THE PARTY SPLITS IN TWO',             // at Soltaris, setting out
   hunted: 'SOMETHING IS COMING, FAST',          // the Epsilon's skiff has appeared
 };
 
@@ -867,6 +973,9 @@ export const VILLAGE = {
   takeGate: 'THE GATE TO SAIGON',     // at the concourse, Molunis's hub. 18 letters at most, or it runs into the crystal list
   takeGateOff: 'NOT WHILE RAIDERS ARE COMING', // the gate cannot be taken while the concourse is being defended
   hauler: 'THE HAULER',               // under its picture at the concourse, when Thomas is not there
+  ship: 'THE SHIP',                   // under its picture at Soltaris, when Thomas is not there
+  field: 'THOMAS',                    // over the menu when Thomas sees to crystal out in the field
+  back: 'BACK',                       // out of that menu
   thomas: 'THOMAS',                   // under his picture at the concourse
   orion: 'THE ORION',                 // under its picture at the abandoned Village, when Thomas is not there
   // Why Thomas cannot see to crystal at the concourse.
@@ -1000,10 +1109,12 @@ export const ROSTER = {
   inParty: 'IN THE PARTY',
   atVillage: 'AT THE VILLAGE',
   atConcourse: 'IN THE CONCOURSE',
+  aboard: 'ABOARD THE SHIP',          // at Soltaris
   fallen: 'FALLEN',
   hintRaise: 'RAISE WITH REANIMATION CRYSTAL',
   hintLeave: 'LEAVE AT THE VILLAGE',
   hintLeaveConcourse: 'LEAVE IN THE CONCOURSE',
+  hintLeaveShip: 'LEAVE ABOARD THE SHIP',
   hintTake: 'TAKE ALONG',
   hintStays: 'ASK HIM ALONG',          // over Thomas, before he will go
   back: `${Z} TO GO BACK`,
@@ -1013,6 +1124,7 @@ export const ROSTER = {
   full: 'THE PARTY IS FULL',
   stays: (name) => `${name} STAYS AT THE VILLAGE`,
   staysConcourse: (name) => `${name} STAYS IN THE CONCOURSE`,
+  staysShip: (name) => `${name} STAYS ABOARD THE SHIP`,
   joins: (name) => `${name} JOINS THE PARTY`,
   withOther: 'WITH THE OTHER PARTY',          // someone out with the second party during a raid
   isWithOther: (name) => `${name} IS OUT WITH THE OTHER PARTY`,

@@ -3899,6 +3899,78 @@ TILES += [tile_ship_wall, tile_ship_panel, tile_ship_conduit, tile_ship_strip,
 
 
 # --------------------------------------------------------------------------
+# The bridge of the same ship, on the way up to Soltaris (level.js,
+# buildDeck): the corridor's black panels, with big screens set into the
+# walls, consoles along the floor and the seat in the middle. The windows
+# are holes in the wall: the starfield behind them is drawn by the game
+# (backdrop.js, 'space'). Doug's brief (2026-12-21); invented.
+# --------------------------------------------------------------------------
+
+DISPLAY_BG, DISPLAY_LINE, DISPLAY_DIM, DISPLAY_HOT = rgb("061418"), rgb("4ac8d8"), rgb("1a5a64"), rgb("d8fcff")
+
+
+def display_frame(t):
+    """The bezel round a screen's tile: screens are walls of tiles, a seam between each."""
+    t.rect(0, 0, 16, 1, SHIP_SEAM)
+    t.rect(0, 0, 1, 16, SHIP_SEAM)
+    t.rect(0, 15, 16, 1, SHIP_EDGE)
+    t.rect(15, 0, 1, 16, SHIP_EDGE)
+
+
+def tile_ship_display(rng):
+    """A big screen's tile: rows of readout, a few of them bright."""
+    t = Image(16, 16, DISPLAY_BG)
+    for y in range(3, 14, 2):
+        w = rng.randrange(3, 12)
+        t.rect(2, y, w, 1, DISPLAY_HOT if rng.random() < 0.15 else DISPLAY_LINE if rng.random() < 0.6 else DISPLAY_DIM)
+    display_frame(t)
+    return t
+
+
+def tile_ship_display_b(rng):
+    """The same screen a moment later: a trace across it, and a grid. The game swaps the two now and then."""
+    t = Image(16, 16, DISPLAY_BG)
+    for x in range(2, 15, 4):
+        t.rect(x, 2, 1, 12, DISPLAY_DIM)
+    y = 8
+    for x in range(1, 15):
+        y = max(3, min(12, y + rng.choice((-2, -1, 0, 1, 2))))
+        t.set(x, y, DISPLAY_LINE)
+    t.set(rng.randrange(3, 13), rng.randrange(3, 13), DISPLAY_HOT)
+    display_frame(t)
+    return t
+
+
+def tile_ship_console(rng):
+    """A console at the foot of the wall: a slanted desk of lit keys on a black pedestal."""
+    t = tile_ship_wall(rng)
+    t.rect(1, 5, 14, 3, SHIP_EDGE)                            # the slanted top
+    t.rect(1, 5, 14, 1, SHIP_PIPE_LIT)
+    for x in range(2, 14, 2):
+        t.set(x, 6, [DISPLAY_LINE, rgb("ffd866"), rgb("ff5a3c"), DISPLAY_DIM][rng.randrange(4)])
+    t.rect(3, 8, 10, 8, SHIP_SHEEN)                           # the pedestal
+    t.rect(3, 8, 10, 1, SHIP_SEAM)
+    t.rect(7, 10, 2, 4, SHIP_SEAM)
+    return t
+
+
+def tile_ship_seat(rng):
+    """The middle seat: a high black back and a headrest, side on."""
+    t = tile_ship_wall(rng)
+    t.rect(4, 1, 5, 11, SHIP_EDGE)                            # the back
+    t.rect(5, 2, 3, 9, SHIP_SHEEN)
+    t.rect(4, 11, 9, 2, SHIP_EDGE)                            # the seat
+    t.rect(4, 11, 9, 1, SHIP_PIPE_LIT)
+    t.rect(7, 13, 2, 3, SHIP_SEAM)                            # its pillar
+    t.rect(3, 15, 10, 1, SHIP_PIPE)
+    t.set(9, 6, rgb("ff5a3c"))                                # a lit stud on the arm
+    return t
+
+
+TILES += [tile_ship_display, tile_ship_display_b, tile_ship_console, tile_ship_seat]
+
+
+# --------------------------------------------------------------------------
 # Alan Zackary, rescued from the Epsilon's jail. From his notes: a young
 # man, attractive, a crystal engineer who carries talking equipment, an
 # omnitool among it (the intelligent wrench). Fair hair, the mechanic's
@@ -4130,6 +4202,134 @@ def camp_sheet():
     return sheet
 
 
+# --------------------------------------------------------------------------
+# Soltaris, the obsidian sphere, from above (src/soltaris.js). For now a
+# mostly empty plain of black glass: panels with hairline seams, a ridge
+# or a spire here and there, a rare gap with dim light deep in it, and past
+# the rim, stars. The berth where the ship docks, and the clamp it docks
+# in. Doug's brief (2026-12-21): "a mostly empty space of obsidian"; the
+# look is invented. Order is part of the contract with src/soltaris.js.
+# --------------------------------------------------------------------------
+
+SO_GLASS, SO_GLASS_B, SO_SHEEN, SO_SEAM, SO_EDGE = rgb("0b0a12"), rgb("0e0d17"), rgb("1c1a2a"), rgb("050409"), rgb("2a2840")
+
+
+def so_obsidian(rng, base=SO_GLASS):
+    """A panel of black glass: a seam along two edges and a faint sheen."""
+    t = Image(16, 16, base)
+    t.rect(0, 0, 16, 1, SO_SEAM)
+    t.rect(0, 0, 1, 16, SO_SEAM)
+    if rng.random() < 0.5:
+        for i in range(rng.randrange(2, 5)):                  # the sheen, slanted
+            t.set(5 + i, 12 - i, SO_SHEEN)
+    return t
+
+
+def so_obsidian_b(rng):
+    t = so_obsidian(rng, SO_GLASS_B)
+    t.rect(1, 8, 15, 1, SO_SEAM)                              # split down the middle
+    return t
+
+
+def so_seam(rng):
+    """Where four panels meet, with a stud."""
+    t = so_obsidian(rng)
+    t.rect(0, 8, 16, 1, SO_SEAM)
+    t.rect(8, 0, 1, 16, SO_SEAM)
+    t.rect(7, 7, 3, 3, SO_EDGE)
+    t.set(8, 8, SO_SHEEN)
+    return t
+
+
+def so_ridge(rng):
+    """A raised spine of the shell: not to be walked over."""
+    t = so_obsidian(rng)
+    t.rect(2, 3, 12, 10, SO_EDGE)
+    t.rect(3, 4, 10, 8, rgb("14131f"))
+    t.rect(3, 4, 10, 1, rgb("3a3856"))                        # lit along the top edge
+    t.rect(2, 13, 12, 2, SO_SEAM)                             # its shadow
+    return t
+
+
+def so_spire(rng):
+    """A taller spike of obsidian, a long shadow off it."""
+    t = so_obsidian(rng)
+    t.rect(9, 9, 6, 5, SO_SEAM)                               # shadow
+    for y in range(2, 14):
+        half = max(1, (y - 1) // 3)
+        t.rect(8 - half, y, half * 2, 1, rgb("17162a"))
+        t.set(8 - half, y, rgb("3a3856"))
+    return t
+
+
+def so_void(rng, twinkle=False):
+    """Past the rim: nothing, and stars."""
+    t = Image(16, 16, rgb("020208"))
+    for _ in range(3):
+        t.set(rng.randrange(16), rng.randrange(16), rgb("3a4468"))
+    t.set(rng.randrange(16), rng.randrange(16), rgb("ffffff") if twinkle else rgb("8a98b8"))
+    return t
+
+
+def so_void_b(rng):
+    return so_void(rng, True)
+
+
+def so_rim(rng):
+    """The edge of the shell, where it curves away: obsidian giving out to stars."""
+    t = so_void(rng)
+    t.rect(0, 9, 16, 7, SO_GLASS)
+    t.rect(0, 9, 16, 1, SO_EDGE)
+    t.rect(0, 10, 16, 1, rgb("3a3856"))
+    return t
+
+
+def so_gap(rng):
+    """A rare hole in the shell, a dim light deep inside it."""
+    t = so_obsidian(rng)
+    t.rect(5, 5, 6, 6, SO_SEAM)
+    t.rect(6, 6, 4, 4, rgb("3a1408"))
+    t.rect(7, 7, 2, 2, rgb("9a4a14"))
+    return t
+
+
+def so_berth(rng):
+    """The berth beside the clamp: a lit ring set into the glass, and a hatch."""
+    t = so_obsidian(rng)
+    for y in range(16):
+        for x in range(16):
+            d = (x - 7.5) ** 2 + (y - 7.5) ** 2
+            if 30 <= d < 44:
+                t.set(x, y, rgb("2a6a7a"))
+    t.rect(5, 5, 6, 6, SO_EDGE)
+    t.rect(6, 6, 4, 4, rgb("14131f"))
+    t.rect(6, 6, 4, 1, rgb("4ac8d8"))
+    return t
+
+
+def so_clamp(rng):
+    """The docking clamp the ship comes to rest in: two arms closing on it. Solid."""
+    t = so_obsidian(rng)
+    for x0 in (1, 12):
+        t.rect(x0, 2, 3, 12, SO_EDGE)
+        t.rect(x0, 2, 3, 1, rgb("3a3856"))
+    t.rect(1, 13, 14, 2, SO_EDGE)
+    t.set(2, 7, rgb("ffb040"))
+    t.set(13, 7, rgb("ffb040"))
+    return t
+
+
+SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_ridge, so_spire, so_void, so_void_b, so_rim, so_gap, so_berth, so_clamp]
+
+
+def soltaris_sheet():
+    rng = random.Random(7121)
+    sheet = Image(16 * len(SO_TILES), 16)
+    for i, fn in enumerate(SO_TILES):
+        sheet.blit(fn(rng), i * 16, 0)
+    return sheet
+
+
 # The party on foot in the encampment, from above, nose up: whoever leads,
 # a head and shoulders. And an Epsilon foot patrol: a red hood, with a
 # staff over the shoulder. Both invented.
@@ -4234,6 +4434,7 @@ def main():
     put(from_grid(GRAVBIKE_MAP, GRAVBIKE_MAP_PAL, 16), "gravbike_map.png")
     put(ship_sprite(), "ship.png")
     put(camp_sheet(), "tiles_camp.png")
+    put(soltaris_sheet(), "tiles_soltaris.png")
     put(from_grid(WALKER, WALKER_PAL, 16), "walker.png")
     put(from_grid(PATROL, PATROL_PAL, 16), "foot_patrol.png")
     rat = rat_sheet()

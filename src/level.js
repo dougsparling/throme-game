@@ -133,6 +133,11 @@ export const T = {
   SHIP_FLOOR: 111,
   SHIP_BASE: 112,
   SHIP_BLOCK: 113,
+  // Its bridge, on the way up to Soltaris
+  SHIP_DISPLAY: 114,    // the game swaps this for SHIP_DISPLAY_B now and then (main.js, drawLayer)
+  SHIP_DISPLAY_B: 115,
+  SHIP_CONSOLE: 116,
+  SHIP_SEAT: 117,
 };
 
 const SOLID = new Set([
@@ -2199,6 +2204,66 @@ function buildShip() {
   return lv;
 }
 
+// The bridge of the ship, on the way up to Soltaris: no fight, nothing to
+// leave by. The party has the run of it for a day; whoever is on screen is
+// Jasper, and there is no attacking or ability here (main.js, "the
+// bridge"). The corridor's black panels, a high ceiling, walls of big
+// screens, windows onto the stars (the backdrop, 'space', drawn through
+// holes in the wall), and three consoles, each with a part of what the
+// ship knows about Soltaris (text.js, DECK). The rest of the party stands
+// about where `crew` puts them: someone at each spot, in order, facing the
+// way it says. Reading all three consoles is the way out. Doug's brief
+// (2026-12-21); the layout is invented.
+export const DECK_CONSOLES = [7, 21, 31];          // tiles
+const DECK_CREW = [[4, 1], [11, -1], [16, 1], [24, -1], [28, 1], [35, 1], [43, -1]]; // [tile, facing]
+export function buildDeck(crew = []) {
+  const W = 48;
+  const k = streetKit(PLACES.deck, W, 6120, [T.SHIP_FLOOR, T.SHIP_BASE]);
+  const lv = k.lv, FLOOR = k.FLOOR, CEIL = 3; // the ceiling's bottom row: nine tiles of headroom
+  lv.kind = 'deck';
+  lv.banner = PLACES.deck;
+  lv.backdrop = 'space';
+  lv.peaceful = true;
+  lv.wallLeft = 1;
+  lv.wallRight = W - 1;
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y <= CEIL; y++) lv.set(lv.fg, x, y, T.SHIP_CEILING);
+    for (let y = CEIL + 1; y < FLOOR; y++) lv.set(lv.bg, x, y, T.SHIP_WALL);
+    lv.set(lv.bg, x, CEIL + 1, x % 7 === 3 ? T.SHIP_STRIP : T.SHIP_CONDUIT);
+  }
+  const fill = (x0, y0, w, h, id) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) lv.set(lv.bg, x, y, id); };
+  // Windows: holes in the wall, the stars behind.
+  fill(3, CEIL + 3, 4, 4, T.EMPTY);
+  fill(14, CEIL + 3, 3, 3, T.EMPTY);
+  fill(24, CEIL + 3, 3, 3, T.EMPTY);
+  // The bow: one great window the height of the wall, the seat before it.
+  fill(39, CEIL + 2, 7, FLOOR - CEIL - 3, T.EMPTY);
+  for (const x of [41, 43]) fill(x, CEIL + 2, 1, FLOOR - CEIL - 3, T.SHIP_WALL); // its struts
+  lv.set(lv.bg, 37, FLOOR - 1, T.SHIP_SEAT);
+  // Walls of screens.
+  fill(8, CEIL + 2, 5, 4, T.SHIP_DISPLAY);
+  fill(18, CEIL + 2, 5, 3, T.SHIP_DISPLAY);
+  fill(28, CEIL + 2, 7, 4, T.SHIP_DISPLAY);
+  fill(18, CEIL + 6, 2, 2, T.SHIP_DISPLAY);
+  fill(33, CEIL + 7, 2, 2, T.SHIP_DISPLAY);
+  for (const x of [10, 26, 36]) lv.set(lv.bg, x, FLOOR - 2, T.SHIP_PANEL);
+  // The consoles the party reads.
+  lv.consoles = DECK_CONSOLES.map((tx) => {
+    lv.set(lv.bg, tx, FLOOR - 1, T.SHIP_CONSOLE);
+    return { x: tx * TILE, y: FLOOR * TILE, read: false };
+  });
+  // A couple more that are only for show.
+  for (const tx of [13, 34]) lv.set(lv.bg, tx, FLOOR - 1, T.SHIP_CONSOLE);
+  for (const [i, who] of crew.slice(0, DECK_CREW.length).entries()) {
+    const [tx, facing] = DECK_CREW[i];
+    lv.npcs.push({ who, x: tx * TILE, y: FLOOR * TILE, facing });
+  }
+  lv.spawn = { x: 20 * TILE, y: (FLOOR - 3) * TILE };
+  lv.exitX = lv.pixelWidth + TILE; // no way out at the far end: the consoles are the way
+  lv.music = 'title';              // the crystal theme: quiet, for once
+  return lv;
+}
+
 export const AREAS = {
   regan: buildReganCamp,
   saigon: buildSaigonStreet,
@@ -2224,4 +2289,5 @@ export const AREAS = {
   launch: buildLaunch,       // a launch tower at the port, once the ships are down
   approach: buildApproach,   // the way to the foot of the last ship
   ship: buildShip,           // inside the last ship, to the bridge
+  deck: buildDeck,           // its bridge, on the way up to Soltaris (main.js fills in who is standing about)
 };

@@ -20,6 +20,7 @@ export function drawLevelBackdrop(ctx, level, backdrop, camX, tick, camY = 0) {
     case 'burning': drawBurningBackdrop(ctx, backdrop, camX, tick); break;
     case 'camp': drawCampBackdrop(ctx, backdrop, camX, tick); break;
     case 'worm': drawWormBackdrop(ctx, camX, tick); break;
+    case 'space': drawSpace(ctx, camX, tick); break;
     default: drawBackdrop(ctx, backdrop, camX, tick, cubeOnScreen(level, camX));
   }
 }
@@ -35,6 +36,7 @@ export function drawLevelLight(ctx, level, camX, tick) {
     case 'tower': drawFireCast(ctx, tick, 0.45); break; // only what gets in at the windows
     case 'worm': drawWormLight(ctx, tick); break;
     case 'molunis': break; // the green glow is Throme's: not out on the red sand
+    case 'space': break;   // nor in space
     default: drawGlowCast(ctx);
   }
 }
@@ -658,6 +660,26 @@ function drawForge(ctx, x, tick) {
   ctx.fillRect(cx, cy, 14, 9);
   ctx.fillStyle = '#7ae8ff';
   for (let i = 0; i < 4; i++) ctx.fillRect(cx + 1 + ((i * 4 + Math.floor(tick / 6)) % 12), cy + 2 + (i % 2) * 3, 2, 2);
+}
+
+// Out of the windows of the ship on its way up to Soltaris (level.js,
+// buildDeck): black, and stars sliding slowly past the way the ship is not
+// going, the nearer ones faster and brighter. Invented.
+const SPACE_STARS = (() => {
+  const rand = makeRng(9917);
+  return Array.from({ length: 520 }, () => ({ x: rand() * 1024, y: rand() * VIEW_H, near: Math.floor(rand() * 3) }));
+})();
+const SPACE_COLOURS = ['#3a4468', '#8a98b8', '#ffffff'];
+function drawSpace(ctx, camX, tick) {
+  ctx.fillStyle = '#01010a';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  for (const s of SPACE_STARS) {
+    const speed = 0.03 + s.near * 0.05, parallax = 0.1 + s.near * 0.1;
+    const x = ((((s.x - tick * speed - camX * parallax) % 1024) + 1024) % 1024);
+    if (x >= VIEW_W) continue;
+    ctx.fillStyle = SPACE_COLOURS[s.near];
+    ctx.fillRect(Math.floor(x), Math.floor(s.y), s.near === 2 ? 2 : 1, 1);
+  }
 }
 
 // Under Saigon there is no sky: earth above, and dark behind the tunnel

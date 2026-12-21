@@ -51,8 +51,10 @@
 //             there, 'roof' to beat Walter on top of it (main.js,
 //             "Walter"), 'ship' to reach the bridge of one of the ships
 //             that land round the port (main.js, "the ships"), 'flight' for
-//             the ship to come down at the Village, or null when there is
-//             nothing further
+//             the ship to come down at the Village, 'ascent' for it to
+//             leave again, 'deck' to read the three consoles on its bridge
+//             on the way to Soltaris (level.js, buildDeck), or null when
+//             there is nothing further
 //   campPrompt  after the pages, the choice to raid the encampment now or
 //             wait (main.js, "the encampment"), as going into it again does
 //   standsDown  once the pages are read the encampment stands down and is
@@ -67,6 +69,20 @@
 //             flight); its landing is the objective 'flight'
 //   boards    once the pages are read, everyone waiting at the Village is
 //             aboard with the party, Thomas too: he goes out again
+//   ascends   once the pages are read, the ship lifts off again beside the
+//             Village and climbs off the top of Throme's map (overworld.js,
+//             the scenes); that is the objective 'ascent'
+//   before    a cutscene (voyage.js) played as the beat begins, before its
+//             pages: 'surface' or 'approach'
+//   talker    the pages that are functions are filled in with someone
+//             alive other than Thomas, chosen at random, instead of whoever
+//             is on screen
+//   hospital  once the pages are read, everyone who has fallen is alive
+//             again and everyone is at full health (the ship's hospital)
+//   docks     as the beat begins (after its cutscene, before its pages),
+//             the ship docks at Soltaris (main.js, "the voyage")
+//   splits    once the pages are read, the party is split in two (main.js,
+//             "splitting the party")
 //
 // A beat's page can be a function of a name: it is filled in with whoever
 // is on screen when the pages start.
@@ -94,7 +110,11 @@
 // Doug's brief (2026-11-22). Taking a ship (toppling the launch towers so
 // that the worms eat four of them, ramming the last and fighting through
 // it to the bridge) and flying it to the Village for Thomas and the rest,
-// on the way to Soltaris, are Doug's brief (2026-12-19). What Walter can do is from his notes
+// on the way to Soltaris, are Doug's brief (2026-12-19). The flight up to
+// Soltaris (the ascent off the map, Throme falling away, Thomas and the talk
+// of Ryman, a day's rest and the ship's hospital, the bridge and its three
+// consoles, the sphere coming up out of the dark, the docking and the
+// party splitting in two) is Doug's brief (2026-12-21). What Walter can do is from his notes
 // (neutral/Walter O'Dim: the carrier's sheet, anti-crystal, a crystal
 // reservoir, the blood theft, overconfidence).
 
@@ -168,9 +188,18 @@ const TRACK = [
   { id: 'ships', reveals: [], echoes: true, landing: true, at: 'ship' },
   // The bridge: the ship is theirs. It flies to the Village.
   { id: 'bridge', reveals: [], flies: true, at: 'flight' },
-  // Down beside the Village: everyone there comes aboard, Thomas too. The
-  // end of what is built: from here the ship would go up to Soltaris.
-  { id: 'aboard', reveals: [], boards: true, at: null },
+  // Down beside the Village: everyone there comes aboard, Thomas too. Then
+  // the ship lifts off again and climbs off the top of the map.
+  { id: 'aboard', reveals: [], boards: true, ascends: true, at: 'ascent' },
+  // Throme falling away (voyage.js, 'surface'), and Thomas and one of the
+  // others on whether there is any point. Then the ship says a day, and
+  // everyone sleeps while its hospital mends them, the fallen too; then
+  // the bridge, as Jasper, and its three consoles (level.js, buildDeck).
+  { id: 'voyage', reveals: [], before: 'surface', talker: true, hospital: true, startsIn: 'deck', at: 'deck' },
+  // Soltaris coming up out of the dark (voyage.js, 'approach'), the ship
+  // docking, and the party splitting in two to cross the shell (main.js,
+  // "splitting the party"). The end of what is built.
+  { id: 'arrival', reveals: [], before: 'approach', docks: true, splits: true, at: null },
 ];
 
 // Each beat with its words filled in from text.js.

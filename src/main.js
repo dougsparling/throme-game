@@ -1,4 +1,4 @@
-import { TILE, T, AREAS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
+import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD, SUPPRESSED_TICKS } from './player.js';
@@ -7,6 +7,8 @@ import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
+import { SOLTARIS, CLAMP, STEP_OFF } from './soltaris.js';
+import { Voyage } from './voyage.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
 import { sfx } from './sfx.js';
@@ -19,7 +21,7 @@ import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -63,6 +65,8 @@ initInput(canvas, { w: VIEW_W, h: VIEW_H }, {
 // A lit screen in Cisguard drops into static every so often, each in its
 // own time.
 const flickers = (tx, ty, tick) => ((tick >> 2) * 7 + tx * 13 + ty * 29) % 31 < 4;
+// And a screen on the bridge of the Returners' ship changes what it shows, each in its own time.
+const shifts = (tx, ty, tick) => (Math.floor(tick / 90) + tx * 5 + ty * 3) % 4 === 0;
 
 function drawLayer(tiles, level, layer, camX, tick = 0, camY = 0) {
   const first = Math.floor(camX / TILE);
@@ -73,6 +77,7 @@ function drawLayer(tiles, level, layer, camX, tick = 0, camY = 0) {
       let id = level.get(layer, tx, ty);
       if (id === T.EMPTY) continue;
       if (id === T.SCREEN_ON && flickers(tx, ty, tick)) id = T.SCREEN_STATIC;
+      if (id === T.SHIP_DISPLAY && shifts(tx, ty, tick)) id = T.SHIP_DISPLAY_B;
       ctx.drawImage(tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - camX, ty * TILE - camY, TILE, TILE);
     }
   }
@@ -141,7 +146,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -181,6 +186,7 @@ async function start() {
     loadImage('assets/foot_patrol.png'),
     loadImage('assets/walter_call.png'),
     loadImage('assets/blade.png'),
+    loadImage('assets/tiles_soltaris.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -205,6 +211,8 @@ async function start() {
   //   overworld  driving the Orion between cities
   //   gameover   everyone is dead
   //   ending     the ending's cutscene (ending.js); only from the dev panel so far
+  //   voyage     a cutscene on the way up to Soltaris (voyage.js)
+  //   split      splitting the party in two at Soltaris
   let mode = 'story';
   let modeTicks = 0;
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
@@ -217,6 +225,12 @@ async function start() {
   // (camp.js; see "the encampment"). It is not a world: the party goes
   // into it from Throme's map and comes out onto Throme's map.
   const campMap = new Overworld(CAMP_MAP, { tiles: campTiles, vehicle: walker, bike: footPatrol });
+  // Soltaris (soltaris.js), the last place: reached in the Returners' ship
+  // and crossed on foot, in two parties (see "the voyage"). The ship is
+  // `docked` there once it has come in to its clamp.
+  const soltaris = new Overworld(SOLTARIS, { tiles: soTiles, vehicle: walker, bike: footPatrol, ship });
+  let docked = false;
+  const voyage = new Voyage({ map: overworld, tiles: owTiles, ship });
   let map = overworld;
   const GATE_BEAT = BEATS.findIndex((b) => b.opensGate);
   const story = new Story();
@@ -350,7 +364,10 @@ async function start() {
     if (m === 'gameover') return null;
     if (m === 'title') return 'title';
     if (m === 'ending') return 'ending';
+    if (m === 'voyage') return voyage.music;
     if (m === 'level' || m === 'clear') return level.music || 'area';
+    // On the way to Soltaris, the crystal theme; once there, the machine motif, as on Molunis.
+    if (map === soltaris) return docked ? 'molunis' : 'title';
     return map === molunis ? 'molunis' : overworld.burning ? 'burning' : 'overworld';
   };
   const setMode = (next) => {
@@ -477,7 +494,14 @@ async function start() {
       dronesGone,
       orion: { x: tile.x, y: tile.y, dir: overworld.vehicle.dir },
       hauler: { x: haulerTile.x, y: haulerTile.y, dir: molunis.vehicle.dir },
-      world: map === molunis ? 'molunis' : map === campMap ? 'camp' : 'throme',
+      world: map === molunis ? 'molunis' : map === campMap ? 'camp' : map === soltaris ? 'soltaris' : 'throme',
+      // At Soltaris the party is in two for good, and the other one is saved:
+      // who is in it, who was on screen, and where it is standing.
+      squad: map === soltaris && otherSquad ? {
+        party: otherSquad.party.map((c) => c.id), character: otherSquad.character ? otherSquad.character.id : null,
+        tile: otherSquad.tile, dir: otherSquad.dir,
+      } : null,
+      soltaris: { ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir },
       // The encampment: how alerted it is, which patrols are broken, which
       // places in it are done with, and where in it the party is.
       camp: {
@@ -553,7 +577,15 @@ async function start() {
     campMap.parkAt(camp.at);
     campMap.vehicle.dir = camp.at.dir;
     putOutPatrols();
-    map = data.world === 'molunis' ? molunis : data.world === 'camp' ? campMap : overworld;
+    map = data.world === 'molunis' ? molunis : data.world === 'camp' ? campMap : data.world === 'soltaris' ? soltaris : overworld;
+    // The ship is docked at Soltaris once the beat that docks it has begun
+    // past its cutscene: a save made then is past that, or replays it all.
+    if (beatRead(DOCK_BEAT)) moor();
+    if (data.soltaris) { soltaris.parkAt(data.soltaris); soltaris.vehicle.dir = data.soltaris.dir; }
+    if (data.squad) {
+      otherSquad = { party: data.squad.party.map(byId), character: data.squad.character ? byId(data.squad.character) : null, tile: data.squad.tile, dir: data.squad.dir };
+      soltaris.idle = { ...data.squad.tile, dir: data.squad.dir };
+    }
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);
     recruited.clear();
     for (const id of data.recruited) recruited.add(byId(id));
@@ -587,6 +619,9 @@ async function start() {
     // sent straight on through the gate.
     if (pagesRead && story.beat.at === 'home' && map === molunis) takeGate();
     else if (pagesRead && story.beat.at === 'flight') flyToVillage(); // saved on the bridge, before the ship was down at the Village
+    else if (pagesRead && story.beat.at === 'ascent') ascend();       // saved with everyone aboard, before it was gone
+    else if (pagesRead && story.beat.at === 'deck') enterCity(soltaris.cityFor('deck')); // on the way, on the bridge
+    else if (pagesRead && story.beat.splits && !otherSquad) openSplit(); // docked, and not yet split
     else if (pagesRead) setMode('overworld');
     else beginBeat(story.beat);
   }
@@ -614,13 +649,26 @@ async function start() {
   // map, move the Village if the beat says so, and hand over to the player
   // in `back` (the map, or the Village if that is where the beat began).
   // A place is on one map or the other.
-  const mapOf = (area) => [overworld, molunis, campMap].find((m) => m.cityFor(area)) || null;
+  const mapOf = (area) => [overworld, molunis, campMap, soltaris].find((m) => m.cityFor(area)) || null;
   const reveal = (area) => mapOf(area).reveal(area);
 
   // What Ryman kept hidden at the Village for an emergency, which Thomas finds.
   const HIDDEN_CRYSTAL = { biomedical: 4, reanimation: 2 };
 
+  // A beat can open with a cutscene (`before`), and with the ship docking at
+  // Soltaris (`docks`), before its pages: see "the voyage". The beat has
+  // begun as far as a save is concerned, so a game left part way plays it
+  // all again.
   function beginBeat(beat, back = 'overworld') {
+    if (!beat.before && !beat.docks) { beginBeatNow(beat, back); return; }
+    pagesRead = false;
+    save();
+    const pagesNow = () => beginBeatNow(beat, back);
+    const dock = beat.docks ? () => dockAtSoltaris(pagesNow) : pagesNow;
+    if (beat.before) playVoyage(beat.before, dock); else dock();
+  }
+
+  function beginBeatNow(beat, back = 'overworld') {
     pagesRead = false;
     // Time passes in the gate (months: the time skip), and it is damaged behind the party.
     // The map of Throme goes into its second state (overworld.js, burnThrome).
@@ -638,6 +686,7 @@ async function start() {
       if (beat.landing) shipsLand();
       if (beat.thomasStays) thomasLeavesParty();
       if (beat.boards) notice = { text: MAP.allAboard, ticks: NOTICE_TICKS };
+      if (beat.hospital) hospital();
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
       else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
@@ -649,6 +698,8 @@ async function start() {
       // Gan has talked: the fighting is over, and the party is back on Throme's map with the encampment done with.
       else if (beat.standsDown && map === campMap) { leaveCampNow(); save(); }
       else if (beat.flies) flyToVillage();
+      else if (beat.ascends) ascend();
+      else if (beat.splits) openSplit();
       else setMode('overworld');
     };
     // Thomas saying he will stay, under his own portrait. He is always alive
@@ -662,7 +713,9 @@ async function start() {
       afterPages();
     });
     // A page that is a function is filled in with whoever is on screen.
-    const texts = beat.pages.map((page) => (typeof page === 'function' ? page(player.character.name) : page));
+    // (Or with someone else alive, for the beat's `talker`.)
+    const name = beat.talker ? pickTalker() : player.character.name;
+    const texts = beat.pages.map((page) => (typeof page === 'function' ? page(name) : page));
     if (beat.echoes) sfx.play('laughEcho'); // Walter's laughter, after him
     showPages(beat, texts, beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages);
     save();
@@ -728,10 +781,16 @@ async function start() {
   // The encampment has none: Throme's Village is the hub there.
   const hubOf = (m) => (m === campMap ? overworld : m).cities.find((c) => c.hub);
   const atConcourse = () => hub && hub.area === 'concourse';
+  // At Soltaris the hub is the ship, docked: crystal there is Thomas's too.
+  const atShip = () => hub && hub.area === 'dock';
+  // Out on a map with Thomas in the party, he sees to crystal there and
+  // then, as at a hub (see "Thomas in the field"): the hub is this, while he does.
+  const FIELD = { area: 'field', name: VILLAGE.field };
+  const inField = () => hub === FIELD;
   // The Village after the time skip: abandoned. No Ryman; Thomas sees
   // to crystal there as he does at the concourse, if he is alive. Invented.
-  const abandoned = () => !!hub && !atConcourse() && timeSkipped();
-  const thomasHub = () => atConcourse() || abandoned(); // a hub where crystal is Thomas's business
+  const abandoned = () => !!hub && hub.area === 'village' && timeSkipped();
+  const thomasHub = () => atConcourse() || abandoned() || atShip() || inField(); // a hub where crystal is Thomas's business
   // On Molunis with the Forge still to reach: the party is kept in the
   // concourse, however it got there (driven out of the hall, a saved game).
   const forgePending = () => map === molunis && story.beat.at === 'hall';
@@ -759,6 +818,33 @@ async function start() {
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         // Nobody gets out onto the sand until the hall has been fought through.
         { label: VILLAGE.leave, run: () => setMode('overworld'), off: forgePending() ? VILLAGE.leaveOff : '' },
+      ];
+    }
+    if (inField()) {
+      // Only for those in the party: nobody else is here.
+      const wounded = mostWounded(party);
+      return [
+        { label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw ? '' : VILLAGE.identifyOff },
+        { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
+        {
+          label: VILLAGE.heal, run: openHeal,
+          off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
+        },
+        { label: VILLAGE.back, run: leaveHub },
+      ];
+    }
+    if (atShip()) {
+      // As at the concourse: crystal is Thomas's, if he is here.
+      const away = thomasAway(), wounded = mostWounded();
+      return [
+        { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
+        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
+        { label: VILLAGE.assign, run: openAssign, off: away || (anyToAssign() ? '' : VILLAGE.assignOff) },
+        {
+          label: VILLAGE.heal, run: openHeal,
+          off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
+        },
+        { label: VILLAGE.leave, run: () => setMode('overworld') },
       ];
     }
     if (abandoned()) {
@@ -792,10 +878,11 @@ async function start() {
 
   const healthOf = (c) => player.health[c.id] ?? c.maxHealth;
 
-  // The living character missing the most health, or null if all are whole.
-  function mostWounded() {
+  // The living character missing the most health (of `among`), or null if all are whole.
+  function mostWounded(among = living()) {
     let worst = null;
-    for (const c of living()) {
+    for (const c of among) {
+      if (fallen.has(c)) continue;
       if (healthOf(c) >= c.maxHealth) continue;
       if (!worst || c.maxHealth - healthOf(c) > worst.maxHealth - healthOf(worst)) worst = c;
     }
@@ -872,7 +959,7 @@ async function start() {
     if (party.includes(c)) {
       if (party.length === 1) { villageNote = ROSTER.lastOne; return; }
       party = party.filter((m) => m !== c);
-      villageNote = atConcourse() ? ROSTER.staysConcourse(c.name) : ROSTER.stays(c.name);
+      villageNote = atConcourse() ? ROSTER.staysConcourse(c.name) : atShip() ? ROSTER.staysShip(c.name) : ROSTER.stays(c.name);
     } else {
       if (party.length >= PARTY_SIZE) { villageNote = ROSTER.full; return; }
       party.push(c);
@@ -950,7 +1037,9 @@ async function start() {
   let assignOpen = false, assignChoice = 0;
   let assignPicking = false, assignKind = 0; // choosing kinds for whoever is under the cursor, and the cursor in that list
   const sparePowers = () => POWER_IDS.filter((k) => crystal.powers[k] > 0);
-  const anyToAssign = () => sparePowers().length > 0 || rosterList().some((c) => wornBy(c).length);
+  // Out in the field, only those in the party are there to hand crystal to.
+  const assignList = () => (inField() ? rosterList().filter((c) => party.includes(c)) : rosterList());
+  const anyToAssign = () => sparePowers().length > 0 || assignList().some((c) => wornBy(c).length);
   const kindNames = (kinds) => kinds.map((k) => CRYSTAL_KINDS[k].name).join(', ');
 
   function openAssign() {
@@ -1015,7 +1104,7 @@ async function start() {
     }
     const kinds = kindsFor(c);
     if (!wearable(c).length) { villageNote = VILLAGE.assignNone; return; } // they wear none, and there is none spare
-    assignChoice = rosterList().indexOf(c);
+    assignChoice = assignList().indexOf(c);
     assignPicking = true;
     assignKind = old.length ? kinds.indexOf(old[0]) : 0;
     villageNote = '';
@@ -1023,7 +1112,7 @@ async function start() {
 
   // Choosing `kind` (or none) from that list. It stays open.
   function chooseCrystal(kind) {
-    const c = rosterList()[assignChoice], old = wornBy(c);
+    const c = assignList()[assignChoice], old = wornBy(c);
     if (STORY_CRYSTAL.includes(kind)) { villageNote = VILLAGE.notWorn(CRYSTAL_KINDS[kind].name); return; }
     if (!kindsFor(c).includes(kind)) { villageNote = ''; return; }
     if (!kind) {
@@ -1046,11 +1135,11 @@ async function start() {
   // Healing: a list of the living, in roster order. Picking someone spends
   // one biomedical crystal on them. It opens on whoever is missing the most.
   let healOpen = false, healChoice = 0;
-  const healList = () => rosterList().filter((c) => !fallen.has(c));
+  const healList = () => (inField() ? rosterList().filter((c) => party.includes(c)) : rosterList()).filter((c) => !fallen.has(c));
 
   function openHeal() {
     healOpen = true;
-    healChoice = Math.max(0, healList().indexOf(mostWounded()));
+    healChoice = Math.max(0, healList().indexOf(mostWounded(healList())));
     villageNote = '';
   }
 
@@ -1106,6 +1195,7 @@ async function start() {
   }
 
   function enterCity(target) {
+    if (target.area === 'deck') { enterDeck(); return; }
     if (target.area === 'camp' && map === overworld) { enterCamp(target); return; }
     if (target.exit) { if (campAlert > 0 && !stoodDown()) breakOut(target); else leaveCamp(); return; }
     if (target.loot) { takeLoot(target); return; }
@@ -1251,6 +1341,8 @@ async function start() {
   // on after him, and the ships landing.
   const towerGoal = () => story.beat.at === 'tower' || story.beat.at === 'roof';
   const LANDING_BEAT = BEATS.findIndex((b) => b.landing);
+  const ASCENT_BEAT = BEATS.findIndex((b) => b.ascends);  // the ship leaves Throme
+  const DOCK_BEAT = BEATS.findIndex((b) => b.docks);      // and docks at Soltaris
   // The port stays open from the beat that reaches it until the ships have
   // landed (a game saved, or jumped to, may have it marked done).
   function keepPortOpen() {
@@ -1345,6 +1437,20 @@ async function start() {
     } else if (kind === 'flight') {
       const next = story.reached('flight');
       if (next) beginBeat(next);
+    } else if (kind === 'ascent') {
+      // Off the top of the map, and on up: the party is on its way to Soltaris.
+      fadeThrough(() => {
+        overworld.scene = null;
+        map = soltaris;
+        const next = story.reached('ascent');
+        if (next) beginBeat(next); else setMode('overworld');
+      });
+    } else if (kind === 'dock') {
+      soltaris.scene = null;
+      moor();
+      const then = dockThen;
+      dockThen = null;
+      if (then) then(); else setMode('overworld');
     }
   }
   // The bridge is the party's: the ship flies to the Village with everyone aboard.
@@ -1357,11 +1463,189 @@ async function start() {
   }
   // What the map has for the game this tick: sounds, a scene over, a buggy
   // the worm has taken.
+  // (And from Soltaris's map, the ship docking.)
   function watchThePort() {
-    for (const name of overworld.sounds) sfx.play(name);
-    overworld.sounds.length = 0;
+    for (const name of map.sounds) sfx.play(name);
+    map.sounds.length = 0;
     if (overworld.ate) { overworld.ate = 0; sfx.play('rush'); notice = { text: MAP.buggyEaten, ticks: NOTICE_TICKS }; }
-    if (overworld.sceneDone) { const kind = overworld.sceneDone; overworld.sceneDone = null; sceneOver(kind); }
+    if (map.sceneDone) { const kind = map.sceneDone; map.sceneDone = null; sceneOver(kind); }
+  }
+
+  // ---- the voyage ----
+  // With everyone aboard at the Village, the ship lifts off again and climbs
+  // off the top of Throme's map (overworld.js, the scenes). Then Throme
+  // falling away (voyage.js), Thomas and one of the others on whether there
+  // is any point, a day's rest, and the ship's hospital mending everyone,
+  // the fallen too. Then its bridge, as Jasper (see "the bridge"), and once
+  // its records are read, Soltaris coming up out of the dark, the ship
+  // docking in its clamp, and the party splitting in two to cross it (see
+  // "splitting the party"). From the ascent on the party is on Soltaris's
+  // map as far as the game is concerned, though only docked once the
+  // ship has come in. Doug's brief (2026-12-21).
+  function ascend() {
+    map = overworld;
+    setMode('overworld');
+    const village = hubOf(overworld);
+    // The ship they flew there in (one from a jump in the dev tools has none: it is put beside the Village).
+    const ship = (overworld.raid && overworld.raid.ships.find((s) => s.flown)) || overworld.nearestOpen({ x: village.x + 2, y: village.y });
+    overworld.startScene('ascent', ship);
+  }
+
+  // A cutscene, and then `then`.
+  let voyageDone = null;
+  function playVoyage(kind, then) {
+    const village = hubOf(overworld);
+    voyage.start(kind, { x: village.x, y: village.y });
+    voyageDone = then;
+    letGoOfEverything();
+    setMode('voyage');
+  }
+
+  // Into the clamp at Soltaris, the view on it, and `then` once the ship has come to rest.
+  let dockThen = null;
+  function dockAtSoltaris(then) {
+    fadeThrough(() => {
+      map = soltaris;
+      soltaris.props = [];
+      docked = false;
+      recallSquad();
+      soltaris.parkAt(STEP_OFF[0]);
+      soltaris.vehicle.dir = 0;
+      dockThen = then;
+      soltaris.startScene('dock', CLAMP);
+      setMode('overworld');
+    });
+  }
+  // The ship in its clamp, for good.
+  function moor() {
+    soltaris.props = [{ img: ship, x: CLAMP.x, y: CLAMP.y, dir: 0 }];
+    docked = true;
+  }
+
+  // Someone alive other than Thomas, to talk to him on the way up. If there
+  // is nobody (the party was down to him), anyone else on the roster: the
+  // ship's hospital has them on their feet by the time it matters.
+  function pickTalker() {
+    const others = living().filter((c) => c !== THOMAS);
+    const pool = others.length ? others : [...recruited].filter((c) => c !== THOMAS);
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)].name : player.character.name;
+  }
+
+  // Everyone is alive again and whole: the ship's hospital, overnight.
+  function hospital() {
+    fallen.clear();
+    applyCrystal();
+    for (const c of recruited) player.health[c.id] = c.maxHealth;
+    player.ammo = SHOTGUN_MAG;
+    fellOnTheWay = [];
+  }
+
+  // ---- the bridge ----
+  // On the way, a day aboard: the ship's bridge, as Jasper, with no fight
+  // and nothing to attack or use (level.js, buildDeck). Everyone else alive
+  // is standing about, and attack beside one of them is asking how they are
+  // doing. Attack beside a console reads it: whichever console it is, it
+  // shows the next of the three records, in order (text.js, DECK), and the
+  // third is the end of the day. Doug's brief (2026-12-21).
+  const JASPER = byId('jasper');
+  const DECK_REACH = 14; // pixels from the middle of whoever is on screen to the middle of what they can use
+  function enterDeck() {
+    map = soltaris;
+    city = soltaris.cityFor('deck');
+    ambush = false;
+    player.setCharacter(JASPER, world);
+    const crew = rosterList().filter((c) => c !== JASPER && !fallen.has(c)).map((c) => c.id);
+    startLevel(buildDeck(crew));
+  }
+  const deckRead = () => level.consoles.filter((k) => k.read).length;
+  // The console, or failing that the person, nearest whoever is on screen and in reach; or null.
+  function deckNear() {
+    const centre = player.x + player.w / 2;
+    const nearest = (things, middle) => {
+      let best = null;
+      for (const t of things) {
+        const d = Math.abs(centre - middle(t));
+        if (d < DECK_REACH && (!best || d < best.d)) best = { d, t };
+      }
+      return best && best.t;
+    };
+    const k = nearest(level.consoles, (t) => t.x + TILE / 2);
+    if (k) return { console: k };
+    const n = nearest(level.npcs, (t) => t.x + 8);
+    return n ? { npc: n } : null;
+  }
+  function deckUse(near) {
+    if (near.console) {
+      const k = near.console, fresh = !k.read;
+      if (fresh) { k.shows = deckRead(); k.read = true; }
+      const last = fresh && deckRead() === level.consoles.length;
+      showPages({ title: DECK.title }, DECK.consoles[k.shows], () => (last ? fadeThrough(deckDone) : setMode('level')));
+      return;
+    }
+    const c = byId(near.npc.who);
+    showPages({ title: c.name, speaker: c.id }, DECK.crew[c.id], () => setMode('level'));
+  }
+  function deckDone() {
+    const next = story.reached('deck');
+    if (next) beginBeat(next); else setMode('overworld');
+  }
+
+  // ---- splitting the party ----
+  // Docked at Soltaris, the party splits in two: everyone alive goes in one
+  // or the other, one to four in each. Then the two set out from beside the
+  // ship, and the second party mechanic from the raid on Molunis takes over
+  // (see "the second party"), for good: P goes back and forth between them.
+  // Doug's brief (2026-12-21).
+  let split = null; // { side: Map(character, 0 or 1), at } while the party is being split
+  function openSplit() {
+    const everyone = rosterList().filter((c) => !fallen.has(c));
+    const half = Math.ceil(everyone.length / 2);
+    split = { side: new Map(everyone.map((c, i) => [c, i < half ? 0 : 1])), at: 0, note: '' };
+    recallSquad();
+    map = soltaris;
+    setMode('split');
+  }
+  const splitList = () => [...split.side.keys()];
+  const splitGroup = (g) => splitList().filter((c) => split.side.get(c) === g);
+  const splitReady = () => [0, 1].every((g) => splitGroup(g).length >= 1 && splitGroup(g).length <= PARTY_SIZE);
+  function splitToggle(c) {
+    split.side.set(c, 1 - split.side.get(c));
+    split.note = '';
+  }
+  function splitGo() {
+    if (!splitReady()) { split.note = SPLIT.goOff; return false; }
+    party = splitGroup(0);
+    otherSquad = { party: splitGroup(1), character: null, tile: STEP_OFF[1], dir: 0 };
+    soltaris.idle = { ...STEP_OFF[1], dir: 0 };
+    soltaris.parkAt(STEP_OFF[0]);
+    soltaris.vehicle.dir = 0;
+    player.setCharacter(party[0], world);
+    split = null;
+    notice = { text: MAP.splitUp, ticks: NOTICE_TICKS };
+    setMode('overworld');
+    return true;
+  }
+
+  // ---- Thomas in the field ----
+  // With Thomas in the party, wherever it is, the map's menu has him see to
+  // crystal there and then: identify it, hand it out and heal with it, as
+  // at a hub, for those in the party (not raising the fallen: they are at
+  // a hub). Doug's brief (2026-12-21), for the two parties at Soltaris, and
+  // so for Molunis and everywhere else he goes out.
+  let fieldFrom = null; // the hub there was before
+  const thomasAlong = () => party.includes(THOMAS) && !fallen.has(THOMAS);
+  function openField() {
+    fieldFrom = hub;
+    hub = FIELD;
+    villageChoice = 0;
+    villageNote = '';
+    rosterOpen = healOpen = assignOpen = false;
+    setMode('village');
+  }
+  // Out of a hub's menu, or Thomas's.
+  function leaveHub() {
+    if (inField()) hub = fieldFrom;
+    setMode('overworld');
   }
 
   // The encampment on Throme's map: the beat the first time, then the choice.
@@ -1473,21 +1757,26 @@ async function start() {
   // nothing touches it. When the raid is over the party the player is with
   // carries on, and the other goes back to waiting at the concourse. Like
   // the raid, none of this is saved.
-  const canDispatch = () => defending() && map === molunis && !!molunis.raid && (!!otherSquad || benched().length > 0);
+  //
+  // At Soltaris the party is split in two from the start, and stays so
+  // (see "splitting the party"): P goes back and forth between them there
+  // too, and the other one is saved.
+  const canDispatch = () => (defending() && map === molunis && !!molunis.raid && (!!otherSquad || benched().length > 0))
+    || (map === soltaris && !!otherSquad);
 
   function switchSquad() {
-    const o = molunis.vehicle;
-    const mine = { party, character: player.character, tile: molunis.vehicleTile(), dir: o.dir };
+    const m = map, o = m.vehicle;
+    const mine = { party, character: player.character, tile: m.vehicleTile(), dir: o.dir };
     const first = !otherSquad;
     // Thomas goes with the first second party, whoever else is waiting.
     const waiting = benched().sort((a, b) => (b === THOMAS) - (a === THOMAS));
-    const theirs = otherSquad || { party: waiting.slice(0, PARTY_SIZE), character: null, tile: hubOf(molunis), dir: 1 };
+    const theirs = otherSquad || { party: waiting.slice(0, PARTY_SIZE), character: null, tile: hubOf(m), dir: 1 };
     otherSquad = mine;
     party = theirs.party;
     player.setCharacter(theirs.character || party[0], world);
-    molunis.parkAt(theirs.tile);
+    m.parkAt(theirs.tile);
     o.dir = theirs.dir;
-    molunis.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir };
+    m.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir };
     notice = { text: !first ? MAP.otherParty : party.includes(THOMAS) ? MAP.thomasGoes : MAP.secondParty, ticks: NOTICE_TICKS };
   }
 
@@ -1495,6 +1784,7 @@ async function start() {
   function recallSquad() {
     otherSquad = null;
     molunis.idle = null;
+    soltaris.idle = null;
   }
 
   // A raiding party reached the concourse: the game is over. The saved game
@@ -1719,8 +2009,8 @@ async function start() {
       recallSquad();
       party = theirs.party;
       player.revive(theirs.character || party[0], world);
-      molunis.parkAt(theirs.tile);
-      molunis.vehicle.dir = theirs.dir;
+      map.parkAt(theirs.tile);
+      map.vehicle.dir = theirs.dir;
       raidBuggy = null;
       notice = { text: MAP.otherCarriesOn, ticks: NOTICE_TICKS };
       save();
@@ -1745,6 +2035,7 @@ async function start() {
   function pauseMenu() {
     const items = [
       { label: PAUSE.swap, run: () => { pauseOpen = false; menu.show(player.character); } },
+      ...(thomasAlong() ? [{ label: PAUSE.crystal, run: () => { pauseOpen = false; openField(); } }] : []),
       { label: PAUSE.help, run: () => { pauseOpen = false; helpOpen = true; helpScroll = 0; } },
       ...soundItems(),
     ];
@@ -1857,6 +2148,28 @@ async function start() {
       return;
     }
 
+    if (mode === 'voyage') {
+      // A cutscene on the way to Soltaris. Going back skips it, but not in its first moments.
+      voyage.update();
+      if (voyage.finished || (back && modeTicks > STORY_SKIP_HOLD)) {
+        const then = voyageDone;
+        voyageDone = null;
+        if (then) then();
+      }
+      input.jumpPressed = false;
+      return;
+    }
+
+    if (mode === 'split') {
+      // Everyone, then SET OUT. Choosing someone moves them to the other party.
+      const list = splitList(), n = list.length + 1;
+      if (pressed.up) split.at = (split.at + n - 1) % n;
+      if (pressed.down) split.at = (split.at + 1) % n;
+      if (ok) { if (split.at < list.length) splitToggle(list[split.at]); else splitGo(); }
+      input.jumpPressed = false;
+      return;
+    }
+
     if (mode === 'title') {
       const items = titleMenu(), n = items.length;
       if (pressed.up) titleChoice = (titleChoice + n - 1) % n;
@@ -1916,7 +2229,7 @@ async function start() {
     }
 
     if (mode === 'village' && assignOpen) {
-      const list = rosterList(), n = list.length;
+      const list = assignList(), n = list.length;
       if (assignPicking) {
         const kinds = kindsFor(list[assignChoice]), m = kinds.length;
         if (pressed.up) { assignKind = (assignKind + m - 1) % m; villageNote = ''; }
@@ -1949,7 +2262,7 @@ async function start() {
       villageChoice = Math.min(villageChoice, n - 1);
       if (pressed.up) villageChoice = (villageChoice + n - 1) % n;
       if (pressed.down) villageChoice = (villageChoice + 1) % n;
-      if (back) setMode('overworld');
+      if (back) leaveHub();
       else if (ok) {
         const item = items[villageChoice];
         if (item.off) villageNote = item.off;
@@ -2000,6 +2313,8 @@ async function start() {
       return;
     }
     // Start in an area: the swap, and only for someone standing on the ground.
+    // Not on the ship's bridge: Jasper has it to himself.
+    if (pressed.menu && mode === 'level' && level.peaceful) { input.jumpPressed = false; return; }
     if (pressed.menu && mode === 'level') {
       if (!canSwap()) swapRefused = SWAP_REFUSED_TICKS;
       else menu.show(player.character);
@@ -2012,7 +2327,7 @@ async function start() {
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
       overworld.gateOpen = !timeSkipped() && (story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead)); // the gate is damaged on the way home
-      if ((pressed.jump || pressed.squad) && canDispatch() && !molunis.vehicle.moving && !molunis.watching) {
+      if ((pressed.jump || pressed.squad) && canDispatch() && !map.vehicle.moving && !map.watching) {
         switchSquad();
         input.jumpPressed = false;
         return;
@@ -2036,7 +2351,7 @@ async function start() {
           if (next) { recallSquad(); beginBeat(next); return; }
         }
       }
-      if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving && !overworld.scene) save(); // not part way through a scene at the port
+      if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving && !map.scene) save(); // not part way through a scene at the port, or the ship docking
       watchForWorm();
       if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike, undefined, event.dir));
       else if (event?.type === 'worm') swallowed();
@@ -2077,9 +2392,15 @@ async function start() {
       return;
     }
 
+    // On the bridge, attack is using whatever is in reach (see "the bridge").
+    if (level.peaceful) {
+      const near = pressed.attack && deckNear();
+      if (near) { deckUse(near); input.jumpPressed = false; return; }
+    }
     const before = player.x;
     updateAim(player, world, Math.round(cameraX), Math.round(cameraY));
-    player.update(input, world);
+    // And there is no attacking, and no ability.
+    player.update(level.peaceful ? { ...input, attack: false, ability: false } : input, world);
     // Time sense: while it lasts, everything in the level but whoever is
     // on screen moves on one tick in three.
     if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, view());
@@ -2333,13 +2654,19 @@ async function start() {
       if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, level.exitLeftBelow ? level.pixelHeight - 7 * TILE : 8 * TILE, '#d8ffe0');
       if (level.exitRect && !level.exitRect.unmarked) drawText(ctx, AREA.exit, (level.exitRect.x0 + level.exitRect.x1) / 2 - textWidth(AREA.exit) / 2 - camX, level.exitRect.y0 - 10, '#d8ffe0');
     }
-    // People standing about, facing the way the party comes from.
+    // People standing about, facing the way the party comes from (or the way they are put to face).
     for (const npc of level.npcs) {
       ctx.save();
-      ctx.translate(Math.round(npc.x - camX) + 16, npc.y - 32);
-      ctx.scale(-1, 1);
-      ctx.drawImage(portraits[npc.who], 0, 0, 16, 32, 0, 0, 16, 32);
+      if (npc.facing === 1) ctx.translate(Math.round(npc.x - camX), npc.y - 32);
+      else { ctx.translate(Math.round(npc.x - camX) + 16, npc.y - 32); ctx.scale(-1, 1); }
+      ctx.drawImage(portraits[npc.who] || sprites[npc.who], 0, 0, 16, 32, 0, 0, 16, 32);
       ctx.restore();
+    }
+    // On the bridge, what attack would use, over it.
+    const near = level.peaceful && mode === 'level' && !swap && deckNear();
+    if (near && Math.floor(tick / 30) % 2 === 0) {
+      const label = near.console ? DECK.read : DECK.talk, t = near.console || near.npc;
+      drawText(ctx, label, Math.round(t.x + 8 - camX - textWidth(label) / 2), t.y - (near.console ? 26 : 42), '#d8ffe0');
     }
     drawRescue(camX);
     world.drawHazards(ctx, camX);
@@ -2390,6 +2717,11 @@ async function start() {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, 44, VIEW_W, 14);
       drawCentred(ctx, banner, VIEW_W / 2, 48, '#ff8a6a');
+    }
+    if (level.peaceful && mode === 'level') {
+      // How many of the ship's records have been read.
+      const text = DECK.left(deckRead());
+      drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#a6e8b8');
     }
     const hunters = world.huntersLeft();
     if ((level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done)) && mode === 'level' && hunters > 0) {
@@ -2511,8 +2843,16 @@ async function start() {
   function renderVillage() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    if (inField()) {
+      // Thomas out in the field: his menu over the map, dimmed.
+      map.draw(ctx);
+      ctx.fillStyle = 'rgba(2, 5, 4, 0.86)';
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     drawCentred(ctx, hub.name, VIEW_W / 2, 20, '#d8ffe0');
-    if (atConcourse()) drawConcourse(); else drawConvoy(abandoned());
+    if (atConcourse()) drawConcourse();
+    else if (atShip()) drawShipHub();
+    else if (!inField()) drawConvoy(abandoned());
 
     if (rosterOpen) { renderRoster(); return; }
     if (assignOpen) { renderAssign(); return; }
@@ -2527,6 +2867,9 @@ async function start() {
     } else if (atConcourse()) {
       drawPortrait(hauler, 20, 104);
       drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
+    } else if (atShip()) {
+      drawPortrait(ship, 20, 104);
+      drawCentred(ctx, VILLAGE.ship, 44, 152, '#7ab890');
     } else {
       drawPortrait('ryman', 20, 104);
       drawCentred(ctx, VILLAGE.ryman, 44, 152, '#7ab890');
@@ -2553,6 +2896,57 @@ async function start() {
     ctx.fillRect(4, bottom, VIEW_W - 8, 4);
     for (const x of [4, 68, 132, 196, VIEW_W - 8]) ctx.fillRect(x, top, 4, bottom - top);
     for (const x of [40, 180]) ctx.drawImage(hauler, x, bottom - 12, 16, 16);
+  }
+
+  // The ship docked at Soltaris, from out on the shell: stars, the black
+  // glass running away to the edge of it, and the ship in its clamp.
+  function drawShipHub() {
+    const top = 32, bottom = 92;
+    ctx.fillStyle = '#01010a';
+    ctx.fillRect(8, top, VIEW_W - 16, bottom - top);
+    for (let i = 0; i < 46; i++) {
+      const lit = Math.sin(modeTicks * 0.03 + i * 1.7);
+      ctx.fillStyle = lit > 0.8 ? '#ffffff' : lit > 0 ? '#8a98b8' : '#3a4468';
+      ctx.fillRect(8 + ((i * 97 + i * i * 13) % (VIEW_W - 16)), top + ((i * 61 + i * i * 7) % (bottom - top - 16)), 1, 1);
+    }
+    ctx.fillStyle = '#0b0a12';
+    ctx.fillRect(8, bottom - 14, VIEW_W - 16, 14);
+    ctx.fillStyle = '#2a2840';
+    ctx.fillRect(8, bottom - 14, VIEW_W - 16, 1);
+    ctx.fillStyle = '#050409';
+    for (let x = 20; x < VIEW_W - 8; x += 24) ctx.fillRect(x, bottom - 13, 1, 13);
+    ctx.drawImage(ship, 0, 0, 16, 16, VIEW_W / 2 - 16, bottom - 40, 32, 32);
+    ctx.fillStyle = '#262a32'; // the frame of the port it is seen through
+    ctx.fillRect(4, top - 4, VIEW_W - 8, 4);
+    ctx.fillRect(4, bottom, VIEW_W - 8, 4);
+    ctx.fillRect(4, top, 4, bottom - top);
+    ctx.fillRect(VIEW_W - 8, top, 4, bottom - top);
+  }
+
+  // Splitting the party at Soltaris: everyone, which party each is in, and
+  // the one under the cursor shown large on the left.
+  function renderSplit() {
+    ctx.fillStyle = '#020504';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    drawCentred(ctx, SPLIT.title, VIEW_W / 2, 20, '#d8ffe0');
+    drawCentred(ctx, SPLIT.about, VIEW_W / 2, 34, '#7ab890');
+    const list = splitList(), pick = list[split.at];
+    if (pick) drawPortrait(pick.id, 20, 64);
+    const colours = ['#ffd866', '#7ae8ff'];
+    for (const [i, c] of list.entries()) {
+      const y = 64 + i * 10, chosen = i === split.at, g = split.side.get(c);
+      drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : '#b8d8c8');
+      drawText(ctx, SPLIT.groups[g], 150, y, colours[g]);
+      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) { ctx.fillStyle = '#d8ffe0'; ctx.fillRect(84, y + 2, 3, 1); }
+    }
+    const goY = 64 + list.length * 10 + 6, onGo = split.at === list.length;
+    drawText(ctx, SPLIT.go, 92, goY, splitReady() ? (onGo ? '#ffffff' : '#a6e8b8') : '#2f4a3c');
+    if (onGo && Math.floor(modeTicks / 20) % 2 === 0) { ctx.fillStyle = '#d8ffe0'; ctx.fillRect(84, goY + 2, 3, 1); }
+    for (const g of [0, 1]) {
+      const text = `${SPLIT.groups[g]}: ${splitGroup(g).length}`;
+      drawText(ctx, text, g ? 150 : 92, 180, colours[g]);
+    }
+    drawCentred(ctx, split.note || SPLIT.hint, VIEW_W / 2, 200, split.note ? '#ff8a6a' : '#5a8a70');
   }
 
   // The Village: the convoy at rest, side on: hulls off the ground, a
@@ -2662,7 +3056,7 @@ async function start() {
   // Who wears what, with how many vials are left to hand out under the list. The one
   // under the cursor is shown large on the left, over the name of their crystal.
   function renderAssign() {
-    const list = rosterList(), pick = list[assignChoice];
+    const list = assignList(), pick = list[assignChoice];
     const worn = wornBy(pick);
     drawPortrait(pick.id, 20, 104);
     if (!worn.length) drawCentred(ctx, VILLAGE.noCrystal, 44, 152, '#3a5a4c');
@@ -2727,7 +3121,7 @@ async function start() {
     drawCentred(ctx, ROSTER.partySize(party.length, PARTY_SIZE), 44, 152, '#7ab890');
     for (const [i, c] of list.entries()) {
       const y = 104 + i * 10, chosen = i === rosterChoice;
-      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : otherSquad && otherSquad.party.includes(c) ? ROSTER.withOther : atConcourse() ? ROSTER.atConcourse : ROSTER.atVillage;
+      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : otherSquad && otherSquad.party.includes(c) ? ROSTER.withOther : atConcourse() ? ROSTER.atConcourse : atShip() ? ROSTER.aboard : ROSTER.atVillage;
       const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
       drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
       drawText(ctx, where, 132, y, colour);
@@ -2738,7 +3132,7 @@ async function start() {
     }
     if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
     const hint = fallen.has(pick) ? (crystal.reanimation ? ROSTER.hintRaise : '')
-      : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : ROSTER.hintLeave)
+      : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : atShip() ? ROSTER.hintLeaveShip : ROSTER.hintLeave)
       : otherSquad && otherSquad.party.includes(pick) ? '' : refuses(pick) ? ROSTER.hintStays : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
@@ -2834,6 +3228,8 @@ async function start() {
     if (helpOpen) { renderHelp(); return; }
     if (mode === 'gameover') { renderGameOver(); return; }
     if (mode === 'ending') { ending.draw(ctx); return; }
+    if (mode === 'voyage') { voyage.draw(ctx); return; }
+    if (mode === 'split') { renderSplit(); return; }
     if (mode === 'title') { renderTitle(); return; }
     if (mode === 'story') { renderStory(); return; }
     if (mode === 'forge') { renderForge(); return; }
@@ -2863,6 +3259,9 @@ async function start() {
           const hint = otherSquad ? MAP.switchHint : MAP.dispatchHint;
           drawText(ctx, hint, VIEW_W - 8 - textWidth(hint), 35, '#a6e8b8');
         }
+      }
+      if (map === soltaris && canDispatch()) {
+        drawText(ctx, MAP.switchHint, VIEW_W - 8 - textWidth(MAP.switchHint), 26, '#a6e8b8');
       }
       if (takingShip() && map === overworld) {
         // How many ships are still standing on the pad.
@@ -2971,6 +3370,10 @@ async function start() {
     overworld.boost = upgraded ? ORION_BOOST : 1; // the party keeps what it has, the faster Orion included
     molunis.reset();
     campMap.reset();
+    soltaris.reset();
+    docked = false;
+    split = null;
+    voyageDone = dockThen = null;
     molunis.gateOpen = true;
     bikesGone.length = 0;
     dronesGone.length = 0;
@@ -3017,6 +3420,8 @@ async function start() {
     keepPortOpen();
     wipe = null;
     // From reaching the command post until Gan has talked, the party is inside the encampment.
+    // From the ship's leaving Throme on, the party is on its way to Soltaris, or there.
+    if (index > ASCENT_BEAT) map = soltaris;
     if (index > CAMP_BEAT && index <= GAN_BEAT) {
       map = campMap;
       campMap.parkAt(campMap.cityFor('command'));
@@ -3192,7 +3597,7 @@ async function start() {
 
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, molunis, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, molunis, soltaris, voyage, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, characters: CHARACTERS,
     get party() { return party; },
     recruit: (id) => recruit(byId(id)),
     get level() { return level; },
@@ -3226,7 +3631,7 @@ async function start() {
     // Picking someone on the assignment screen, the kinds then listed for
     // them (null is none; empty when the list is not open), and choosing one.
     assignPick: (id) => pickForCrystal(byId(id)),
-    get assignKinds() { return assignPicking ? kindsFor(rosterList()[assignChoice]) : []; },
+    get assignKinds() { return assignPicking ? kindsFor(assignList()[assignChoice]) : []; },
     assignChoose: (kind = null) => { if (assignPicking) chooseCrystal(kind); },
     openAssign,
     ending, playEnding,
@@ -3239,6 +3644,17 @@ async function start() {
     get difficulty() { return difficulty.id; }, // 'normal' or 'easy' (difficulty.js)
     setDifficulty,
     get portShip() { return portShip; },   // the ship whose tower or hull the party is fighting at
+    // The way to Soltaris: the bridge (what attack would use there, and using
+    // it), and splitting the party (who is in which, moving someone across,
+    // and setting out).
+    deckNear: () => (level && level.peaceful ? deckNear() : null),
+    deckUse: (near) => deckUse(near),
+    get split() { return mode === 'split' ? splitList().map((c) => [c.id, split.side.get(c)]) : null; },
+    splitToggle: (id) => splitToggle(byId(id)),
+    splitGo: () => splitGo(),
+    get otherSquad() { return otherSquad ? otherSquad.party.map((c) => c.id) : null; },
+    get docked() { return docked; },
+    openField,
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };
 
