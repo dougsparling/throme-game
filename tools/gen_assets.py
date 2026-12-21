@@ -3967,7 +3967,23 @@ def tile_ship_seat(rng):
     return t
 
 
-TILES += [tile_ship_display, tile_ship_display_b, tile_ship_console, tile_ship_seat]
+def tile_ship_medical(rng):
+    """The medical station on the bridge: a console in white, a red cross lit on its face.
+    Doug's brief (2026-12-21): a medical-coded console; the look is invented."""
+    t = tile_ship_wall(rng)
+    white, shade = rgb("d8dce4"), rgb("9aa0ac")
+    t.rect(1, 5, 14, 3, shade)                                # the slanted top
+    t.rect(1, 5, 14, 1, white)
+    for x in range(2, 14, 3):
+        t.set(x, 6, rgb("7ae8ff"))
+    t.rect(3, 8, 10, 8, white)                                # the pedestal
+    t.rect(3, 8, 10, 1, shade)
+    t.rect(7, 9, 2, 6, rgb("e0302a"))                         # the cross
+    t.rect(5, 11, 6, 2, rgb("e0302a"))
+    return t
+
+
+TILES += [tile_ship_display, tile_ship_display_b, tile_ship_console, tile_ship_seat, tile_ship_medical]
 
 
 # --------------------------------------------------------------------------
@@ -4203,19 +4219,23 @@ def camp_sheet():
 
 
 # --------------------------------------------------------------------------
-# Soltaris, the obsidian sphere, from above (src/soltaris.js). For now a
-# mostly empty plain of black glass: panels with hairline seams, a ridge
-# or a spire here and there, a rare gap with dim light deep in it, and past
-# the rim, stars. The berth where the ship docks, and the clamp it docks
-# in. Doug's brief (2026-12-21): "a mostly empty space of obsidian"; the
-# look is invented. Order is part of the contract with src/soltaris.js.
+# Soltaris, the obsidian sphere, from above (src/soltaris.js). Inside the
+# shell: a floor of grey-violet panels, lighter than anything solid, with
+# hairline seams, ridges and spires of black obsidian here and there, and a
+# rare gap with dim light deep in it; walls of black obsidian all round it,
+# with an airlock door at each end. Outside the walls, stars, and the clamps
+# the ship docks in. Doug's brief (2026-12-21): "a mostly empty space of
+# obsidian"; then (the same day) the floor lighter, what cannot be walked
+# through kept dark obsidian, the party inside and the ship docking outside.
+# The look is invented. Order is part of the contract with src/soltaris.js.
 # --------------------------------------------------------------------------
 
-SO_GLASS, SO_GLASS_B, SO_SHEEN, SO_SEAM, SO_EDGE = rgb("0b0a12"), rgb("0e0d17"), rgb("1c1a2a"), rgb("050409"), rgb("2a2840")
+SO_FLOOR, SO_FLOOR_B, SO_SHEEN, SO_SEAM = rgb("2b2939"), rgb("2f2d3f"), rgb("3e3c54"), rgb("1c1a28")
+SO_GLASS, SO_EDGE, SO_LIT, SO_DEEP = rgb("0b0a12"), rgb("2a2840"), rgb("3a3856"), rgb("050409")
 
 
-def so_obsidian(rng, base=SO_GLASS):
-    """A panel of black glass: a seam along two edges and a faint sheen."""
+def so_obsidian(rng, base=SO_FLOOR):
+    """A floor panel: a seam along two edges and a faint sheen."""
     t = Image(16, 16, base)
     t.rect(0, 0, 16, 1, SO_SEAM)
     t.rect(0, 0, 1, 16, SO_SEAM)
@@ -4226,7 +4246,7 @@ def so_obsidian(rng, base=SO_GLASS):
 
 
 def so_obsidian_b(rng):
-    t = so_obsidian(rng, SO_GLASS_B)
+    t = so_obsidian(rng, SO_FLOOR_B)
     t.rect(1, 8, 15, 1, SO_SEAM)                              # split down the middle
     return t
 
@@ -4236,18 +4256,18 @@ def so_seam(rng):
     t = so_obsidian(rng)
     t.rect(0, 8, 16, 1, SO_SEAM)
     t.rect(8, 0, 1, 16, SO_SEAM)
-    t.rect(7, 7, 3, 3, SO_EDGE)
+    t.rect(7, 7, 3, 3, SO_GLASS)
     t.set(8, 8, SO_SHEEN)
     return t
 
 
 def so_ridge(rng):
-    """A raised spine of the shell: not to be walked over."""
+    """A raised spine of black obsidian: not to be walked over."""
     t = so_obsidian(rng)
-    t.rect(2, 3, 12, 10, SO_EDGE)
-    t.rect(3, 4, 10, 8, rgb("14131f"))
-    t.rect(3, 4, 10, 1, rgb("3a3856"))                        # lit along the top edge
-    t.rect(2, 13, 12, 2, SO_SEAM)                             # its shadow
+    t.rect(2, 13, 13, 2, SO_SEAM)                             # its shadow
+    t.rect(1, 2, 14, 11, SO_GLASS)
+    t.rect(2, 3, 12, 9, rgb("12111c"))
+    t.rect(2, 3, 12, 1, SO_LIT)                               # lit along the top edge
     return t
 
 
@@ -4257,13 +4277,13 @@ def so_spire(rng):
     t.rect(9, 9, 6, 5, SO_SEAM)                               # shadow
     for y in range(2, 14):
         half = max(1, (y - 1) // 3)
-        t.rect(8 - half, y, half * 2, 1, rgb("17162a"))
-        t.set(8 - half, y, rgb("3a3856"))
+        t.rect(8 - half, y, half * 2, 1, SO_GLASS)
+        t.set(8 - half, y, SO_LIT)
     return t
 
 
 def so_void(rng, twinkle=False):
-    """Past the rim: nothing, and stars."""
+    """Outside the walls: nothing, and stars."""
     t = Image(16, 16, rgb("020208"))
     for _ in range(3):
         t.set(rng.randrange(16), rng.randrange(16), rgb("3a4468"))
@@ -4275,51 +4295,58 @@ def so_void_b(rng):
     return so_void(rng, True)
 
 
-def so_rim(rng):
-    """The edge of the shell, where it curves away: obsidian giving out to stars."""
-    t = so_void(rng)
-    t.rect(0, 9, 16, 7, SO_GLASS)
-    t.rect(0, 9, 16, 1, SO_EDGE)
-    t.rect(0, 10, 16, 1, rgb("3a3856"))
+def so_wall(rng, variant=0):
+    """The shell's wall: black obsidian blocks, bevelled, with a faint seam."""
+    t = Image(16, 16, SO_GLASS)
+    t.rect(0, 0, 16, 1, SO_EDGE)
+    t.rect(0, 0, 1, 16, SO_EDGE)
+    t.rect(0, 15, 16, 1, SO_DEEP)
+    t.rect(15, 0, 1, 16, SO_DEEP)
+    if variant:
+        t.rect(1, 8, 14, 1, SO_DEEP)
+        t.rect(1, 9, 14, 1, rgb("16152a"))
+    elif rng.random() < 0.5:
+        t.set(4, 4, SO_EDGE)
+        t.set(11, 11, SO_EDGE)
     return t
 
 
 def so_gap(rng):
-    """A rare hole in the shell, a dim light deep inside it."""
+    """A rare hole in the floor, a dim light deep inside it."""
     t = so_obsidian(rng)
-    t.rect(5, 5, 6, 6, SO_SEAM)
+    t.rect(5, 5, 6, 6, SO_GLASS)
     t.rect(6, 6, 4, 4, rgb("3a1408"))
     t.rect(7, 7, 2, 2, rgb("9a4a14"))
     return t
 
 
-def so_berth(rng):
-    """The berth beside the clamp: a lit ring set into the glass, and a hatch."""
-    t = so_obsidian(rng)
-    for y in range(16):
-        for x in range(16):
-            d = (x - 7.5) ** 2 + (y - 7.5) ** 2
-            if 30 <= d < 44:
-                t.set(x, y, rgb("2a6a7a"))
-    t.rect(5, 5, 6, 6, SO_EDGE)
-    t.rect(6, 6, 4, 4, rgb("14131f"))
-    t.rect(6, 6, 4, 1, rgb("4ac8d8"))
+def so_airlock(rng):
+    """A door through the wall, open: a lit frame either side and a hatch in the floor."""
+    t = Image(16, 16, SO_FLOOR)
+    t.rect(0, 0, 3, 16, SO_GLASS)
+    t.rect(13, 0, 3, 16, SO_GLASS)
+    t.rect(2, 0, 1, 16, rgb("4ac8d8"))
+    t.rect(13, 0, 1, 16, rgb("4ac8d8"))
+    for y in range(1, 16, 3):
+        t.rect(4, y, 8, 1, SO_SEAM)                           # treads
     return t
 
 
 def so_clamp(rng):
-    """The docking clamp the ship comes to rest in: two arms closing on it. Solid."""
-    t = so_obsidian(rng)
-    for x0 in (1, 12):
-        t.rect(x0, 2, 3, 12, SO_EDGE)
-        t.rect(x0, 2, 3, 1, rgb("3a3856"))
-    t.rect(1, 13, 14, 2, SO_EDGE)
-    t.set(2, 7, rgb("ffb040"))
-    t.set(13, 7, rgb("ffb040"))
+    """The docking clamp outside the wall, the ship comes to rest in: two arms out into the stars. Solid."""
+    t = so_void(rng)
+    for x0 in (0, 13):
+        t.rect(x0, 0, 3, 16, SO_GLASS)
+        t.rect(x0, 0, 3, 1, SO_LIT)
+        t.set(x0 + 1, 7, rgb("ffb040"))
     return t
 
 
-SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_ridge, so_spire, so_void, so_void_b, so_rim, so_gap, so_berth, so_clamp]
+def so_wall_b(rng):
+    return so_wall(rng, 1)
+
+
+SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_ridge, so_spire, so_void, so_void_b, so_wall, so_gap, so_airlock, so_clamp, so_wall_b]
 
 
 def soltaris_sheet():

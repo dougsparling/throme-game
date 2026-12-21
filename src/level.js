@@ -138,6 +138,7 @@ export const T = {
   SHIP_DISPLAY_B: 115,
   SHIP_CONSOLE: 116,
   SHIP_SEAT: 117,
+  SHIP_MEDICAL: 118,      // the bridge's medical station: where the field crystal kit is (buildDeck)
 };
 
 const SOLID = new Set([
@@ -2209,13 +2210,17 @@ function buildShip() {
 // Jasper, and there is no attacking or ability here (main.js, "the
 // bridge"). The corridor's black panels, a high ceiling, walls of big
 // screens, windows onto the stars (the backdrop, 'space', drawn through
-// holes in the wall), and three consoles, each with a part of what the
-// ship knows about Soltaris (text.js, DECK). The rest of the party stands
+// holes in the wall), three consoles, each with a part of what the
+// ship knows about Soltaris (text.js, DECK), and the medical station with
+// the field crystal kit, all four marked as the map marks a place to go,
+// and three more consoles for show. The rest of the party stands
 // about where `crew` puts them: someone at each spot, in order, facing the
-// way it says. Reading all three consoles is the way out. Doug's brief
+// way it says. Seeing to all four is the way out. Doug's brief
 // (2026-12-21); the layout is invented.
 export const DECK_CONSOLES = [7, 21, 31];          // tiles
-const DECK_CREW = [[4, 1], [11, -1], [16, 1], [24, -1], [28, 1], [35, 1], [43, -1]]; // [tile, facing]
+export const DECK_MEDICAL = 26;                    // the medical station's tile
+export const DECK_PANELS = [[13, 'nav'], [18, 'comms'], [34, 'status']]; // [tile, what it says]
+const DECK_CREW = [[4, 1], [11, -1], [16, 1], [24, -1], [28, 1], [36, 1], [43, -1]]; // [tile, facing]
 export function buildDeck(crew = []) {
   const W = 48;
   const k = streetKit(PLACES.deck, W, 6120, [T.SHIP_FLOOR, T.SHIP_BASE]);
@@ -2252,8 +2257,15 @@ export function buildDeck(crew = []) {
     lv.set(lv.bg, tx, FLOOR - 1, T.SHIP_CONSOLE);
     return { x: tx * TILE, y: FLOOR * TILE, read: false };
   });
-  // A couple more that are only for show.
-  for (const tx of [13, 34]) lv.set(lv.bg, tx, FLOOR - 1, T.SHIP_CONSOLE);
+  // And the medical station, which has to be seen to as well: the field crystal kit (text.js, DECK.kit).
+  lv.set(lv.bg, DECK_MEDICAL, FLOOR - 1, T.SHIP_MEDICAL);
+  lv.consoles.push({ x: DECK_MEDICAL * TILE, y: FLOOR * TILE, read: false, kit: true });
+  // The rest are the ship's own business: they say what it is doing
+  // (text.js, DECK.panels), and nothing comes of reading them.
+  lv.panels = DECK_PANELS.map(([tx, says]) => {
+    lv.set(lv.bg, tx, FLOOR - 1, T.SHIP_CONSOLE);
+    return { x: tx * TILE, y: FLOOR * TILE, says };
+  });
   for (const [i, who] of crew.slice(0, DECK_CREW.length).entries()) {
     const [tx, facing] = DECK_CREW[i];
     lv.npcs.push({ who, x: tx * TILE, y: FLOOR * TILE, facing });

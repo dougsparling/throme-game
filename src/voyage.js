@@ -99,7 +99,9 @@ export class Voyage {
   get length() { return VOYAGE[this.kind].length; }
   get finished() { return this.t >= this.length; }
   // What plays under it: the burning map's theme over Throme, and the crystal theme out in the dark.
-  get music() { return this.kind === 'surface' ? 'burning' : 'title'; }
+  // The crystal theme, as Throme falls away and on into the dark, until
+  // Soltaris is in sight: then its own theme comes up (main.js plays it).
+  get music() { return this.kind === 'approach' && this.t >= VOYAGE.approach.appears ? 'soltaris' : 'title'; }
 
   update() {
     this.t++;

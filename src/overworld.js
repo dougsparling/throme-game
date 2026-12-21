@@ -227,7 +227,17 @@ const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
 const FLIGHT = { lift: 50, speed: 3.2, land: 50, height: 20 };
 // The ship leaving Throme: lifting off beside the Village, then up the map
 // faster and faster and off the top of it (`hold` ticks after it is gone).
+const WALKER_FRAME_TICKS = 5; // a frame of the walk on foot: the four take about a tile and a half
 const ASCENT = { lift: 60, height: 24, accel: 0.06, most: 6, hold: 30 };
+// Seconds from lift-off to the end of the ascent, for a ship whose top is
+// `y` pixels down the map: the view stops at the map's top edge, so it is
+// gone once it is up past that. The surface theme fades over this time
+// (main.js, "the voyage").
+function ascentSeconds(y) {
+  let vy = 0, ticks = 0;
+  while (y + TILE > 0 && ticks < 3600) { vy = Math.min(ASCENT.most, vy + ASCENT.accel); y -= vy; ticks++; }
+  return (ticks + ASCENT.hold) / 60;
+}
 // And coming in to dock at Soltaris: up from below the screen, slowing into
 // the clamp, then a moment before the party steps out.
 const DOCK = { rise: 210, height: 14, hold: 50 };
@@ -772,7 +782,7 @@ export class Overworld {
     this.boost = 1; // times the vehicle's speed (the Orion's salvaged grav unit: main.js, "back at the Village")
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
-    this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir } in tiles (main.js, the second party)
+    this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir, who } in tiles (main.js, the second party)
     this.props = []; // things standing on the map that are not tiles: { img, x, y, dir } in tiles (the ship, docked at Soltaris)
     spec.build(this);
     if (spec.desert) {
@@ -1364,10 +1374,14 @@ export class Overworld {
       this.scene.cam = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + TILE / 2, this.viewW, this.viewH);
     }
     if (kind === 'dock') {
-      // The view is on the clamp from the start; the ship comes up into it.
-      this.scene.cam = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE - TILE * 2, this.viewW, this.viewH);
+      // The view is on the clamp from the start; the ship comes into it
+      // from off the screen, nose first: up from below to a clamp in the
+      // map's south half, down from above to one in the north (`ship.dir`).
+      const down = ship.dir === 2;
+      this.scene.dir = down ? 2 : 0;
+      this.scene.cam = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + (down ? 2 : -2) * TILE, this.viewW, this.viewH);
       this.scene.to = { x: ship.x * TILE, y: ship.y * TILE };
-      this.scene.start = this.scene.cam.y + this.viewH + TILE * 2;
+      this.scene.start = down ? this.scene.cam.y - TILE * 3 : this.scene.cam.y + this.viewH + TILE * 2;
       this.scene.at = { x: ship.x * TILE, y: this.scene.start };
     }
   }
@@ -1503,6 +1517,7 @@ export class Overworld {
     const A = ASCENT;
     if ((pressed.jump || pressed.attack) && sc.t > 10) { sc.over = true; return; }
     if (sc.t < A.lift) { sc.high = (sc.t / A.lift) * A.height; return; }
+    if (sc.t === A.lift) sc.fade = ascentSeconds(sc.at.y - sc.high);
     sc.vy = Math.min(A.most, sc.vy + A.accel);
     sc.at.y -= sc.vy;
     // Gone off the top of the view, and a moment after.
@@ -1585,14 +1600,15 @@ export class Overworld {
     if (sc.kind === 'ascent' || sc.kind === 'dock') {
       // Its shadow where it lifted off (or will settle), fading the higher it is; then the ship, its engines burning.
       const high = Math.round(sc.high || 0), sx = Math.round((sc.from || sc.to).x - cam.x), sy = Math.round((sc.from || sc.to).y - cam.y);
-      const shade = Math.max(0, 0.35 - (sc.kind === 'ascent' ? sc.from.y - sc.at.y + high : high) / 120);
+      // (Docking is out among the stars: no ground to cast a shadow on.)
+      const shade = sc.kind === 'dock' ? 0 : Math.max(0, 0.35 - (sc.from.y - sc.at.y + high) / 120);
       if (shade > 0) { ctx.fillStyle = `rgba(0, 0, 0, ${shade.toFixed(3)})`; ctx.fillRect(sx + 4, sy + 6, 8, 5); }
-      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y) - high;
-      const burn = sc.kind === 'ascent' ? 3 + Math.round(sc.vy || 0) : 2;
+      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y) - (sc.kind === 'dock' ? 0 : high);
+      const burn = sc.kind === 'ascent' ? 3 + Math.round(sc.vy || 0) : 2, back = sc.dir === 2 ? -burn - 1 : 15;
       ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffe27a' : '#ffb040';
-      ctx.fillRect(x + 4, y + 15, 2, burn);
-      ctx.fillRect(x + 10, y + 15, 2, burn);
-      this.drawTurned(ctx, this.sprites.ship, x + TILE / 2, y + TILE / 2, 0);
+      ctx.fillRect(x + 4, y + back, 2, burn);
+      ctx.fillRect(x + 10, y + back, 2, burn);
+      this.drawTurned(ctx, this.sprites.ship, x + TILE / 2, y + TILE / 2, sc.dir || 0);
     }
     if (sc.kind === 'flight' && !sc.landed) {
       const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y), high = Math.round(sc.high || 0);
@@ -1736,6 +1752,7 @@ export class Overworld {
       o.x += Math.sign(dx) * Math.min(Math.abs(dx), o.speed);
       o.y += Math.sign(dy) * Math.min(Math.abs(dy), o.speed);
       if (o.x === o.targetX && o.y === o.targetY) o.moving = false;
+      o.walked = this.tick; // (for the walk on foot, which goes on from one tile to the next without a stop)
     }
 
     if (o.invulnerable > 0) o.invulnerable--;
@@ -2215,6 +2232,20 @@ export class Overworld {
     }
   }
 
+  // On foot (with `sprites.walkers`, by character id): the character `who`
+  // seen from overhead, standing or a frame of the walk, turned to face
+  // `dir`. Without a sheet for them, the plain walker.
+  drawWalker(ctx, who, cx, cy, dir, walking) {
+    const img = who && this.sprites.walkers && this.sprites.walkers[who];
+    if (!img) { this.drawTurned(ctx, this.sprites.vehicle, cx, cy, dir); return; }
+    const frame = walking ? 1 + (Math.floor(this.tick / WALKER_FRAME_TICKS) % 4) : 0;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy));
+    ctx.rotate(dir * Math.PI / 2);
+    ctx.drawImage(img, frame * 16, 0, 16, 16, -8, -8, 16, 16);
+    ctx.restore();
+  }
+
   // A 16x16 sprite drawn nose-up, turned to face `dir`, centred on a point.
   drawTurned(ctx, img, cx, cy, dir) {
     ctx.save();
@@ -2341,7 +2372,7 @@ export class Overworld {
     if (this.idle) {
       // The other party's vehicle, waiting where they left it.
       ctx.globalAlpha = 0.6;
-      this.drawTurned(ctx, this.sprites.vehicle, this.idle.x * TILE + TILE / 2 - cam.x, this.idle.y * TILE + TILE / 2 - cam.y, this.idle.dir);
+      this.drawWalker(ctx, this.idle.who, this.idle.x * TILE + TILE / 2 - cam.x, this.idle.y * TILE + TILE / 2 - cam.y, this.idle.dir, false);
       ctx.globalAlpha = 1;
     }
 
@@ -2352,7 +2383,7 @@ export class Overworld {
     const hidden = (o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1) || (this.worm && this.worm.gulp !== undefined)
       || (this.scene && this.scene.kind === 'flight' && !this.scene.landed) // aboard the ship
       || (this.scene && this.scene.kind === 'dock'); // still aboard, at Soltaris
-    if (!hidden) this.drawTurned(ctx, this.sprites.vehicle, o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir);
+    if (!hidden) this.drawWalker(ctx, this.lead && this.lead(), o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir, o.walked !== undefined && this.tick - o.walked <= 1);
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
     if (this.scene) this.drawSceneOver(ctx, cam);
 

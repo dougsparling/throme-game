@@ -2475,21 +2475,30 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     skip();
     // Everyone aboard: the ship lifts off beside the Village and climbs off the top of the map.
     const ascent = { beat, scene: o.scene && o.scene.kind, goal: t.story.beat.at };
+    // The music along the way: the burning map's theme fades as the ship
+    // climbs off the map, the crystal theme from Throme falling away to
+    // Soltaris coming into sight, then Soltaris's own.
+    const music = [t.music.wanted];
+    until(() => o.scene && o.scene.faded, 200);
+    music.push(t.music.wanted);
     // Someone has fallen, and someone else is hurt: the ship's hospital will see to both.
     t.fallen.add(byId('michael'));
     t.player.health.atlas = 1;
     until(() => t.mode === 'voyage');
     ascent.cutscene = t.voyage.kind;
+    music.push(t.music.wanted);
     ascent.onSoltaris = t.map === so;
     until(() => t.mode !== 'voyage');
     // Thomas and somebody else, on whether there is any point.
     const talk = { mode: t.mode, beat: t.story.beat.id, words: t.pageWords.join(' ') };
+    music.push(t.music.wanted);
     talk.other = ['JASPER', 'ATLAS', 'MALLOC', 'JUDAS', 'BURKE', 'ALAN'].some((n) => talk.words.includes(n));
     talk.ryman = talk.words.includes('FOR RYMAN');
     delete talk.words;
     skip();
     for (let i = 0; i < 40 && t.mode !== 'level'; i++) t.step(1);
     t.step(30); // the fade in
+    music.push(t.music.wanted);
     const lv = t.level;
     const deck = {
       kind: lv.kind, who: t.player.character.id, fallen: t.fallen.size,
@@ -2516,30 +2525,69 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     deck.talk = t.pageWords.join(' ').includes('HOW ARE YOU');
     skip();
     records.push(read(2)); // read again: the same as before
-    deck.stillHere = t.mode === 'level';
+    // The consoles for show say what the ship is doing, and are not records.
+    deck.panels = lv.panels.map((p) => {
+      t.player.x = p.x + 8 - t.player.w / 2;
+      t.input.pressed.attack = true; t.step(1);
+      const words = t.pageWords[0].split(' ')[0];
+      skip();
+      for (let j = 0; j < 40 && t.mode === 'story'; j++) t.step(1);
+      return words;
+    });
+    deck.stillHere = t.mode === 'level' && lv.consoles.filter((k) => k.read).length === 2;
+    records.push(read(3)); // the medical station: the kit
+    records.push(read(3)); // and again: nothing more
+    deck.notYet = t.mode === 'level'; // the last record is still to read
     records.push(read(1));
     deck.records = records;
     // The last of them is the end of the day: Soltaris comes up out of the dark.
     until(() => t.mode === 'voyage', 200);
     const arrival = { cutscene: t.voyage.kind };
+    music.push(t.music.wanted);
     until(() => t.mode !== 'voyage');
     for (let i = 0; i < 40 && t.mode !== 'overworld'; i++) t.step(1);
     arrival.dock = so.scene && so.scene.kind;
+    music.push(t.music.wanted);
     until(() => t.mode === 'story');
     arrival.docked = t.docked;
     arrival.beat = t.story.beat.id;
     skip();
     // Splitting the party: everyone, in two of one to four each.
     const split = { mode: t.mode, everyone: t.split.length };
+    // The party without Thomas has a leader, who will carry the kit; choosing
+    // someone goes round party A, party B, and leader.
+    split.leaders = [t.splitLeader];
     t.splitToggle('michael');
     split.tooMany = t.splitGo();
+    split.leaders.push(t.splitLeader);
     t.splitToggle('michael');
+    split.leaders.push(t.splitLeader);
+    t.splitToggle('michael');
+    split.leaders.push(t.splitLeader);
+    t.splitToggle('thomas'); // the kit goes to the other party, and so does the lead
+    split.leaders.push(t.splitLeader);
+    t.splitToggle('thomas');
+    split.leaders.push(t.splitLeader);
     split.go = t.splitGo();
+    split.kit = t.kitHolder;
     split.mode2 = t.mode;
+    // Party A goes in at airlock A; then the ship takes party B round to B, and that is where the game goes on.
+    split.atA = t.party.map((c) => c.id);
+    until(() => !!t.otherSquad, 300);
+    split.ship = so.scene && so.scene.kind;
+    until(() => !so.scene && t.mode === 'overworld', 600);
     split.party = t.party.map((c) => c.id);
     split.other = t.otherSquad;
-    split.idle = !!so.idle;
-    // Thomas is with this party: he sees to crystal out here.
+    split.whereB = so.vehicleTile().y < so.height / 2;
+    split.idleA = !!so.idle && so.idle.y > so.height / 2 && so.idle.who === 'jasper';
+    split.shipAtB = so.props.length === 1 && so.props[0].y < 5;
+    // Malloc carries the kit, and Thomas is not here: Malloc sees to crystal, but cannot identify it.
+    split.pause = t.pauseItems.filter((l) => l.includes('CRYSTAL'));
+    t.openField(true);
+    split.kitMenu = t.hubMenu.map((m) => m.label);
+    t.input.pressed.cancel = true; t.step(2);
+    // Over to party A: Thomas is with them, and sees to crystal out here.
+    t.input.pressed.squad = true; t.step(2);
     t.crystal.raw = 2;
     t.openField();
     const field = { menu: t.hubMenu.map((m) => m.label), mode: t.mode };
@@ -2548,7 +2596,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     field.identified = t.crystal.raw === 0 && t.mode === 'village';
     t.input.pressed.cancel = true; t.step(2);
     field.back = t.mode;
-    // The other party.
+    // Back to party B.
     t.input.pressed.squad = true; t.step(2);
     const squads = { party: t.party.map((c) => c.id), other: t.otherSquad };
     // The ship is the hub; Thomas is out with the other party now.
@@ -2559,31 +2607,35 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     t.input.pressed.cancel = true; t.step(2);
     t.save();
     sessionStorage.setItem('keepSave', '1');
-    return { ascent, talk, deck, arrival, split, field, squads };
+    music.push(t.music.wanted);
+    return { ascent, talk, deck, arrival, split, field, squads, music };
   })()`);
   await page.reload();
   await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
   const loaded = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; t.step(5);
-    return { mode: t.mode, soltaris: t.map === t.soltaris, docked: t.docked, party: t.party.map((c) => c.id), other: t.otherSquad };
+    return { mode: t.mode, soltaris: t.map === t.soltaris, docked: t.docked, party: t.party.map((c) => c.id), other: t.otherSquad, kit: t.kitHolder };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.ascent, { beat: 'aboard', scene: 'ascent', goal: 'ascent', cutscene: 'surface', onSoltaris: true });
   assert.deepEqual(r.talk, { mode: 'story', beat: 'voyage', other: true, ryman: true });
   assert.deepEqual(r.deck, {
-    kind: 'deck', who: 'jasper', fallen: 0, atlas: true, crew: 7, consoles: 3, hovering: true, near: true, talk: true, stillHere: true,
-    records: ['SOLTARIS', 'HANS TOLOWAY', 'SOLTARIS', 'COMMAND AND'],
+    kind: 'deck', who: 'jasper', fallen: 0, atlas: true, crew: 7, consoles: 4, hovering: true, near: true, talk: true, stillHere: true, notYet: true,
+    panels: ['NAVIGATION', 'COMMUNICATIONS', 'SHIP\'S'],
+    records: ['SOLTARIS', 'HANS TOLOWAY', 'SOLTARIS', 'UNDER THE', 'JASPER GOES', 'COMMAND AND'],
   });
+  assert.deepEqual(r.music, ['burning', null, 'title', 'title', 'title', 'title', 'soltaris', 'soltaris'], 'the music on the way to Soltaris');
   assert.deepEqual(r.arrival, { cutscene: 'approach', dock: 'dock', docked: true, beat: 'arrival' });
   assert.deepEqual(r.split, {
-    mode: 'split', everyone: 8, tooMany: false, go: true, mode2: 'overworld',
-    party: ['jasper', 'michael', 'atlas', 'thomas'], other: ['malloc', 'judas', 'burke', 'alan'], idle: true,
+    mode: 'split', everyone: 8, leaders: ['malloc', 'malloc', 'michael', 'malloc', 'jasper', 'malloc'], kit: 'malloc',
+    pause: ['MALLOC: CRYSTAL KIT'], kitMenu: ['ASSIGN CRYSTAL', 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock',
+    party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], whereB: true, idleA: true, shipAtB: true,
   });
   assert.deepEqual(r.field, { menu: ['IDENTIFY CRYSTAL', 'ASSIGN CRYSTAL', 'HEAL', 'BACK'], mode: 'village', identified: true, back: 'overworld' });
   assert.deepEqual(r.squads, { party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], hub: 'village', identify: 'THOMAS IS WITH THE OTHER PARTY' });
-  assert.deepEqual(loaded, { mode: 'overworld', soltaris: true, docked: true, party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'] });
+  assert.deepEqual(loaded, { mode: 'overworld', soltaris: true, docked: true, party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], kit: 'malloc' });
 });
 
 test('a new game asks how hard: easy halves the damage taken and fills caches fuller, and it is saved; a jetting soldier fires a few bursts, not a stream; an old save with one vial each still loads', async () => {

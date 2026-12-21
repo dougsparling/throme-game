@@ -2,6 +2,13 @@
 
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png [--w 48 --h 80 --px 66 --scale 4 --shift 0 --yaw 35]
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --portrait [--span 0.62 --yaw 55]
+  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --top --nes [--w 16 --h 16 --px 36]
+
+--top renders the figure from straight overhead instead, facing the top of
+the frame: the idle pose and the four walk frames, for the walkers on the
+maps crossed on foot (the game turns the frame to face the way it walks).
+Nothing is drawn as near or far (there is no near side from above), and the
+"dots" are left out (they are placed for the side view).
 
 --portrait renders one picture instead of the frames: the idle pose, head and
 shoulders, for the swap menu (48x42 by default: the size the game draws a
@@ -34,6 +41,7 @@ import json
 SPEC = json.load(open(spec))
 opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
 PORTRAIT = "--portrait" in a
+TOP = "--top" in a  # from overhead: see above
 W, H, PX, S = opt("--w", 48), opt("--h", 42 if PORTRAIT else 80), opt("--px", 66.0), opt("--scale", 4)
 SPAN = opt("--span", 0.62)  # (--portrait) metres of the figure the frame is high
 # (--portrait) the spec's "portrait" block: "palette" entries changed or added,
@@ -486,6 +494,9 @@ for v in me.vertices:
         n = gname[g.group]
         far[v.index] = n.endswith("_l") and not n.startswith("clavicle")
         NEARARM[v.index] = n.endswith("_r") and not n.startswith(("clavicle", "thigh", "calf", "foot", "ball"))
+if TOP:  # from above, neither side is the far one
+    far[:] = 0
+    NEARARM[:] = 0
 
 # (--nes) merge materials: entries showing the same colour become one (so small
 # patches of a near twin don't count as specks), and "merge": {name: into} by hand
@@ -761,6 +772,15 @@ NUDGE_RIDE = 0.06  # metres: a pixel at the NES size
 SHIFT = opt("--shift", 0.0)  # sprite pixels to set the figure back (left), making room for a reach
 cam.location.x += SCREEN_RIGHT[0] * SHIFT * px
 cam.location.y += SCREEN_RIGHT[1] * SHIFT * px
+DEPTH_FROM = 1.5  # metres along VIEW that count as depth 0 (the nearest)
+if TOP:
+    # Straight down, turned so that the way the figure faces (-Y) is up the frame.
+    VIEW = np.array([0.0, 0.0, 1.0])
+    cam.location = (0.0, 0.0, 10.0)  # then centred on the idle pose, below
+    cam.rotation_euler = (0.0, 0.0, math.pi)
+    SCREEN_RIGHT = (-1.0, 0.0, 0.0)
+    DEPTH_FROM = 2.4  # over the top of the head, so the head, shoulders and feet all differ
+    DOTS = []
 
 import tempfile, os
 path = os.path.join(tempfile.gettempdir(), "sprite_pass.png")
@@ -794,9 +814,11 @@ DEPTH_STEP = opt("--edge", float(NESP.get("edge", SPEC.get("edge", 0.12))))  # m
 LIT = []
 frames = []
 JOBS = [(p, reach, NESP.get("lift", 0.04 if NES else 0.25) if not WALK and p is POSES[5] else 0.0) for reach in (False, True) for p in POSES]
+if TOP:
+    JOBS = [(p, False, 0.0) for p in POSES[:5]]  # idle and the walk
 if PORTRAIT:
     JOBS = [(POSES[0], False, 0.0)]  # the idle pose only
-for name in ([] if WALK or PORTRAIT else SPEC.get("extras", [])):
+for name in ([] if WALK or PORTRAIT or TOP else SPEC.get("extras", [])):
     e = dict(EXTRA_POSES[name])
     JOBS.append((dict(legs=e["legs"], arms=e["arms"], special=e.get("special")), e.get("reach", False), e.get("lift", 0.0)))
 for p, reach, lift in JOBS:
@@ -809,6 +831,12 @@ for p, reach, lift in JOBS:
                 place_staff(o, sp)
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
+        if TOP and p is POSES[0]:  # centred on the figure standing, and kept there for the walk
+            em = body.evaluated_get(dg).to_mesh()
+            ps_ = np.array([(body.matrix_world @ v.co)[:2] for v in em.vertices])
+            body.evaluated_get(dg).to_mesh_clear()
+            cam.location.x, cam.location.y = (ps_.min(0) + ps_.max(0)) / 2
+            bpy.context.view_layer.update()
         if PORTRAIT:  # the top of the frame a little over the top of the head
             em = body.evaluated_get(dg).to_mesh()
             top = max((body.matrix_world @ v.co).z for v in em.vertices)
@@ -819,7 +847,7 @@ for p, reach, lift in JOBS:
             em = ob.evaluated_get(dg).to_mesh()
             xs = np.array([np.dot(ob.matrix_world @ v.co, VIEW) for v in em.vertices])
             ob.evaluated_get(dg).to_mesh_clear()
-            d = np.clip((1.5 - xs) / 3.0, 0, 1)  # near the camera is small
+            d = np.clip((DEPTH_FROM - xs) / 3.0, 0, 1)  # near the camera is small
             ob.data.color_attributes["depth"].data.foreach_set("color", np.c_[d, flag, NEARARM if ob is body else np.zeros_like(d), np.ones_like(d)].ravel())
             ob.data.update()
         for o, sp in PROPS:
@@ -837,7 +865,7 @@ for p, reach, lift in JOBS:
                     p_ = ps[0].lerp(ps[-1], t)
                     u = (p_ - cl).dot(Vector(SCREEN_RIGHT)) / px
                     col_, row_ = int(math.floor(W / 2 + u)), int(math.floor(H / 2 + (p_.z - cl.z) / px))
-                    dd = float(np.clip((1.5 - np.dot(p_, VIEW)) / 3.0, 0, 1))
+                    dd = float(np.clip((DEPTH_FROM - np.dot(p_, VIEW)) / 3.0, 0, 1))
                     dots.append((row_, col_, rgb, dd))
             body.evaluated_get(dg).to_mesh_clear()
 

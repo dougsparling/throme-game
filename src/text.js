@@ -69,7 +69,8 @@ export const PLACES = {
   approach: 'THE LAST SHIP',  // the fight through the barricades to the foot of the last ship
   shipInside: 'THE SHIP',     // inside it, to the bridge
   deck: 'THE BRIDGE',         // the same ship's bridge, on the way up to Soltaris
-  dock: 'THE SHIP',           // docked at Soltaris: the hub there
+  dockA: 'DOCK A',            // Soltaris: the airlock where the first party goes in
+  dockB: 'DOCK B',            // and the second; the ship stays docked there: the hub
   campAmbush: 'FOOT PATROL',  // a patrol caught the party inside the encampment
 };
 
@@ -466,8 +467,8 @@ export const BEATS = {
   arrival: {
     title: "SOLTARIS",
     pages: [
-      "THE SHIP SETTLES INTO A CLAMP ON THE SHELL WITH A JOLT THAT EVERYONE FEELS IN THEIR TEETH, AND GOES STILL.\n\nOUTSIDE THERE IS NOTHING BUT BLACK GLASS, AND STARS, AND SOMEWHERE UNDER THEIR FEET, THE SUN.",
-      "THE CRYSTAL CHAMBER HAS TWO WAYS IN, AND THE OVERRIDES HAVE TO BE THROWN AT BOTH AT ONCE.\n\nSO THE PARTY SPLITS IN TWO.",
+      "THE SHIP SETTLES INTO A CLAMP ON THE OUTSIDE OF THE SHELL WITH A JOLT THAT EVERYONE FEELS IN THEIR TEETH, AND GOES STILL.\n\nBEYOND THE WINDOWS, A WALL OF BLACK GLASS THAT GOES ON FOREVER, AND STARS. BESIDE THE CLAMP, AN AIRLOCK, AND OVER IT ONE LETTER: A.",
+      "THE CRYSTAL CHAMBER HAS TWO WAYS IN, ENTRYWAYS A AND B, AND THE OVERRIDES HAVE TO BE THROWN AT BOTH AT ONCE.\n\nSO THE PARTY SPLITS IN TWO. ONE PARTY GOES IN HERE, AND THE SHIP TAKES THE OTHER ROUND TO B.",
     ],
     goal: "TO BE CONTINUED",
     reminder: "THAT PART OF THE STORY IS NOT BUILT YET.",
@@ -500,10 +501,39 @@ export const DECK = {
       "JASPER READS IT, AND READS IT AGAIN, AND SLOWLY STARTS TO GRIN.\n\n'IF WE CAN GET THE SHIP IN CLOSE TO THAT CHAMBER, SPLIT UP AND GET INSIDE IT,' HE SAYS, 'THAT ANTI-CRYSTAL THOMAS IS CARRYING COULD DO SOME SERIOUS DAMAGE.'",
     ],
   ],
+  // The medical station: no readout, only what Jasper finds under it and
+  // what Thomas makes of it. Doug's brief (2026-12-21: a field crystal kit
+  // that lets whoever holds it take crystal out and put it in, as Thomas
+  // does, though not as well, in a huff); the words are invented.
+  kitTitle: 'MEDICAL STATION',
+  kit: [
+    "UNDER THE MEDICAL STATION JASPER FINDS A FLAT WHITE CASE WITH A RED CROSS ON THE LID, AND ON THE SIDE: FIELD CRYSTAL KIT.\n\nINSIDE, IN NEAT GREY FOAM, ARE NEEDLES, CLAMPS, A SET OF TINY BLADES, AND ROWS OF EMPTY GLASS VIALS.",
+    "THOMAS LEANS OVER HIS SHOULDER AND PEEKS IN, AND HIS FACE GOES VERY STILL.\n\n'THAT,' HE SAYS, 'SHOULD LET WHOEVER CARRIES IT TAKE CRYSTAL OUT OF SOMEBODY AND PUT IT INTO SOMEBODY ELSE. THE SAME DELICATE WORK I SPENT YEARS TRAINING FOR.'",
+    "'NOT AS WELL, OF COURSE,' HE ADDS, AND STALKS OFF IN A HUFF.\n\nJASPER CLOSES THE CASE. IF THE PARTY EVER HAS TO SPLIT UP, WHOEVER GOES WITHOUT THOMAS WILL WANT IT.",
+  ],
+  // The medical station again, once the kit is found.
+  kitAgain: [
+    "JASPER GOES THROUGH THE MEDICAL STATION AGAIN, DRAWER BY DRAWER. ASIDE FROM THE KIT, ANYTHING ELSE OF VALUE MUST HAVE BEEN TAKEN LONG AGO.",
+  ],
+  // The other consoles, for show: whatever the ship is busy with. Each says
+  // the same every time. Doug's brief (2026-12-21: nav data nobody can
+  // follow, a status report, the comms); the words are invented.
+  panels: {
+    nav: [
+      "NAVIGATION\n\nHELIOCENTRIC VECTOR: 0.99741, -0.02130, 0.06882\nDELTA V REMAINING: 41.6 KM PER S\nSHELL ANGULAR DIAMETER: 0.0091 RAD\nLAGRANGE DRIFT: CORRECTED, 3 BURNS\nGRADIENT SHEAR: SEE APPENDIX 9.4.1\nCONTACT: 21:14:07",
+      "JASPER TILTS HIS HEAD ONE WAY, THEN THE OTHER. IT DOES NOT HELP.",
+    ],
+    status: [
+      "SHIP'S STATUS\n\nHULL BREACH: DECK 2\nFOREIGN OBJECTS DETECTED: DECK 2\nCONTAINMENT FIELDS: HOLDING\nLIFE SUPPORT: NOMINAL\nMEDICAL BAY: ALL PATIENTS DISCHARGED",
+    ],
+    comms: [
+      "COMMUNICATIONS\n\nCHANNELS OPEN: 412\nVESSELS IN RANGE: 386\nTRAFFIC: HEAVY\nINCOMING HAILS: 6\nHAILS ANSWERED: 0",
+      "HUNDREDS OF SHIPS, ALL TALKING AT ONCE, AND ON EVERY CHANNEL. SIX OF THEM ARE CALLING FOR THIS ONE.\n\nJASPER TAKES HIS HAND OFF THE PANEL, VERY CAREFULLY. 'WE ARE DEFINITELY NOT ANSWERING THOSE.'",
+    ],
+  },
   // Over whatever is nearest, while it can be used.
   read: `${X}: READ`,
   talk: `${X}: TALK`,
-  left: (n) => `RECORDS READ: ${n} OF 3`,   // top right
   // Talking to someone standing about, by character id: Jasper asks, they answer.
   crew: {
     michael: [
@@ -540,7 +570,10 @@ export const SPLIT = {
   groups: ['PARTY A', 'PARTY B'],
   go: 'SET OUT',
   goOff: 'EACH PARTY NEEDS ONE TO FOUR',
-  hint: `${X} TO MOVE THEM TO THE OTHER PARTY`,
+  hint: `${X}: PARTY A, PARTY B, OR LEADER`,
+  // The party without Thomas has a leader, who carries the field crystal kit (DECK.kit).
+  kit: 'THE LEADER CARRIES THE FIELD CRYSTAL KIT',
+  leader: 'LEADER',
 };
 
 // Shown when the Orion reaches the shut-down line on the way to Cisguard.
@@ -718,7 +751,7 @@ export function help(touch) {
   'THE SPACEPORT IS HARD. ITS TOWER GUNS FIRE BURSTS AT WHOEVER THEY CAN SEE: A DECK OVERHEAD IS COVER, AND SO IS THE FOOT OF THE TOWER. DRONES KEEP COMING FROM BOTH SIDES UNTIL YOU REACH THE PAD, SO KEEP MOVING.',
   'RAIDERS: RUN THEIR BUGGIES DOWN ON THE MAP BEFORE ONE REACHES THE CONCOURSE. RED ARROWS POINT TO THEM. A FIGHT IS WON BY DESTROYING THE BUGGY. THE SOLDIERS KEEP THEIR DISTANCE AND FIRE IN BURSTS OF THREE. EACH HAS A FORCE FIELD THAT STOPS ONE HIT AND COMES BACK IN TWO SECONDS: HIT THEM AGAIN QUICKLY. NOW AND THEN ONE JETS UP OVER YOUR HEAD AND FIRES DOWN: KEEP MOVING. THE BUGGY ALSO LOBS SHELLS, FROM ANY DISTANCE. THE GROUND GLOWS RED WHERE ONE WILL LAND: GET OFF IT.',
   `ONCE THE SHIPS ARE DOWN, ${Z} ON THE MAP SENDS A SECOND PARTY OUT FROM THE CONCOURSE IN ANOTHER HAULER, MADE UP OF WHOEVER WAS WAITING THERE. ${Z} AGAIN GOES BACK AND FORTH BETWEEN THE TWO.`,
-  `AT SOLTARIS THE PARTY SPLITS IN TWO FOR GOOD. ${Z} ON THE MAP GOES BACK AND FORTH BETWEEN THEM. ON THE SHIP'S BRIDGE ON THE WAY, ${X} READS A CONSOLE OR TALKS TO WHOEVER IS BESIDE YOU.`,
+  `AT SOLTARIS THE PARTY SPLITS IN TWO FOR GOOD. ${Z} ON THE MAP GOES BACK AND FORTH BETWEEN THEM. ON THE SHIP'S BRIDGE ON THE WAY, ${X} READS A CONSOLE OR TALKS TO WHOEVER IS BESIDE YOU. WHEN THE PARTY SPLITS, THE LEADER OF THE PARTY WITHOUT THOMAS CARRIES THE FIELD CRYSTAL KIT: WITH THEM IN THE PARTY, THE MAP'S MENU HAS THEM HAND OUT CRYSTAL AND HEAL WITH IT, AS THOMAS DOES. ONLY THOMAS CAN IDENTIFY IT.`,
   ':THE MAP',
   `STEER THE ORION AND PRESS ${X} ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP.`,
   ':',
@@ -874,7 +907,8 @@ export const SWAP = {
 export const PAUSE = {
   title: 'PAUSED',
   swap: 'SWAP CHARACTER',
-  crystal: 'THOMAS: CRYSTAL',   // while Thomas is in the party: what he does with crystal at a hub, wherever the party is
+  crystal: 'THOMAS: CRYSTAL',
+  kit: (name) => `${name}: CRYSTAL KIT`, // while whoever carries the field crystal kit is in the party (and Thomas is not)   // while Thomas is in the party: what he does with crystal at a hub, wherever the party is
   help: 'HELP',
   // Music and sound effects, each as it stands; choosing one changes it.
   musicOn: 'MUSIC: ON',

@@ -82,6 +82,22 @@
 //               It crossfades in from the burning map's theme over the
 //               first few seconds of the fight (THEME_FADE_IN).
 //
+// Soltaris has a third motif, the void motif: the ruin motif with its notes
+// thrown across the octaves, A4 F3 E4 D3, and an answer that climbs where
+// the ruin motif falls and stops on G#, the tritone (VOID, VOID_ANSWER).
+//
+//   soltaris    56 bpm. The map on Soltaris: tense and empty. A heartbeat,
+//               a ping with a long echo, slow glass chords that drift off D
+//               minor, and the void motif. Three passes, each different so
+//               it does not wear out: the motif alone on a bell; then sung
+//               low, with its answer; then only fragments of it. It comes up
+//               out of the crystal theme as Soltaris fills the view.
+//   soltarisArea 126 bpm. Any fight on Soltaris. The void motif's leaps as
+//               an octave-jumping square bass that goes to the tritone each
+//               bar, an electric snare, the motif on the crushed lead and
+//               then at full length, a pulse running the chords the second
+//               time round.
+//
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
 
@@ -141,6 +157,15 @@ const DAWN_BELOW = [
   [['F#4', 3], ['D4', 1], ['B3', 2], ['B3', 1], ['B3', 1]],
   [['A3', 3], ['C#4', 1], ['D4', 2], ['F#4', 2]],
 ];
+
+// The void motif, for Soltaris: the ruin motif's own notes and rhythm, A F
+// E D, long-short-medium-medium, torn apart across the octaves, so that
+// every step down is a leap into the dark and back. Its answer is the ruin
+// motif turned over, climbing as it does at the end of the ending (D E F#
+// A), but it does not get to the A: it stops on G#, a tritone from home,
+// and is left there.
+const VOID = [['A4', 3], ['F3', 1], ['E4', 2], ['D3', 2]];
+const VOID_ANSWER = [['D3', 3], ['E4', 1], ['F3', 2], ['G#4', 2]];
 
 // ---- building themes -----------------------------------------------------
 
@@ -802,7 +827,129 @@ function cisguardTheme() {
   return { bpm: 108, length: LENGTH, cycle: 2, echo: 0.375, events: s.sorted() };
 }
 
-export const THEMES = { cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
+// Soltaris's map: the shell round the sun, black and empty, and the party
+// small on it. Slow, and it does not settle: a heartbeat and a ping in the
+// dark, glass chords that drift between D minor and things that are not
+// quite D minor, and the void motif, a fragment at a time. A long loop
+// that plays differently on each of three passes, so that it does not wear
+// out on a long walk.
+function soltarisTheme() {
+  const s = new Score();
+  const LENGTH = 64; // 16 bars
+  const FIRST = [0], SECOND = [1], THIRD = [2];
+
+  // Always there: a low D, and very little wind (there is no air).
+  s.add(0, LENGTH, 'D1', 'sub', 0.1);
+  s.add(0, LENGTH, 'D2', 'drone', 0.045);
+  s.add(0, LENGTH, 'D5', 'wind', 0.02);
+
+  // Two bars a chord, cold, on sines: D minor with its ninth; B flat with
+  // the E above it (lydian, too bright); D again; D under a diminished G#
+  // (the tritone, the answer's last note); B flat; C with its ninth; G
+  // minor with the sixth; A with a fourth for its third, that wants D and
+  // gets it at the top of the loop.
+  const chords = [
+    [0, 'D2', ['D3', 'A3', 'E4', 'F4']],
+    [8, 'Bb1', ['Bb2', 'F3', 'A3', 'E4']],
+    [16, 'D2', ['D3', 'A3', 'E4', 'F4']],
+    [24, 'D2', ['G#3', 'B3', 'D4', 'F4']],
+    [32, 'Bb1', ['Bb2', 'F3', 'A3', 'D4']],
+    [40, 'C2', ['C3', 'G3', 'D4', 'E4']],
+    [48, 'G1', ['G2', 'D3', 'E3', 'Bb3']],
+    [56, 'A1', ['A2', 'E3', 'A3', 'D4']],
+  ];
+  for (const [t, root, notes] of chords) {
+    s.chord(t, 8, notes, 'glass', 0.026);
+    s.add(t, 7.9, root, 'bass', 0.1, [1, 2]);
+  }
+
+  // The heartbeat: two soft thumps every bar, not on the first pass's
+  // opening bars, so the loop comes in from nothing.
+  for (let bar = 0; bar < 16; bar++) {
+    const passes = bar < 4 ? [1, 2] : null;
+    s.add(bar * 4, 0.3, 'D1', 'kick', 0.16, passes);
+    s.add(bar * 4 + 0.5, 0.3, 'D1', 'kick', 0.1, passes);
+  }
+  // A ping every two bars, high up, with the echo carrying it off. On the
+  // third pass it pings back, a fifth down.
+  for (let t = 2; t < LENGTH; t += 8) {
+    s.add(t, 0.1, 'D6', 'blip', 0.05);
+    s.add(t + 1.5, 0.1, 'A5', 'blip', 0.025, THIRD);
+  }
+  s.add(30, 1, 'D6', 'glitch', 0.025); // something in the dark, once a loop
+  s.add(0, 1, 'D1', 'boom', 0.24);
+
+  // The tune. First: the void motif alone on a bell, at half speed, and
+  // its answer, a long way after.
+  s.line(16, VOID, 'bell', 0.07, { passes: FIRST, scale: 2 });
+  s.line(48, VOID_ANSWER, 'bell', 0.06, { passes: FIRST, scale: 2, shift: 12 });
+  // Second: sung, low and slow over the chords, motif then answer, then the
+  // motif again a step down, which does not belong to any of them.
+  s.line(0, VOID, 'soft', 0.17, { passes: SECOND, scale: 2 });
+  s.line(16, VOID_ANSWER, 'soft', 0.15, { passes: SECOND, scale: 2 });
+  s.line(32, VOID, 'soft', 0.17, { passes: SECOND, scale: 2, shift: -2 });
+  s.line(48, VOID_ANSWER, 'soft', 0.13, { passes: SECOND, scale: 2 });
+  s.line(48, VOID_ANSWER, 'bell', 0.035, { passes: SECOND, scale: 2, shift: 12 });
+  // Third: almost nothing. A falling fragment, the motif's first leap, here
+  // and there, and the answer's last note held over the A at the end.
+  for (const t of [8, 24, 40]) s.line(t, [['A5', 3], ['F4', 5]], 'bell', 0.05, { passes: THIRD });
+  s.add(56, 8, 'G#4', 'soft', 0.1, THIRD);
+
+  return { bpm: 56, length: LENGTH, cycle: 3, echo: 1.5, events: s.sorted() };
+}
+
+// A fight on Soltaris. Cold and driving: the void motif's leaps as an
+// octave-jumping bass in eighths, that goes to the tritone at the end of
+// every bar, over a kick, an electric snare and ticking sixteenths. In the
+// first half the motif is the hook, at its own speed, on the crushed lead,
+// answered by its answer; in the second it plays at full length over the
+// same bass, and the second time round a pulse runs the chords in
+// sixteenths under it.
+function soltarisAreaTheme() {
+  const s = new Score();
+  const LENGTH = 64; // 16 bars
+  const SECOND = [1];
+
+  const bars = ['D2', 'D2', 'Bb1', 'Bb1', 'D2', 'D2', 'G#1', 'A1', 'D2', 'D2', 'C2', 'C2', 'Bb1', 'Bb1', 'A1', 'A1'];
+  const PADS = {
+    D2: ['D3', 'A3', 'E4'], Bb1: ['Bb2', 'F3', 'E4'], 'G#1': ['G#2', 'D3', 'B3'],
+    A1: ['A2', 'E3', 'D4'], C2: ['C3', 'G3', 'D4'],
+  };
+  bars.forEach((root, bar) => {
+    const t = bar * 4, r = midi(root);
+    // Root, octave, root, fifth, octave, root, the tritone, octave.
+    [0, 12, 0, 7, 12, 0, 6, 12].forEach((up, i) => s.add(t + i / 2, 0.38, r + up, 'sqbass', i % 4 === 0 ? 0.19 : 0.13));
+    s.chord(t, 4, PADS[root], 'glass', 0.02);
+
+    for (const k of [0, 1.75, 2.5]) s.add(t + k, 0.4, 'D1', 'kick', k === 0 ? 0.5 : 0.38);
+    s.add(t + 1, 0.5, 'D3', 'zap', 0.09);
+    s.add(t + 3, 0.5, 'D3', 'zap', 0.1);
+    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.05, 'D6', 'tick', i % 4 === 2 ? 0.04 : 0.016);
+
+    // Second time round: the chord in sixteenths on a pulse.
+    const cell = [...PADS[root], midi(PADS[root][0]) + 12];
+    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.16, cell[i % 4], 'pulse', i % 4 === 0 ? 0.05 : 0.03, SECOND);
+  });
+  s.add(31, 1, 'D6', 'glitch', 0.06);
+  s.add(63, 1, 'D6', 'glitch', 0.06);
+
+  // First half: the motif, the answer, the motif from B flat's F, the
+  // answer from the A down to D at last.
+  s.line(0, VOID, 'crush', 0.13, { gate: 0.85, shift: 12 });
+  s.line(8, VOID_ANSWER, 'crush', 0.12, { gate: 0.85, shift: 12 });
+  s.line(16, VOID, 'crush', 0.13, { gate: 0.85, shift: 12 });
+  s.line(24, [['G#4', 3], ['D4', 1], ['A4', 2], ['D4', 2]], 'crush', 0.12, { gate: 0.85, shift: 12 });
+  s.line(0, VOID, 'blip', 0.03, { gate: 0.5, shift: 24, passes: SECOND });
+  // Second half: the motif at full length, sung, with a bell over it.
+  s.line(32, VOID, 'soft', 0.22, { scale: 2 });
+  s.line(48, VOID_ANSWER, 'soft', 0.2, { scale: 2 });
+  s.line(32, VOID, 'bell', 0.04, { scale: 2, shift: 12, passes: SECOND });
+  s.line(48, VOID_ANSWER, 'bell', 0.035, { scale: 2, shift: 12, passes: SECOND });
+
+  return { bpm: 126, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
+}
+
+export const THEMES = { soltaris: soltarisTheme, soltarisArea: soltarisAreaTheme, cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -1180,7 +1327,9 @@ const FADE = 1.2;        // seconds to fade a theme out when another takes over
 const MASTER_LEVEL = 0.6;
 // Themes that come in slowly over the one before, in seconds. Walter's
 // fight takes over from the burning map's theme as it starts.
-const THEME_FADE_IN = { walter: 3 };
+// Soltaris's theme comes up out of the crystal theme as the shell fills the
+// view on the way in, and fades in as slowly wherever else it starts.
+const THEME_FADE_IN = { walter: 3, soltaris: 6 };
 const SLOWEST = 3;       // slowing down (Music.slowDown) ends at this many times the length of beat
 
 // One theme playing into `dest`, starting at `startTime` on the context's clock.
@@ -1294,12 +1443,15 @@ export class Music {
   }
 
   // Switch to a theme by name, or to silence with null. Asking for the theme
-  // that is already playing does nothing.
-  play(name) {
+  // that is already playing does nothing. The new theme comes in over
+  // `fadeIn` seconds (by default its own, THEME_FADE_IN, or at once), and
+  // the old one goes over `fadeOut` (by default as long as the new one
+  // takes to come in, or FADE).
+  play(name, { fadeIn, fadeOut } = {}) {
     this.wanted = name;
     if (!this.ctx || (this.player && this.player.name === name) || (!this.player && !name)) return;
-    const fade = THEME_FADE_IN[name] || 0;
-    if (this.player) this.player.fadeOut(fade || FADE);
+    const fade = fadeIn ?? (THEME_FADE_IN[name] || 0);
+    if (this.player) this.player.fadeOut(fadeOut ?? (fade || FADE));
     this.slowing = null;
     this.player = name ? new ThemePlayer(this.ctx, name, this.bus, this.ctx.currentTime + 0.1, fade) : null;
     this.tick();
