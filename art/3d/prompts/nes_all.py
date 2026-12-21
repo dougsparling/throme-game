@@ -12,7 +12,7 @@ PY = os.path.expanduser("~/Programming/diffusion/ComfyUI/.venv/bin/python")
 OUT = f"{ROOT}/art/3d/nes"
 PX = 30  # a person's 1.8 m in pixels before the chibi proportions (they end about 29 tall)
 PEOPLE = "atlas thomas jasper michael judas malloc burke alan ryman soldier carrier scout gan redman woman hunter blade".split()
-RIG = {"atlas": "atlas_slim", "thomas": "thomas_detail", "blade": "hunter"}  # blade: a Protomac with a sword, on the sniper's rig
+RIG = {"atlas": "atlas_slim", "thomas": "thomas_detail", "blade": "hunter", "redman": "walter"}  # blade: a Protomac with a sword, on the sniper's rig
 # name: (w, h, px, shift, extra args, game frames, gif panels as (label, first, count))
 THINGS = {
     "shambler": (20, 24, 23, 1.5, [], [7, 9, 12], [("walk", 1, 4), ("reach", 7, 4), ("retch", 12, 1)]),

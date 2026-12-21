@@ -185,6 +185,16 @@ async function start() {
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
   const portraits = { ryman, woman, red: redman, epsilon: scout, gan, thomas: sprites.thomas, alan: sprites.alan }; // sheets of people who are not playable, by story speaker or by who they are in a level
+  // Their faces: a head-and-shoulders picture each, 48x42, rendered from the
+  // same 3D figures as the sprites (art/3d/prompts/portraits.py), for the
+  // swap menu and the story's pages. By character id or story speaker; the
+  // man in red is `red` and the Epsilon a scout. Anyone without one is
+  // drawn from their sheet's idle frame, enlarged, as before.
+  const FACE_FILES = { red: 'redman', epsilon: 'scout' };
+  const faces = Object.fromEntries(await Promise.all(
+    [...CHARACTERS.map((c) => c.id), 'ryman', 'woman', 'red', 'epsilon', 'gan'].map((k) =>
+      loadImage(`assets/portraits/${FACE_FILES[k] || k}.png`).then((img) => [k, img], () => [k, null])),
+  ));
 
   // The game is in one of eight modes:
   //   title      continue or new game; only shown when there is a saved game
@@ -2486,12 +2496,16 @@ async function start() {
   }
 
   // Head and shoulders from the idle frame of a character sheet, at 3x, in a frame.
-  function drawPortrait(sheet, x, y) {
+  // `who` is a character id or a story speaker, for their face (or their
+  // sheet's idle frame enlarged, if they have none), or else an image whose
+  // top left is drawn enlarged (the Orion, the hauler).
+  function drawPortrait(who, x, y) {
     ctx.fillStyle = '#2a4a3c';
     ctx.fillRect(x - 2, y - 2, 52, 46);
     ctx.fillStyle = '#0b1814';
     ctx.fillRect(x - 1, y - 1, 50, 44);
-    ctx.drawImage(sheet, 0, 0, 16, 14, x, y, 48, 42);
+    if (typeof who === 'string' && faces[who]) ctx.drawImage(faces[who], x, y);
+    else ctx.drawImage(typeof who === 'string' ? portraits[who] || sprites[who] : who, 0, 0, 16, 14, x, y, 48, 42);
   }
 
   function renderVillage() {
@@ -2505,7 +2519,7 @@ async function start() {
     if (healOpen) { renderHeal(); return; }
 
     if (thomasHub() && thomasHere()) {
-      drawPortrait(sprites.thomas, 20, 104);
+      drawPortrait('thomas', 20, 104);
       drawCentred(ctx, VILLAGE.thomas, 44, 152, '#7ab890');
     } else if (abandoned()) {
       drawPortrait(orion, 20, 104);
@@ -2514,7 +2528,7 @@ async function start() {
       drawPortrait(hauler, 20, 104);
       drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
     } else {
-      drawPortrait(ryman, 20, 104);
+      drawPortrait('ryman', 20, 104);
       drawCentred(ctx, VILLAGE.ryman, 44, 152, '#7ab890');
     }
     drawHubMenu();
@@ -2630,7 +2644,7 @@ async function start() {
   // The one under the cursor is shown large on the left.
   function renderHeal() {
     const list = healList();
-    drawPortrait(sprites[list[healChoice].id], 20, 104);
+    drawPortrait(list[healChoice].id, 20, 104);
     drawCentred(ctx, `${VILLAGE.biomedical} ${crystal.biomedical}`, 44, 152, crystal.biomedical ? '#7ab890' : '#3a5a4c');
     for (const [i, c] of list.entries()) {
       const y = 104 + i * 10, chosen = i === healChoice;
@@ -2650,7 +2664,7 @@ async function start() {
   function renderAssign() {
     const list = rosterList(), pick = list[assignChoice];
     const worn = wornBy(pick);
-    drawPortrait(sprites[pick.id], 20, 104);
+    drawPortrait(pick.id, 20, 104);
     if (!worn.length) drawCentred(ctx, VILLAGE.noCrystal, 44, 152, '#3a5a4c');
     for (const [i, k] of worn.entries()) drawCentred(ctx, CRYSTAL_KINDS[k].name, 44, 152 + i * 8, '#7ae8ff');
     if (assignPicking) { renderAssignKinds(pick, worn); return; }
@@ -2709,7 +2723,7 @@ async function start() {
   function renderRoster() {
     const list = rosterList();
     const pick = list[rosterChoice];
-    drawPortrait(sprites[pick.id], 20, 104);
+    drawPortrait(pick.id, 20, 104);
     drawCentred(ctx, ROSTER.partySize(party.length, PARTY_SIZE), 44, 152, '#7ab890');
     for (const [i, c] of list.entries()) {
       const y = 104 + i * 10, chosen = i === rosterChoice;
@@ -2735,7 +2749,7 @@ async function start() {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // Someone speaking has their portrait over their name; otherwise a title.
     const speaking = !!pageHead.speaker;
-    if (speaking) drawPortrait(portraits[pageHead.speaker], VIEW_W / 2 - 24, 12);
+    if (speaking) drawPortrait(pageHead.speaker, VIEW_W / 2 - 24, 12);
     const top = speaking ? 62 : 40;
     drawCentred(ctx, pageHead.title, VIEW_W / 2, top, '#7ab890');
     ctx.fillStyle = '#2a4a3c';
@@ -2879,7 +2893,7 @@ async function start() {
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 17, '#d8e4f8');
       drawCrystal(ctx, VIEW_W - 8 - textWidth(text) - 9, 17, tick);
     }
-    if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character, healthOf);
+    if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character, healthOf, faces);
     if (pauseOpen) drawPause();
     const f = mode === 'level' && world && world.finale;
     if (f && f.t > FINALE.kneel && f.t < FINALE.strike) {

@@ -311,5 +311,27 @@
   "dark1",
   "dark2"
  ],
- "skirt_stiff": 0.6
+ "skirt_stiff": 0.6,
+ "portrait": {
+  "palette": {
+   "badge": {
+    "show": "#a8863e",
+    "flat": false
+   },
+   "badge_b": {
+    "show": "#44568a",
+    "flat": false
+   }
+  },
+  "regions": {
+   "robe0": [
+    -0.2,
+    0.2,
+    -0.3,
+    -0.04,
+    1.21,
+    1.37
+   ]
+  }
+ }
 }

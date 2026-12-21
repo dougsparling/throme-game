@@ -1,0 +1,11 @@
+{
+ "name": "walter3d",
+ "prompt": "character turnaround sheet for a 3D modeller: the same man shown twice side by side at the same scale, on the left from the front, on the right in profile from his left side facing left. A tall thin man in a close-fitting long-sleeved red robe with a deep red hood worn up but pushed back so his whole face shows: pale white skin, small dark beady eyes, and a wide toothy grin. The robe has a deep V-neck showing a black undershirt beneath, and several small round pin badges on the chest in gold, silver and blue. Close-fitting red trousers, with clearly visible details: a gold sash at the waist, dark red cuffs, dark boots, empty-handed. Both views in a wide A-pose for rigging: arms straight and held out from the body at forty-five degrees, hands well clear of the body, legs apart, whole figures from head to boots, orthographic, even flat studio lighting, plain white background, clay-like game asset render",
+ "seeds": "1,2,3,4",
+ "lora": [],
+ "ref": null,
+ "size": "1536x1024",
+ "shift": 4.0,
+ "scheduler": "beta",
+ "steps": 8
+}

@@ -231,6 +231,14 @@ any `art/raw/NAME3d/` missing its 4 seed pictures.
   #ffd27a regions with the new `keep` flag (the despeckle pass was eating
   them), gold sash band, hands #d8b090 as the old sprite. Robe from the prop.
 - Attack: reach.
+- Redone 2026-12-21 (Doug: pale face, beady eyes, big grin, V-neck over a
+  black undershirt, round pins). New turnaround `art/raw/walter3d/` seed 1,
+  mesh `walter.glb`, rig `walter_rig.blend` (`RIG` maps redman to walter in
+  `nes_all.py` and `portraits.py`); spec stays `chars/redman.json`. The paint
+  gives the face; the eyes and grin are dots, the pins regions (too small
+  to paint). A close-fitting suit now, so no robe prop. `#7b675b` is the sash
+  only at waist height; above it shades the face. The old mesh and rig
+  (`redman.glb`, `redman_rig.blend`) are untouched.
 
 ### Extra poses: done
 - New in `blender_sprite.py`: `"extras": [names]` in a character file renders

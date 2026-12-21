@@ -6,8 +6,8 @@ import { SWAP } from './text.js';
 // Whoever dies leaves the party, so only the living are shown. When someone
 // dies the same menu comes up `forced`: it cannot be dismissed without
 // picking a survivor.
-// Portraits are the head-and-shoulders of each character's idle frame, drawn
-// at 3x, so they need no art of their own. Under each, their health, in pips
+// Portraits are each character's face (main.js, `faces`), or, for anyone
+// without one, the head-and-shoulders of their idle frame drawn at 3x. Under each, their health, in pips
 // as on the HUD: two rows for anyone with more than PIP_ROW.
 
 const CELL_W = 60, CELL_H = 66, GAP = 4, PAD = 6, HEADER = 11;
@@ -52,7 +52,7 @@ export class SwapMenu {
   }
 
   // `healthOf(c)` is how much health `c` has left.
-  draw(ctx, viewW, viewH, sprites, current, healthOf) {
+  draw(ctx, viewW, viewH, sprites, current, healthOf, faces = {}) {
     ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
     ctx.fillRect(0, 0, viewW, viewH);
 
@@ -84,7 +84,8 @@ export class SwapMenu {
       const pw = PORTRAIT_SRC_W * PORTRAIT_SCALE, ph = PORTRAIT_SRC_H * PORTRAIT_SCALE;
       const ox = cx + Math.floor((CELL_W - pw) / 2), oy = cy + 4;
       ctx.globalAlpha = selected ? 1 : 0.6;
-      ctx.drawImage(sprites[c.id], 0, 0, PORTRAIT_SRC_W, PORTRAIT_SRC_H, ox, oy, pw, ph);
+      if (faces[c.id]) ctx.drawImage(faces[c.id], ox, oy);
+      else ctx.drawImage(sprites[c.id], 0, 0, PORTRAIT_SRC_W, PORTRAIT_SRC_H, ox, oy, pw, ph);
       ctx.globalAlpha = 1;
 
       // Their health: full pips red, lost ones dark.

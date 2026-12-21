@@ -1,6 +1,15 @@
 """Pose a rigged figure into the game's 12 frames and render them from the side.
 
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png [--w 48 --h 80 --px 66 --scale 4 --shift 0 --yaw 35]
+  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --portrait [--span 0.62 --yaw 55]
+
+--portrait renders one picture instead of the frames: the idle pose, head and
+shoulders, for the swap menu (48x42 by default: the size the game draws a
+portrait at). `--span` is how many metres of the figure the frame is high,
+from just over the top of the head down; `--yaw` defaults to 55, turned more
+toward the front than the sprites, so that more of the face shows. The
+spec's optional "portrait" block touches it up as "nes" does the small
+sprites ("palette", "regions", "dots"), and its "eye" is used here too.
 
 SPEC.json is the character's (see art/3d/atlas.json): its palette names each
 material with the colour it has in the painted mesh ("match") and the colour
@@ -24,7 +33,12 @@ src, spec, out = a[:3]
 import json
 SPEC = json.load(open(spec))
 opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
-W, H, PX, S = opt("--w", 48), opt("--h", 80), opt("--px", 66.0), opt("--scale", 4)
+PORTRAIT = "--portrait" in a
+W, H, PX, S = opt("--w", 48), opt("--h", 42 if PORTRAIT else 80), opt("--px", 66.0), opt("--scale", 4)
+SPAN = opt("--span", 0.62)  # (--portrait) metres of the figure the frame is high
+# (--portrait) the spec's "portrait" block: "palette" entries changed or added,
+# "regions" and "dots", as the "nes" block has them, for this size alone
+PORT = SPEC.get("portrait", {}) if PORTRAIT else {}
 # --nes: the low-res mode for the original 16x32 frames (off by default). Chibi
 # proportions (a bigger head, shorter legs, a wider body), fewer colours, no crease
 # shading, and forced one-pixel details. Settings: the spec's "nes" block (see 3D.md).
@@ -375,6 +389,10 @@ if NES:  # "show": {name: colour} overrides the sprite's colours at this size
         PAL[n]["show"] = c
     for n in NESP.get("flat", []):
         PAL[n]["flat"] = True
+if PORT.get("palette"):
+    PAL = {n: dict(e) for n, e in PAL.items()}
+    for n, e in PORT["palette"].items():
+        PAL[n] = {**PAL.get(n, {}), **e}
 names = list(PAL)
 K = len(names)
 
@@ -407,7 +425,7 @@ for _ in range(6):  # each point takes its neighbourhood's commonest material: n
 # regions named in the spec are painted outright (a visor too thin to survive matching)
 co = np.array([v.co for v in me.vertices])
 # (a region is one box or a list of boxes, applied in the spec's order)
-for name, boxes in list(SPEC.get("regions", {}).items()) + list(NESP.get("regions", {}).items()):
+for name, boxes in list(SPEC.get("regions", {}).items()) + list(NESP.get("regions", {}).items()) + list(PORT.get("regions", {}).items()):
     for (x0, x1, y0, y1, z0, z1) in (boxes if isinstance(boxes[0], list) else [boxes]):
         inside = (co[:, 0] >= x0) & (co[:, 0] <= x1) & (co[:, 1] >= y0) & (co[:, 1] <= y1) & (co[:, 2] >= z0) & (co[:, 2] <= z1)
         lab[inside] = names.index(name)
@@ -699,10 +717,12 @@ OUTLINE = hexc(SPEC.get("outline", "#16121f"))
 # "colour": palette name or "#rrggbb"}], points in the rest pose like region boxes. Each
 # end follows the mesh point nearest it; painted where that point is not hidden.
 DOTS = []
-if NESP.get("eye") and "head" in SPEC:  # "eye": colour: one pixel on the near side of the face
+EYE = NESP if NES else SPEC.get("nes", {}) if PORTRAIT else {}  # (--portrait: the NES size's eye as well)
+PORTRAIT_DOTS = []
+if EYE.get("eye") and "head" in SPEC:  # "eye": colour: one pixel on the near side of the face
     h0, h1 = SPEC["head"]
-    NESP.setdefault("dots", []).append({"at": NESP.get("eye_at", [-0.045, -0.1, h0 + 0.45 * (h1 - h0)]), "colour": NESP["eye"]})
-for d_ in NESP.get("dots", []) if NES else SPEC.get("dots", []):  # (full size: the spec's own "dots")
+    (NESP.setdefault("dots", []) if NES else PORTRAIT_DOTS).append({"at": EYE.get("eye_at", [-0.045, -0.1, h0 + 0.45 * (h1 - h0)]), "colour": EYE["eye"]})
+for d_ in NESP.get("dots", []) if NES else SPEC.get("dots", []) + PORTRAIT_DOTS + PORT.get("dots", []):  # (full size: the spec's own "dots")
     rest = np.array([v.co for v in me.vertices])
     ends = [int(((rest - np.array(d_[k])) ** 2).sum(1).argmin()) for k in ("at", "to") if k in d_]
     c_ = d_["colour"]
@@ -726,12 +746,12 @@ scene.render.image_settings.color_depth = "16"
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 scene.collection.objects.link(cam); scene.camera = cam
 cam.data.type = "ORTHO"
-VIEW_H = 1.8 * H / PX  # metres the frame's height spans: the figure (1.8 m) is PX pixels tall
+VIEW_H = SPAN if PORTRAIT else 1.8 * H / PX  # metres the frame's height spans: the figure (1.8 m) is PX pixels tall
 # Blender's ortho scale spans the larger side: for frames wider than tall (a bear,
 # a prone hunter) that is the width
 cam.data.ortho_scale = VIEW_H * max(1.0, W / H)
 px = VIEW_H / H
-YAW = opt("--yaw", 35.0)  # degrees the camera turns from the side toward the front (a 3/4 view)
+YAW = opt("--yaw", 55.0 if PORTRAIT else 35.0)  # degrees the camera turns from the side toward the front (a 3/4 view)
 ya = math.radians(-90 + YAW)
 VIEW = np.array([math.sin(ya), -math.cos(ya), 0.0])  # camera position direction, unit
 cam.location = (10 * VIEW[0], 10 * VIEW[1], VIEW_H / 2 - px)
@@ -774,7 +794,9 @@ DEPTH_STEP = opt("--edge", float(NESP.get("edge", SPEC.get("edge", 0.12))))  # m
 LIT = []
 frames = []
 JOBS = [(p, reach, NESP.get("lift", 0.04 if NES else 0.25) if not WALK and p is POSES[5] else 0.0) for reach in (False, True) for p in POSES]
-for name in ([] if WALK else SPEC.get("extras", [])):
+if PORTRAIT:
+    JOBS = [(POSES[0], False, 0.0)]  # the idle pose only
+for name in ([] if WALK or PORTRAIT else SPEC.get("extras", [])):
     e = dict(EXTRA_POSES[name])
     JOBS.append((dict(legs=e["legs"], arms=e["arms"], special=e.get("special")), e.get("reach", False), e.get("lift", 0.0)))
 for p, reach, lift in JOBS:
@@ -787,6 +809,12 @@ for p, reach, lift in JOBS:
                 place_staff(o, sp)
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
+        if PORTRAIT:  # the top of the frame a little over the top of the head
+            em = body.evaluated_get(dg).to_mesh()
+            top = max((body.matrix_world @ v.co).z for v in em.vertices)
+            body.evaluated_get(dg).to_mesh_clear()
+            cam.location.z = top + opt("--headroom", 0.03) - VIEW_H / 2
+            bpy.context.view_layer.update()
         for ob, flag in [(body, far)] + [(o, np.array(o["far"]) if "far" in o else np.zeros(len(o.data.vertices))) for o, _ in PROPS]:
             em = ob.evaluated_get(dg).to_mesh()
             xs = np.array([np.dot(ob.matrix_world @ v.co, VIEW) for v in em.vertices])
