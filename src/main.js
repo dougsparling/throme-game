@@ -141,7 +141,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -168,6 +168,8 @@ async function start() {
     loadImage('assets/turret.png'),
     loadImage('assets/buggy.png'),
     loadImage('assets/buggy_map.png'),
+    loadImage('assets/gravbike.png'),
+    loadImage('assets/gravbike_map.png'),
     loadImage('assets/ship.png'),
     loadImage('assets/redman.png'),
     loadImage('assets/skiff.png'),
@@ -198,7 +200,7 @@ async function start() {
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
   // Orion; `molunis` is beyond the gate in Saigon, crossed in a hauler.
   // `map` is whichever the party is on.
-  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff, ship, raider: buggyMap }); // the ship: the Returners landing at the ancient port, and their buggies
+  const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff, ship, raider: gravbikeMap }); // the ship: the Returners landing at the ancient port, and their grav bikes
   const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
   molunis.gateOpen = true; // from that side the gate always leads home
   // The Epsilon encampment is a map of its own as well, crossed on foot
@@ -319,8 +321,15 @@ async function start() {
     return Math.max(0, Math.min(level.pixelWidth - VIEW_W, player.x + player.w / 2 - VIEW_W / 2 + player.facing * 16 + lean));
   };
   // Up and down the same way, a little above whoever is on screen, so there
-  // is more to see of the way up than of the way back down.
-  const cameraTargetY = () => Math.max(0, Math.min(level.pixelHeight - VIEW_H, player.y + player.h / 2 - VIEW_H / 2 - 24));
+  // is more to see of the way up than of the way back down. In the tower it
+  // goes by the floor they are on (level.floorOf), framed as if they were
+  // standing on it, so a jump or the climb up a flight does not move it:
+  // it rises a storey once they are standing on the next floor (Doug,
+  // 2026-12-20: the camera bobbed with every jump).
+  const cameraTargetY = () => {
+    const feet = level.floorOf ? level.floorSurface(level.floorOf(player.y + player.h)) : player.y + player.h;
+    return Math.max(0, Math.min(level.pixelHeight - VIEW_H, feet - player.h / 2 - VIEW_H / 2 - 24));
+  };
   const view = () => ({ x: cameraX, y: cameraY, w: VIEW_W, h: VIEW_H }); // what of the level is on screen
 
   // Each mode has its theme. Off the levels it is the world's: Throme's
@@ -1074,7 +1083,7 @@ async function start() {
     if (map === overworld && overworld.burning && level.backdrop === 'saigon') level.backdrop = 'burning';
     // And any area entered from it plays the burning map's own fight theme.
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout, gan, walter: redman, walterCall, blade });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade });
     standoffRaw = crystal.raw;
     kneel = null;
     wipe = null;
@@ -2755,8 +2764,11 @@ async function start() {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     drawCentred(ctx, FORGE.title, VIEW_W / 2, 10, '#7ab890');
     drawCentred(ctx, FORGE.left(forgeLeft), VIEW_W / 2, 22, '#d8ffe0');
+    // Rows of 8px, and the note and Thomas below wherever the list ends, so
+    // a new kind of crystal pushes them down instead of running into them.
+    const ROW = 8, top = 34, end = top + FORGE_KINDS.length * ROW;
     for (const [i, k] of FORGE_KINDS.entries()) {
-      const y = 36 + i * 9, chosen = i === forgeChoice;
+      const y = top + i * ROW, chosen = i === forgeChoice;
       drawText(ctx, forgeName(k), 92, y, chosen ? '#ffffff' : '#7ae8ff');
       drawText(ctx, FORGE.held(forgeHeld(k)), 152, y, forgeHeld(k) ? '#b8d8c8' : '#3a5a4c');
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
@@ -2764,8 +2776,8 @@ async function start() {
         ctx.fillRect(84, y + 2, 3, 1);
       }
     }
-    drawCentred(ctx, forgeNote, VIEW_W / 2, 130, '#d8ffe0');
-    let y = 142;
+    drawCentred(ctx, forgeNote, VIEW_W / 2, end + 4, '#d8ffe0');
+    let y = end + 16;
     for (const line of wrapText(forgeSays(FORGE_KINDS[forgeChoice]), HELP_WRAP)) {
       if (line) drawText(ctx, line, 12, y, '#7ab890');
       y += line ? 8 : 4;
@@ -2867,7 +2879,7 @@ async function start() {
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 17, '#d8e4f8');
       drawCrystal(ctx, VIEW_W - 8 - textWidth(text) - 9, 17, tick);
     }
-    if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character);
+    if (menu.open) menu.draw(ctx, VIEW_W, VIEW_H, sprites, player.character, healthOf);
     if (pauseOpen) drawPause();
     const f = mode === 'level' && world && world.finale;
     if (f && f.t > FINALE.kneel && f.t < FINALE.strike) {
@@ -3145,7 +3157,14 @@ async function start() {
     toggle: devToggle,
     shuffle: devShuffle,
     toHub: devToHub,
+    // Saved straight away, so it sticks for the game in play. Not on the
+    // title screen: there is no game in play to save over the one on disk.
+    difficulty: () => {
+      setDifficulty(DIFFICULTY_IDS[(DIFFICULTY_IDS.indexOf(difficulty.id) + 1) % DIFFICULTY_IDS.length]);
+      if (mode !== 'title') save();
+    },
     status: () => ({
+      difficulty: difficulty.id,
       beat: story.index,
       world: map === molunis ? 'Molunis' : 'Throme',
       mode,

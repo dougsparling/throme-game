@@ -187,14 +187,22 @@ export class Player {
     this.respawn();
   }
 
-  // Start an area: stand at its spawn point.
+  // Start an area: stand at its spawn point. Whatever was winding down in
+  // the last one is over: abilities ready, the barrier back in hand, crystal
+  // working again, the shotgun loaded.
   enterLevel(spawn) {
     this.spawn = spawn;
     this.dead = null;
     this.invulnerable = 0;
     this.barrierUp = false;
+    this.barrierLeft = POWERS.barrier.max;
     this.slow = 0;
     this.rage = this.spent = 0;
+    this.abilityCool = 0;
+    this.nulledFor = {};
+    this.suppressedFor = 0;
+    this.ammo = SHOTGUN_MAG;
+    this.reload = 0;
     this.respawn();
   }
 
@@ -330,7 +338,7 @@ export class Player {
   // killed them. Death is permanent: the game takes them out of the party.
   damage(amount) {
     const c = this.character;
-    let taken = c.armoured ? Math.ceil(amount / 2) : amount;
+    let taken = amount;
     if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
     if (this.rage > 0) taken = Math.max(1, taken - POWERS.rage.off);
     if (difficulty.damage !== 1) {
@@ -355,6 +363,17 @@ export class Player {
     sfx.play('throb');
   }
 
+  // Knocked aside by something that does no harm (Walter's ring): `dir` is
+  // the way it was going. Atlas, being heavy, is moved less. Not while
+  // safe after a hit, as a hit would not.
+  shove(dir, push, lift) {
+    if (this.invulnerable > 0 || this.dead) return false;
+    const heft = this.character.heavy ? 0.75 : 1;
+    this.vx += dir * push * heft;
+    if (this.mode === 'foot') this.vy = Math.min(this.vy, -lift * heft);
+    return true;
+  }
+
   // Take a hit. Returns false if it was ignored. `fromDir` is the direction
   // the hit was travelling, for knockback.
   hurt(damage, fromDir) {
@@ -372,8 +391,8 @@ export class Player {
       sfx.play('zap');
     } else this.damage(damage);
     this.invulnerable = HURT_INVULNERABLE;
-    this.vx += fromDir * (c.armoured ? 0.6 : 1.6);
-    if (this.mode === 'foot') this.vy = Math.min(this.vy, c.armoured ? -1 : -2.2);
+    this.vx += fromDir * (c.heavy ? 0.6 : 1.6);
+    if (this.mode === 'foot') this.vy = Math.min(this.vy, c.heavy ? -1 : -2.2);
     return true;
   }
 

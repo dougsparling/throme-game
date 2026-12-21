@@ -1492,6 +1492,145 @@ test('rage on Burke: Squishy is spent, Burke is not', async () => {
   assert.equal(r.state, 'active');
 });
 
+test('a sniper with no line on the party shimmies toward them, and stops at the edge of what he lies on', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    window.requestAnimationFrame = () => 0;
+    const w = t.world, lv = t.level;
+    p.invulnerable = 1e6;
+    t.step(2);
+    w.beasts = [];
+    // On the floor beside the party.
+    const hx = p.x + 40;
+    let ty = Math.floor((p.y + p.h) / 16);
+    while (!lv.solidAt(Math.floor(hx / 16), ty) || !lv.solidAt(Math.floor((hx + 22) / 16), ty)) ty++;
+    w.addHunter(hx, ty * 16 - 10, 1, false);
+    const h = w.beasts[0];
+    w.lineOfSight = () => false; // nothing in sight: he has to move to get a shot
+    p.x = h.x + 120; p.y = h.y - 40;
+    t.step(1);
+    const x0 = h.x;
+    t.step(60);
+    const toward = h.x - x0;
+    const crawling = h.crawling;
+    p.x = h.x + 2000; // far past the end of anything he could crawl along
+    w.view = null; // as if he were always on screen
+    for (let i = 0; i < 6000; i++) w.updateHunter(h, p);
+    const front = h.x + h.w - 1, under = Math.floor((h.y + h.h) / 16);
+    const atEdge = !lv.solidAt(Math.floor((front + 1) / 16), under) || lv.rectHitsSolid(h.x + 1, h.y, h.w, h.h);
+    return { toward, crawling, stillOnGround: lv.solidAt(Math.floor(front / 16), under), atEdge, stopped: !h.crawling };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.toward > 10, `crawled ${r.toward} toward the party`);
+  assert.ok(r.crawling);
+  assert.deepEqual({ stillOnGround: r.stillOnGround, atEdge: r.atEdge, stopped: r.stopped }, { stillOnGround: true, atEdge: true, stopped: true });
+});
+
+test('the concourse\'s glass walkways are stood on, jumped up through and dropped through, nothing catches under them, and drones keep apart', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16, p = t.player;
+    t.enterCity(t.molunis.cityFor('hall'));
+    window.requestAnimationFrame = () => 0;
+    t.step(2);
+    const lv = t.level, w = t.world;
+    w.beasts = [];
+    p.invulnerable = 1e6;
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    const top = 10 * TILE, floor = 13 * TILE; // the walkway at tiles 30-32, three up
+    const under = !lv.rectHitsSolid(30 * TILE, top + 2, 3 * TILE, TILE - 2); // nothing solid under the glass
+    // From the floor beneath it, up through it, and down onto the top.
+    p.x = 31 * TILE; p.y = floor - p.h; p.vx = p.vy = 0;
+    t.step(10);
+    t.input.jump = true; p.vy = -8; p.onGround = false; // straight up from under it, jump held
+    t.step(30); t.input.jump = false;
+    t.step(60);
+    const upOn = Math.round(p.y + p.h) === top && p.onGround;
+    // Down and jump drops through it to the floor.
+    t.input.down = true; t.input.jumpPressed = true; t.input.jump = true; t.step(1);
+    t.input.jumpPressed = false; t.input.jump = false;
+    t.step(60);
+    t.input.down = false;
+    const dropped = p.onGround && Math.round(p.y + p.h) === floor;
+    // Two drones in the same place spread apart.
+    w.addBeast('drone', 37 * TILE, 5 * TILE, 'a');
+    w.addBeast('drone', 37 * TILE, 5 * TILE, 'b');
+    for (const d of w.beasts) d.state = 'chase';
+    t.step(90);
+    const [a, b] = w.beasts;
+    const apart = Math.round(Math.hypot(a.x - b.x, a.y - b.y));
+    return { under, upOn, dropped, apart };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual({ under: r.under, upOn: r.upOn, dropped: r.dropped }, { under: true, upOn: true, dropped: true });
+  assert.ok(r.apart >= 14, `two drones only ${r.apart} apart`);
+});
+
+test('shamblers: hitting one sets the others on screen on the party; after walking a while one flashes, then rushes along a clear floor or lobs goo', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.enterCity(t.molunis.cityFor('lab'));
+    window.requestAnimationFrame = () => 0;
+    const w = t.world, lv = t.level;
+    p.invulnerable = 1e6;
+    const keep = w.beasts;
+    w.beasts = [];
+    t.step(60); // through the way in
+    w.beasts = keep;
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    const all = w.beasts.filter((b) => b.kind === 'shambler');
+    const [a, b] = all;
+    // Two of them on the screen, well out of noticing range: hit one, both come.
+    w.beasts = [a, b];
+    const floorY = a.y + a.h;
+    a.x = p.x + 130; b.x = p.x + 165; a.y = b.y = floorY - a.h; a.state = b.state = 'idle';
+    t.step(1);
+    w.damageHunter(a, 1, true);
+    const aggro = { a: a.state, b: b.state };
+    // A rush: one with a clear floor to the party.
+    w.beasts = [a];
+    p.x = 40; p.y = floorY - p.h; p.vx = p.vy = 0;
+    a.x = p.x + 110; a.y = floorY - a.h; a.vx = 0; a.hp = a.maxHp;
+    t.step(5);
+    const runway = w.clearRunway(a, p);
+    a.state = 'charge'; a.walked = 1e6; a.walkFor = 1;
+    let told = 0, rushed = 0, fastest = 0;
+    for (let i = 0; i < 160; i++) {
+      t.step(1);
+      if (a.state === 'tell') told++;
+      if (a.state === 'rush') { rushed++; fastest = Math.max(fastest, Math.abs(a.vx)); }
+      if (a.state === 'recover') break;
+    }
+    const hp = p.hp;
+    // Goo: the party up out of reach of a rush, so it lobs instead.
+    p.invulnerable = 0;
+    a.x = p.x + 150; a.state = 'tell'; a.timer = 1; a.vx = 0;
+    p.y = floorY - p.h - 40; p.vy = 0;
+    const lifted = p.y;
+    let goo = null, hit = false;
+    const before = p.hp;
+    for (let i = 0; i < 140; i++) {
+      p.y = lifted; p.vy = 0; // held in the air where it was aimed
+      t.step(1);
+      goo = goo || w.shots.find((s) => s.kind === 'goo');
+      if (p.hp < before) { hit = true; break; }
+    }
+    return { aggro, runway, told, rushed, fastest: Math.round(fastest * 10) / 10, retched: !!goo, arc: goo ? goo.gravity > 0 : false, hit };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.aggro, { a: 'charge', b: 'charge' });
+  assert.ok(r.runway, 'no clear runway in the test spot');
+  assert.ok(r.told >= 40, `flashed for ${r.told} ticks`);
+  assert.ok(r.rushed > 0 && r.fastest >= 1.7, `rushed ${r.rushed} ticks at up to ${r.fastest}`);
+  assert.deepEqual({ retched: r.retched, arc: r.arc, hit: r.hit }, { retched: true, arc: true, hit: true });
+});
+
 test('music and sound effects are turned off separately, and M does both', async () => {
   const { page, errors, close } = await open();
   const state = () => page.evaluate(() => [window.throme.music.muted, window.throme.sfx.muted]);
@@ -1978,6 +2117,7 @@ test("Walter's field lets only part of a hit through until he attacks; he steals
     t.step(2);
     const fell = { menu: t.menu.open, laughing: walter.state === 'laugh' };
     t.input.pressed = { attack: true }; t.step(2);
+    put(p, 14); // off the last tile: his ring knocks whoever stands there over the edge
     t.step(60);
     fell.still = walter.state === 'laugh';
     t.step(300);
@@ -2042,7 +2182,7 @@ test('the blow that would kill Walter stops everything, his own flashfire burns 
     ships.quick = ticks < 600;
     // Each beside a launch tower, on the port's concrete, which the sandworm cannot come up through.
     ships.byTowers = o.raid.ships.every((s) => [-1, 1].some((d) => o.get(s.x + d, s.y) === 24));
-    ships.wormproof = !o.burrows(o.raid.ships[0].x, o.raid.ships[0].y + 1) && o.burrows(31, door.y - 16);
+    ships.wormproof = !o.burrows(o.raid.ships[0].x, o.raid.ships[0].y + 1) && o.burrows(31, door.y - 20);
     // A gap in the concrete is no room for the worm to come up in: it needs sand all round.
     const holes = [];
     for (let y = door.y - 9; y <= door.y + 5; y++) for (let x = 18; x <= 44; x++) if (o.burrows(x, y)) holes.push([x, y]);
@@ -2156,7 +2296,7 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
     const start = { goal: t.story.beat.at, hunting: o.hunting, standing: o.standing().length };
     o.wormRest = 1e9; // no worms: this is about the buggies
     // Out on the pad, the buggies come out after it (and cannot catch it yet).
-    o.parkAt({ x: 31, y: 136 });
+    o.parkAt({ x: 31, y: o.cityFor('port').y - 9 }); // the pad's north edge
     o.vehicle.invulnerable = 1e6;
     t.step(200);
     const parts = new Set(o.raid.buggies.map((b) => b.part));
@@ -2171,7 +2311,7 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
     hunt.home = o.raid.buggies.length;
     hunt.mode = t.mode;
     // Caught: a fight, and no way out of it at either end.
-    o.parkAt({ x: 31, y: 136 });
+    o.parkAt({ x: 31, y: o.cityFor('port').y - 9 }); // the pad's north edge
     t.step(150);
     o.vehicle.invulnerable = 0;
     for (let i = 0; i < 1500 && t.mode === 'overworld'; i++) t.step(1);
@@ -2202,7 +2342,7 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
   assert.deepEqual(r.start, { goal: 'ship', hunting: true, standing: 5 });
   assert.ok(r.hunt.out >= 3 && r.hunt.parts >= 3 && r.hunt.goals >= 3, JSON.stringify(r.hunt));
   assert.equal(r.hunt.home, 0, JSON.stringify(r.hunt));
-  assert.deepEqual(r.eaten, { gone: true, wait: true, notice: 'THE WORM HAS TAKEN A BUGGY' });
+  assert.deepEqual(r.eaten, { gone: true, wait: true, notice: 'THE WORM HAS TAKEN A GRAV BIKE' });
   assert.deepEqual(r.fight, { caught: 'level', mode: 'level', kind: 'raid', near: null, far: Infinity, backdrop: 'burning', stillIn: true, back: 'overworld', gone: true, wait: 300 });
 });
 
@@ -2351,14 +2491,21 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
     const w = t.world, s = w.beasts.find((b) => b.kind === 'soldier');
     w.beasts = [s, w.beasts.find((b) => b.kind === 'buggy')];
     s.x = t.player.x + 60; s.y = t.player.y; s.state = 'chase'; s.onGround = true; s.jetWait = 0;
-    let shots = 0, aloft = 0;
+    let shots = 0, aloft = 0, drift = 0;
     t.player.invulnerable = 1e6;
     const seen = new Set();
+    const x0 = s.x;
     for (let i = 0; i < 400; i++) {
       t.step(1);
-      if (s.jet > 0) aloft++;
+      if (s.jet > 0) { aloft++; drift = Math.max(drift, Math.abs(s.x - x0)); }
       for (const shot of w.shots) if (shot.hostile && !seen.has(shot)) { seen.add(shot); if (s.jet > 0) shots++; }
       if (aloft && s.jet === 0) break;
+    }
+    // Back on the ground, he kneels to fire: the shots leave from low down.
+    let kneeling = null;
+    for (let i = 0; i < 600 && kneeling === null; i++) {
+      t.step(1);
+      for (const shot of w.shots) if (shot.hostile && !seen.has(shot)) { seen.add(shot); if (s.onGround && !s.jet) kneeling = Math.round(shot.y - shot.vy - s.y); }
     }
     // An old save, from when each wore one vial.
     t.overworld.parkAt({ x: 10, y: 60 });
@@ -2368,7 +2515,7 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
     data.crystal.powers.haste = 0;
     localStorage.setItem('throme-save', JSON.stringify(data));
     sessionStorage.setItem('keepSave', '1');
-    return { asked, half, cache, jet: { aloft: aloft > 0, shots } };
+    return { asked, half, cache, jet: { aloft: aloft > 0, shots, drift: Math.round(drift) }, kneeling };
   });
   await page.reload();
   await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
@@ -2382,7 +2529,9 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
   assert.deepEqual(r.asked, { mode: 'story', difficulty: 'normal', chosen: 'easy' });
   assert.deepEqual(r.half, { first: 0, second: 1, third: 3 });
   assert.equal(r.cache, 1);
-  assert.ok(r.jet.aloft && r.jet.shots > 0 && r.jet.shots <= 6, JSON.stringify(r.jet));
+  assert.ok(r.jet.aloft && r.jet.shots > 0 && r.jet.shots <= 3, JSON.stringify(r.jet)); // one burst
+  assert.ok(r.jet.drift <= 1, `he drifted ${r.jet.drift} across on his jet`); // straight up and down
+  assert.equal(r.kneeling, 17, 'not kneeling to fire');
   assert.deepEqual(loaded, { difficulty: 'easy', worn: ['haste'], haste: true });
 });
 

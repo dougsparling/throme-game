@@ -30,6 +30,11 @@ const BULLET_SPEED = 4.5;
 const BULLET_DAMAGE = 2;
 const CRYSTAL_CHANCE = 0.3;    // of a hunter carrying crystal, which they drop when they die
 const HUNTER_LEAD = 1;         // how much of the target's movement a hunter allows for: 0 none, 1 all of it
+// With no line to whoever is on screen, a hunter on screen shimmies along
+// on his belly toward them to get one, `HUNTER_CRAWL` pixels a tick. He
+// never goes off the edge of what he lies on, nor climbs (Doug, 2026-12-20).
+const HUNTER_CRAWL = 0.3;
+const HUNTER_CRAWL_STRIDE = 6; // pixels crawled per frame of the crawl
 
 const CRYSTAL_W = 6, CRYSTAL_H = 5;
 
@@ -49,7 +54,7 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 const RUNNERS = {
   bear: {
     w: 26, h: 16, spriteW: 30, spriteH: 26, hp: 28, // the frame is taller than the bear standing, for its leap
-    speed: 3.1,      // faster than anyone walks, or than Jasper flies
+    speed: 2.5,      // a little faster than anyone walks, or than Jasper flies (Doug, 2026-12-20: it was 3.1)
     spread: 0,       // how much one animal's speed varies from the next, as a fraction
     accel: 0.22,
     notice: 150,     // pixels, sideways
@@ -63,7 +68,7 @@ const RUNNERS = {
   },
   rat: {
     w: 12, h: 7, spriteW: 16, spriteH: 10, hp: 3,
-    speed: 3.0, spread: 0.15,
+    speed: 2.7, spread: 0.15, // (Doug, 2026-12-20: it was 3.0)
     accel: 0.35,
     notice: 130,
     damage: 1,
@@ -88,7 +93,24 @@ const RUNNERS = {
     hop: -4.6, leap: -6.6,
     stride: 6,
     grunts: true,
+    attacks: true,   // stops now and then to rush or to bring up goo (SHAMBLE)
   },
+};
+
+// A shambler that has been walking for between `walk[0]` and `walk[1]`
+// ticks (Doug, 2026-12-20: 1 to 2.5 seconds; it was 2 to 4) stops and flashes for `tell` ticks, then either rushes
+// along the floor at `rushSpeed`, if its target is on its level within
+// `runway` pixels with nothing in the way and no drop, or brings up a ball
+// of goo that arcs onto them (`goo`: under `gravity`, `flight` ticks in the
+// air at most and at least, never into the roof). The rush goes `rushFar`
+// pixels at most and stops at a wall or an edge; it does `rushDamage`.
+// After the goo it stands retching for `retch` ticks. Doug's brief
+// (2026-12-20); the numbers are invented.
+const SHAMBLE = {
+  walk: [60, 150], tell: 45,
+  runway: 170, rushSpeed: 1.8, rushAccel: 0.2, rushFar: 220, rushDamage: 3,
+  retch: 26,
+  goo: { gravity: 0.16, damage: 2, radius: 4, flight: [28, 70], color: '#9ac040' },
 };
 const BEAST_GRAVITY = 0.38;
 // Getting over things. Each walker's `climb` is how many tiles high it can
@@ -112,7 +134,7 @@ const INSECT_HIT_PAD = 3;
 const INSECT_HP = 2;
 // Jasper flies at 2.2. Even the dart is a little slower than that, so he can
 // always pull away from them, slowly.
-const INSECT_SPEED = 1.6, INSECT_DART = 2.0;
+const INSECT_SPEED = 1.4, INSECT_DART = 1.8; // (Doug, 2026-12-20: they were 1.6 and 2.0)
 const INSECT_NOTICE = 170;
 const INSECT_DART_EVERY = 95, INSECT_DART_TICKS = 16;
 const INSECT_DAMAGE = 1;
@@ -130,6 +152,10 @@ const DRONE_SPEED = 1.5;
 const DRONE_NOTICE = 150;
 const DRONE_STANDOFF = 52, DRONE_HEIGHT = 26; // where it hangs: this far to the side of its target, and above them
 const DRONE_SPACING = 14;                     // how far apart the drones of a swarm hang
+// Any two drones closer than DRONE_APART push away from each other, harder
+// the closer they are, so swarms that meet do not bunch up on the same
+// places (Doug, 2026-12-20).
+const DRONE_APART = 26, DRONE_PUSH = 2.5;
 const DRONE_FIRE_EVERY = 190, DRONE_TELL = 26;
 const DRONE_RANGE = 150;                      // it will not fire from further off than this
 const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
@@ -226,7 +252,8 @@ const HAZARDS = {
 // line to its target within `range`. `every` is the wait between bursts.
 //   soldier  A Returner on foot, in black armour. Keeps a middle distance:
 //            walks in if the party is further off than `far`, backs away
-//            if it is nearer than `near`, and stands to fire.
+//            if it is nearer than `near`, and drops to one knee to fire:
+//            kneeling is the warning (Doug, 2026-12-20).
 //   turret   A gun on top of a tower at the spaceport, or on a bracket in
 //            Cisguard. It does not move.
 //   buggy    A raiding party's buggy, stopped for the fight. It does not
@@ -242,12 +269,12 @@ const HAZARDS = {
 //
 // A soldier also has a jet (invented, so that they do not get stuck
 // behind things): every `jetEvery` ticks or so, or sooner if he has been
-// blocked or without a line to his target for `jetStuck` ticks, he goes up
-// `jetHeight` above the ground, swoops across to the far side of whoever he
-// is after, `jetReach` past them, to get a good angle on them. From
-// `jetTell` ticks in he fires `jetBursts` bursts of `burst` shots (`gap`
-// apart, thrown off by up to `jetSpread`), `jetBurstEvery` ticks apart,
-// and then he drops (Doug, 2026-12-19: it was a steady stream, too much).
+// blocked or without a line to his target for `jetStuck` ticks, he goes
+// straight up, `jetHeight` above the ground. From `jetTell` ticks in he
+// fires `jetBursts` bursts of `burst` shots (`gap` apart, thrown off by up
+// to `jetSpread`, which is wild), `jetBurstEvery` ticks apart, and then he
+// drops (Doug, 2026-12-19: it was a steady stream, too much; 2026-12-20:
+// up and down only, no swooping across, one wild burst).
 // No more than JET_ALOFT of them are up at once.
 //
 // The buggy also lobs shells (invented): one every `shellEvery` ticks
@@ -261,11 +288,14 @@ const HAZARDS = {
 const RETURNERS = {
   soldier: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 14, armour: 1,
-    notice: 170, speed: 1.1, accel: 0.1, near: 70, far: 110, hop: -5, climb: 2,
+    // Slower, kneeling longer before a burst, and a longer wait between
+    // bursts (Doug, 2026-12-20: speed was 1.1, tell 22, every 120).
+    notice: 170, speed: 0.8, accel: 0.08, near: 70, far: 110, hop: -5, climb: 2,
     shield: 120,
-    range: 190, every: 120, tell: 22, burst: 3, gap: 7, spread: 0.3, shotSpeed: 3.6, damage: 1,
-    jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 125, jetTell: 35, jetHeight: 58, jetReach: 44, jetSpeed: 2.2,
-    jetBursts: 2, jetBurstEvery: 45, jetSpread: 0.2,
+    range: 190, every: 150, tell: 40, burst: 3, gap: 7, spread: 0.3, shotSpeed: 3.6, damage: 1,
+    kneelMuzzle: 17,               // the rifle's height below the top of him, kneeling (11 standing)
+    jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 80, jetTell: 40, jetHeight: 58, jetSpeed: 2.2,
+    jetBursts: 1, jetBurstEvery: 45, jetSpread: 0.65,
   },
   turret: {
     w: 12, h: 8, spriteW: 16, spriteH: 12, hp: 8, armour: 1, pad: 2,
@@ -392,7 +422,9 @@ const PORT_BARS = new Set(['beam', 'barrier']);
 // Whoever stands still for `still` ticks (moving less than `stillSlack`
 // pixels sideways) has one form right over them, and another every
 // `stillEvery` while they stay.
-const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, spray: 5, nearSpotEvery: 0.5, still: 120, stillEvery: 90, stillSlack: 6 };
+// Drops are big and fall slowly, to be seen in time (Doug, 2026-12-20:
+// gravity was 0.22, and they were drawn half the size).
+const ACID = { form: 42, gravity: 0.1, maxFall: 3, hitPad: 1, splash: 9, damage: 2, sprayDamage: 1, spray: 5, nearSpotEvery: 0.5, still: 120, stillEvery: 90, stillSlack: 6 };
 
 // Walter, the man in red, on the roof of the tower at the ancient port
 // (level.js, buildTowerRoof). From his notes (neutral/Walter O'Dim): an
@@ -412,6 +444,12 @@ const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, sp
 //           in front, which left him all but unhittable.
 //   staff   In `reach` he swings his staff: `windup`, `staffDamage`, then
 //           `recover`.
+//   close   He comes in to use it: at `closeSpeed`, for up to `closeFor`,
+//           and swings once in reach. Within `far` (where he stalks to) it
+//           is half of what he chooses, and further off one choice among
+//           the rest; it is the one thing he may do twice running.
+//           Doug's brief (2026-12-20): the staff is his main attack, and
+//           flashfire is only for whoever keeps their distance.
 //   theft   His hand glows for `drainTell`. Then, with a clear line to
 //           whoever is on screen within `drainRange`, a thread of their
 //           blood runs to a sphere in his hand: a point every `drainEvery`
@@ -422,8 +460,12 @@ const ACID = { form: 42, gravity: 0.22, splash: 9, damage: 2, sprayDamage: 1, sp
 //   anti    The reservoir under his cloak goes dark for `pulseTell`, and a
 //           ring rolls out along the roof both ways at `pulseSpeed`, `pulseH`
 //           high. It can be jumped. Whoever it reaches is not hurt, but
-//           their crystal does nothing for `nullTicks` (player.js, nullify).
-//   fire    He raises his hand to the sky for `fireTell` and drags flashfire
+//           their crystal does nothing for `nullTicks` (player.js, nullify),
+//           and they are knocked the way it is rolling (`pulsePush`, and up
+//           `pulseLift`): at the roof's edge, over it. Doug's brief
+//           (2026-12-20): no damage, but it has to be dodged there.
+//   fire    Only at whoever is further off than `fireBeyond` (he stalks to `far`).
+//           He raises his hand to the sky for `fireTell` and drags flashfire
 //           in off the horizon: a column of it from the top of the screen to
 //           the roof, `fireWidth` wide, that comes down `fireFrom` out from
 //           him (a streak and glowing cracks for `fireWarn` first) and sweeps
@@ -446,12 +488,12 @@ const WALTER = {
   speed: 1.15, accel: 0.12, near: 52, far: 100, hop: -5.2, climb: 2,
   first: 80, think: [55, 95],
   field: 0.3,
-  reach: 22, windup: 18, recover: 34, staffCool: 70, staffDamage: 3,
+  reach: 22, windup: 18, recover: 34, staffCool: 70, staffDamage: 3, closeSpeed: 1.6, closeFor: 120, fireBeyond: 80,
   drainTell: 34, drainRange: 190, drainEvery: 26, drainMost: 4, sphereSpeed: 2, sphereRadius: 2, sphereShare: 0.75,
-  pulseTell: 42, pulseSpeed: 2.3, pulseReach: 240, pulseH: 14, nullTicks: 480,
+  pulseTell: 42, pulseSpeed: 2.3, pulseReach: 240, pulseH: 14, nullTicks: 480, pulsePush: 2.6, pulseLift: 2.4,
   fireTell: 44, fireWarn: 36, fireOn: 200, fireWidth: 22, fireFrom: 28, fireSpeed: 0.7, fireDamage: 3,
-  diveFrom: 0.5, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 60,
-  chainFrom: 0.25, waveSpeed: 1.9, waveH: 20, waveDamage: 3, waveDelay: 50,
+  diveFrom: 2 / 3, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 60,
+  chainFrom: 1 / 3, waveSpeed: 1.9, waveH: 20, waveDamage: 3, waveDelay: 50,
   laugh: 170, laughEvery: 55,
 };
 // How far down from the top of him (and of whoever he steals from) the
@@ -625,8 +667,12 @@ const BEHAVIOUR = {
   walter: (w, b, p) => w.updateWalter(b, p),
 };
 
+// The kinds that wait to notice the party and come in numbers: hitting one
+// sets every other one of its kind on the screen on the party (damageHunter).
+const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade']);
+
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, carrier, scout.
+  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -668,6 +714,7 @@ export class World {
       if (s.knot !== undefined) b.knot = s.knot;
       if (s.wall !== undefined) b.wall = s.wall; // what it holds up (level.walls)
       if (s.lean) b.lean = s.lean;
+      if (s.sprite) b.sprite = s.sprite; // drawn as something else (the grav bike at the port)
     }
     // In the tower, the floor each starts on, which it keeps (see inSight).
     if (level.floorOf) for (const b of this.beasts) b.floor = level.floorOf(b.y + b.h);
@@ -977,6 +1024,13 @@ export class World {
     if (hunter.swarm) {
       for (const b of this.beasts) if (b.swarm === hunter.swarm && b.state === 'idle') this.rouse(b);
     }
+    // And every other one of its kind on the screen: hitting one of a group
+    // sets all of them on the party (Doug, 2026-12-20).
+    if (GROUPED.has(hunter.kind) && this.view) {
+      for (const b of this.beasts) {
+        if (b !== hunter && b.kind === hunter.kind && b.state === 'idle' && b.hp > 0 && this.onScreen(b) && this.inSight(b)) this.rouse(b);
+      }
+    }
     this.spark(cx, cy, '#ff7a5a', 3);
     // A kill by the party, with the sapping crystal worn, drains the body.
     if (hunter.hp <= 0 && source && this.player && this.player.wears('sapping')) this.wither(hunter);
@@ -1225,6 +1279,7 @@ export class World {
       s.vx = Math.cos(angle) * s.speed;
       s.vy = Math.sin(angle) * s.speed;
     }
+    if (s.gravity) s.vy += s.gravity; // goo, lobbed
     if (s.kind === 'arrow' && this.tick % 2 === 0) {
       this.sparks.push({ x: s.x - s.vx * 2, y: s.y - s.vy * 2, vx: (Math.random() - 0.5) * 0.4, vy: -0.2, life: 10, color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd060' });
     }
@@ -1337,7 +1392,14 @@ export class World {
 
     d.y += d.vy;
     let grounded = false;
-    if (level.rectHitsSolid(d.x, d.y, d.w, d.h, true)) {
+    const grate = d.vy > 0 ? level.landsOnGrate(d.x, d.w, d.y + d.h - d.vy, d.y + d.h) : -1;
+    if (grate >= 0 && !level.rectHitsSolid(d.x, d.y, d.w, d.h, true)) {
+      // Down onto a grating or a walkway.
+      d.y = grate * TILE - d.h;
+      d.vy = d.vy > 2.5 ? -d.vy * 0.3 : 0;
+      d.vx *= 0.7;
+      grounded = d.vy === 0;
+    } else if (level.rectHitsSolid(d.x, d.y, d.w, d.h, true)) {
       if (d.vy > 0) {
         d.y = Math.floor((Math.ceil(d.y + d.h) - 1) / TILE) * TILE - d.h;
         d.vy = d.vy > 2.5 ? -d.vy * 0.3 : 0;
@@ -1556,6 +1618,7 @@ export class World {
     } else if (b.state === 'recover') {
       if (--b.timer <= 0) b.state = 'charge';
     }
+    if (r.attacks && this.shamble(b, player, dx)) return;
 
     let want = 0;
     if (b.state === 'charge') want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
@@ -1581,6 +1644,109 @@ export class World {
       b.timer = r.recover;
       this.spark(px, player.y + 12, '#ff7a5a', 6);
     }
+  }
+
+  // A shambler's attacks (SHAMBLE). Returns true while it is busy with one,
+  // when it has done its own moving for the tick.
+  shamble(b, player, dx) {
+    const m = SHAMBLE;
+    if (b.walkFor === undefined) b.walkFor = this.shambleWait();
+    if (b.state === 'charge') {
+      if (b.onGround && Math.abs(b.vx) > 0.2) b.walked = (b.walked || 0) + 1;
+      if (b.walked >= b.walkFor && b.onGround && !player.dead && this.onScreen(b)) {
+        b.state = 'tell';
+        b.timer = m.tell;
+        b.facing = Math.sign(dx) || b.facing;
+        sfx.play('grunt');
+      }
+      return false;
+    }
+    if (b.state === 'tell') {
+      this.walk(b, 0, b.speed, 0.2, { brake: true });
+      if (--b.timer <= 0) {
+        b.facing = Math.sign(dx) || b.facing;
+        if (this.clearRunway(b, player)) {
+          b.state = 'rush';
+          b.rushed = 0;
+          sfx.play('grunt');
+        } else {
+          this.lobGoo(b, player);
+          b.state = 'retch';
+          b.timer = m.retch;
+        }
+      }
+      return true;
+    }
+    if (b.state === 'rush') {
+      const x = b.x;
+      const edge = this.atEdge(b, b.facing);
+      if (!edge) this.walk(b, b.facing, m.rushSpeed, m.rushAccel, { brake: false });
+      b.rushed += Math.abs(b.x - x);
+      if (this.touches(b, player) && player.hurt(m.rushDamage, b.facing)) {
+        this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 8);
+        this.endShamble(b, 'recover', RUNNERS.shambler.recover);
+      } else if (edge || b.blocked || b.rushed >= m.rushFar) this.endShamble(b, 'charge');
+      return true;
+    }
+    if (b.state === 'retch') {
+      this.walk(b, 0, b.speed, 0.2, { brake: true });
+      if (--b.timer <= 0) this.endShamble(b, 'charge');
+      return true;
+    }
+    return false;
+  }
+
+  shambleWait() {
+    const [least, most] = SHAMBLE.walk;
+    return Math.round(least + Math.random() * (most - least));
+  }
+
+  endShamble(b, state, timer = 0) {
+    b.state = state;
+    b.timer = timer;
+    b.walked = 0;
+    b.walkFor = this.shambleWait();
+  }
+
+  // Whether `b` can rush straight along the floor at its target: on its
+  // level, near enough, nothing in the way, and no drop between.
+  clearRunway(b, player) {
+    const level = this.level, feet = b.y + b.h;
+    if (player.dead || Math.abs(player.y + player.h - feet) > 12) return false;
+    const to = player.x + player.w / 2, from = b.x + b.w / 2, dir = Math.sign(to - from) || b.facing;
+    if (Math.abs(to - from) > SHAMBLE.runway) return false;
+    const row = Math.floor(feet / TILE);
+    for (let x = from; dir > 0 ? x <= to : x >= to; x += dir * 4) {
+      if (level.rectHitsSolid(x - b.w / 2, b.y, b.w, b.h - 1)) return false;
+      if (!level.solidAt(Math.floor(x / TILE), row)) return false;
+    }
+    return true;
+  }
+
+  // A ball of goo from the shambler's mouth, on an arc that comes down on
+  // its target: as high as it can go under the roof, in at most
+  // goo.flight[1] ticks and at least goo.flight[0].
+  lobGoo(b, player) {
+    const g = SHAMBLE.goo, level = this.level;
+    const mx = b.x + b.w / 2 + b.facing * 8, my = b.y + 4;
+    const tx = player.x + player.w / 2, ty = player.y + player.h / 2;
+    const dx = tx - mx, dy = ty - my;
+    // Room overhead: up to the first solid row above the mouth.
+    let roof = my;
+    while (roof > 0 && !level.solidAt(Math.floor(mx / TILE), Math.floor((roof - 1) / TILE))) roof -= 1;
+    const room = my - roof - 6;
+    let T = Math.max(g.flight[0], Math.min(g.flight[1], Math.abs(dx) / 2));
+    let vy = dy / T - (g.gravity * T) / 2;
+    while (T > g.flight[0] && vy < 0 && (vy * vy) / (2 * g.gravity) > room) {
+      T -= 2;
+      vy = dy / T - (g.gravity * T) / 2;
+    }
+    this.addShot({
+      kind: 'goo', hostile: true, damage: g.damage, radius: g.radius, gravity: g.gravity,
+      x: mx, y: my, vx: dx / T, vy, life: T + 90, color: g.color,
+    });
+    this.spark(mx, my, g.color, 4);
+    sfx.play('squelch');
   }
 
   // ---- the machines of Cisguard ---------------------------------------------
@@ -2041,10 +2207,11 @@ export class World {
     for (const drop of this.drips) {
       drop.t++;
       if (!drop.spray && drop.t < ACID.form) continue; // still swelling on the roof
-      drop.vy += ACID.gravity;
+      drop.vy = Math.min(drop.vy + ACID.gravity, drop.spray ? Infinity : ACID.maxFall);
       drop.x += drop.vx;
       drop.y += drop.vy;
-      const hit = !player.dead && drop.x > player.x && drop.x < player.x + player.w && drop.y > player.y && drop.y < player.y + player.h;
+      const pad = ACID.hitPad; // the drop is drawn 4 across
+      const hit = !player.dead && drop.x > player.x - pad && drop.x < player.x + player.w + pad && drop.y > player.y && drop.y < player.y + player.h;
       const landed = level.solidAt(Math.floor(drop.x / TILE), Math.floor(drop.y / TILE));
       if (hit || landed) {
         drop.done = true;
@@ -2297,15 +2464,28 @@ export class World {
       const x = Math.round(drop.x - camX), y = Math.round(drop.y);
       if (x < -8 || x > VIEW_W + 8) continue;
       if (!drop.spray && drop.t < ACID.form) {
-        const n = 1 + Math.floor(3 * drop.t / ACID.form); // swelling
+        const n = 1 + Math.floor(5 * drop.t / ACID.form); // swelling
         ctx.fillStyle = '#a8f060';
         ctx.fillRect(x - Math.floor(n / 2), y, n, n + 1);
         continue;
       }
+      if (drop.spray) {
+        ctx.fillStyle = '#6aa030';
+        ctx.fillRect(x - 1, y - 4, 2, 3);
+        ctx.fillStyle = '#c8ff80';
+        ctx.fillRect(x - 1, y - 1, 2, 3);
+        continue;
+      }
+      // A falling drop: a tail, and a fat bright head with a dark rim.
+      ctx.fillStyle = '#16121f';
+      ctx.fillRect(x - 3, y - 2, 6, 6);
+      ctx.fillRect(x - 1, y - 7, 2, 5);
       ctx.fillStyle = '#6aa030';
-      ctx.fillRect(x - 1, y - 4, 2, 3);
+      ctx.fillRect(x - 1, y - 6, 2, 4);
       ctx.fillStyle = '#c8ff80';
-      ctx.fillRect(x - 1, y - 1, 2, 3);
+      ctx.fillRect(x - 2, y - 1, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 1, y, 1, 1);
     }
   }
 
@@ -2511,6 +2691,14 @@ export class World {
         b.state = 'windup';
         b.timer = m.windup;
       } else if (--b.think <= 0 && !player.dead && b.onGround) this.walterChooses(b, player, ratio);
+    } else if (b.state === 'close') {
+      // In at them with the staff, until in reach or out of time.
+      const far = Math.abs(dx);
+      if (!player.dead && far < m.reach && Math.abs(dy) < 26 && b.staffCool === 0 && b.onGround) {
+        b.state = 'windup';
+        b.timer = m.windup;
+      } else if (player.dead || --b.timer <= 0) this.walterStalks(b);
+      else if (far > 6) want = Math.sign(dx);
     } else if (b.state === 'windup') {
       if (--b.timer <= 0) {
         const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
@@ -2608,7 +2796,7 @@ export class World {
 
     if (b.state === 'rise' || b.state === 'dive') return;
     if (this.atEdge(b, want)) want = 0;
-    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+    this.walk(b, want, b.state === 'close' ? m.closeSpeed : m.speed, m.accel, { hop: m.hop });
   }
 
   // Back to stalking whoever is on screen, with a moment before the next thing he does.
@@ -2623,15 +2811,19 @@ export class World {
   walterChooses(b, player, ratio) {
     const m = WALTER;
     const options = [];
+    const off = Math.abs(this.offset(b, player).dx), near = off <= m.far;
     if (this.walterReaches(b, player)) options.push('tell', 'tell');
-    options.push('pulse', 'fire');
+    options.push('pulse');
+    if (off > m.fireBeyond) options.push('fire'); // flashfire only for whoever keeps their distance
     if (ratio <= m.diveFrom) options.push('rise', 'rise');
-    const pick = options.filter((o) => o !== b.last);
+    options.push(...(near ? Array(options.length).fill('close') : ['close'])); // half the time, up close
+    const pick = options.filter((o) => o !== b.last || o === 'close');
     const choice = pick[Math.floor(Math.random() * pick.length)] || 'fire';
     b.last = choice;
     b.state = choice;
     b.vx = 0;
-    if (choice === 'tell') { b.timer = m.drainTell; sfx.play('charge'); }
+    if (choice === 'close') b.timer = m.closeFor;
+    else if (choice === 'tell') { b.timer = m.drainTell; sfx.play('charge'); }
     else if (choice === 'pulse') { b.timer = m.pulseTell; sfx.play('charge'); }
     else if (choice === 'fire') { b.timer = m.fireTell; sfx.play('rumble'); }
     else {
@@ -2716,9 +2908,11 @@ export class World {
     for (const ring of this.rings) {
       ring.r += ring.speed;
       const low = feet > this.level.roofY - ring.h;
-      if (!ring.hit && !player.dead && low && (Math.abs(px - (ring.x - ring.r)) < 6 || Math.abs(px - (ring.x + ring.r)) < 6)) {
+      const back = Math.abs(px - (ring.x - ring.r)) < 6, ahead = Math.abs(px - (ring.x + ring.r)) < 6;
+      if (!ring.hit && !player.dead && low && (back || ahead)) {
         ring.hit = true;
         player.nullify(m.nullTicks);
+        player.shove(ahead ? 1 : -1, m.pulsePush, m.pulseLift);
         this.spark(px, player.y + 14, '#c07ae8', 10);
         sfx.play('nullify');
       }
@@ -3000,15 +3194,14 @@ export class World {
         && (b.jetWait === 0 || (b.stuck > m.jetStuck && b.jetWait < m.jetEvery / 2))
         && this.beasts.filter((o) => o.jet > 0).length < JET_ALOFT) {
         b.jet = m.jetTicks;
-        b.jetSide = Math.sign(dx) || b.facing; // over their head to the far side
         b.jetFloor = b.y + b.h;
         b.vy = -2.5;
         sfx.play('jet');
         this.updateJet(b, player);
         return;
       }
-      const busy = this.gun(b, m, player, mx, my);
-      // Not while the rifle is up: they stand to fire.
+      const busy = this.gun(b, m, player, mx, b.y + m.kneelMuzzle);
+      // Not while the rifle is up: they kneel to fire.
       if (!busy) want = Math.abs(dx) > m.far ? Math.sign(dx) : Math.abs(dx) < m.near ? -Math.sign(dx) : 0;
     }
     // Nor out of the stretch a level keeps them to (`level.pen`), either way:
@@ -3020,17 +3213,15 @@ export class World {
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }
 
-  // A soldier on his jet (see RETURNERS). He flies as the drones do: no
-  // gravity, and round walls, not through them.
+  // A soldier on his jet (see RETURNERS): straight up from where he took
+  // off, with no gravity, and he stops at a roof.
   updateJet(b, player) {
-    const m = RETURNERS.soldier, level = this.level, pen = level.pen;
+    const m = RETURNERS.soldier, level = this.level;
     const aloft = m.jetTicks - b.jet;
     const px = player.x + player.w / 2, py = player.y + 14;
     const cx = b.x + b.w / 2;
-    let tx = px + b.jetSide * m.jetReach;
-    if (pen) tx = Math.max(pen.x0 + b.w, Math.min(pen.x1 - b.w, tx));
-    const ty = Math.max(8, Math.min(b.jetFloor, player.y + player.h) - m.jetHeight - b.h)
-      + Math.sin(this.tick / 9) * 3;
+    const tx = cx;
+    const ty = Math.max(8, b.jetFloor - m.jetHeight - b.h) + Math.sin(this.tick / 9) * 2;
     const dx = tx - cx, dy = ty - b.y, away = Math.hypot(dx, dy) || 1;
     const speed = Math.min(m.jetSpeed, away / 8); // easing in, so he settles
     b.vx += ((dx / away) * speed - b.vx) * 0.1;
@@ -3160,8 +3351,17 @@ export class World {
       const ty = py - DRONE_HEIGHT - (b.slot % 2) * DRONE_SPACING - Math.floor(b.slot / 3) * DRONE_SPACING;
       const dx = tx - cx, dy = ty - cy, away = Math.hypot(dx, dy) || 1;
       const speed = Math.min(DRONE_SPEED, away / 8); // easing in, so it settles
-      b.vx += ((dx / away) * speed - b.vx) * 0.1;
-      b.vy += ((dy / away) * speed + Math.sin((this.tick + b.slot * 40) / 16) * 0.15 - b.vy) * 0.1;
+      // Pushed off any other drone that is too close.
+      let sx = 0, sy = 0;
+      for (const o of this.beasts) {
+        if (o === b || o.kind !== 'drone' || o.hp <= 0 || o.state === 'idle') continue;
+        const ox = cx - (o.x + o.w / 2), oy = cy - (o.y + o.h / 2), d = Math.hypot(ox, oy);
+        if (d >= DRONE_APART) continue;
+        const push = (1 - d / DRONE_APART) * DRONE_PUSH;
+        if (d > 0.01) { sx += (ox / d) * push; sy += (oy / d) * push; } else { sx += b.slot % 2 ? push : -push; } // right on top: split sideways
+      }
+      b.vx += ((dx / away) * speed + sx - b.vx) * 0.1;
+      b.vy += ((dy / away) * speed + sy + Math.sin((this.tick + b.slot * 40) / 16) * 0.15 - b.vy) * 0.1;
       b.facing = px < cx ? -1 : 1;
       if (++b.timer >= DRONE_FIRE_EVERY && dist < DRONE_RANGE && !player.dead) {
         b.state = 'tell';
@@ -3375,8 +3575,10 @@ export class World {
     const sees = Math.hypot(target.x - m.x, target.y - m.y) < HUNTER_RANGE
       && this.lineOfSight(m.x, m.y, target.x, target.y);
 
+    hunter.crawling = false;
     if (hunter.state === 'idle') {
       if (sees) { hunter.state = 'aim'; hunter.timer = HUNTER_AIM_TICKS; }
+      else if (!player.dead && this.onScreen(hunter) && this.inSight(hunter)) this.crawl(hunter, target.x);
     } else if (hunter.state === 'aim') {
       if (!sees) { hunter.state = 'idle'; hunter.aimAt = null; return; }
       // They lead the target: the sight line and the shot go to where it
@@ -3401,6 +3603,20 @@ export class World {
     } else if (--hunter.timer <= 0) {
       hunter.state = 'idle';
     }
+  }
+
+  // A hunter with no shot shimmies toward `tx`: along what he lies on, never
+  // off its edge, into a wall or up anything.
+  crawl(hunter, tx) {
+    const dx = tx - (hunter.x + hunter.w / 2);
+    if (Math.abs(dx) < 6) return;
+    const dir = Math.sign(dx), x = hunter.x + dir * HUNTER_CRAWL, level = this.level;
+    const front = dir > 0 ? x + hunter.w - 1 : x;
+    const under = Math.floor((hunter.y + hunter.h) / TILE);
+    if (level.rectHitsSolid(x, hunter.y, hunter.w, hunter.h) || !level.solidAt(Math.floor(front / TILE), under)) return;
+    hunter.x = x;
+    hunter.crawled = (hunter.crawled || 0) + HUNTER_CRAWL;
+    hunter.crawling = true;
   }
 
   // ---- drawing ------------------------------------------------------------
@@ -3466,7 +3682,8 @@ export class World {
     } else {
       ctx.translate(x - HUNTER_SPRITE_X, top);
     }
-    ctx.drawImage(this.sprites.hunter, 0, 0);
+    const frame = hunter.crawling ? 1 + Math.floor(hunter.crawled / HUNTER_CRAWL_STRIDE) % 2 : 0; // prone, or crawling
+    ctx.drawImage(this.sprites.hunter, frame * HUNTER_SPRITE_W, 0, HUNTER_SPRITE_W, HUNTER_SPRITE_H, 0, 0, HUNTER_SPRITE_W, HUNTER_SPRITE_H);
     if (hunter.hurtFlash > 0) {
       ctx.globalAlpha = 0.6;
       ctx.fillStyle = '#ffffff';
@@ -3622,7 +3839,7 @@ export class World {
       ctx.translate(body.facing < 0 ? x + HUNTER_W + HUNTER_SPRITE_X : x - HUNTER_SPRITE_X, y + HUNTER_H);
       ctx.scale(body.facing < 0 ? -1 : 1, 0.25 + 0.75 * left);
       ctx.globalAlpha = Math.min(1, left * 1.6);
-      ctx.drawImage(this.sprites.hunter, 0, -HUNTER_SPRITE_H);
+      ctx.drawImage(this.sprites.hunter, 0, 0, HUNTER_SPRITE_W, HUNTER_SPRITE_H, 0, -HUNTER_SPRITE_H, HUNTER_SPRITE_W, HUNTER_SPRITE_H);
       ctx.globalAlpha = 0.55 * left * (body.t % 6 < 3 ? 1 : 0.5); // the throb
       ctx.fillStyle = '#ff2a2a';
       ctx.fillRect(HUNTER_SPRITE_X + 1, -7, HUNTER_W, 6);
@@ -3649,17 +3866,20 @@ export class World {
       const x = Math.round(b.x - camX) - (sw - b.w) / 2 + shake, y = Math.round(b.y) - (sh - b.h);
       if (x < -40 || x > VIEW_W + 40) continue;
       const frame = bear && !b.onGround ? (b.vy < 0 ? 2 : 3) // in the air: rising, then coming down
+        : r && b.state === 'retch' ? 2 // a shambler bringing up goo
         : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)
         : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
+        : b.kind === 'soldier' && firing && b.onGround && !b.jet ? 12 // kneeling to fire
         : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
         : PROTOMAC[b.kind] ? (!b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (b.state === 'windup' ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
-      if (b.facing < 0) { ctx.translate(x + sw, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+      const hover = b.sprite === 'gravbike' ? -(Math.floor(this.tick / 18) % 2) : 0; // bobbing on its light
+      if (b.facing < 0) { ctx.translate(x + sw, y + hover); ctx.scale(-1, 1); } else ctx.translate(x, y + hover);
       if (b.kneeling) {
         // On his knees: the idle frame sunk into the ground to the shins.
         ctx.drawImage(this.sprites[b.kind], 0, 0, sw, sh - KNEEL_SINK, 0, KNEEL_SINK, sw, sh - KNEEL_SINK);
@@ -3670,7 +3890,14 @@ export class World {
       if (m && m.cloak && b.seen < CLOAK_FADE && b.state !== 'idle') ctx.globalAlpha = Math.max(Math.floor(this.tick / 6 + b.x) % 5 ? 0.1 : 0.22, b.seen / CLOAK_FADE);
       // Gan, gone from sight while he crosses to the far side.
       if (b.blink > 0) ctx.globalAlpha = Math.floor(this.tick / 4) % 4 ? 0.08 : 0.25;
-      ctx.drawImage(this.sprites[(m && m.sprite) || b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      ctx.drawImage(this.sprites[b.sprite || (m && m.sprite) || b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      // A shambler about to rush or retch flashes.
+      if (b.state === 'tell' && Math.floor(this.tick / 4) % 2) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+        ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+        ctx.globalCompositeOperation = 'source-over';
+      }
       // Gan about to swoop, and swooping: he flickers bright.
       if (b.kind === 'gan' && (b.state === 'rise' || b.state === 'swoop') && Math.floor(this.tick / 3) % 2) {
         ctx.globalCompositeOperation = 'lighter';
@@ -3839,6 +4066,21 @@ export class World {
         ctx.fillStyle = s.color;
         ctx.fillRect(Math.round(x + ux * 5 - uy * 2), Math.round(y + uy * 5 + ux * 2), 1, 1);
         ctx.fillRect(Math.round(x + ux * 5 + uy * 2), Math.round(y + uy * 5 - ux * 2), 1, 1);
+        continue;
+      }
+      if (s.kind === 'goo') {
+        // A wet ball of goo, trailing drips.
+        ctx.fillStyle = '#16121f';
+        ctx.fillRect(x - 3, y - 2, 6, 5);
+        ctx.fillRect(x - 2, y - 3, 4, 7);
+        ctx.fillStyle = '#5a7a20';
+        ctx.fillRect(x - 2, y - 2, 4, 5);
+        ctx.fillRect(x - 3, y - 1, 6, 3);
+        ctx.fillStyle = s.color;
+        ctx.fillRect(x - 2, y - 2, 3, 3);
+        ctx.fillStyle = '#e0ff90';
+        ctx.fillRect(x - 1, y - 1, 1, 1);
+        if (this.tick % 3 === 0) this.sparks.push({ x: s.x - s.vx, y: s.y + 2, vx: 0, vy: 0.4, life: 8, color: '#5a7a20' });
         continue;
       }
       if (s.kind === 'needle') {

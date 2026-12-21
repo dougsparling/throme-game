@@ -1420,6 +1420,53 @@ def buggy_sheet():
     return sheet
 
 
+def gravbike_frame(lit):
+    """A Returner grav bike from the side, 64x32, facing right, in place of
+    the buggy at the ancient port: a long, low, sleek black hull tapering to
+    a point at the front, a gun pod on its back, riding on purple light with
+    nothing under it but the glow. `lit` is the gun about to fire. Doug's
+    brief (2026-12-20): sleek black, glowing purple underneath, their higher
+    technology. The shape is invented. The bottom row is the ground."""
+    img = Image(64, 32)
+    hull, sheen, shade = rgb("17151d"), rgb("3a3550"), rgb("0c0b10")
+    # The hull: a wedge, deepest at the back, its top sloping down to the nose.
+    for x in range(4, 62):
+        top = 10 + max(0, (x - 40) // 4)          # the nose dips
+        bottom = 21 - max(0, (x - 50) // 3)       # and the belly tucks up to meet it
+        if x < 8:
+            top += 8 - x                          # the tail rounds off
+        img.rect(x, top, 1, bottom - top, hull)
+        img.set(x, top, sheen)                    # light along the top edge
+        img.set(x, bottom - 1, shade)
+    img.rect(10, 14, 36, 1, rgb("26222f"))        # a panel line
+    img.rect(30, 8, 13, 3, hull)                  # the canopy hump
+    img.rect(33, 8, 8, 2, rgb("5a2a8a"))          # dark purple glass
+    img.rect(34, 8, 5, 1, rgb("b070ff"))
+    img.rect(12, 5, 12, 5, rgb("1e1b27"))         # the gun pod
+    img.rect(12, 5, 12, 1, sheen)
+    img.rect(24, 7, 11, 2, rgb("0c0b10"))         # and its barrel
+    img.rect(16, 7, 2, 2, rgb("ffffff") if lit else rgb("b050ff"))
+    img.rect(48, 15, 10, 1, rgb("7a3ad0"))        # a running light along the nose
+    img = outlined(img, rgb("07060a"))
+    if lit:
+        img.rect(35, 7, 2, 2, rgb("f0d0ff"))      # the muzzle, about to fire
+    # The emitters along the belly, and the glow under them down to the
+    # ground, fading as it goes.
+    img.rect(8, 22, 44, 1, rgb("d090ff"))
+    img.rect(6, 23, 48, 1, rgb("a050f0"))
+    for y, a in ((24, 200), (25, 150), (26, 110), (27, 80), (28, 55), (29, 40), (30, 28), (31, 20)):
+        spread = (y - 23)
+        img.rect(6 - spread // 2, y, 48 + spread, 1, rgb("8a30e0", a))
+    return img
+
+
+def gravbike_sheet():
+    sheet = Image(128, 32)
+    sheet.blit(gravbike_frame(False), 0, 0)
+    sheet.blit(gravbike_frame(True), 64, 0)
+    return sheet
+
+
 def rat_frame(legs):
     """A giant rat, facing right. 16x10. Lean and low, with a bare tail, red
     eyes and yellow teeth. Invented for the game. `legs` is the x of each leg."""
@@ -3455,6 +3502,37 @@ BUGGY_MAP = [
 ]
 
 
+# A Returner grav bike from above, nose up, for Throme's map at the port:
+# a slim black dart with purple light round its edge. 16x16. Doug's brief
+# (2026-12-20); the shape is invented.
+GRAVBIKE_MAP_PAL = {
+    "K": rgb("07060a"),
+    "A": rgb("17151d"),
+    "S": rgb("3a3550"),
+    "V": rgb("b070ff"),
+    "P": rgb("8a30e0", 170),
+}
+
+GRAVBIKE_MAP = [
+    "................",
+    ".......KK.......",
+    "......KSAK......",
+    "......KAAK......",
+    ".....KAVVAK.....",
+    ".....KAAAAK.....",
+    "....PKASAAKP....",
+    "....PKAAAAKP....",
+    "...PKAAAAAAKP...",
+    "...PKASAAAAKP...",
+    "...PKAAAAAAKP...",
+    "...PKAAKKAAKP...",
+    "....PKKPPKKP....",
+    ".....PP..PP.....",
+    "................",
+    "................",
+]
+
+
 def molunis_sheet():
     rng = random.Random(4207)
     sheet = Image(16 * len(MO_TILES), 16)
@@ -4152,6 +4230,8 @@ def main():
     put(turret_sheet(), "turret.png")
     put(buggy_sheet(), "buggy.png")
     put(from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16), "buggy_map.png")
+    put(gravbike_sheet(), "gravbike.png")
+    put(from_grid(GRAVBIKE_MAP, GRAVBIKE_MAP_PAL, 16), "gravbike_map.png")
     put(ship_sprite(), "ship.png")
     put(camp_sheet(), "tiles_camp.png")
     put(from_grid(WALKER, WALKER_PAL, 16), "walker.png")

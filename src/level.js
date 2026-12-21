@@ -139,7 +139,7 @@ const SOLID = new Set([
   T.STREET, T.GROUND, T.SLAB, T.CRATE, T.SAND, T.SAND_DEEP, T.CANOPY,
   T.ROOF, T.ROOF_LAMP, T.EARTH, T.TRACK, T.SEATS,
   T.DIRT, T.DIRT_DEEP, T.CRATER, T.ROCK, T.STATION_ROOF,
-  T.HALL_FLOOR, T.HALL_BASE, T.HALL_CEILING, T.HALL_LIGHT, T.HALL_BLOCK, T.GLASS_LEDGE, T.BENCH,
+  T.HALL_FLOOR, T.HALL_BASE, T.HALL_CEILING, T.HALL_LIGHT, T.HALL_BLOCK, T.BENCH,
   T.RED_SAND, T.RED_SAND_DEEP, T.RED_ROCK,
   T.LAB_TABLE,
   T.FAC_FLOOR, T.FAC_BASE, T.FAC_CEILING, T.FAC_BLOCK,
@@ -149,9 +149,12 @@ const SOLID = new Set([
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
-// tower's floors (buildTower). Nothing collides with them from the side or
-// from underneath; whatever comes down on one from above lands on it.
-const ONE_WAY = new Set([T.GRATE]);
+// tower's floors (buildTower), and the concourse's glass walkways, which are
+// drawn less than half a tile thick (Doug, 2026-12-20: they were solid, so
+// drones caught on the empty part under the glass). Nothing collides with
+// them from the side or from underneath, shots included; whatever comes
+// down on one from above lands on it, and down and jump drops through.
+const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE]);
 
 // Small deterministic generator, so a level looks the same on every load.
 export function makeRng(seed) {
@@ -233,10 +236,13 @@ class Level {
 
   // Walls at the left and right edges of the map; open above and below.
   // With `shot`, what a shot or a thrown piece of debris hits: a laser wall
-  // (see `walls`) does not stop it.
+  // (see `walls`) does not stop it, and the tower's grating does, though
+  // the party jumps up through it (Doug, 2026-12-20: Michael was picking
+  // off a floor from the one below).
   solidAt(tx, ty, shot = false) {
     if (tx < this.wallLeft || tx >= this.wallRight) return true;
-    if (SOLID.has(this.get(this.fg, tx, ty))) return true;
+    const id = this.get(this.fg, tx, ty);
+    if (SOLID.has(id) || (shot && id === T.GRATE)) return true;
     for (const w of this.walls) {
       if (w.on && !(shot && w.laser) && tx >= w.x0 && tx <= w.x1 && ty >= w.y0 && ty <= w.y1) return true;
     }
@@ -303,9 +309,10 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
   // The row of the first solid tile in a column, under the open air. Under
   // a roof (the subway) the solid rows above the open air are skipped.
   const top = (tx) => {
+    const under = (ty) => lv.solidAt(tx, ty) || ONE_WAY.has(lv.get(lv.fg, tx, ty)); // a walkway holds debris too
     let ty = 0;
-    while (ty < H && lv.solidAt(tx, ty)) ty++;
-    while (ty < H && !lv.solidAt(tx, ty)) ty++;
+    while (ty < H && under(ty)) ty++;
+    while (ty < H && !under(ty)) ty++;
     return ty;
   };
 
@@ -1287,11 +1294,14 @@ export function buildStandoff() {
   for (const x of [0, 1, W - 2, W - 1]) {
     for (let y = 0; y < k.FLOOR; y++) lv.set(lv.fg, x, y, (x + y) % 3 === 0 && y % 2 ? T.WINDOW : y % 5 === 4 ? T.CRACKED : T.WALL);
   }
-  // A little to stand on and get behind, the same either side.
+  // A little to stand on, the same either side: a crate, and a slab two
+  // tiles up beside it, a step and then another. Not three up: there was
+  // room to walk under it but none to jump the crate from there, and Atlas
+  // (who jumps two tiles) was shut in between it and the end wall.
   k.solid(T.CRATE, 8, 1);
   k.solid(T.CRATE, W - 9, 1);
-  k.solid(T.SLAB, 5, 3, 3, 1);
-  k.solid(T.SLAB, W - 8, 3, 3, 1);
+  k.solid(T.SLAB, 5, 2, 3, 1);
+  k.solid(T.SLAB, W - 8, 2, 3, 1);
   k.debris([6, 11, 15, 18, 22, 27]);
 
   const stand = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE + 3, y: k.FLOOR * TILE, pack: 'epsilon' });
@@ -1753,7 +1763,9 @@ export function buildRaid(rand = Math.random, where = 'molunis') {
   }
   k.debris([11, 17, 21, 27]);
 
-  lv.beastSpots.push({ kind: 'buggy', x: 30 * TILE, y: FLOOR * TILE }); // it is nearly four tiles long
+  // It is nearly four tiles long. At the port it is a grav bike: the same
+  // in the fight, drawn differently (Doug, 2026-12-20).
+  lv.beastSpots.push({ kind: 'buggy', x: 30 * TILE, y: FLOOR * TILE, sprite: where === 'molunis' ? null : 'gravbike' });
   // Three to five soldiers, in places chosen from these.
   const spots = [18, 21, 26, 28, 36, 39, 44];
   for (let i = spots.length - 1; i > 0; i--) {
@@ -2005,6 +2017,7 @@ function buildTower() {
   // waits until the party is on it (world.js, inSight).
   const ground = surface(0) * TILE, storey = STOREY * TILE;
   lv.floorOf = (feet) => Math.max(0, Math.floor((ground - feet + 0.5) / storey));
+  lv.floorSurface = (floor) => ground - floor * storey; // where feet are, standing on a floor (the camera goes by it)
   return lv;
 }
 

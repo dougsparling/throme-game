@@ -40,7 +40,7 @@ const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE, O.SHIP, O.SHIP_LIT,
 const HARD = new Set([O.PAD, O.PAD_CRACK]);
 
 const W = 48, H = 72;
-const SODAM_ROWS = 80;        // the deep Sodam, south of the city: see buildSodam
+const SODAM_ROWS = 120;       // the deep Sodam, south of the city: see buildSodam (80 until Doug's call, 2026-12-20)
 const PORT_ROW = H + SODAM_ROWS - 7; // the ancient port's door, near the far end of the deep Sodam
 const ORION_SPEED = 1.6;      // ten ticks a tile
 
@@ -589,8 +589,15 @@ const PAD_RUBBLE = 6;                 // pieces of rubble lying on it, each on i
 const PORT_TOWERS = [[10, 3, -1], [10, -7, -1], [0, -8, 1], [-10, -7, 1], [-10, 3, 1]];
 const PORT_LANDINGS = PORT_TOWERS.map(([dx, dy, side]) => ({ x: PORT_AT.x + dx + side, y: PORT_AT.y + dy }));
 const PAD_MIDDLE = { x: PORT_AT.x + PORT_PAD[0] + PORT_PAD[2] / 2, y: PORT_AT.y + PORT_PAD[1] + PORT_PAD[3] / 2 }; // in tiles
-const SODAM_DUNES = 58;               // ridges, each a run of dune tiles
-const SODAM_ROCK = 75;                // pieces of rock, each on its own
+const SODAM_DUNES = 87;               // ridges, each a run of dune tiles
+const SODAM_ROCK = 112;               // pieces of rock, each on its own
+// Walls of rock right across the desert, each with one way through, at
+// alternate ends: the drive south goes side to side. As rows down from the
+// city; each is 1 to 3 rows thick, ragged. The gap is SODAM_GAP wide, and
+// starts SODAM_GAP_IN tiles in from its side, give or take. Doug's brief
+// (2026-12-20): deeper, with obstacles that force passage side to side.
+const SODAM_WALLS = [24, 48, 72, 96];
+const SODAM_GAP = 6, SODAM_GAP_IN = [2, 7];
 
 function buildSodam(map) {
   const rand = makeRng(5150);
@@ -610,10 +617,23 @@ function buildSodam(map) {
       if (y < H && !nearPort(x, y)) map.set(x, y, kind);
     }
   }
-  // Rock, never next to anything solid, so that nothing is ever closed off.
-  for (let placed = 0, tries = 0; placed < SODAM_ROCK && tries < 2000; tries++) {
+  // The walls, the first with its gap on the west side.
+  for (const [n, row] of SODAM_WALLS.entries()) {
+    const y0 = top + row, inset = SODAM_GAP_IN[0] + Math.floor(rand() * (SODAM_GAP_IN[1] - SODAM_GAP_IN[0] + 1));
+    const gap = n % 2 === 0 ? inset : W - inset - SODAM_GAP;
+    for (let x = 0; x < W; x++) {
+      if (x >= gap && x < gap + SODAM_GAP) continue;
+      // Always the middle row, so that the wall has no gaps on the diagonal.
+      const up = rand() < 0.5, down = rand() < 0.5;
+      for (let j = up ? 0 : 1; j <= (down ? 2 : 1); j++) map.set(x, y0 + j, O.RUBBLE);
+    }
+  }
+  const nearWall = (y) => SODAM_WALLS.some((row) => y >= top + row - 2 && y <= top + row + 4);
+  // Rock, never next to anything solid, so that nothing is ever closed off,
+  // and not by the walls, where it could narrow a way through.
+  for (let placed = 0, tries = 0; placed < SODAM_ROCK && tries < 3000; tries++) {
     const x = Math.floor(rand() * W), y = top + 2 + Math.floor(rand() * (SODAM_ROWS - 2));
-    if (nearPort(x, y)) continue;
+    if (nearPort(x, y) || nearWall(y)) continue;
     let clear = true;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (map.solidAt(x + i, y + j)) clear = false;
     if (!clear) continue;
@@ -2161,18 +2181,20 @@ export class Overworld {
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
+    // A slow pulse round a tile: somewhere still to be explored, or to drive into.
+    // Two pixels thick and bright, to stand out among the city's buildings.
+    const pulse = (tx, ty) => {
+      const x = tx * TILE - cam.x, y = ty * TILE - cam.y;
+      ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
+      ctx.fillRect(x - 3, y - 3, TILE + 6, 2);
+      ctx.fillRect(x - 3, y + TILE + 1, TILE + 6, 2);
+      ctx.fillRect(x - 3, y - 1, 2, TILE + 2);
+      ctx.fillRect(x + TILE + 1, y - 1, 2, TILE + 2);
+    };
     for (const c of this.cities) {
       if (!c.revealed) continue;
       const x = c.x * TILE - cam.x, y = c.y * TILE - cam.y;
-      if ((!c.cleared || (c.gate && this.gateOpen)) && !c.exit) {
-        // A slow pulse round anywhere still to be explored.
-        // Two pixels thick and bright, to stand out among the city's buildings.
-        ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
-        ctx.fillRect(x - 3, y - 3, TILE + 6, 2);
-        ctx.fillRect(x - 3, y + TILE + 1, TILE + 6, 2);
-        ctx.fillRect(x - 3, y - 1, 2, TILE + 2);
-        ctx.fillRect(x + TILE + 1, y - 1, 2, TILE + 2);
-      }
+      if ((!c.cleared || (c.gate && this.gateOpen)) && !c.exit) pulse(c.x, c.y);
       drawText(ctx, c.name, Math.floor(x + TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared && !(c.gate && this.gateOpen) ? '#5a8a70' : '#a6e8b8');
     }
 
@@ -2225,6 +2247,16 @@ export class Overworld {
       }
     }
 
+    if (this.raid && this.hunting && !this.scene) {
+      // Once the party is after a ship, the same pulse round every launch
+      // tower that can be driven into, and round a ship's hull when that can
+      // (the last one standing, or one rammed): see shipAt.
+      const left = this.standing();
+      for (const ship of left) {
+        if (ship.tower && !ship.rammed) pulse(ship.tower.x, ship.tower.y);
+        if (ship.rammed || left.length === 1) pulse(ship.x, ship.y);
+      }
+    }
     if (this.raid && this.spec.raid.towers) this.drawBreach(ctx, cam);
     if (this.scene) this.drawScene(ctx, cam);
 

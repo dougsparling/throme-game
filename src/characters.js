@@ -41,7 +41,7 @@ export const CHARACTERS = [
     sheet: 'assets/atlas.png',
     attack: 'sword',       // slow, wide swing; he plants his feet for it
     maxHealth: 20,
-    armoured: true,        // takes half damage
+    heavy: true,           // knocked back less; no armour (Doug, 2026-12-20: his health is the sponge)
     walkSpeed: 1.8,
     walkAccel: 0.09,
     walkFriction: 0.14,

@@ -194,5 +194,8 @@
    "wood": "gunstock",
    "length": 1.0
   }
- }
+ },
+ "extras": [
+  "crouch_aim"
+ ]
 }

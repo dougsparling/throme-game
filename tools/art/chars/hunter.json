@@ -145,6 +145,8 @@
   }
  },
  "extras": [
-  "prone"
+  "prone",
+  "crawl1",
+  "crawl2"
  ]
 }

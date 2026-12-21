@@ -1,0 +1,6 @@
+- need a reason to defend the concourse, maybe thomas sets the anti-crystal manufacturing in progress so this buys time. also gives him an excuse not to go with the party
+- 
+- more to do in molunis -- one-off secret crystal, the facility AI, ...?
+- more to do in the deep sodam
+- how does the group know to go to soltaris?
+- 

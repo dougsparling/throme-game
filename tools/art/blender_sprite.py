@@ -249,6 +249,8 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
         aim(f"lowerarm_{NEAR}", r + Vector((0, 0, 0.08)))
         if not HOLD:
             fwd(f"upperarm_{FAR}", -12); fwd(f"lowerarm_{FAR}", 15)  # held back, out of the way
+    if special == "retch":  # bent further over, the head out in front
+        fwd("spine_02", -20); fwd("spine_03", -15); fwd("neck_01", -10)
     if special == "slump":  # bent over from the waist, the head down
         fwd("spine_01", -20); fwd("spine_02", -15); fwd("spine_03", -10); fwd("neck_01", -15)
     if special == "call1":  # the near arm half raised beside the head, hand open
@@ -310,6 +312,16 @@ EXTRA_POSES = {
     "call1": dict(legs={"r": (0, 0), "l": (0, 0)}, arms={"r": (0, 0), "l": (4, 8)}, special="call1"),
     # lying prone, a rifle aimed ahead (the hunter); the gun shows as in an attack
     "prone": dict(legs={"r": (0, 0), "l": (-4, 0)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, special="prone"),
+    # crawling on the belly (a Protomac sniper shimmying along, Doug 2026-12-20):
+    # the prone frame with one lower leg kicked up, then the other
+    "crawl1": dict(legs={"r": (0, -75), "l": (-4, 0)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, special="prone"),
+    "crawl2": dict(legs={"r": (-6, -20), "l": (-20, -100)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, special="prone"),
+    # down on one knee with the rifle levelled (a Returner soldier lining up a
+    # burst, Doug 2026-12-20): the crouch's legs, the attack's arms
+    "crouch_aim": dict(legs={"r": (100, -130), "l": (40, -165)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True),
+    # retching (a shambler bringing up goo, Doug 2026-12-20): feet braced,
+    # doubled over with the head thrust out low, the arms flung back
+    "retch": dict(legs={"r": (25, -15), "l": (-20, -10)}, arms={"r": (-45, 10), "l": (-35, 10)}, special="retch"),
     "call2": dict(legs={"r": (0, 0), "l": (0, 0)}, arms={"r": (0, 0), "l": (4, 8)}, special="call2"),
     # spent (Squishy after a rage): down on both knees, slumped forward, head
     # hanging, arms limp to the ground in front

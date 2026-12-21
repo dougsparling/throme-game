@@ -21,8 +21,9 @@ SOURCES = {**{n: f"{n}16.png" for n in PEOPLE}, **{n: f"{n}16_game.png" for n in
            "redman": "redman16.png", "walter_call": "walter_call16.png"}
 
 # Sheets whose size has changed on purpose, with the game changed to match.
-RESIZED = {"hunter": (32, 14),  # two tiles wide (Doug, 2026-12-20; world.js, HUNTER_SPRITE_W)
-           "squishy": (80, 24)}  # a fourth frame, spent after a rage (Doug, 2026-12-20; world.js, drawGolem)
+RESIZED = {"hunter": (96, 14),  # two tiles wide, and two crawling frames (Doug, 2026-12-20; world.js, HUNTER_SPRITE_W)
+           "squishy": (80, 24),  # a fourth frame, spent after a rage (Doug, 2026-12-20; world.js, drawGolem)
+           "shambler": (60, 24)}  # a third frame, retching goo (Doug, 2026-12-20; world.js, SHAMBLE)  # a fourth frame, spent after a rage (Doug, 2026-12-20; world.js, drawGolem)
 
 names = sys.argv[1:] or list(SOURCES)
 for n in names:

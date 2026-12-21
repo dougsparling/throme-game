@@ -34,7 +34,7 @@ One attack each, on a single attack button. There is no fatigue yet.
 
 ### Health and damage
 
-- Each character has their own health: Burke 3, Malloc 6, Jasper 8, Judas 9, Alan 9, Thomas 10, Michael 10, Atlas 20. Atlas also takes half damage. Michael's, Judas's and Alan's numbers are invented; Burke's is Doug's ("super fragile"), and so is Malloc's (2026-11-22).
+- Each character has their own health: Burke 3, Malloc 6, Jasper 8, Judas 9, Alan 9, Thomas 10, Michael 10, Atlas 20. Atlas has no armour of his own: his health is what makes him the damage sponge, and crystal is the only thing that takes anything off a hit (Doug, 2026-12-20). He is knocked back less than the others. Michael's, Judas's and Alan's numbers are invented; Burke's is Doug's ("super fragile"), and so is Malloc's (2026-11-22).
 - A hit knocks the character back and makes them invulnerable for three quarters of a second.
 - Running out of health, or falling down a pit, kills the character for good (see above).
 - Enemies have armour, a number subtracted from every hit unless the hit ignores armour.
@@ -56,7 +56,7 @@ Aiming is with the mouse (Doug's call, NES fidelity be damned). Guns fire at the
 
 The first enemy, from the faction notes: camouflaged riflemen in battle suits.
 
-- They lie prone and do not move. They are semi-transparent until they spot someone.
+- They lie prone. With no line to the party a sniper on screen crawls slowly toward them along what he lies on, never off its edge or up anything (Doug, 2026-12-20). They are semi-transparent until they spot someone.
 - A hunter needs a clear line to the character on screen, within most of a screen's width. Only level geometry blocks the line.
 - On spotting a target the hunter aims for a little under a second: a red glow at the muzzle, then a dotted sight line, then one bullet aimed at where the target will be if it keeps moving as it is (they lead their shots, so flying past in a straight line does not work). Changing direction after the shot dodges it.
 - Most lie behind a sheet-metal barricade. It stops everything the party fires and bounces thrown debris. The hunter shoots over it.
