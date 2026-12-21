@@ -1,6 +1,6 @@
 # Roster
 
-The playable characters and their kits. This is a proposal to build from, not a spec. Numbers and controls come later.
+The playable characters: how each joins, what each does in the game, and what their sheets have that is not built. "What is built" and anything marked built is the game as it is (2026-12-21). The sections on each character keep the kit first proposed from their sheets, and say where the built game differs. The rules the whole party shares (crystal, crouching, death, the hubs) are in [AGENTS.md](../AGENTS.md).
 
 ## The roster and the party
 
@@ -13,13 +13,13 @@ Doug's design: a party of up to four is chosen from a roster at the Village, and
 | Judas | Optional. Pinned down in a warehouse by Protomac in another ruin (revealed with Cisguard); once they are dead he joins. This was Thomas's rescue until Doug swapped them (2026-11-14). |
 | Burke | Optional. Found in a laboratory on the Molunis map, behind a barricade at the far end of a room full of shamblers, with Squishy beside him. If the party is full he waits at the concourse. |
 | Alan | Optional, after the time skip. In the jail in the Epsilon encampment, behind two guards with staves; once they are down he is let out. From the campaign notes, someone who would have been at the Village and is not otherwise in the game (Doug's brief, 2026-11-17, to find one): a crystal engineer who saw to the tribe's grav vehicles (chapter 1 notes, session log). |
-| Thomas | Ryman sends him through the gate in his last briefing, to look after the party (Doug, 2026-11-14; the wording is invented). He is on the roster from then, but keeps to the concourse: he identifies crystal, heals and raises the fallen there, as Ryman does at the Village, and refuses to go out (a different joke each time). When the ships land in the raid he goes with the second party, and from then on he goes where he is taken. Judas took his old place in the warehouse (Doug, 2026-11-14). Doug's earlier note for Judas (2026-11-11), that he is one of the Returner group on Molunis and turns on them at a critical moment, is set aside by the swap. It had replaced the earlier idea of an optional encounter on the Molunis map. After the time skip, at the abandoned Village, he leaves the party again to run the hub and see what can be salvaged, and will not go out, even in the new party after a whole party is lost; a party lost with only him left alive is game over. If he fell on Molunis the story raises him with one health just before his scene at the Forge (Doug, 2026-11-16; the wording is invented). |
+| Thomas | Ryman sends him through the gate in his last briefing, to look after the party (Doug, 2026-11-14; the wording is invented). He is on the roster from then, but keeps to the concourse: he identifies crystal, heals and raises the fallen there, as Ryman does at the Village, and refuses to go out (a different joke each time). When the ships land in the raid he goes with the second party, and goes where he is taken from then on. Judas took his old place in the warehouse (Doug, 2026-11-14). Doug's earlier note for Judas (2026-11-11), that he is one of the Returner group on Molunis and turns on them at a critical moment, is set aside by the swap. It had replaced the earlier idea of an optional encounter on the Molunis map. After the time skip, at the abandoned Village, he leaves the party again to run the hub and see what can be salvaged, and will not go out, even in the new party after a whole party is lost; while he keeps to the Village, a party lost with only him left alive is game over. When the party comes back for him in the Returner ship he comes aboard and goes out again like anyone else (Doug, 2026-12-19). If he fell on Molunis the story raises him with one health just before his scene at the Forge (Doug, 2026-11-16; the wording is invented). With him in the party, the map's menu has his crystal menu (identify, assign, heal) wherever he is. |
 
-The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the Village. Someone rescued after a member of the party has fallen since it set out from a hub takes that member's place, and the rescue's last page says so and that the body is carried back to the hub (Doug's brief, 2026-11-17). The fallen leave the party when they fall, so there was always room; the page makes it plain. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
+The rescue situations are Doug's; the layouts and wording are invented. Anyone who joins with the party full waits at the hub. Someone rescued after a member of the party has fallen since it set out from a hub takes that member's place, and the rescue's last page says so and that the body is carried back to the hub (Doug's brief, 2026-11-17). The fallen leave the party when they fall, so there was always room; the page makes it plain. If the whole party dies while others wait at the Village, the area is lost and a new party sets out from there (invented); the game is over only when nobody is left at all.
 
 ## What is built
 
-One attack each, on a single attack button. There is no fatigue yet.
+One attack each, on the attack button. There is also an ability button (C on the keyboard) with at most one ability on it: Thomas's own force punch, or the one an ability crystal gives (punch, barrier, time sense or rage), which takes its place. There is no fatigue: each ability has its own wait instead. Anyone on foot can crouch to take cover, at the cost of attacking. Crystal, abilities and crouching are in AGENTS.md.
 
 | Character | Built | Behaviour |
 |---|---|---|
@@ -52,9 +52,11 @@ One attack each, on a single attack button. There is no fatigue yet.
 
 Aiming is with the mouse (Doug's call, NES fidelity be damned). Guns fire at the cursor from any angle, and whoever is attacking turns to face it, so a character can run one way and shoot the other. Atlas turns toward the cursor before a swing and otherwise just swings. Without a mouse, shots go the way the character faces and holding down angles them 25 degrees toward the ground.
 
-### Protomac hunters
+### The Protomac
 
-The first enemy, from the faction notes: camouflaged riflemen in battle suits.
+The first enemy, from the faction notes: camouflaged riflemen in battle suits. Two kinds: snipers (below) and blades. A blade stands, walks in on whoever he sees, raises the blade for a quarter of a second and cuts for 3, then stands back a moment; he has a sniper's health and armour and carries crystal as often. Where the Protomac hold a place about half are blades, on the ground, and the rest snipers, on the high ground where there is any (Doug, 2026-12-20).
+
+Snipers:
 
 - They lie prone. With no line to the party a sniper on screen crawls slowly toward them along what he lies on, never off its edge or up anything (Doug, 2026-12-20). They are semi-transparent until they spot someone.
 - A hunter needs a clear line to the character on screen, within most of a screen's width. Only level geometry blocks the line.
@@ -72,31 +74,30 @@ Ways through a barricade, one per character:
 
 The prone pose, the line-of-sight rule, and grabbable cover are Doug's direction. The numbers are invented for the game.
 
-## Shared rules
+## The original pitch
 
-- Swap between characters at any time. Each has their own health bar.
-- **Fatigue meter:** active crystal powers drain it. Passive powers are free. This mirrors the campaign's crystal rules.
+The rest of this doc is the kit proposed from the sheets before anything was built, kept for what is still not built. Where it differs from what is built, the built version (above) wins, and the sections say so.
+
 - Each character has one job nobody else does well, so swapping is a decision and not just a spare life.
+- Not built: a fatigue meter that active crystal powers drain, as the campaign's crystal rules have it. Abilities each have a wait instead.
 
 | Character | Role | Reach | Toughness | Speed |
 |---|---|---|---|---|
 | Jasper Toloway | Long reach, utility | Longest melee | Low, plus a shield | Medium |
-| Thomas Zackary | All-rounder, ranged | Short-range gun | Medium, regenerates | Medium |
-| Malloc | Armor-piercing ranged, explorer | Long, low damage | High, heals on kills | Medium (slow while phased) |
+| Thomas Zackary | All-rounder, ranged | Short-range gun | Medium | Medium |
+| Malloc | Armor-piercing ranged, explorer | Long, low damage | Low (6 health), heals on kills | Medium |
 | Atlas Jenkins | Damage sponge | Wide melee | Highest | Slowest |
 
 ## Jasper Toloway
 
 Heir to the tribe's founding family. Commands magnetism. Overconfident, and it shows.
 
-- **Main attack:** kusari (weighted chain). Longest melee reach in the party, slow to recover.
-- **Secondary:** thrown dagger.
+- **Main attack:** built as telekinesis (above). The pitch was a kusari (weighted chain), the longest melee reach in the party, and a thrown dagger; neither is built.
 - **Scrap plate (default movement):** Jasper was opposed to walking and got around the campaign standing on a piece of scrap metal he held up with magnetism. In the game he rides it by default and can fly anywhere on screen. This is from Doug's memory of the campaign.
 - **One job at a time:** his telekinesis cannot hold the plate and do something else. While the telekinesis button is held the plate drops and he is on foot, walking and jumping like everyone else. Release it and the plate flies back under him. The trade-off is invented for the game.
 - **Grabbing machines (built, Doug's direction 2026-11-12):** his telekinesis takes hold of enemies made of metal as it does debris. Small ones (drone, roller, toaster) are lifted, can do nothing while held, and are thrown: one takes 3 damage through its armour from the first thing it hits, and deals 8 (14 for a toaster) to an enemy it hits. The robot is only dragged along the ground toward him, at 1 pixel a tick, to just short of him, and cannot act meanwhile. A gun on a spaceport tower is bolted down: he cannot move it, but while he holds it, it shakes and cannot fire. Which machine counts as what is the `MAGNETIC` table in `src/world.js`.
-- **Magnetism (active):** yank guns and shields from enemies, drag metal crates, fling scrap. Using any of these grounds him. Not built yet; the button currently only drops the plate.
-- **Force field (passive):** absorbs a few hits, then recharges.
-- **Precognition (passive):** enemy attacks telegraph slightly early while Jasper is on screen.
+- **Magnetism:** flinging scrap and metal enemies is built (above). Not built: yanking guns and shields from enemies.
+- **Not built:** his force field (absorbs a few hits, then recharges; the ward crystal does much the same for whoever wears it) and precognition (enemy attacks telegraph slightly early while he is on screen).
 - **Weakness:** lowest strength in the party. Weak once enemies get inside the chain.
 
 Source: character sheet (Kusari skill, magnetic Telekinesis, ablative force field, Precognition). The session log has him crushing a reactor door and stealing a metal bench.
@@ -105,12 +106,10 @@ Source: character sheet (Kusari skill, magnetic Telekinesis, ablative force fiel
 
 The tribe's crystal tinkerer. Curious, charitable, and a magnet for strange events.
 
-- **Main attack:** auto shotgun with endless ammo. Short-range spread.
-- **Force Punch (active):** melee hit from his ring that stuns and launches enemies into each other.
-- **Bracer shield (active):** held block that stops projectiles.
-- **Time sense (active):** brief slow-motion.
-- **Light crystal (active):** flare that lights dark rooms.
-- **Regeneration (passive):** recovers health during combat.
+- **Main attack (built):** auto shotgun, a short-range spread, with a twelve-shell magazine.
+- **Force Punch (built):** his own ability, from his ring: a hit that launches enemies into each other. It is also a crystal anyone can wear.
+- **Bracer shield and time sense (built as crystal):** the barrier and time sense kinds, which anyone can wear.
+- **Not built:** the light crystal (a flare that lights dark rooms) and regeneration (set aside: it undercuts healing only at a hub).
 - **Detect Crystal (passive, built):** enemies carrying crystal glow faintly blue while he is on screen, including ones still hidden.
 - **Weakness:** skinny, so he takes extra knockback. Weirdness Magnet could trigger random hazards near him.
 
@@ -124,10 +123,12 @@ Woke up on an operating table with a serial number on his arm (M-A110C) and no m
 - **Secondary:** fists up close, and a 9mm pistol.
 - **Phasing (active):** walks through doors and walls. He moves slowly and cannot regenerate while phased.
 - **Draining (built):** stands in for the Regeneration on his sheet. Regeneration over time would be hard to balance against Village-only healing, so he recovers one health for each enemy he kills (Doug's call). This is the only healing away from the Village. Since 2026-11-22 it is a crystal, the sapping crystal, which he is wearing when he is rescued and which needs no identifying (Doug's call). It is the only one of its kind: it never turns up among unidentified crystal and the Forge does not make it. It can be handed to someone else at a hub like any worn crystal, and then their kills heal them and his do not.
-- **Healing (active):** spends fatigue to restore benched characters. Not built, and in doubt for the same reason.
-- **Regrowth:** candidate for a once-per-area self-revive after a knockout. On the sheet, regrowing a limb knocks him unconscious.
-- **Souvenirs:** he keeps a trophy from every won battle. This is the collectible system: one souvenir per boss.
-- **Weakness:** chronic headaches. They could occasionally scramble his powers.
+- **Not built:**
+  - Phasing (above), his fists and his 9mm pistol.
+  - Healing: restoring benched characters. In doubt, for the same reason as regeneration.
+  - Regrowth: a once-per-area self-revive after a knockout. On the sheet, regrowing a limb knocks him unconscious.
+  - Souvenirs: he keeps a trophy from every won battle, which could be a collectible, one per boss.
+  - Chronic headaches that occasionally scramble his powers.
 
 Source: character sheet and backstory document (Insubstantiality with slowed time, Regeneration only while substantial, Healing, armor-ignoring toxic attack, Brawling, Chronic Pain, souvenir quirk).
 
@@ -136,12 +137,10 @@ Source: character sheet and backstory document (Insubstantiality with slowed tim
 A self-appointed knight in a world that has forgotten knights. Took a dead guardian's oath and his greatsword. Not terribly bright. Light on powers by design: his whole job is absorbing damage.
 
 - **Main attack:** greatsword. Wide, slow arc that hits several enemies. Highest melee damage.
-- **Armor (passive):** full plate made by his sister Espia. Largest health bar, reduced damage, almost no knockback.
+- **Armor:** full plate made by his sister Espia. Built as the largest health bar (20) and less knockback. He has no armour value: crystal is the only thing that takes anything off a hit (Doug, 2026-12-20).
 - **Look:** the armor is **red**. This is from Doug's memory of the campaign, not the notes, and it is the key detail for his sprite.
-- **Guard stance:** plants himself and blocks frontal hits. Not a crystal power, costs no fatigue.
-- **No fatigue powers.** His fatigue meter goes unused, or he does not have one.
-- **Weakness:** shortest jump, slowest walk, no ranged option.
-- **Upgrades:** Espia can improve the armor between areas. In the campaign she was given a blade arm and gun arm salvaged from crystal defense robots.
+- **Weakness (built):** shortest jump, slowest walk, no ranged option. He cannot hit the nodes that power the laser walls in the Returner ship.
+- **Not built:** a guard stance that blocks frontal hits (crouching is the nearest thing), and Espia improving the armor between areas. In the campaign she was given a blade arm and gun arm salvaged from crystal defense robots.
 
 Source: backstory text, the notes on guardians, and the session log. **Atlas has no character sheet in the notes**, so this kit is inferred, with Doug's correction that he was mostly a damage sponge.
 
@@ -196,8 +195,7 @@ From `allies/Alan Zackary.txt`: son of Elder Lyman Zackary, a young crystal engi
 
 ## Known gaps
 
-- Malloc's needle stream is now the party's only long-range attack. It needs armored enemies to have a purpose; against unarmored ones it should lose to everything else.
+- Malloc's needles ignore armour, which is their whole point: against unarmoured enemies they should lose to everything else.
 - Nobody on the roster has a sleep or poison attack: Burke's darts are set aside.
 - Squishy cannot be hurt and Burke barely fights, so Burke's whole risk is Burke. Enemies only ever target whoever is on screen, never Squishy.
-- Atlas with no powers needs to feel good on toughness and sword alone. Worth testing early.
 - Jasper's free flight skips every jump and pit. Levels need reasons for him to land (things to grab, low ceilings, enemies that punish hovering), or the other three never get used for traversal.

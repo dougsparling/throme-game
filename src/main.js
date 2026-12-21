@@ -460,7 +460,7 @@ async function start() {
   let campAlert = 0;     // how many times the encampment has been alerted (see "the encampment")
 
   // Crystal the party holds, in common. `raw` is unidentified: it has to go
-  // to Ryman before it is any use. See docs/progression.md.
+  // to Ryman before it is any use. See AGENTS.md, "Crystal".
   // `explained` is the kinds Ryman or Thomas has already said what they are
   // for: each is explained the first time it is identified, and never again.
   //

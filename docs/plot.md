@@ -1,11 +1,11 @@
 # Plot
 
-The story the game tells, pieced together from the campaign notes. It stays as close to what happened at the table as the notes allow.
+The campaign's story, pieced together from the notes, and what the game changed from it. It stays as close to what happened at the table as the notes allow. What the game actually does, beat by beat, is `TRACK` in `src/story.js` and the design in [AGENTS.md](../AGENTS.md).
 
 Two deliberate departures, both Doug's call:
 
-- **One party.** The campaign ran two parties in parallel. The game starts with the first party, Jasper, Michael and Atlas (Herald is left out), and the second party's separate adventures are dropped. Malloc and Judas can be rescued from ruins along the way (optional, invented situations); Burke joins at Molunis, and Thomas has no way in yet, where the second party joined in the campaign. See [What was changed](#what-was-changed) and [the roster](roster.md).
-- **No ending yet.** The campaign stopped mid-story. This doc stops where the notes do.
+- **One party.** The campaign ran two parties in parallel. The game starts with the first party, Jasper, Michael and Atlas (Herald is left out), and the second party's separate adventures are dropped. Malloc and Judas can be rescued from ruins along the way, Burke is found on Molunis (where the second party joined in the campaign), and Alan in the Epsilon's jail after the time skip, all optional and in invented situations. Thomas is sent through the gate by Ryman. See [What was changed](#what-was-changed) and [the roster](roster.md).
+- **No ending yet.** The campaign stopped mid-story, and this doc stops where the notes do. The game goes on past that point (the Epsilon, Gan, Walter at the ancient port, taking a Returner ship and the voyage to Soltaris); that part is mostly invented, from Doug's briefs, and is in AGENTS.md. The ending's cutscene is built, but not the story that leads to it.
 
 Sources are named per chapter: "summary" is the recap written for new players, "log" is the session log, and "chapter N notes" are the GM prep notes.
 
@@ -145,7 +145,7 @@ Source: chapter 5 notes, the faction notes, the world notes.
 In the campaign, Jasper and Atlas played chapters 1 to 4 with Michael Farraday. Thomas and Malloc belonged to a second party (with Judas Jenkins and Dr. Burke) that joined at Molunis. In this doc:
 
 - The game starts with Jasper, Michael and Atlas, as the campaign did. Herald Toloway is left out; things he did that mattered to the plot are credited to "the party".
-- Malloc and Judas are optional recruits, each rescued from a ruin before Molunis (Doug's call; the situations are invented). The warehouse rescue was Thomas's until Doug swapped them (2026-11-14); Thomas has no way in yet. Nothing in chapters 1 to 4 is credited to them by name, because they were not there, and the story text never assumes they are present.
+- Malloc and Judas are optional recruits, each rescued from a ruin before Molunis (Doug's call; the situations are invented). The warehouse rescue was Thomas's until Doug swapped them (2026-11-14); Thomas is sent through the gate by Ryman instead, and keeps to the hubs until the raid on Molunis (see [the roster](roster.md)). Nothing in chapters 1 to 4 is credited to them by name, because they were not there, and the story text never assumes they are present.
 - Burke, with his flesh golem Squishy, is an optional recruit found out on the Molunis map (Doug's call), where the second party joined in the campaign. He is in a laboratory full of shambling things like Squishy (invented).
 
 ### What the second party's thread contained
@@ -160,8 +160,8 @@ Dropped, but still good material for areas or enemies:
 
 Two things from that thread that the later plot leans on, and that need a new home if they matter:
 
-- **Thomas's errand.** The log has him "tasked with recovering the schema". With one party, the schematic crystal is simply what Ryman hands over before the gate.
-- **Malloc and Walter.** In the campaign Malloc traded Walter passage out of Molunis for help uncovering his past. That deal still works with one party and is worth keeping.
+- **Thomas's errand.** The log has him "tasked with recovering the schema". With one party, the schematic crystal is what Ryman hands over before the gate, and in the game Thomas is the one who tips it into the Forge.
+- **Malloc and Walter.** In the campaign Malloc traded Walter passage out of Molunis for help uncovering his past. That deal still works with one party and is worth keeping. The game has not used it.
 
 ### Gaps in the notes
 
@@ -169,16 +169,18 @@ Two things from that thread that the later plot leans on, and that need a new ho
 - Whether the Epsilon at Cisguard is Walter is not stated. The GM notes name a different Epsilon, Tolus, for an approach that was planned but may not have happened. The party recognizing the man at the gate suggests it was Walter.
 - The notes folder mentions a session 16, but the log covers far fewer. Some sessions may never have been written up.
 
-## What this means for the game
+## How the game departs from it
 
-- **Order of areas:** Regan camp, Saigon (streets, mall, subway), Cisguard, the gate, Molunis (concourse, Forge, surface, tunnels), burning Saigon.
-- **The overworld** currently has Saigon, the Crossroads, and Cisguard. The Crossroads comes from the dropped thread. It can stay as an optional area or be replaced by the Regan camp.
-- **The time skip** splits the game in two. The second half can reuse the first half's map and areas in a worse state.
-- **The Orion** is a character: it talks, it has lost its memory, and it fits the Saigon gate exactly.
+Beyond the two departures above, the game changes these, all Doug's calls unless marked invented:
+
+- **The time skip is months, not fifteen years** (2026-11-16: fifteen years does not fit what is to come). Nothing says how long it has been until a Scaper at Cisguard says so.
+- **Saigon's first visit** is the street and the subway. The mall, the Klein, the cube and the deal with Sari are told in the pages, not played.
+- **Cisguard** is a dark ruined facility of machines with the Scapers in tanks (invented, to Doug's brief), not the notes' walled prison and its silver robots. After the time skip the party goes back there and finds it failing.
+- **Molunis** is the concourse hall to the Forge, the laboratory (Burke) and the spaceport, then a raid by Returner ships on the concourse that the man in red's beacon calls (invented). Genesis, Yakusi, the enslaved staff, the ceasefire and the maintenance tunnels are not in the game. Thomas, not Genesis, has the Forge make the anti-crystal.
+- **After the time skip** the Epsilon run the party down on the map instead of waiting in Saigon, and there is no burning Saigon area. The Village is abandoned, not grounded and raided. Walter is fought at an ancient port in the deep Sodam, which the chapter 5 notes mention only as where the Protomac launched the Agaros.
+- **The Orion** talks in the notes (it has lost its memory, and it fits the Saigon gate exactly). In the game it is only the vehicle.
 
 ## Open questions
 
-- The ending.
-- Does the game open at the Regan camp, or in Saigon as it does now?
-- What happens to the Crossroads on the overworld?
+- The ending: what leads from Soltaris to the Nightstar's destruction.
 - How Malloc joined the tribe.

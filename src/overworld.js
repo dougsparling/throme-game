@@ -493,7 +493,7 @@ function buildThrome(map) {
 //                each is shut and off the map.
 //   the Regan camp is gone from the map.
 //   the look     drawn under a red wash, with red ash falling (see draw).
-// From the chapter 5 notes (docs/progression.md, "The time skip"): Saigon
+// From the chapter 5 notes (docs/plot.md, "What the party would learn next"): Saigon
 // and the land round it burning under a rain of red ash, flashfires over
 // land that used to be safe, the Protomac holding most of it, the Regan
 // camp gone. Where the fires are is invented, and so is the map having no
