@@ -575,7 +575,7 @@ const WALTER_HAND = 9;
 const WALTER_OPEN = new Set(['windup', 'tell', 'drain', 'pulse', 'fire', 'rise', 'dive', 'spent', 'laugh', 'beaten']);
 // His hand, raised to call fire (walter_call.png), in that sheet's frame:
 // half raised for the first `half` ticks of it, then straight up.
-const WALTER_CALL = { half: 14, hand: [[14, 5], [13, 1]] };
+const WALTER_CALL = { half: 14, hand: [[13, 9], [13, 2]] };
 
 // His end (main.js, "Walter"). The blow that would kill him stops
 // everything: held still for `freeze`, then the view crosses to him while

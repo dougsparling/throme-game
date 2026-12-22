@@ -239,6 +239,13 @@ any `art/raw/NAME3d/` missing its 4 seed pictures.
   to paint). A close-fitting suit now, so no robe prop. `#7b675b` is the sash
   only at waist height; above it shades the face. The old mesh and rig
   (`redman.glb`, `redman_rig.blend`) are untouched.
+- Fixed 2026-12-21: the paint is white where it missed (his flank, the hood's
+  rim, the boots), and matching took that for skin. Pale paint is cloth or boot
+  now (`miss*`), and skin is regions only: face, neck, hands. The robe prop is
+  back (Doug: he is meant to be in a robe), and his grin is `stamps`. In
+  `call1` and `call2` he raises the far arm now, in front of his face: the
+  near one was lost against the hood. The game's glow is on the hand
+  (`WALTER_CALL` in `world.js`: move it if the pose changes).
 
 ### Extra poses: done
 - New in `blender_sprite.py`: `"extras": [names]` in a character file renders

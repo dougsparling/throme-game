@@ -275,12 +275,14 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
         fwd("spine_02", -20); fwd("spine_03", -15); fwd("neck_01", -10)
     if special == "slump":  # bent over from the waist, the head down
         fwd("spine_01", -20); fwd("spine_02", -15); fwd("spine_03", -10); fwd("neck_01", -15)
-    if special == "call1":  # the near arm half raised beside the head, hand open
-        aim(f"upperarm_{NEAR}", r * 1.0 + Vector((0, 0, -0.15)))
-        aim(f"lowerarm_{NEAR}", Vector((0, 0, 1)) + r * 0.1)
-    elif special == "call2":  # the near arm raised straight up
-        aim(f"upperarm_{NEAR}", Vector((0, 0, 1)) + r * 0.08)
-        aim(f"lowerarm_{NEAR}", Vector((0, 0, 1)) + r * 0.04)
+    # Calling fire, with the far arm: it comes up in front of the face, against the sky.
+    # (The near arm can only cross the hood, red on red, in a frame 16 pixels wide.)
+    if special == "call1":  # half raised, the hand open at the chest
+        aim(f"upperarm_{FAR}", r - Vector((0, 0, 1)))
+        aim(f"lowerarm_{FAR}", Vector((0, 0, 1)) + r * 0.2)
+    elif special == "call2":  # thrust up past the brow
+        aim(f"upperarm_{FAR}", Vector((0, 0, 1)) + r * 0.6)
+        aim(f"lowerarm_{FAR}", Vector((0, 0, 1)) + r * 0.1)
     nes_wide()
     # stand on the ground: drop the figure so its lowest point touches z = 0
     dg = bpy.context.evaluated_depsgraph_get()
@@ -740,6 +742,15 @@ for d_ in NESP.get("dots", []) if NES else SPEC.get("dots", []) + PORTRAIT_DOTS 
     rgb = hexc(c_) if c_.startswith("#") else RAMPS[names.index(c_), 1]
     DOTS.append((ends, rgb, d_.get("reach")))
 
+# "stamps": [{"at": [x, y, z], "rows": ["M.M", ...], "colours": {"M": "#rrggbb"}}]: a pattern of
+# whole pixels, its top left pixel where the mesh point nearest "at" lands ("." is left as it
+# is), for what has to be exact to the pixel (Walter's teeth). Hidden as the dots are. In the
+# "nes" block for the small sprites, "portrait" for the portrait, the spec itself at full size.
+STAMPS = []
+for s_ in [] if TOP else (NESP if NES else PORT if PORTRAIT else SPEC).get("stamps", []):
+    rest = np.array([v.co for v in me.vertices])
+    STAMPS.append((int(((rest - np.array(s_["at"])) ** 2).sum(1).argmin()), s_["rows"], {k: hexc(c) for k, c in s_["colours"].items()}))
+
 # depth: written as a colour each frame (distance from the camera along X)
 dep = me.color_attributes.new("depth", "FLOAT_COLOR", "POINT")
 me.color_attributes.active_color = dep
@@ -853,7 +864,7 @@ for p, reach, lift in JOBS:
         for o, sp in PROPS:
             o.hide_render = (reach and sp.get("hide_when_reaching", False)) or (not reach and sp.get("type") == "gun")
         dots = []
-        if DOTS:
+        if DOTS or STAMPS:
             em = body.evaluated_get(dg).to_mesh()
             cl = Vector(cam.location)
             for ends, rgb, only in DOTS:
@@ -867,6 +878,12 @@ for p, reach, lift in JOBS:
                     col_, row_ = int(math.floor(W / 2 + u)), int(math.floor(H / 2 + (p_.z - cl.z) / px))
                     dd = float(np.clip((DEPTH_FROM - np.dot(p_, VIEW)) / 3.0, 0, 1))
                     dots.append((row_, col_, rgb, dd))
+            for i, rows_, cols_ in STAMPS:
+                p_ = body.matrix_world @ em.vertices[i].co
+                u = (p_ - cl).dot(Vector(SCREEN_RIGHT)) / px
+                col_, row_ = int(math.floor(W / 2 + u)), int(math.floor(H / 2 + (p_.z - cl.z) / px))
+                dd = float(np.clip((DEPTH_FROM - np.dot(p_, VIEW)) / 3.0, 0, 1))
+                dots += [(row_ - r, col_ + c, cols_[ch], dd) for r, line_ in enumerate(rows_) for c, ch in enumerate(line_) if ch in cols_]
             body.evaluated_get(dg).to_mesh_clear()
 
         ids = blocks(shot("FLAT", "MATERIAL"))
