@@ -3532,6 +3532,7 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
     const w = t.world, p = t.player, core = w.core(), plates = () => w.beasts.filter((b) => b.kind === 'plate' && b.state === 'orbit' && !b.grip && !b.thrown);
     const cx = core.x + 16, cy = core.y + 16;
     const quiet = (n) => { for (let i = 0; i < n; i++) { core.wait = 99; core.seen = null; core.floorWait = 999; p.invulnerable = 60; t.step(1); } };
+    out.music = t.music.wanted;
     out.party = t.party.length;
     out.plates = plates().length;
     // A shot straight at a plate, and one through a gap.
@@ -3583,8 +3584,55 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    party: 4, plates: 4, stopped: 0, through: 1, torn: ['plate', 3], stillGone: 3, grown: 4, floor: true,
+    music: 'genesis', party: 4, plates: 4, stopped: 0, through: 1, torn: ['plate', 3], stillGone: 3, grown: 4, floor: true,
     next: ['level', 4, false, true, 180], boss: null, release: ['story', 'release'], end: ['ending', 'star'],
+  });
+});
+
+test('who stays to cast the anti-crystal: everyone else offers, the first in line settles it and is not on the hill; alone there is no argument, and the hill is empty', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const t = window.throme, { FAREWELL, BEATS } = await import('/src/text.js'), { wrapText } = await import('/src/font.js');
+    t.input.pressed.attack = true; t.step(5);
+    const last = Object.keys(BEATS).indexOf('release');
+    // Genesis beaten with only `ids` alive: who spoke, in order, who settled it, and who is on the hill.
+    const play = (ids) => {
+      t.dev.hooks.fillRoster(); t.dev.hooks.healAll();
+      for (const c of t.characters) if (!ids.includes(c.id)) t.fallen.add(c);
+      t.dev.hooks.jumpTo(last);
+      const modes = [];
+      const skip = () => { t.input.pressed.cancel = true; t.step(1); };
+      skip(); // Genesis's own pages
+      const words = t.pageWords, flat = (text) => wrapText(text, 52).join(' ');
+      const at = (table) => words.flatMap((w) => Object.keys(table).filter((id) => flat(table[id]) === w));
+      const out = { offers: at(FAREWELL.offers).join(), settles: at(FAREWELL.settles).join() };
+      for (let i = 0; i < 2000 && t.mode !== 'ending'; i++) { if (modes[modes.length - 1] !== t.mode) modes.push(t.mode); if (t.mode === 'story') skip(); else t.step(1); }
+      out.modes = modes.join();
+      out.hill = t.ending.party.map((c) => c.id).sort().join();
+      t.dev.hooks.toHub();
+      return out;
+    };
+    const out = {
+      three: play(['malloc', 'judas', 'jasper']), two: play(['judas', 'alan']), all: play(t.characters.map((c) => c.id)),
+      order: ['thomas', 'atlas', 'michael', 'malloc', 'burke', 'judas'].map((id, i, line) => play([...line.slice(i), 'alan']).settles).join(),
+      one: play(['alan']),
+    };
+    // Every page fits between its heading and the marks at the foot of it.
+    const name = 'MICHAEL', fill = (x) => (typeof x === 'function' ? x(name) : x);
+    const partings = Object.values(FAREWELL.goodbyes).map(fill).sort((a, b) => b.length - a.length).slice(0, FAREWELL.goodbyesToAPage).join('\n\n');
+    out.tall = [partings, FAREWELL.gather, FAREWELL.argue, FAREWELL.leave, ...FAREWELL.cast, ...FAREWELL.alone, ...FAREWELL.after, ...Object.values(FAREWELL.offers), ...Object.values(FAREWELL.settles)]
+      .map(fill).filter((text) => wrapText(text, 52).length > 11);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    three: { offers: 'judas,malloc', settles: 'jasper', modes: 'story,voyage,story', hill: 'judas,malloc' },
+    two: { offers: 'alan', settles: 'judas', modes: 'story,voyage,story', hill: 'alan' },
+    all: { offers: 'alan,judas,burke,malloc,michael,atlas,thomas', settles: 'jasper', modes: 'story,voyage,story', hill: 'alan,atlas,burke,judas,malloc,michael,thomas' },
+    order: 'thomas,atlas,michael,malloc,burke,judas',
+    one: { offers: '', settles: '', modes: 'story', hill: '' },
+    tall: [],
   });
 });
 

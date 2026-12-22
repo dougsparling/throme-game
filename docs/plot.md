@@ -183,5 +183,4 @@ Beyond the two departures above, the game changes these, all Doug's calls unless
 
 ## Open questions
 
-- What the party knows, before it ends Soltaris, of what that will cost the world's crystal.
 - How Malloc joined the tribe.

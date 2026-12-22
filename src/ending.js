@@ -7,7 +7,7 @@
 //          out (it was the Nightstar's power transmission that lit them:
 //          world-ideas.txt), and daylight comes in across the ground in
 //          patches until it covers everything.
-//   hill   Everyone still alive, in the party or not, on a hilltop, under the
+//   hill   Everyone who got away, in the party or not, on a hilltop, under the
 //          sun, with pieces of the shell coming down as meteors and
 //          burning up in the sky: none reaches the ground. After six
 //          seconds the epilogue (text.js, ENDING) crawls up the sky to
@@ -20,8 +20,9 @@
 //
 // Doug's brief (2026-11-15). The Nightstar as a shell round the sun, and
 // flashfires as its doing, are from the campaign's world notes; how any of
-// it looks is invented. It comes after Genesis is beaten (main.js, "the
-// chamber"), and can be played from the dev panel.
+// it looks is invented. It comes after Genesis is beaten (main.js, "who
+// stays"), and can be played from the dev panel. Whoever stayed behind is
+// not on the hill, and if nobody else was left the hill is empty.
 
 import { VIEW_W, VIEW_H } from './view.js';
 import { O } from './overworld.js';
@@ -394,7 +395,7 @@ export class Ending {
     };
   }
 
-  // Play from `part` (0 to 2). `party` is who stands on the hill: everyone alive.
+  // Play from `part` (0 to 2). `party` is who stands on the hill: everyone who got away, which can be nobody.
   start(part = 0, party = []) {
     this.bake();
     this.party = party;

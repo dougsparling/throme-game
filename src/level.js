@@ -2715,6 +2715,7 @@ export function buildCore() {
   const W = 16;
   const k = streetKit(PLACES.core, W, 9001, [T.SOL_FLOOR, T.SOL_BASE]), lv = k.lv;
   lv.kind = 'core';
+  lv.music = 'genesis';
   lv.banner = PLACES.core;
   lv.backdrop = 'subway';
   for (let x = 0; x < W; x++) for (let y = 0; y < k.FLOOR; y++) lv.set(lv.bg, x, y, x === 0 || x === W - 1 ? T.SOL_RIB : (x * 7 + y * 5) % 9 ? T.SOL_WALL : T.SOL_VEIN);

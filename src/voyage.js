@@ -1,5 +1,5 @@
-// The voyage up to Soltaris: two short cutscenes, drawn in code like the
-// ending's (ending.js). Neither takes any input but the skip (main.js).
+// The voyage up to Soltaris, and away from it: three short cutscenes, drawn
+// in code like the ending's (ending.js). None takes any input but the skip (main.js).
 //
 //   surface   Throme from the ship as it climbs: the burning map under its
 //             red wash, the Village in the middle, falling away. The view
@@ -12,6 +12,9 @@
 //             nothing to see on it, a faint grid of seams where the
 //             starlight catches it and here and there a dim light deep
 //             in a gap.
+//   depart    The way back, once whoever is staying has stayed: the sphere
+//             filling the screen and falling away, and the ship coming out
+//             of it toward the viewer and down past the bottom.
 //
 // Doug's brief (2026-12-21): the fade in on the burning surface slowly
 // zooming out as the ship climbs, and the starfield with an obsidian sphere
@@ -26,6 +29,7 @@ const SECOND = 60;
 export const VOYAGE = {
   surface: { length: 11 * SECOND, fadeIn: 50, zoom: 9 * SECOND, dark: 7.5 * SECOND, redraw: 8 },
   approach: { length: 14 * SECOND, black: 1.8 * SECOND, stars: 2.6 * SECOND, appears: 3.5 * SECOND, full: 12.6 * SECOND, fullRadius: 190 },
+  depart: { length: 8 * SECOND, fadeIn: 40, ship: 0.8 * SECOND, gone: 6.5 * SECOND, dark: 6.8 * SECOND, from: 190, to: 46 },
 };
 const SMOKE = 26;           // wisps of smoke on screen at once, on the way up through it
 
@@ -101,7 +105,8 @@ export class Voyage {
   // What plays under it: the burning map's theme over Throme, and the crystal theme out in the dark.
   // The crystal theme, as Throme falls away and on into the dark, until
   // Soltaris is in sight: then its own theme comes up (main.js plays it).
-  get music() { return this.kind === 'approach' && this.t >= VOYAGE.approach.appears ? 'soltaris' : 'title'; }
+  // Leaving, Soltaris's theme plays on.
+  get music() { return this.kind === 'depart' || this.kind === 'approach' && this.t >= VOYAGE.approach.appears ? 'soltaris' : 'title'; }
 
   update() {
     this.t++;
@@ -110,6 +115,11 @@ export class Voyage {
         w.d *= 1.018 + w.d * 0.00004;
         w.r += 0.05 + w.d * 0.004;
         if (w.d > 200) Object.assign(w, this.wisp(this.rand, 0));
+      }
+    } else if (this.kind === 'depart') {
+      for (const s of this.stars) {
+        s.d *= 0.997; // drawing in, as it falls away behind
+        if (s.d < 20) { s.d = 150 + this.rand() * 40; s.a = this.rand() * Math.PI * 2; }
       }
     } else if (this.t > VOYAGE.approach.black) {
       for (const s of this.stars) {
@@ -126,6 +136,7 @@ export class Voyage {
 
   draw(ctx) {
     if (this.kind === 'surface') this.drawSurface(ctx);
+    else if (this.kind === 'depart') this.drawDepart(ctx);
     else this.drawApproach(ctx);
   }
 
@@ -208,12 +219,7 @@ export class Voyage {
     if (t < A.black) return; // a day goes by
     const cx = VIEW_W / 2, cy = VIEW_H / 2 - 8;
     const lit = clamp((t - A.black) / (A.stars - A.black), 0, 1);
-    for (const s of this.stars) {
-      const x = Math.round(cx + Math.cos(s.a) * s.d), y = Math.round(cy + Math.sin(s.a) * s.d * 0.9);
-      if (lit < 1 && s.bright > lit) continue;
-      ctx.fillStyle = s.bright > 0.85 ? '#ffffff' : s.bright > 0.5 ? '#8a98b8' : '#3a4468';
-      ctx.fillRect(x, y, s.d > 120 && s.bright > 0.7 ? 2 : 1, 1);
-    }
+    this.drawStars(ctx, cx, cy, lit);
     // Soltaris: a point, then a ball, growing faster as the ship closes in.
     const k = Math.log(A.fullRadius) / (A.full - A.appears);
     const r = t < A.appears ? 0 : Math.min(400, Math.exp(k * (t - A.appears)) - 0.5);
@@ -221,16 +227,45 @@ export class Voyage {
     // The ship, from behind and above, heading in, smaller as it goes.
     const along = clamp((t - A.stars) / (A.full - A.stars), 0, 1);
     if (along < 0.92) {
-      const size = 2 - along * 1.6, x = cx, y = VIEW_H - 40 - along * 70;
-      ctx.save();
-      ctx.translate(Math.round(x), Math.round(y));
-      ctx.scale(size, size);
-      ctx.fillStyle = Math.floor(t / 3) % 2 ? '#ffe27a' : '#ffb040';
-      ctx.fillRect(-4, 6, 2, 3);
-      ctx.fillRect(2, 6, 2, 3);
-      ctx.drawImage(this.ship, -8, -8);
-      ctx.restore();
+      this.drawShip(ctx, cx, VIEW_H - 40 - along * 70, 2 - along * 1.6);
     }
+  }
+
+  // ---- the departure ----
+
+  drawDepart(ctx) {
+    const D = VOYAGE.depart, t = this.t;
+    const cx = VIEW_W / 2, cy = VIEW_H / 2 - 8;
+    ctx.fillStyle = '#01010a';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    this.drawStars(ctx, cx, cy, 1);
+    this.drawSphere(ctx, cx, cy, D.from * Math.exp(Math.log(D.to / D.from) * smooth(clamp(t / D.length, 0, 1))), t);
+    // The ship, coming this way, bigger as it comes, until it is past.
+    const along = clamp((t - D.ship) / (D.gone - D.ship), 0, 1);
+    if (along > 0 && along < 1) this.drawShip(ctx, cx, cy + along * along * (VIEW_H - cy + 40), 0.3 + along * along * 2.7, Math.PI);
+    black(ctx, Math.max(1 - t / D.fadeIn, (t - D.dark) / (D.length - D.dark - 10)));
+  }
+
+  drawStars(ctx, cx, cy, lit) {
+    for (const s of this.stars) {
+      const x = Math.round(cx + Math.cos(s.a) * s.d), y = Math.round(cy + Math.sin(s.a) * s.d * 0.9);
+      if (lit < 1 && s.bright > lit) continue;
+      ctx.fillStyle = s.bright > 0.85 ? '#ffffff' : s.bright > 0.5 ? '#8a98b8' : '#3a4468';
+      ctx.fillRect(x, y, s.d > 120 && s.bright > 0.7 ? 2 : 1, 1);
+    }
+  }
+
+  // The ship and the light of its engines, `turn` from nose up.
+  drawShip(ctx, x, y, size, turn = 0) {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.rotate(turn);
+    ctx.scale(size, size);
+    ctx.fillStyle = Math.floor(this.t / 3) % 2 ? '#ffe27a' : '#ffb040';
+    ctx.fillRect(-4, 6, 2, 3);
+    ctx.fillRect(2, 6, 2, 3);
+    ctx.drawImage(this.ship, -8, -8);
+    ctx.restore();
   }
 
   // A black ball with almost nothing on it: a lit edge where the starlight

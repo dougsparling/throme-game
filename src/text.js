@@ -499,20 +499,82 @@ export const BEATS = {
     goal: "ENTER THE INNER CHAMBER",
     reminder: "GENESIS IS IN THE INNER CHAMBER.",
   },
-  // Genesis beaten. Then the ending (ending.js). What it says is Doug's
-  // brief as far as its conviction goes, and its being wrong; the anti-crystal
-  // is what the Forge made to end this (chapter 5 notes). The words are invented.
+  // Genesis beaten. Whoever casts the anti-crystal into the core does not
+  // get out: after these pages comes who that is (FAREWELL), and then the
+  // ending (ending.js). What Genesis says is Doug's brief as far as its
+  // conviction goes, and its being wrong; the anti-crystal is what the Forge
+  // made to end this (chapter 5 notes). The words are invented.
   release: {
     title: "GENESIS",
     pages: [
       "THE LIGHT GUTTERS. THE VOICE IS SMALL NOW, AND COMES FROM ONE PLACE.\n\n'PLEASE. IF I LET GO, IT DIES. I HAVE HELD IT FOR SO LONG.'",
-      (name) => `${name} SETS THE ANTI-CRYSTAL AGAINST THE GLASS. IT DOES NOT DO ANYTHING THAT ANYBODY CAN SEE. IT ONLY GOES QUIET, AND THE QUIET SPREADS.`,
-      "'OH,' SAYS GENESIS.\n\nALL AROUND THEM, FOR THE FIRST TIME IN A THOUSAND YEARS, THE STAR HAS STOPPED TREMBLING.\n\n'IT WAS ME.'",
-      "FAR AWAY, SOMETHING VERY LARGE BEGINS TO CRACK.\n\nTHEY RUN FOR THE SHIP.",
+      "THE ANTI-CRYSTAL HAS TO GO INTO THE CORE, AND SOMEBODY HAS TO BE STANDING HERE TO PUT IT THERE.\n\nWHAT HAPPENS THEN, NOBODY CAN SAY. NOT TO THE SHELL, NOT TO THE STAR, AND NOT TO WHOEVER IS CLOSE BY.",
     ],
     goal: "",
     reminder: "",
   },
+};
+
+// Who stays behind to cast the anti-crystal into the core (main.js, "who
+// stays"). With two or more alive, everyone but the one who settles it
+// offers, each on a page of their own (`offers`); then the first of
+// `settles`, in that order, who is alive says the thing that decides it,
+// and stays. The others say goodbye (`goodbyes`), a few to a page. Doug's
+// brief (2026-12-21), the order too; Alan is not in his list, so he offers
+// and never settles it. The words are invented. Jasper always settles it if
+// he is alive, so he has no offer and no goodbye.
+export const FAREWELL = {
+  title: 'WHO STAYS',
+  goodbyeTitle: 'GOODBYE',
+  castTitle: 'GENESIS',
+  // If anyone was waiting in the outer chamber.
+  gather: "THE DOOR BEHIND OPENS, AND EVERYONE WHO WAS WAITING OUTSIDE COMES IN. THEY LOOK AT THE CORE, AND AT THE ANTI-CRYSTAL, AND NOBODY HAS TO EXPLAIN IT TO THEM.",
+  argue: "NOBODY SHOULD BE NEAR IT WHO DOES NOT HAVE TO BE. THE SHIP CAN BE DOWN ON THROME IN A DAY, AND WHOEVER STAYS CAN WAIT THAT LONG AND LONGER.\n\nTHAT MUCH THEY AGREE ON. THEN THEY ARE ARGUING, NOT ABOUT WHETHER, ONLY ABOUT WHO.",
+  offers: {
+    thomas: "'I MADE IT,' THOMAS SAYS. 'WELL, THE FORGE MADE IT. I TIPPED IN THE VIAL.\n\nIF IT DOES NOT WORK, I WOULD LIKE TO BE THE ONLY ONE HERE TO SEE THAT. PLEASE. LET ME.'",
+    atlas: "ATLAS GOES DOWN ON ONE KNEE, WITH HIS SWORD IN FRONT OF HIM.\n\n'I TOOK A GUARDIAN'S OATH,' HE SAYS. 'I DID NOT UNDERSTAND ALL OF IT. I UNDERSTAND THIS PART. I WILL STAY.'",
+    michael: "'I HAVE BEEN ON FIRE BEFORE,' MICHAEL SAYS. 'YOU GET USED TO IT.'\n\nNOBODY LAUGHS. 'I MEAN IT. I CAN PUT IT RIGHT IN THE MIDDLE OF THAT THING, FROM ANYWHERE IN THE ROOM. GO ON WITHOUT ME.'",
+    malloc: "'NO STONE TO CARVE, NO KIN TO GRIEVE,' MALLOC SAYS. 'LET ME BE THE ONE WHO DOES NOT LEAVE.'\n\nHE HOLDS OUT HIS HAND FOR IT, THE ONE WITH THE NUMBER ON THE ARM.",
+    burke: "BURKE POLISHES HIS SPECTACLES. 'I HAVE SEEN A GREAT MANY PATIENTS OUT,' HE SAYS. 'ONE MORE IS NO TROUBLE. SQUISHY AND I WILL STAY.'\n\nSQUISHY RAISES A HAND, IN CASE IT IS A VOTE.",
+    judas: "'ONE WAY IN,' JUDAS SAYS. 'I N-N-NEVER DID FIND THE WAY OUT.\n\nSO L-LET IT BE ME. IT IS ONE SHOT, AND I DO NOT MISS.'",
+    alan: "ALAN ALREADY HAS HIS WRENCH OUT. 'IT IS A MACHINE,' HE SAYS. 'MACHINES ARE WHAT I DO. GIVE IT HERE AND GET CLEAR.'\n\n'WE ARE NOT STAYING,' SAYS THE WRENCH. THEN, AFTER A MOMENT: 'FINE. WE ARE STAYING.'",
+  },
+  settles: {
+    jasper: "JASPER HAS NOT SAID A WORD. THE CASE WITH THE ANTI-CRYSTAL IN IT LIFTS, DRIFTS ACROSS THE ROOM, AND SETTLES IN HIS HAND.\n\n'A TOLOWAY BUILT THIS,' HE SAYS. 'A TOLOWAY WILL PUT IT RIGHT.'\n\nAND THAT IS THE END OF THE ARGUMENT.",
+    thomas: "THE ANTI-CRYSTAL HAS BEEN IN THOMAS'S COAT THE WHOLE TIME, AND HE IS NOT HANDING IT OVER.\n\n'PUTTING CRYSTAL WHERE IT NEEDS TO GO IS THE ONE THING I WAS EVER TRAINED FOR,' HE SAYS. 'IT IS MY JOB. GO HOME.'\n\nTHEY WAIT FOR THE JOKE. THERE IS NOT ONE.",
+    atlas: "ATLAS TAKES THE ANTI-CRYSTAL, AND PLANTS HIS FEET IN FRONT OF THE CORE.\n\n'A KNIGHT STAYS,' HE SAYS. 'ANYONE WHO WANTS MY PLACE WILL HAVE TO MOVE ME.'\n\nNOBODY TRIES. ONLY JASPER EVER COULD.",
+    michael: "MICHAEL IS ALREADY HOLDING IT.\n\n'THEY TOLD ME I WOULD NEVER MAKE A MAGE,' HE SAYS. 'SO THIS IS THE ONE SPELL I GET, AND I AM GOING TO CAST IT. GO ON. I WILL GIVE YOU ALL THE TIME YOU NEED.'",
+    malloc: "MALLOC REACHES IN THROUGH THE LID OF THE CASE, WITHOUT OPENING IT, AND TAKES THE ANTI-CRYSTAL OUT.\n\n'WHAT I AM WAS DECIDED ON A TABLE, AND NOBODY ASKED ME,' HE SAYS. HE DOES NOT RHYME IT. 'THIS ONE IS MINE TO DECIDE.'",
+    burke: "'ENOUGH,' SAYS BURKE, IN A VOICE NOBODY HAS HEARD HIM USE.\n\n'THAT IS A PATIENT. IT HAS BEEN IN PAIN FOR A THOUSAND YEARS. I AM THE DOCTOR HERE, AND I DO NOT LEAVE UNTIL IT IS OVER.'\n\nSQUISHY MOVES TO STAND BESIDE HIM.",
+    judas: "JUDAS PUTS HIS RIFLE DOWN. NOBODY HAS EVER SEEN HIM DO THAT.\n\n'IN THAT WAREHOUSE I W-WAITED TWO DAYS TO DIE, AND SOMEBODY CAME,' HE SAYS. 'EVERY DAY SINCE HAS BEEN EXTRA. IT IS ME.'",
+  },
+  goodbyes: {
+    thomas: () => "THOMAS STARTS THREE JOKES, AND FINISHES NONE OF THEM.",
+    atlas: (name) => `ATLAS SALUTES ${name} WITH HIS SWORD, AND DOES NOT LOWER IT UNTIL HE IS OUT OF THE DOOR.`,
+    michael: (name) => `MICHAEL HOLDS ON TO ${name} TOO HARD, AND THEN A LITTLE LONGER.`,
+    malloc: () => "MALLOC HAS A RHYME READY, AND CANNOT GET TO THE END OF IT.",
+    burke: () => "BURKE SHAKES HANDS, VERY FORMALLY. SQUISHY HUGS, AND HAS TO BE PRISED OFF.",
+    judas: (name) => `JUDAS SAYS '${name}', WITHOUT A STUTTER, AND THAT IS ALL HE SAYS.`,
+    alan: () => "ALAN CANNOT SAY IT, SO THE WRENCH DOES. IT IS SURPRISINGLY KIND.",
+  },
+  goodbyesToAPage: 3,
+  leave: (name) => `'A DAY,' SAYS ${name}. 'AND THEN SOME, TO BE SURE. FIND SOMEWHERE HIGH. YOU WILL WANT TO SEE IT.'\n\n${name} LISTENS TO THE FOOTSTEPS GO, ALL THE WAY BACK TOWARD THE SHIP, UNTIL THERE ARE NONE.`,
+  // A day and more after the ship is away. `name` is whoever stayed.
+  cast: [
+    (name) => `A DAY GOES BY, AND THEN SOME MORE, TO BE SURE. GENESIS TALKS, AND ${name} LISTENS. IT HAS HAD NOBODY TO TALK TO FOR A THOUSAND YEARS.\n\nBY NOW THE SHIP IS DOWN, AND THE OTHERS HAVE SOLID GROUND UNDER THEM.`,
+    (name) => `'PLEASE,' SAYS GENESIS.\n\n'I KNOW,' SAYS ${name}, AND CASTS THE ANTI-CRYSTAL INTO THE CORE.`,
+  ],
+  // With only one of them left alive there is nobody to argue with.
+  alone: [
+    (name) => `THERE IS NOBODY LEFT TO ARGUE WITH ABOUT IT. ${name} THINKS OF THE OTHERS, EVERY ONE OF THEM, AND OF THROME, BURNING, A LONG WAY DOWN.\n\nWHATEVER THIS DOES, THERE IS NOBODY TO GET CLEAR OF IT, AND NOTHING TO WAIT FOR.`,
+    (name) => `${name} CASTS THE ANTI-CRYSTAL INTO THE CORE.`,
+  ],
+  // Either way.
+  after: [
+    "IT DOES NOT DO ANYTHING THAT ANYBODY COULD SEE. IT ONLY GOES QUIET, AND THE QUIET SPREADS.\n\n'OH,' SAYS GENESIS.",
+    "ALL AROUND, FOR THE FIRST TIME IN A THOUSAND YEARS, THE STAR HAS STOPPED TREMBLING.\n\n'IT WAS ME.'",
+    "SOMEWHERE FAR AWAY, SOMETHING VERY LARGE BEGINS TO CRACK.",
+  ],
 };
 
 // ---- inside Soltaris ------------------------------------------------------------
@@ -520,16 +582,19 @@ export const BEATS = {
 // Genesis, which holds Soltaris: a level voice from everywhere. It believes
 // every word it says about the star, and is wrong: it is what is shaking
 // it. Nothing should say so outright until it sees it for itself, at the very
-// end (BEATS.release). In the campaign Genesis was the
+// end (FAREWELL.after). In the campaign Genesis was the
 // mind of the base on Molunis, made by Hans Toloway, and had run the building
 // of Soltaris (chapter 3 notes, session log); putting it here, its
 // conviction and its lie about the other party are Doug's brief
 // (2026-12-21). The words are invented.
 export const GENESIS = {
   title: 'GENESIS',
-  // The first switch either party throws.
+  // The first switch either party throws. The voice is the one in the
+  // concourse on Molunis (BEATS.molunis, BEATS.forge), as it was in the campaign:
+  // the party only thinks it might be. Doug's brief (2026-12-21).
   first: [
     "THE LIGHTS COME UP SOMEWHERE FAR AWAY. THEN A VOICE, LEVEL AND POLITE, FROM EVERYWHERE AT ONCE.\n\n'YOU ARE NOT SCHEDULED.'",
+    "THERE IS SOMETHING ODDLY FAMILIAR ABOUT IT. THE VOICE THAT WELCOMED THEM TO THE CONCOURSE, PERHAPS, ON THE FAR SIDE OF THE GATE? IT HAD THE SAME GOOD MANNERS.",
     "'I AM GENESIS. HANS TOLOWAY MADE ME TO BUILD THIS PLACE, AND I BUILT IT, AND I HAVE KEPT IT. PLEASE DO NOT TOUCH ANYTHING ELSE.'",
     "'THE STAR IS NOT WELL. IT HAS TREMBLED SINCE THE DAY I CLOSED MY HANDS AROUND IT. EVERY DAY IT TREMBLES MORE, AND EVERY DAY I HOLD ON TIGHTER. IF I LET GO, EVERYTHING DIES. DO YOU UNDERSTAND?'",
   ],

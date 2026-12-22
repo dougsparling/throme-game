@@ -97,6 +97,19 @@
 //               bar, an electric snare, the motif on the crushed lead and
 //               then at full length, a pulse running the chords the second
 //               time round.
+//   genesis     172 bpm. The last fight: the void motif at high speed and
+//               under strain. Four sections of eight bars:
+//                 grip     the motif four times too fast, round and round
+//                          on a thin pulse, over a bass in eighths that
+//                          leans on the tritone.
+//                 hook     the motif, then its answer, on the crushed lead,
+//                          over the map theme's drifting chords, a bar each.
+//                 tremor   the drums drop to the map's heartbeat, doubled,
+//                          and its ping. The motif is sung at full length
+//                          over a tremolo that swells: the star shaking.
+//                 climb    the fast motif a half step higher every two bars
+//                          (D, E flat, E, F), and a roll on the tritone,
+//                          which falls back onto D.
 //
 // A theme is a list of events on a beat grid, looped. Times and durations
 // are in beats.
@@ -949,7 +962,94 @@ function soltarisAreaTheme() {
   return { bpm: 126, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
 }
 
-export const THEMES = { soltaris: soltarisTheme, soltarisArea: soltarisAreaTheme, cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
+// Genesis: the map's theme with no room left in it. Everything in it is from
+// there (the void motif, its answer, the drifting chords, the heartbeat,
+// the ping), at three times the speed. The answer's G#, which the map leaves
+// hanging, is what the whole thing leans on, and the loop only gets off it
+// by starting again. Doug's brief (2026-12-21): a tense, high tempo version
+// of the motif on the map. How is invented.
+function genesisTheme() {
+  const s = new Score();
+  const BAR = 4, SECTION = 32, LENGTH = SECTION * 4;
+  const SECOND = [1];
+  const GRIP = 0, HOOK = SECTION, TREMOR = SECTION * 2, CLIMB = SECTION * 3;
+  const CELL = VOID.map(([note, beats]) => [note, beats / 4]); // the motif in two beats
+  const drums = (t, ticks = 0.03) => {
+    for (let beat = 0; beat < 4; beat++) s.add(t + beat, 0.4, 'D1', 'kick', beat % 2 ? 0.36 : 0.48);
+    s.add(t + 1, 0.4, 'D3', 'zap', 0.08);
+    s.add(t + 3, 0.4, 'D3', 'zap', 0.1);
+    for (let i = 0; i < 8; i++) s.add(t + i / 2, 0.05, 'D6', 'tick', i % 2 ? ticks : ticks * 0.5);
+  };
+  // A bar of eighths on a root, going to the tritone over it and back.
+  const bass = (t, root) => {
+    [0, 0, 12, 0, 0, 12, 6, 6].forEach((up, i) => s.add(t + i / 2, 0.36, midi(root) + up, 'sqbass', i % 4 === 0 ? 0.19 : 0.14));
+  };
+  const roll = (t, beats, root) => {
+    for (let k = 0; k < beats * 4; k++) s.add(t + k / 4, 0.15, root, 'snare', 0.04 + 0.12 * (k / (beats * 4)));
+  };
+
+  // The grip.
+  s.add(GRIP, 1, 'D1', 'boom', 0.4);
+  for (let bar = 0; bar < 8; bar++) {
+    const t = GRIP + bar * BAR;
+    drums(t, bar < 4 ? 0.02 : 0.035);
+    bass(t, bar % 4 === 3 ? 'G#1' : 'D2');
+    for (const half of [0, 2]) s.line(t + half, CELL, 'pulse', 0.07, { gate: 0.7, shift: 12 });
+    if (bar >= 4) s.chord(t, 4, bar === 7 ? ['G#3', 'B3', 'D4'] : ['D3', 'A3', 'E4'], 'glass', 0.022);
+  }
+  s.add(GRIP + 15, 1, 'D6', 'glitch', 0.05);
+  s.line(GRIP + 16, VOID_ANSWER, 'bell', 0.05, { scale: 2, shift: 12, passes: SECOND });
+
+  // The hook, over the map's eight chords.
+  const chords = [
+    ['D2', ['D3', 'A3', 'E4']], ['Bb1', ['Bb2', 'F3', 'E4']], ['D2', ['D3', 'A3', 'F4']], ['G#1', ['G#3', 'B3', 'D4']],
+    ['Bb1', ['Bb2', 'F3', 'D4']], ['C2', ['C3', 'G3', 'E4']], ['G1', ['G2', 'D3', 'Bb3']], ['A1', ['A2', 'E3', 'D4']],
+  ];
+  chords.forEach(([root, notes], bar) => {
+    const t = HOOK + bar * BAR;
+    drums(t, 0.035);
+    bass(t, root);
+    s.chord(t, 4, notes, 'glass', 0.022);
+    // The second time round, the chord in sixteenths under it.
+    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.13, midi(notes[i % 3]) + 12, 'pulse', i % 4 === 0 ? 0.045 : 0.026, SECOND);
+  });
+  for (const t of [HOOK, HOOK + 16]) {
+    s.line(t, VOID, 'crush', 0.14, { gate: 0.88, shift: 12 });
+    s.line(t + 8, VOID_ANSWER, 'crush', 0.13, { gate: 0.88, shift: 12 });
+  }
+
+  // The tremor.
+  s.add(TREMOR, 1, 'D1', 'boom', 0.35);
+  for (let bar = 0; bar < 8; bar++) {
+    const t = TREMOR + bar * BAR, root = bar < 4 ? 'D2' : bar < 6 ? 'Bb1' : 'G#1';
+    for (const beat of [0, 2]) { s.add(t + beat, 0.3, 'D1', 'kick', 0.42); s.add(t + beat + 0.5, 0.3, 'D1', 'kick', 0.26); }
+    s.add(t, 3.9, root, 'bass', 0.2);
+    s.add(t + 1, 0.1, 'D6', 'blip', 0.05);
+    for (let k = 0; k < 16; k++) s.add(t + k / 4, 0.18, k % 2 ? 'D4' : bar < 6 ? 'Eb4' : 'G#4', 'pluck', 0.012 + 0.04 * ((bar * 16 + k) / 128));
+  }
+  s.line(TREMOR, VOID, 'soft', 0.22, { scale: 2, shift: 12 });
+  s.line(TREMOR + 16, VOID_ANSWER, 'soft', 0.22, { scale: 2, shift: 12 });
+  s.line(TREMOR, VOID, 'bell', 0.045, { scale: 2, shift: 12, passes: SECOND });
+  roll(TREMOR + 28, 4, 'D3');
+
+  // The climb.
+  for (const [i, root] of ['D2', 'Eb2', 'E2', 'F2'].entries()) {
+    for (let bar = 0; bar < 2; bar++) {
+      const t = CLIMB + (i * 2 + bar) * BAR, last = i === 3 && bar === 1;
+      drums(t, 0.045);
+      bass(t, last ? 'G#1' : root);
+      for (const half of [0, 2]) s.line(t + half, CELL, 'pulse', 0.06 + 0.008 * i, { gate: 0.7, shift: 12 + i });
+    }
+    if (i < 3) s.line(CLIMB + i * 8, VOID, 'crush', 0.12, { gate: 0.88, shift: 12 + i });
+  }
+  s.add(CLIMB + 24, 7.8, 'G#4', 'crush', 0.1); // held, over the F and then over itself
+  roll(CLIMB + 28, 4, 'D3');
+  s.add(CLIMB + 31, 1, 'D6', 'glitch', 0.06);
+
+  return { bpm: 172, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
+}
+
+export const THEMES = { genesis: genesisTheme, soltaris: soltarisTheme, soltarisArea: soltarisAreaTheme, cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -1329,7 +1429,7 @@ const MASTER_LEVEL = 0.6;
 // fight takes over from the burning map's theme as it starts.
 // Soltaris's theme comes up out of the crystal theme as the shell fills the
 // view on the way in, and fades in as slowly wherever else it starts.
-const THEME_FADE_IN = { walter: 3, soltaris: 6 };
+const THEME_FADE_IN = { walter: 3, soltaris: 6, genesis: 1.5 };
 const SLOWEST = 3;       // slowing down (Music.slowDown) ends at this many times the length of beat
 
 // One theme playing into `dest`, starting at `startTime` on the context's clock.

@@ -84,6 +84,7 @@
 //             the ship docks at Soltaris (main.js, "the voyage")
 //   splits    once the pages are read, the party is split in two (main.js,
 //             "splitting the party")
+//   ends      after the pages, who stays behind, and the ending (main.js, "who stays")
 //
 // A beat's page can be a function of a name: it is filled in with whoever
 // is on screen when the pages start.
@@ -205,7 +206,8 @@ const TRACK = [
   // Both overrides thrown: into the chamber, the two parties one again,
   // and a last hub to heal and choose who goes in (main.js, "the chamber").
   { id: 'regroup', reveals: [], regroups: true, at: 'core' },
-  // Genesis beaten, the anti-crystal set against it, and the ending.
+  // Genesis beaten: who stays to cast the anti-crystal into it, the others
+  // getting away in the ship, and the ending (main.js, "who stays").
   { id: 'release', reveals: [], ends: true, at: null },
 ];
 

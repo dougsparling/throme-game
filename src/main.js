@@ -21,7 +21,7 @@ import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, SOLTARIS_WORDS } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -243,8 +243,8 @@ async function start() {
   //   clear      the same, frozen, with the "cleared" banner up
   //   overworld  driving the Orion between cities
   //   gameover   everyone is dead
-  //   ending     the ending's cutscene (ending.js); only from the dev panel so far
-  //   voyage     a cutscene on the way up to Soltaris (voyage.js)
+  //   ending     the ending's cutscene (ending.js)
+  //   voyage     a cutscene on the way up to Soltaris, or away from it (voyage.js)
   //   split      splitting the party in two at Soltaris
   let mode = 'story';
   let modeTicks = 0;
@@ -709,11 +709,12 @@ async function start() {
 
   // Pages of text, one screen at a time. `head` is { title, speaker }; with
   // a speaker of 'ryman' his portrait goes above the text. `done` runs when
-  // the last page is turned or the pages are skipped.
-  let pages = [], pageIndex = 0, pageTicks = 0, pageHead = null, pagesDone = null;
+  // the last page is turned or the pages are skipped. A page can also be
+  // { title, speaker, text }, with a head of its own.
+  let pages = [], pageHeads = [], pageIndex = 0, pageTicks = 0, pagesDone = null;
   function showPages(head, texts, done) {
-    pageHead = head;
-    pages = texts.map((text) => wrapText(text, STORY_WRAP));
+    pageHeads = texts.map((page) => (page.text ? page : head));
+    pages = texts.map((page) => wrapText(page.text || page, STORY_WRAP));
     pageIndex = 0;
     pageTicks = 0;
     pagesDone = done;
@@ -776,7 +777,7 @@ async function start() {
       else if (beat.ascends) ascend();
       else if (beat.splits) openSplit();
       else if (beat.regroups) { regroup(); save(); enterVillage(); }
-      else if (beat.ends) { playEnding(0); endingFrom = 'start'; }
+      else if (beat.ends) whoStays();
       else setMode('overworld');
     };
     // Thomas saying he will stay, under his own portrait. He is always alive
@@ -1964,8 +1965,7 @@ async function start() {
   // CORE). There is no way out of there. If the whole party is lost, whoever
   // is left outside goes straight in, up to four, and it has back half of
   // what it had lost; if there is nobody, the game is over. Beaten, it is
-  // the last beat and then the ending. The save is from before the fight,
-  // and is kept. Doug's brief (2026-12-21).
+  // the last beat ("who stays") and then the ending. The save is kept. Doug's brief (2026-12-21).
   function overrideOver(half) {
     if (!soltaris.overrides.includes(half)) soltaris.overrides.push(half);
     soltaris.markCleared(entryFor(half));
@@ -1991,6 +1991,55 @@ async function start() {
     recallSquad();
     if (!soltaris.cityUnderVehicle()?.entry) soltaris.parkAt(entryFor('b'));
   }
+  // ---- who stays ----
+  // Genesis is beaten, and somebody has to cast the anti-crystal into the
+  // core and not get out. Everyone alive is there, those who waited outside
+  // too. With two or more, all but one of them offer, and the first alive
+  // in FAREWELL.settles (text.js: Jasper, Thomas, Atlas, Michael, Malloc,
+  // Burke, Judas) settles it and stays. The others say goodbye and leave in
+  // the ship (voyage.js, 'depart'). Nobody knows what it will do, so whoever
+  // stayed gives them more than the day it takes to be down on Throme, and
+  // then it is cast. With only one left alive there is no argument and no
+  // waiting. Then the ending, with whoever
+  // got away on the hill, which can be nobody. Nothing of it is saved: a
+  // game left part way, or carried on after the ending, starts the beat
+  // again. Doug's brief (2026-12-21).
+  function whoStays() {
+    const alive = living();
+    if (alive.length < 2) {
+      const name = (alive[0] || player.character).name;
+      castIn(FAREWELL.alone.map((page) => page(name)), []);
+      return;
+    }
+    const order = Object.keys(FAREWELL.settles).map(byId);
+    const stays = order.find((c) => alive.includes(c));
+    const others = alive.filter((c) => c !== stays);
+    // The offers go up the same order, so that whoever counts for most speaks last.
+    const rank = (c) => (order.includes(c) ? order.indexOf(c) : order.length);
+    others.sort((a, b) => rank(b) - rank(a));
+    const says = (c, text) => ({ title: c.name, speaker: c.id, text });
+    const goodbyes = [...others].reverse().map((c) => FAREWELL.goodbyes[c.id](stays.name));
+    const partings = [];
+    for (let left = Math.ceil(goodbyes.length / FAREWELL.goodbyesToAPage); left > 0; left--) { // spread evenly, so none is alone on a last page
+      partings.push({ title: FAREWELL.goodbyeTitle, text: goodbyes.splice(0, Math.ceil(goodbyes.length / left)).join('\n\n') });
+    }
+    showPages({ title: FAREWELL.title }, [
+      ...(alive.some((c) => !party.includes(c)) ? [FAREWELL.gather] : []),
+      FAREWELL.argue,
+      ...others.map((c) => says(c, FAREWELL.offers[c.id])),
+      says(stays, FAREWELL.settles[stays.id]),
+      ...partings,
+      says(stays, FAREWELL.leave(stays.name)),
+    ], () => playVoyage('depart', () => castIn(FAREWELL.cast.map((page) => page(stays.name)), others)));
+  }
+  // Into the core with it, and then the ending, with `survivors` on the hill.
+  function castIn(texts, survivors) {
+    showPages({ title: FAREWELL.castTitle }, [...texts, ...FAREWELL.after], () => {
+      playEnding(0, survivors);
+      endingFrom = 'start';
+    });
+  }
+
   let coreMet = false; // it has said its piece this session
   function enterCore() {
     const go = () => fadeThrough(() => {
@@ -3705,7 +3754,7 @@ async function start() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     // Someone speaking has their portrait over their name; otherwise a title.
-    const speaking = !!pageHead.speaker;
+    const pageHead = pageHeads[pageIndex], speaking = !!pageHead.speaker;
     if (speaking) drawPortrait(pageHead.speaker, VIEW_W / 2 - 24, 12);
     const top = speaking ? 62 : 40;
     drawCentred(ctx, pageHead.title, VIEW_W / 2, top, '#7ab890');
@@ -4116,17 +4165,18 @@ async function start() {
   }
 
   // ---- the ending ----
-  // Nothing in the story leads to it yet. It is played from the dev panel,
-  // from any of its three parts, and goes back to wherever it was started
-  // from. Everyone alive stands on the hill, whether in the party or not.
+  // At the end of the story (see "who stays"), after which it is back to
+  // the title; or from the dev panel, from any of its three parts, and then
+  // it goes back to wherever it was started from. `survivors` stand on the
+  // hill: from the dev panel, everyone alive, in the party or not.
   const ending = new Ending({ map: overworld, tiles: owTiles, sprites, plate: scrap });
   let endingFrom = 'overworld';
-  function playEnding(part = 0) {
+  function playEnding(part = 0, survivors = living()) {
     if (mode !== 'ending') endingFrom = mode;
     fade = null;
     helpOpen = false;
     letGoOfEverything();
-    ending.start(part, living());
+    ending.start(part, survivors);
     setMode('ending');
   }
 
