@@ -4,7 +4,7 @@ The playable characters: how each joins, what each does in the game, and what th
 
 ## The roster and the party
 
-Doug's design: a party of up to four is chosen from a roster at the Village, and recruits can be swapped in and out there. The Village also keeps the fallen ("a place to pile the bodies"), who can be raised from the roster with a reanimation crystal.
+Doug's design: a party of up to four is chosen from a roster at the Village, and recruits can be swapped in and out there. The Village also keeps the fallen ("a place to pile the bodies"), who can be raised with a reanimation crystal from the HEAL menu (it was the roster until Doug, 2026-12-21).
 
 | Character | How they join |
 |---|---|
@@ -25,11 +25,11 @@ One attack each, on the attack button. There is also an ability button (C on the
 |---|---|---|
 | Jasper | Telekinesis | Hold attack: the plate drops and the loose debris nearest the mouse (within his reach) lifts into his grip. Release to throw it at the mouse. Enemies made of metal count: drones, rollers and toasters are lifted and thrown (hurting themselves and whatever they hit); the robot is too heavy and is only dragged toward him, into a pit if he stands across one. |
 | Thomas | Auto shotgun | Hold to fire a short-range spread of six pellets at the mouse, six blasts a second. The recoil shoves him away from the shot, and firing at the ground lifts him: a full magazine carries him up a few tiles. Twelve shells, then a 2.5 second reload (automatic when empty, or R). Pellets knock debris around. The lift and the magazine are invented for the game. |
-| Malloc | Toxic needles | Hold for a fast stream at the mouse that crosses the screen. Shots are flagged as ignoring armour; they pass through debris and stop at walls. While he wears the sapping crystal, a kill heals him one point: the body withers, red motes stream back to him, and he pulses red when they arrive. If someone without the crystal has been swapped in by then, the heal is lost. |
-| Atlas | Greatsword | A slow overhead swing with a wide arc. He cannot walk, turn, or jump until it finishes. Knocks debris flying. |
+| Malloc | Toxic needles | Hold for a fast stream at the mouse that crosses the screen. Shots are flagged as ignoring armour; they pass through debris and stop at walls. While he wears the sapping crystal, a kill heals him one point: the body withers, red motes stream back to him, and he pulses red when they arrive. If someone without the crystal has been swapped in by then, the heal is lost. At the end of the buried lab in the deep Sodam he takes the phase control crystal off FREE and puts it on: an ability that lets nothing touch him while it is held, for ten seconds at most, while he is slow and cannot attack (Doug, 2026-12-21; AGENTS.md, "FREE"). |
+| Atlas | Greatsword | A slow overhead swing with a wide arc. He cannot walk, turn, or jump until it finishes. Knocks debris flying. Once the gardener's crystal from the greenhouse on Molunis is in it, it hits half as hard again and glows blue (Doug, 2026-12-21; AGENTS.md, "The greenhouse"). |
 | Michael | Steered arrowhead | Click to loose a slow, fiery arrowhead toward the mouse. It keeps turning toward the mouse for as long as it flies (five seconds), so it can be steered round cover and onto targets. It flies only while attack is held: letting go burns it out. One in the air at a time. Doug's design. |
 | Judas | Rifle, clinging | Hold to aim, the way a Protomac hunter does: the muzzle glows, then a sight line runs to the mouse (or the first wall), then one fast shot that kills a hunter outright. Letting go early wastes the aim. Jumping at a wall sticks him to it; jumping again kicks him off it up and away, and steering back sticks him higher, about a tile a kick. Down or away lets go. Clinging is on his sheet; the controls are Doug's design. |
-| Alan | Thrown omnitool | Click to throw his wrench at the mouse. It spins out about five tiles (or until it hits a wall), turns, and flies straight back to his hand through anything in its way, hurting each enemy it passes through once on the way out and once on the way back (6 a hit, less armour). One in the air at a time. 9 health. The omnitool is from his notes; throwing it is invented. |
+| Alan | Thrown omnitool | Click to throw his wrench at the mouse. It spins out about five tiles (or until it hits a wall), turns, and flies straight back to his hand through anything in its way, hurting each enemy it passes through once on the way out and once on the way back (6 a hit, less armour). One in the air at a time, and never two throws within three quarters of a second, however soon it is back (Doug, 2026-12-21: up close he hit too often). 9 health. The omnitool is from his notes; throwing it is invented. |
 | Burke | Squishy | Burke has no attack and only 3 health. Squishy, his flesh golem, comes with him: he cannot be hurt, shambles toward the mouse (or after Burke, with no mouse), hops anything a tile high, and clubs whatever is within reach for medium damage, knocking barricades over. Shots fired at the party (Protomac bullets, drone bolts) stop in him and do nothing to him: sending him in first is Burke's whole way of fighting (Doug, from the table). Animals do not stop for him, they go for Burke, but each takes 1 damage for pushing past him, and again every third of a second it stays in him. If he falls off the map he reassembles beside Burke out of red motes. He leaves when Burke is swapped out and is summoned back when Burke returns. Doug's design. |
 
 ### Health and damage
@@ -121,10 +121,10 @@ Woke up on an operating table with a serial number on his arm (M-A110C) and no m
 
 - **Main attack:** a toxic needle stream that ignores armor but only does chip damage. Long range. (Doug's call: this is his primary, ahead of fists.)
 - **Secondary:** fists up close, and a 9mm pistol.
-- **Phasing (active):** walks through doors and walls. He moves slowly and cannot regenerate while phased.
+- **Phasing (active):** walks through doors and walls. He moves slowly and cannot regenerate while phased. Built in part: he goes through the buried lab's hatch in its pages, and the phase control crystal lets him (and only him) phase out of the way of anything but a wall.
 - **Draining (built):** stands in for the Regeneration on his sheet. Regeneration over time would be hard to balance against Village-only healing, so he recovers one health for each enemy he kills (Doug's call). This is the only healing away from the Village. Since 2026-11-22 it is a crystal, the sapping crystal, which he is wearing when he is rescued and which needs no identifying (Doug's call). It is the only one of its kind: it never turns up among unidentified crystal and the Forge does not make it. It can be handed to someone else at a hub like any worn crystal, and then their kills heal them and his do not.
 - **Not built:**
-  - Phasing (above), his fists and his 9mm pistol.
+  - Phasing through walls (above), his fists and his 9mm pistol.
   - Healing: restoring benched characters. In doubt, for the same reason as regeneration.
   - Regrowth: a once-per-area self-revive after a knockout. On the sheet, regrowing a limb knocks him unconscious.
   - Souvenirs: he keeps a trophy from every won battle, which could be a collectible, one per boss.

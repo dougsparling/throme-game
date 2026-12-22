@@ -1,7 +1,7 @@
 import { VIEW_W } from './view.js';
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
-import { POWERS } from './crystal.js';
+import { POWERS, HONED, combine } from './crystal.js';
 import { difficulty } from './difficulty.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
@@ -95,6 +95,43 @@ const RUNNERS = {
     grunts: true,
     attacks: true,   // stops now and then to rush or to bring up goo (SHAMBLE)
   },
+  // The plant things of the greenhouse on Molunis: a stalk on root legs
+  // with a pod for a head and a vine for an arm. They shuffle at the party
+  // and, now and then, reel back and whip the vine out at it (WHIP).
+  creeper: {
+    w: 14, h: 24, spriteW: 24, spriteH: 28, hp: 16,
+    speed: 0.7, spread: 0.2,
+    accel: 0.08,
+    notice: 170,
+    damage: 2,       // brushing past one
+    recover: 45,
+    backOff: 0.3,
+    hop: -4.6, leap: -5.4,
+    stride: 7,
+    whips: true,
+  },
+};
+
+// A plant thing that has been shuffling for between `walk[0]` and
+// `walk[1]` ticks stops, if whoever is on screen is within `range` and it
+// can see them, and reels back for `reel` ticks, following them with its
+// aim. Then it whips the vine out from its head along that line, at any
+// angle, `speed` pixels a tick, up to `length` or the first wall. If the tip
+// catches whoever is on screen it does `damage` (unless it was dodged or
+// sent back) and reels them in: they are dragged straight at the plant,
+// `reelSpeed` pixels a tick, wherever they were, until they are `reelTo`
+// from its head, a wall holds them for `stuck` ticks, or `reelMost` ticks
+// have gone. The vine comes back at `back` a tick. Anything of the party's
+// that hits the vine while it is out (a shot, a blow, thrown debris) cuts
+// it: the attack is over, whoever it held is let go, and the plant takes
+// `cut`, a fixed amount. Doug's brief (2026-12-21): reels back before a long
+// whip at any angle, deals damage and draws the character in, from any
+// distance or height, and can be struck to stop it. The numbers are invented.
+const WHIP = {
+  walk: [50, 130], range: 150, reel: 40,
+  speed: 6, length: 170, back: 10,
+  damage: 2, reelSpeed: 4.5, reelTo: 18, reelMost: 120, stuck: 20,
+  cut: 1,
 };
 
 // A shambler that has been walking for between `walk[0]` and `walk[1]`
@@ -113,6 +150,27 @@ const SHAMBLE = {
   goo: { gravity: 0.16, damage: 2, radius: 4, flight: [28, 70], color: '#9ac040' },
 };
 const BEAST_GRAVITY = 0.38;
+
+// The others in the lab under the Sodam (level.js, buildMallocLab): made as
+// Malloc was, and never let out. They go on all fours along whatever they
+// are on, floor, wall or ceiling, round its corners, and wait in the dark
+// with only their eyes to see. One that notices the party (or whose fellow
+// on the screen is hit) creeps for `creep` ticks at a time, making for a
+// place `aside` pixels to one side of whoever is on screen and `over`
+// above them, then stops, and if it can see them within `range` its eyes
+// flare for `tell` ticks and it spits `barbs` small barbs, `every` ticks
+// apart, for `damage` each. Hurt by `grasp` or more since it last took
+// hold, it loses its grip and drops to the floor. Doug's brief (2026-12-21):
+// like Malloc, lurking and climbing the walls and ceiling, small shots of
+// chip damage. The numbers are invented.
+const SUBJECTS = {
+  sibling: {
+    w: 12, h: 12, spriteW: 16, spriteH: 16, hp: 9, armour: 0,
+    speed: 1.1, notice: 140, creep: [35, 90], aside: 48, over: 64,
+    range: 150, tell: 30, barbs: 3, every: 7, barbSpeed: 2.6, barbLife: 70, damage: 1,
+    touch: 1, grasp: 3, stride: 5, color: '#a8ffc0',
+  },
+};
 // Getting over things. Each walker's `climb` is how many tiles high it can
 // get over (1 if it does not say): it hops just hard enough to clear what
 // is in front of it with HOP_SPARE pixels to spare, so that it has a moment
@@ -159,6 +217,20 @@ const DRONE_APART = 26, DRONE_PUSH = 2.5;
 const DRONE_FIRE_EVERY = 190, DRONE_TELL = 26;
 const DRONE_RANGE = 150;                      // it will not fire from further off than this
 const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
+// The red drone: a drone with no gun that flies at whoever is on screen and
+// blows up on them. One swarm in five has one in it, in place of one of its
+// drones, wherever swarms of drones are placed (`chance`); in the barracks
+// every swarm has one (`level.seekers`). Drones that keep coming one at a
+// time (the spaceport's) never are. Roused, it flashes for `tell` ticks,
+// then steers at its target, `steer` of the way a tick toward `speed`
+// straight at them, so a quick sidestep makes it overshoot and come round.
+// It blows up on touching them: `damage`, and a throw of `throwX` sideways
+// and `throwY` up on top of a hit's usual knock. Shot down, it only pops.
+// Doug's brief (2026-12-21); the numbers are invented.
+const SEEKER = { chance: 0.2, tell: 30, speed: 2.2, steer: 0.06, damage: 4, throwX: 5, throwY: 4 };
+// A blow sent back by the reflect crystal (hurtPlayer) throws what struck
+// it as a sword stroke does (player.js, the swing).
+const REFLECT_THROW_X = 4.5, REFLECT_THROW_Y = -3.2;
 
 // The machines of Cisguard: what is left of the Scapers' facility, still
 // walking its halls (invented). They run on the ground like the animals
@@ -533,7 +605,37 @@ const PROTOMAC = {
 const BLADE_SWING = 7;          // ticks the cut is drawn sweeping through
 const BLADE_LENGTH = 10;        // pixels of steel, drawn in code (drawBladeOf)
 
-const specOf = (kind) => MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
+// FREE, at the end of the buried lab: a mirror of Malloc, with the phasing
+// under his control. Phased, nothing touches him and nothing is in his way:
+// he drifts at `drift` pixels a tick through walls, tables and people to a
+// spot he likes (freeSpot: `range` pixels off, in sight, and above all away
+// from where whoever is on screen is facing or aiming; `close` off, right
+// behind them, if all they have is a sword or Squishy). He is there at least
+// `least` ticks, and until their aim is off him by `off` radians, or `most`
+// at the outside; then he takes `form` ticks to come solid, fires `needles`
+// quick needles `every` ticks apart for `damage` each, stands `spent` for
+// that many ticks, and lingers for
+// `linger`, running at `speed` (the party walks at 2.4). Solid, he can be
+// hit: he is committed until he is no longer spent, but after that he is gone
+// again the moment something is coming at him from within `dodge` pixels,
+// and `flinch` damage in one appearance sends him off at once whatever he
+// is doing; he never loses more than `cap` in one, so that no one weapon
+// is the end of him in a moment. Below half his health he fires `more` needles, may come solid
+// in the air (up to `up` tiles), and now and then (`feint`) comes only half
+// way and goes. Not much health: it is the blinking that keeps him alive.
+// He does not die (freeFalls). Doug's brief (2026-12-21): a mirror of
+// Malloc who phases to get the angle, comes back for a short burst of quick,
+// light shots, with little health and quicker than the party. Eased the
+// same day, after he had fought him: solid for longer, a little slower, less
+// health (it was 60), and up to 15 lost in one appearance (it was 10). The
+// other numbers are invented.
+export const FREE = {
+  w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 45, armour: 0,
+  drift: 3, range: 90, close: 46, least: 60, most: 120, off: 1.1,
+  form: 22, spent: 40, needles: 5, more: 7, every: 4, needleSpeed: 4.6, needleLife: 60, spread: 0.1, damage: 1,
+  linger: 38, speed: 2.6, dodge: 46, flinch: 15, cap: 15, feint: 0.3, up: 2, color: '#d8ffe0',
+};
+const specOf = (kind) => (kind === 'free' ? FREE : null) || SUBJECTS[kind] || MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -555,6 +657,36 @@ const MAGNETIC = {
   turret: { fixed: true },
 };
 const FIELD_FLASH = 10;       // ticks a force field flares as it goes down
+const FIELD_WAVE = 2.5;       // pixels a field's edge wiggles at most, just after it goes down (drawField)
+
+// A shell of light round someone: the Returners' force field (and the
+// Epsilon's), and the reflect crystal's (player.js). An oval of dots with a
+// glint running round it. `flare` (0 to 1, or 0) is it flaring as it takes a
+// hit: filled, white and swelling. `down` (0 to 1) is how far it still has
+// to go before it is back: its edge wiggles, as if waves were running round
+// it, as much as `down`, and lies still once it is ready again (Doug,
+// 2026-12-21). `colour` is the dots, `glint` the glint, `fill` the flare's
+// colour as r, g, b.
+export function drawField(ctx, cx, cy, rx, ry, tick, { flare = 0, down = 0, colour, glint, fill }) {
+  const grow = flare ? 1 + (1 - flare) * FIELD_FLASH * 0.4 : 0;
+  rx += grow;
+  ry += grow;
+  if (flare) {
+    ctx.fillStyle = `rgba(${fill}, ${0.45 * flare})`;
+    for (let y = -Math.floor(ry); y <= ry; y++) {
+      const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))));
+      ctx.fillRect(Math.round(cx - half), Math.round(cy + y), half * 2, 1);
+    }
+  }
+  const round = (tick / 40) * Math.PI * 2, wave = FIELD_WAVE * down;
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * Math.PI * 2;
+    const near = Math.cos(a - round) > 0.9;
+    const out = wave * Math.sin(a * 5 - tick * 0.35); // waves running round the edge
+    ctx.fillStyle = flare ? '#ffffff' : near ? glint : colour;
+    ctx.fillRect(Math.round(cx + Math.cos(a) * (rx + out) - 0.5), Math.round(cy + Math.sin(a) * (ry + out) - 0.5), 1, 1);
+  }
+}
 const CLOAK_FADE = 20;        // ticks a scout takes to fade from sight
 const KNEEL_SINK = 7;         // how far down the last of the Epsilon is drawn, on his knees
 const THROWN_IMPACT = 3;
@@ -565,7 +697,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
+const KNOCKED_MACHINES = new Set(['sibling', 'toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -665,11 +797,13 @@ const BEHAVIOUR = {
   scout: (w, b, p) => w.updateScout(b, p),
   gan: (w, b, p) => w.updateGan(b, p),
   walter: (w, b, p) => w.updateWalter(b, p),
+  sibling: (w, b, p) => w.updateSibling(b, p),
+  free: (w, b, p) => w.updateFree(b, p),
 };
 
 // The kinds that wait to notice the party and come in numbers: hitting one
 // sets every other one of its kind on the screen on the party (damageHunter).
-const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade']);
+const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling']);
 
 export class World {
   // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout.
@@ -707,6 +841,7 @@ export class World {
     this.waves = [];     // { x, dir, speed, h, wait }
     this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
     this.finale = null;
+    this.freeDown = 0;   // ticks since FREE was beaten; the game takes it from there (main.js, "the buried lab")
     for (const s of level.beastSpots) {
       this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
       const b = this.beasts[this.beasts.length - 1];
@@ -714,7 +849,18 @@ export class World {
       if (s.knot !== undefined) b.knot = s.knot;
       if (s.wall !== undefined) b.wall = s.wall; // what it holds up (level.walls)
       if (s.lean) b.lean = s.lean;
+      if (s.kind === 'free') Object.assign(b, { state: 'wait', phased: true }); // until the game wakes him
+      if (s.hangs) b.hold = { x: 0, y: 1 }; // on the ceiling (the others in the lab: updateSibling)
       if (s.sprite) b.sprite = s.sprite; // drawn as something else (the grav bike at the port)
+    }
+    // A red drone in place of one drone of a swarm, now and then (SEEKER).
+    const swarms = new Map();
+    for (const b of this.beasts) if (b.kind === 'drone' && b.pack) swarms.set(b.pack, [...(swarms.get(b.pack) || []), b]);
+    for (const swarm of swarms.values()) {
+      if (!level.seekers && Math.random() >= SEEKER.chance) continue;
+      const b = swarm[swarm.length - 1];
+      b.seeker = true;
+      b.sprite = 'seeker';
     }
     // In the tower, the floor each starts on, which it keeps (see inSight).
     if (level.floorOf) for (const b of this.beasts) b.floor = level.floorOf(b.y + b.h);
@@ -809,6 +955,7 @@ export class World {
     // A membrane only once it is in sight: the nearest still whole. A
     // support beam or a barricade the same, the nearest to whoever is on screen.
     return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling) || (b.kind === 'walter' && !this.finale)
+      || (b.kind === 'free' && b.state !== 'wait' && !b.kneeling)
       || (b.kind === 'membrane' && b === this.nextMembrane() && this.view && b.x < this.view.x + this.view.w)
       || (PORT_BARS.has(b.kind) && b === this.nearestOf(b.kind) && this.onScreen(b))) || null;
   }
@@ -858,6 +1005,7 @@ export class World {
   // Whether a rectangle overlaps what can be hit of a target: its body, plus
   // its `pad` if it has one (insects do).
   hits(t, x, y, w, h) {
+    if (t.phased === true) return false; // FREE, not all there: it goes through him
     const p = t.pad || 0;
     return t.x - p < x + w && t.x + t.w + p > x && t.y - p < y + h && t.y + t.h + p > y;
   }
@@ -917,9 +1065,12 @@ export class World {
 
   // A melee hit on everything overlapping a rectangle: debris is knocked away
   // and hunters take `damage`. `already` is a Set used to hit each thing only
-  // once per swing.
-  strike(x, y, w, h, vx, vy, damage, already) {
+  // once per swing. `source` is what damageHunter is told did it: 'honed'
+  // for Atlas's sword once the crystal is in it.
+  strike(x, y, w, h, vx, vy, damage, already, source = 'melee') {
     const overlaps = (o) => o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y;
+    const vine = this.vineAt(x, y, w, h);
+    if (vine) this.cutVine(vine, x + w / 2, y + h / 2);
     for (const d of this.debris) {
       if (d.state === 'held' || already.has(d) || !overlaps(d)) continue;
       already.add(d);
@@ -932,7 +1083,7 @@ export class World {
     for (const hunter of this.targets()) {
       if (already.has(hunter) || !this.hits(hunter, x, y, w, h)) continue;
       already.add(hunter);
-      if (this.damageHunter(hunter, damage, false, 'melee') > 0) this.knock(hunter, vx, vy);
+      if (this.damageHunter(hunter, damage, false, source) > 0) this.knock(hunter, vx, vy);
     }
   }
 
@@ -981,9 +1132,13 @@ export class World {
   // Returns the damage that got through. `source` is what did it: a shot's
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
-    if (hunter.kneeling) return 0; // he is beaten: see kneel
-    // Everything that comes here is the party's doing: in a rage it hits twice as hard.
-    if (this.player && this.player.rage > 0) damage *= POWERS.rage.damage;
+    if (hunter.kneeling || hunter.phased) return 0; // he is beaten (see kneel, freeFalls), or not all there
+    // Everything that comes here is the party's doing: in a rage it hits
+    // harder (not what the reflect crystal sent back: that is the
+    // same as it was), and Atlas's sword half as hard again once it is
+    // honed. The two add (crystal.js, combine).
+    const raging = this.player && this.player.rage > 0 && source !== 'reflect' && source !== 'cut'; // a cut vine's damage is fixed
+    damage *= combine(raging ? POWERS.rage.damage : 1, source === 'honed' ? HONED.damage : 1);
     if (hunter.kind === 'walter' && this.finale) return 0;
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;
     const field = hunter.kind && specOf(hunter.kind) && specOf(hunter.kind).shield;
@@ -1005,12 +1160,14 @@ export class World {
       this.spark(cx, cy, '#ff8a7a', 3);
       sfx.play('field');
     }
+    if (hunter.kind === 'free') dealt = Math.min(dealt, FREE.cap - (hunter.came - hunter.hp)); // on his way out already
     if (dealt <= 0) {
       this.spark(cx, cy, '#9aa0b0', 2); // glanced off the battle suit
       return 0;
     }
     hunter.hp -= dealt;
     hunter.hurtFlash = 5;
+    if (hunter.kind === 'free' && hunter.hp <= 0) { this.freeFalls(hunter); return dealt; }
     if (hunter.kind === 'walter') {
       // Hit, he lets go of the blood he was taking. And he does not die of it (FINALE).
       if (hunter.state === 'drain') this.walterThrows(hunter);
@@ -1088,6 +1245,7 @@ export class World {
     this.tick++;
     this.player = player; // for what happens when an enemy is hit (Walter's staff), and what notices the party in the tower
     this.view = view; // the stretch of the level on screen, { x, w }, if the game said
+    player.reeled = null; // a plant thing reeling them in sets it again (whip)
     const level = this.level;
 
     for (const d of this.debris) if (d.state === 'loose') this.updateDebris(d);
@@ -1181,6 +1339,7 @@ export class World {
     this.crystals = this.crystals.filter((c) => !c.taken && c.y < level.pixelHeight + 40);
 
     this.updateGolem(player);
+    if (this.freeDown > 0) this.freeDown++;
 
     // Touching the level's terminal.
     const term = level.terminal;
@@ -1259,6 +1418,8 @@ export class World {
       s.x += (dx / far) * s.speed * 1.1;
       s.y += (dy / far) * s.speed * 1.1;
     }
+    const vine = this.vineAt(s.x - 4, s.y - 4, 8, 8);
+    if (vine) this.cutVine(vine, s.x, s.y);
     for (const t of this.targets()) {
       if (s.struck.has(t) || !this.hits(t, s.x - 4, s.y - 4, 8, 8)) continue;
       s.struck.add(t);
@@ -1318,6 +1479,19 @@ export class World {
         return;
       }
       const struck = s.radius ? this.hits(player, s.x - s.radius, s.y - s.radius, s.radius * 2, s.radius * 2) : inside(player);
+      if (struck && player.reflects()) {
+        // The reflect crystal: it turns round and goes back the way it
+        // came, the party's now, and can hit whoever fired it.
+        s.vx = -s.vx;
+        s.vy = -s.vy;
+        s.hostile = false;
+        s.reflected = true;
+        s.guided = false;
+        s.life = Math.max(s.life, ZAP_LIFE);
+        this.spark(s.x, s.y, '#ffd040', 6);
+        this.spark(s.x, s.y, '#ffffff', 3);
+        return;
+      }
       if (struck && player.hurt(s.damage, Math.sign(s.vx))) {
         this.spark(s.x, s.y, '#ff7a5a', 4);
         s.life = 0;
@@ -1344,10 +1518,18 @@ export class World {
       }
     }
 
+    const vine = this.vineAt(s.x - 3, s.y - 3, 6, 6);
+    if (vine) {
+      this.cutVine(vine, s.x, s.y);
+      if (s.kind === 'arrow') this.arrowLanded = true;
+      s.life = 0;
+      return;
+    }
+
     for (const hunter of this.targets()) {
       if (!this.hits(hunter, s.x, s.y, 0, 0)) continue;
       if (s.kind === 'arrow') this.arrowLanded = true; // Michael has to wait before the next
-      this.damageHunter(hunter, s.damage, !!s.ignoresArmour, s.kind);
+      this.damageHunter(hunter, s.damage, !!s.ignoresArmour, s.reflected ? 'reflect' : s.kind);
       s.life = 0;
       return;
     }
@@ -1357,8 +1539,10 @@ export class World {
     const level = this.level;
     d.vy = Math.min(MAX_FALL, d.vy + DEBRIS_GRAVITY);
 
-    // Anything thrown hard enough hurts the hunter it lands on.
+    // Anything thrown hard enough hurts the hunter it lands on, and cuts a vine.
     if (Math.hypot(d.vx, d.vy) > DEBRIS_HURT_SPEED) {
+      const vine = this.vineAt(d.x, d.y, d.w, d.h);
+      if (vine) this.cutVine(vine, d.x + d.w / 2, d.y + d.h / 2);
       for (const hunter of this.targets()) {
         if (this.hits(hunter, d.x, d.y, d.w, d.h)) {
           this.damageHunter(hunter, d.cover ? COVER_DAMAGE : DEBRIS_DAMAGE, false, 'debris');
@@ -1600,6 +1784,22 @@ export class World {
     }
   }
 
+  // A blow from `from` landing on whoever is on screen. The reflect crystal
+  // may send it back (crystal.js): then it lands on `from` instead, for the
+  // same damage, and throws it as a sword stroke would. Returns what
+  // player.hurt does: whether the blow landed on the party.
+  hurtPlayer(player, damage, dir, from) {
+    this.reflected = false;
+    if (player.reflects()) {
+      this.reflected = true;
+      this.spark(player.x + player.w / 2 - dir * 4, player.y + 12, '#ffd040', 8);
+      this.spark(player.x + player.w / 2 - dir * 4, player.y + 12, '#ffffff', 3);
+      if (this.damageHunter(from, damage, false, 'reflect') > 0) this.knock(from, -dir * REFLECT_THROW_X, REFLECT_THROW_Y);
+      return false;
+    }
+    return player.hurt(damage, dir);
+  }
+
   touches(b, player) {
     return !player.dead && b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y;
   }
@@ -1619,6 +1819,7 @@ export class World {
       if (--b.timer <= 0) b.state = 'charge';
     }
     if (r.attacks && this.shamble(b, player, dx)) return;
+    if (r.whips && this.whip(b, player, dx)) return;
 
     let want = 0;
     if (b.state === 'charge') want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
@@ -1639,7 +1840,7 @@ export class World {
     }
     this.walk(b, want, b.speed, r.accel, { brake: false });
 
-    if (b.state === 'charge' && this.touches(b, player) && player.hurt(r.damage, Math.sign(dx) || 1)) {
+    if (b.state === 'charge' && this.touches(b, player) && this.hurtPlayer(player, r.damage, Math.sign(dx) || 1, b)) {
       b.state = 'recover';
       b.timer = r.recover;
       this.spark(px, player.y + 12, '#ff7a5a', 6);
@@ -1682,7 +1883,7 @@ export class World {
       const edge = this.atEdge(b, b.facing);
       if (!edge) this.walk(b, b.facing, m.rushSpeed, m.rushAccel, { brake: false });
       b.rushed += Math.abs(b.x - x);
-      if (this.touches(b, player) && player.hurt(m.rushDamage, b.facing)) {
+      if (this.touches(b, player) && this.hurtPlayer(player, m.rushDamage, b.facing, b)) {
         this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 8);
         this.endShamble(b, 'recover', RUNNERS.shambler.recover);
       } else if (edge || b.blocked || b.rushed >= m.rushFar) this.endShamble(b, 'charge');
@@ -1694,6 +1895,124 @@ export class World {
       return true;
     }
     return false;
+  }
+
+  // A plant thing's vine (WHIP). Returns true while it is busy with it,
+  // when it has done its own moving for the tick. `b.vine` is the vine
+  // while it is out: { angle, len, back, caught }, from `vineRoot`.
+  whip(b, player, dx) {
+    const m = WHIP;
+    if (b.walkFor === undefined) b.walkFor = this.whipWait();
+    const root = this.vineRoot(b);
+    const px = player.x + player.w / 2, py = player.y + player.h / 2 - 2;
+    if (b.state === 'charge') {
+      b.walked = (b.walked || 0) + 1;
+      if (b.walked >= b.walkFor && b.onGround && !player.dead && this.onScreen(b)
+        && Math.hypot(px - root.x, py - root.y) < m.range && this.lineOfSight(root.x, root.y, px, py)) {
+        b.state = 'reel';
+        b.timer = m.reel;
+        b.facing = Math.sign(dx) || b.facing;
+        sfx.play('grunt');
+      }
+      return false;
+    }
+    if (b.state === 'reel') {
+      // Drawn back, following them.
+      this.walk(b, 0, b.speed, 0.2, { brake: true });
+      b.facing = Math.sign(dx) || b.facing;
+      b.aim = Math.atan2(py - root.y, px - root.x);
+      if (--b.timer <= 0) {
+        b.state = 'lash';
+        b.vine = { angle: b.aim, len: 0, back: false, caught: false };
+        sfx.play('whoosh');
+      }
+      return true;
+    }
+    if (b.state === 'lash') {
+      this.walk(b, 0, b.speed, 0.2, { brake: true });
+      const v = b.vine;
+      if (!v) { this.endWhip(b); return true; }
+      const cos = Math.cos(v.angle), sin = Math.sin(v.angle);
+      if (!v.back) {
+        // Out along its line, a few pixels at a time so that it cannot step over anyone.
+        for (let i = 0; i < m.speed && !v.back; i += 2) {
+          v.len += 2;
+          const tx = root.x + cos * v.len, ty = root.y + sin * v.len;
+          if (v.len >= m.length || this.level.solidAt(Math.floor(tx / TILE), Math.floor(ty / TILE), true)) {
+            if (v.len < m.length) this.spark(tx, ty, '#5aa04a', 3);
+            v.back = true;
+          } else if (!player.dead && tx >= player.x && tx < player.x + player.w && ty >= player.y && ty < player.y + player.h) {
+            v.caught = true;
+            this.hurtPlayer(player, m.damage, Math.sign(cos) || 1, b);
+            this.spark(tx, ty, '#ff7a5a', 6);
+            // Caught, unless it missed them or went back: reeled in.
+            if (!this.reflected && !player.evaded) v.reeling = { t: 0, stuck: 0, last: Infinity };
+            else v.back = true;
+          }
+        }
+      } else if (v.reeling) {
+        // Dragging them in: the vine stays fast to them.
+        const cx = player.x + player.w / 2, cy = player.y + player.h / 2;
+        const far = Math.hypot(cx - root.x, cy - root.y);
+        const r = v.reeling;
+        r.stuck = far > r.last - 0.5 ? r.stuck + 1 : 0;
+        r.last = far;
+        if (player.dead || far <= m.reelTo || r.stuck >= m.stuck || ++r.t >= m.reelMost) {
+          v.reeling = null;
+          v.back = true;
+        } else {
+          v.angle = Math.atan2(cy - root.y, cx - root.x);
+          v.len = far;
+          player.reeled = { x: root.x, y: root.y + 8, speed: m.reelSpeed };
+        }
+      } else if ((v.len -= m.back) <= 0) this.endWhip(b);
+      return true;
+    }
+    return false;
+  }
+
+  // The plant thing whose vine, while it is out, crosses the rectangle, or null.
+  vineAt(x, y, w, h) {
+    for (const b of this.beasts) {
+      const v = b.vine;
+      if (!v || v.cut || b.state !== 'lash' || b.thrown || b.hp <= 0) continue;
+      const root = this.vineRoot(b), cos = Math.cos(v.angle), sin = Math.sin(v.angle);
+      for (let d = 6; d <= v.len; d += 3) {
+        const px = root.x + cos * d, py = root.y + sin * d;
+        if (px >= x && px < x + w && py >= y && py < y + h) return b;
+      }
+    }
+    return null;
+  }
+
+  // Something of the party's hit a vine: the attack is over, whoever it
+  // held is let go, and the plant takes the cut (WHIP).
+  cutVine(b, x, y) {
+    const v = b.vine;
+    v.cut = true;
+    v.reeling = null;
+    v.back = true;
+    this.spark(x, y, '#5aa04a', 8);
+    this.spark(x, y, '#ffffff', 3);
+    sfx.play('crack');
+    this.damageHunter(b, WHIP.cut, true, 'cut');
+  }
+
+  // Where the vine comes from: the plant's head.
+  vineRoot(b) {
+    return { x: b.x + b.w / 2 + b.facing * 4, y: b.y + 6 };
+  }
+
+  whipWait() {
+    const [least, most] = WHIP.walk;
+    return Math.round(least + Math.random() * (most - least));
+  }
+
+  endWhip(b) {
+    b.state = 'charge';
+    b.vine = null;
+    b.walked = 0;
+    b.walkFor = this.whipWait();
   }
 
   shambleWait() {
@@ -1807,7 +2126,7 @@ export class World {
       if (landed || onTop) {
         const cx = b.x + b.w / 2, feet = b.y + b.h;
         const caught = onTop || (Math.abs(dx) < m.slamReach && Math.abs(player.y + player.h - feet) < 10);
-        if (caught) player.hurt(m.damage, Math.sign(dx) || 1);
+        if (caught) this.hurtPlayer(player, m.damage, Math.sign(dx) || 1, b);
         if (landed) {
           this.spark(cx - 8, feet, '#c2c8d6', 5);
           this.spark(cx + 8, feet, '#c2c8d6', 5);
@@ -1845,7 +2164,7 @@ export class World {
 
     // The probe arcs to anyone close enough.
     if (b.timer > 0) b.timer--;
-    if (b.state === 'chase' && b.timer <= 0 && Math.hypot(dx, dy) < m.arc && player.hurt(m.damage, Math.sign(dx) || 1)) {
+    if (b.state === 'chase' && b.timer <= 0 && Math.hypot(dx, dy) < m.arc && this.hurtPlayer(player, m.damage, Math.sign(dx) || 1, b)) {
       b.timer = m.every;
       const px = player.x + player.w / 2, py = player.y + player.h / 2;
       for (let i = 1; i <= 4; i++) this.spark(b.x + b.w / 2 + (dx * i) / 4, b.y + (dy * i) / 4, '#7ae8ff', 1);
@@ -1876,7 +2195,7 @@ export class World {
         // The arm comes down on whatever is in front of it.
         const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 6;
         const hit = !player.dead && player.x < x + m.reach + 6 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 6;
-        if (hit) player.hurt(m.damage, b.facing);
+        if (hit) this.hurtPlayer(player, m.damage, b.facing, b);
         this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h, '#c2c8d6', 8);
         sfx.play('pop');
         b.state = 'recover';
@@ -1918,7 +2237,7 @@ export class World {
       b.run += Math.abs(b.vx);
       if (this.tick % 4 === 0) this.spark(b.x + b.w / 2 - dir * 8, b.y + b.h - 1, '#ffd9a0', 1); // its feet striking sparks
       if (!player.dead && player.invulnerable === 0 && this.hits(player, b.x, b.y, b.w, b.h)) {
-        if (player.hurt(m.ramDamage, dir)) player.vx += dir * m.ramThrow;
+        if (this.hurtPlayer(player, m.ramDamage, dir, b)) player.vx += dir * m.ramThrow;
         b.state = 'skid';
       } else {
         // Out of floor ahead, or out of breath: it skids.
@@ -2139,7 +2458,7 @@ export class World {
         // The staff comes down, or the blade cuts, on whatever is in front of him.
         const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
         const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 4;
-        if (hit && player.hurt(m.damage, b.facing)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
+        if (hit && this.hurtPlayer(player, m.damage, b.facing, b)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
         if (m.swingSfx) b.swing = BLADE_SWING;
         else this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
         sfx.play(m.swingSfx || 'punch');
@@ -2268,7 +2587,7 @@ export class World {
         // The lash: a stroke out to `reach` the way it faces.
         const x0 = b.facing > 0 ? b.x + b.w : b.x - m.reach, y0 = b.y + 2;
         if (!player.dead && player.x < x0 + m.reach && player.x + player.w > x0 && player.y < y0 + 12 && player.y + player.h > y0) {
-          if (player.hurt(m.damage, b.facing)) this.spark(player.x + player.w / 2, player.y + 10, '#ff7a5a', 5);
+          if (this.hurtPlayer(player, m.damage, b.facing, b)) this.spark(player.x + player.w / 2, player.y + 10, '#ff7a5a', 5);
         }
         sfx.play('whoosh');
         b.state = 'lash';
@@ -2573,7 +2892,7 @@ export class World {
       }
       for (let i = 0; i < 2; i++) this.sparks.push({ x: cx - b.vx * 2, y: b.y + 6 + Math.random() * (b.h - 8), vx: -b.vx * 0.2, vy: (Math.random() - 0.5) * 0.6, life: 6 + Math.floor(Math.random() * 6), color: i ? '#ff5a6a' : '#ffe0d8' });
       // The knife, and the blood it takes.
-      if (!b.struck && this.touches(b, player) && player.hurt(m.swoopDamage, Math.sign(b.vx) || b.facing)) {
+      if (!b.struck && this.touches(b, player) && this.hurtPlayer(player, m.swoopDamage, Math.sign(b.vx) || b.facing, b)) {
         b.struck = true;
         b.hp = Math.min(b.maxHp, b.hp + m.theft);
         this.spark(px, player.y + 12, '#ff2a2a', 10);
@@ -2703,7 +3022,7 @@ export class World {
       if (--b.timer <= 0) {
         const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
         const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 4;
-        if (hit && player.hurt(m.staffDamage, b.facing)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
+        if (hit && this.hurtPlayer(player, m.staffDamage, b.facing, b)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
         this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
         sfx.play('punch');
         b.state = 'recover';
@@ -2772,7 +3091,7 @@ export class World {
       b.x = Math.max(lo, Math.min(hi, b.x + b.vx));
       b.y += b.vy;
       for (let i = 0; i < 2; i++) this.sparks.push({ x: b.x + b.w / 2 - b.vx * 2, y: b.y + 4 + Math.random() * (b.h - 6), vx: -b.vx * 0.2, vy: (Math.random() - 0.5) * 0.5, life: 7, color: i ? '#ff5a6a' : '#ffe0d8' });
-      if (!b.struck && this.touches(b, player) && player.hurt(m.diveDamage, Math.sign(b.vx) || b.facing)) {
+      if (!b.struck && this.touches(b, player) && this.hurtPlayer(player, m.diveDamage, Math.sign(b.vx) || b.facing, b)) {
         b.struck = true;
         b.hp = Math.min(b.maxHp, b.hp + m.theft);
         this.spark(player.x + player.w / 2, player.y + 12, '#ff2a2a', 10);
@@ -3333,6 +3652,7 @@ export class World {
   }
 
   updateDrone(b, player) {
+    if (b.seeker) { this.updateSeeker(b, player); return; }
     const level = this.level;
     const px = player.x + player.w / 2, py = player.y + player.h / 2;
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -3392,6 +3712,344 @@ export class World {
     if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
   }
 
+  // The red drone (SEEKER). Waits as a drone does; roused, it flashes, then
+  // flies at whoever is on screen and blows up on them.
+  updateSeeker(b, player) {
+    const level = this.level;
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const dist = Math.hypot(px - cx, py - cy) || 1;
+    if (b.state === 'idle') {
+      b.vx *= 0.9;
+      b.vy = Math.sin((this.tick + b.slot * 40) / 16) * 0.2;
+      if (dist < DRONE_NOTICE && !player.dead && this.inSight(b)) this.rouse(b);
+    } else if (!b.armed) {
+      // Waking: it holds where it is, flashing.
+      b.vx *= 0.85;
+      b.vy *= 0.85;
+      b.waking = (b.waking || 0) + 1;
+      if (b.waking === 1) sfx.play('charge');
+      if (b.waking >= SEEKER.tell) b.armed = true;
+    } else {
+      b.vx += ((px - cx) / dist * SEEKER.speed - b.vx) * SEEKER.steer;
+      b.vy += ((py - cy) / dist * SEEKER.speed - b.vy) * SEEKER.steer;
+      b.facing = b.vx < 0 ? -1 : 1;
+      if (this.tick % 3 === 0) this.sparks.push({ x: cx - b.vx * 3, y: cy - b.vy * 3, vx: 0, vy: 0, life: 8, color: '#ff7a3a' });
+      if (this.touches(b, player)) {
+        // It blows up on them.
+        const dir = Math.sign(px - cx) || 1;
+        if (this.hurtPlayer(player, SEEKER.damage, dir, b)) {
+          player.vx += dir * SEEKER.throwX * (player.character.heavy ? 0.5 : 1);
+          if (player.mode === 'foot') player.vy = Math.min(player.vy, -SEEKER.throwY);
+        }
+        b.hp = 0;
+        this.spark(cx, cy, '#ffffff', 10);
+        this.spark(cx, cy, '#ffb040', 16);
+        this.spark(cx, cy, '#c8302a', 10);
+        sfx.play('boom');
+        return;
+      }
+    }
+    b.x += b.vx;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.x -= b.vx; b.vx *= -0.4; }
+    b.y += b.vy;
+    if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
+  }
+
+  // The plant things' vines while they are out: a green line from the head
+  // along the aim, knotted, with a barbed tip.
+  drawVines(ctx, camX) {
+    for (const b of this.beasts) {
+      const v = b.vine;
+      if (!v || b.state !== 'lash' || b.thrown) continue;
+      const root = this.vineRoot(b), cos = Math.cos(v.angle), sin = Math.sin(v.angle);
+      for (let d = 0; d <= v.len; d += 1) {
+        const x = Math.round(root.x + cos * d - camX), y = Math.round(root.y + sin * d + Math.sin(d / 6 + this.tick / 3) * (v.back ? 0.5 : 1.2));
+        ctx.fillStyle = '#16121f';
+        ctx.fillRect(x - 1, y - 1, 3, 3);
+        ctx.fillStyle = Math.floor(d / 7) % 3 === 0 ? '#5aa04a' : '#2a6a2a';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      const tx = Math.round(root.x + cos * v.len - camX), ty = Math.round(root.y + sin * v.len);
+      ctx.fillStyle = '#c83a5a';
+      ctx.fillRect(tx - 1, ty - 1, 3, 3);
+    }
+  }
+
+  // ---- FREE ----
+
+  // How far off a point is from where whoever is on screen is aiming (or
+  // facing, with no mouse), in radians: 0 is dead ahead of them.
+  aimedOff(player, x, y) {
+    const cx = player.x + player.w / 2, cy = player.y + 10, a = player.aimPoint;
+    const way = a ? Math.atan2(a.y - cy, a.x - cx) : player.facing > 0 ? 0 : Math.PI;
+    const d = Math.atan2(y - cy, x - cx) - way;
+    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+  }
+
+  // Where he would like to come solid next: { x, y }, his top left. Every
+  // place in his room with room for him is looked at: on the floor and the
+  // tables, and once he is hurt in the air over them.
+  freeSpot(b, player) {
+    const level = this.level, den = level.den, floor = den.floor * TILE;
+    const px = player.x + player.w / 2, py = player.y + 10;
+    const range = player.character.attack === 'sword' || player.character.golem ? FREE.close : FREE.range;
+    let best = null, most = -Infinity;
+    for (let x = den.x0; x + b.w <= den.x1; x += 12) {
+      for (let up = 0; up <= (b.hp < b.maxHp / 2 ? 1 + FREE.up : 1); up++) {
+        const y = floor - up * TILE - b.h;
+        if (level.rectHitsSolid(x, y, b.w, b.h)) continue;
+        if (up === 1 && !level.rectHitsSolid(x, y + 1, b.w, b.h)) continue; // not on a table after all
+        const cx = x + b.w / 2, cy = y + 10, away = Math.hypot(cx - px, cy - py);
+        if (away < 34 || !this.lineOfSight(cx, cy, px, py)) continue;
+        const score = this.aimedOff(player, cx, cy) * 40 - Math.abs(away - range) * 0.4
+          - (b.last !== undefined && Math.abs(b.last - x) < 50 ? 35 : 0) + Math.random() * 24;
+        if (score > most) { most = score; best = { x, y }; }
+      }
+    }
+    return best;
+  }
+
+  // Whether something of the party's is about to land on him: a shot or
+  // thrown debris coming his way, or a sword or a golem in reach.
+  freeThreatened(b, player) {
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const coming = (o) => {
+      const dx = cx - o.x, dy = cy - o.y;
+      return Math.hypot(dx, dy) < FREE.dodge && dx * o.vx + dy * o.vy > 0;
+    };
+    if (this.shots.some((s) => !s.hostile && coming(s))) return true;
+    if (this.debris.some((d) => d.state === 'loose' && Math.hypot(d.vx, d.vy) > DEBRIS_HURT_SPEED && coming(d))) return true;
+    const near = (o) => Math.abs(o.x + o.w / 2 - cx) < FREE.dodge && Math.abs(o.y + o.h / 2 - cy) < FREE.dodge;
+    return (!!player.swing && near(player)) || (!!this.golem && this.golem.state === 'active' && near(this.golem));
+  }
+
+  freeBlinks(b) {
+    b.phased = true;
+    b.state = 'drift';
+    b.timer = 0;
+    b.spot = null;
+    b.last = b.x;
+    b.vx = b.vy = 0;
+    this.spark(b.x + b.w / 2, b.y + b.h / 2, FREE.color, 8);
+    sfx.play('whoosh');
+  }
+
+  updateFree(b, player) {
+    const m = FREE;
+    if (b.state === 'wait') return;
+    const px = player.x + player.w / 2;
+
+    if (b.state === 'drift') {
+      b.timer++;
+      const seen = b.spot && this.aimedOff(player, b.spot.x + b.w / 2, b.spot.y + 10) < m.off;
+      if (!b.spot || (seen && b.timer % 14 === 0)) b.spot = this.freeSpot(b, player) || b.spot; // they turned: somewhere else
+      // A trail of motes is all there is to follow him by.
+      if (this.tick % 4 === 0) this.sparks.push({ x: b.x + Math.random() * b.w, y: b.y + Math.random() * b.h, vx: 0, vy: -0.2, life: 14, color: '#5ec07a' });
+      if (!b.spot) return;
+      const dx = b.spot.x - b.x, dy = b.spot.y - b.y, far = Math.hypot(dx, dy);
+      b.facing = Math.sign(px - b.x - b.w / 2) || 1;
+      if (far > m.drift) { b.x += (dx / far) * m.drift; b.y += (dy / far) * m.drift; return; }
+      b.x = b.spot.x;
+      b.y = b.spot.y;
+      if (player.dead || b.timer < m.least || (seen && b.timer < m.most)) return;
+      if (!this.lineOfSight(b.x + b.w / 2, b.y + 10, px, player.y + 10)) { b.spot = null; return; }
+      b.phased = false;
+      b.state = 'form';
+      b.timer = m.form;
+      b.came = b.hp;
+      b.feint = b.hp < b.maxHp / 2 && Math.random() < m.feint;
+      sfx.play('charge');
+      return;
+    }
+
+    // Solid: he can be hit, and enough of it sends him off.
+    b.timer--;
+    if (b.came - b.hp >= m.flinch) { this.freeBlinks(b); return; }
+    let want = 0;
+    if (b.state === 'form') {
+      b.facing = Math.sign(px - b.x - b.w / 2) || b.facing;
+      if (b.timer <= 0) {
+        if (b.feint) { this.freeBlinks(b); return; }
+        b.state = 'burst';
+        b.timer = 0;
+        b.left = b.hp < b.maxHp / 2 ? m.more : m.needles;
+      }
+    }
+    if (b.state === 'burst' && b.timer <= 0) {
+      b.facing = Math.sign(px - b.x - b.w / 2) || b.facing;
+      const mx = b.x + b.w / 2 + b.facing * 9, my = b.y + 8;
+      const a = Math.atan2(player.y + 12 - my, px - mx) + (Math.random() - 0.5) * m.spread;
+      this.addShot({ kind: 'barb', hostile: true, damage: m.damage, x: mx, y: my, vx: Math.cos(a) * m.needleSpeed, vy: Math.sin(a) * m.needleSpeed, life: m.needleLife, color: m.color });
+      sfx.play('needle');
+      b.timer = m.every;
+      if (--b.left <= 0) { b.state = 'spent'; b.timer = m.spent; }
+    } else if (b.state === 'spent' && b.timer <= 0) {
+      b.state = 'linger';
+      b.timer = m.linger;
+    } else if (b.state === 'linger') {
+      if (b.timer <= 0 || this.freeThreatened(b, player)) { this.freeBlinks(b); return; }
+      want = -Math.sign(px - b.x - b.w / 2) || 1; // off, quicker than anyone can follow
+      b.facing = want;
+    }
+    this.walk(b, want, m.speed, 0.4);
+  }
+
+  // Beaten, he goes to his knees where he is and nothing more can be done to
+  // him; the game takes it from there (freeDown).
+  freeFalls(b) {
+    b.hp = 1;
+    b.kneeling = true;
+    b.phased = false;
+    b.state = 'beaten';
+    this.shots = this.shots.filter((s) => !s.hostile);
+    this.spark(b.x + b.w / 2, b.y + b.h / 2, FREE.color, 24);
+    this.freeDown = 1;
+    sfx.play('nullify');
+  }
+
+  // Malloc's own sheet in pale colours (main.js makes it). Phased he is
+  // barely a shimmer; coming solid he flickers in.
+  drawFree(ctx, b, camX) {
+    if (b.state === 'wait') return;
+    const m = FREE, arm = b.state === 'form' || b.state === 'burst';
+    const frame = b.kneeling ? 12 : (!b.onGround && !b.phased ? 5 : Math.abs(b.vx) > 0.3 ? 1 + Math.floor(b.stride / 9) % 4 : 0) + (arm ? 6 : 0);
+    ctx.save();
+    ctx.globalAlpha = b.phased ? (Math.floor(this.tick / 5) % 3 ? 0.12 : 0.22)
+      : b.state === 'form' ? (Math.floor(this.tick / 2) % 2 ? 0.9 : 0.4) : b.kneeling && Math.floor(this.tick / 4) % 3 === 0 ? 0.5 : 1;
+    const x = Math.round(b.x - camX) - (m.spriteW - b.w) / 2, y = Math.round(b.y) - (m.spriteH - b.h);
+    if (b.facing < 0) { ctx.translate(x + m.spriteW, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+    const at = [frame * m.spriteW, 0, m.spriteW, m.spriteH, 0, 0, m.spriteW, m.spriteH];
+    ctx.drawImage(this.sprites.free, ...at);
+    if (b.hurtFlash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(this.sprites.free, ...at); }
+    ctx.restore();
+  }
+
+  // One of the others in the lab (SUBJECTS). `b.hold` is the way out from
+  // the surface it is on (up, for the floor), or null while it is falling,
+  // and `b.way` which way along it, 1 or -1, it is going.
+  updateSibling(b, player) {
+    const m = SUBJECTS.sibling;
+    if (b.held === undefined) { b.held = b.hp; b.way = 1; b.crept = 0; if (b.hold === undefined) b.hold = null; }
+    if (b.held - b.hp >= m.grasp && b.hold && b.hold.y !== -1) { b.hold = null; b.vx = b.vy = 0; } // shot off the wall
+    if (b.vx || b.vy) b.hold = null; // thrown, and just landed
+    const { dx, dy } = this.offset(b, player);
+    b.facing = Math.sign(dx) || b.facing;
+
+    if (!b.hold) {
+      this.moveBeast(b);
+      b.vx *= 0.8;
+      if (!b.onGround) return;
+      b.x = Math.round(b.x);
+      b.y = Math.round(b.y);
+      b.vx = b.vy = b.crept = 0;
+      b.hold = { x: 0, y: -1 };
+      b.held = b.hp;
+      if (b.state !== 'idle') this.siblingCreeps(b, player);
+    }
+
+    const near = Math.hypot(dx, dy);
+    const sees = !player.dead && this.lineOfSight(b.x + b.w / 2, b.y + b.h / 2, player.x + player.w / 2, player.y + 10);
+    if (b.state === 'idle') {
+      if (near >= m.notice || !sees) return;
+      b.state = 'chase';
+    }
+    if (b.state === 'chase' && --b.timer <= 0) {
+      if (near < m.range && sees && this.onScreen(b)) {
+        b.state = 'tell';
+        b.timer = m.tell;
+        sfx.play('charge');
+      } else this.siblingCreeps(b, player);
+    } else if (b.state === 'tell' && --b.timer <= 0) {
+      b.state = 'spit';
+      b.timer = 0;
+      b.left = m.barbs;
+    }
+    if (b.state === 'spit' && --b.timer <= 0) {
+      const mx = b.x + b.w / 2 + b.hold.x * 5, my = b.y + b.h / 2 + b.hold.y * 5;
+      const a = Math.atan2(player.y + 12 - my, player.x + player.w / 2 - mx);
+      this.addShot({ kind: 'barb', hostile: true, damage: m.damage, x: mx, y: my, vx: Math.cos(a) * m.barbSpeed, vy: Math.sin(a) * m.barbSpeed, life: m.barbLife, color: m.color });
+      sfx.play('needle');
+      b.timer = m.every;
+      if (--b.left <= 0) this.siblingCreeps(b, player);
+    }
+    if (b.state === 'chase') {
+      b.crept += m.speed;
+      b.stride += m.speed;
+      while (b.crept >= 1 && b.hold) { b.crept--; this.creep(b); }
+    }
+    if (this.touches(b, player)) this.hurtPlayer(player, m.touch, Math.sign(dx) || 1, b);
+  }
+
+  // Off again along whatever it is on, the way that takes it nearer to the
+  // place it wants: above whoever is on screen and to one side.
+  siblingCreeps(b, player) {
+    const m = SUBJECTS.sibling, { dx, dy } = this.offset(b, player);
+    b.state = 'chase';
+    b.timer = m.creep[0] + Math.floor(Math.random() * (m.creep[1] - m.creep[0]));
+    if (!b.hold) return;
+    const gx = dx - Math.sign(dx || 1) * m.aside, gy = dy - m.over;
+    const along = gx * -b.hold.y + gy * b.hold.x; // how far that is the way `way` 1 goes
+    b.way = Math.abs(along) < 8 ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(along);
+  }
+
+  // One pixel along the surface it is on. Into a corner it turns up the
+  // next surface; past an edge it turns down round it.
+  creep(b) {
+    const level = this.level, n = b.hold;
+    const t = { x: -n.y * b.way, y: n.x * b.way };
+    const take = (hold, to) => { b.hold = hold; b.way = -hold.y * to.x + hold.x * to.y; };
+    if (level.rectHitsSolid(b.x + t.x, b.y + t.y, b.w, b.h)) { take({ x: -t.x || 0, y: -t.y || 0 }, n); return; }
+    b.x += t.x;
+    b.y += t.y;
+    if (level.rectHitsSolid(b.x - n.x, b.y - n.y, b.w, b.h)) return;
+    b.x -= n.x;
+    b.y -= n.y;
+    take(t, { x: -n.x, y: -n.y });
+    if (!level.rectHitsSolid(b.x - t.x, b.y - t.y, b.w, b.h)) b.hold = null; // nothing there after all
+  }
+
+  // The body, turned to whatever it is on. Its eyes are drawn over the
+  // dark (drawEyes), so that they are what is seen of it from a distance.
+  drawSibling(ctx, b, camX) {
+    const m = SUBJECTS.sibling, n = b.hold || { x: 0, y: -1 };
+    ctx.save();
+    ctx.translate(Math.round(b.x - camX) + b.w / 2, Math.round(b.y) + b.h / 2);
+    ctx.rotate(n.y === 1 ? Math.PI : n.x === 1 ? Math.PI / 2 : n.x === -1 ? -Math.PI / 2 : 0);
+    if (this.siblingFaces(b) < 0) ctx.scale(-1, 1);
+    const frame = b.state === 'tell' || b.state === 'spit' ? 2 : b.state === 'chase' ? Math.floor(b.stride / m.stride) % 2 : 0;
+    const at = [-m.spriteW / 2, b.h / 2 - m.spriteH];
+    ctx.drawImage(this.sprites.sibling, frame * m.spriteW, 0, m.spriteW, m.spriteH, ...at, m.spriteW, m.spriteH);
+    if (b.hurtFlash > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 2; i++) ctx.drawImage(this.sprites.sibling, frame * m.spriteW, 0, m.spriteW, m.spriteH, ...at, m.spriteW, m.spriteH);
+    }
+    ctx.restore();
+  }
+
+  // Which way along its surface it looks: the way it goes, or toward the party once it has stopped.
+  siblingFaces(b) {
+    if (!b.hold) return b.facing;
+    if (b.state === 'chase' || !this.player) return b.way || 1;
+    const { dx, dy } = this.offset(b, this.player);
+    return dx * -b.hold.y + dy * b.hold.x < 0 ? -1 : 1;
+  }
+
+  // The eyes of whatever is waiting in the dark, over the dark. They blink,
+  // and flare white before it spits.
+  drawEyes(ctx, camX) {
+    for (const b of this.beasts) {
+      if (!SUBJECTS[b.kind]) continue;
+      const telling = b.state === 'tell' || b.state === 'spit';
+      if (!telling && Math.floor(this.tick / 6 + b.x) % 31 === 0) continue;
+      const n = b.hold || { x: 0, y: -1 }, f = this.siblingFaces(b), t = { x: -n.y * f, y: n.x * f };
+      const cx = b.x + b.w / 2 - camX, cy = b.y + b.h / 2;
+      ctx.fillStyle = telling && Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#a8ffc0';
+      const up = telling ? 4 : 2; // its head comes up to spit
+      for (const along of [4, 6]) ctx.fillRect(Math.round(cx + t.x * along + n.x * up - 0.5), Math.round(cy + t.y * along + n.y * up - 0.5), telling ? 2 : 1, telling ? 2 : 1);
+    }
+  }
+
   updateInsect(b, player) {
     const level = this.level;
     const tx = player.x + player.w / 2, ty = player.y + 10;
@@ -3429,7 +4087,7 @@ export class World {
     b.y += b.vy;
     if (level.rectHitsSolid(b.x, b.y, b.w, b.h)) { b.y -= b.vy; b.vy *= -0.4; }
 
-    if (b.state !== 'back' && b.state !== 'idle' && this.touches(b, player) && player.hurt(INSECT_DAMAGE, Math.sign(dx) || 1)) {
+    if (b.state !== 'back' && b.state !== 'idle' && this.touches(b, player) && this.hurtPlayer(player, INSECT_DAMAGE, Math.sign(dx) || 1, b)) {
       b.state = 'back';
       b.pause = 40;
       b.vx = -(dx / dist) * 2.2;
@@ -3848,9 +4506,12 @@ export class World {
 
     this.drawWalterThings(ctx, camX);
     this.drawLasers(ctx, camX);
+    this.drawVines(ctx, camX);
     for (const b of this.beasts) {
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
       if (b.kind === 'walter') { this.drawWalter(ctx, b, camX); continue; }
+      if (b.kind === 'free') { this.drawFree(ctx, b, camX); continue; }
+      if (SUBJECTS[b.kind]) { this.drawSibling(ctx, b, camX); continue; }
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
       const r = RUNNERS[b.kind];
@@ -3867,6 +4528,8 @@ export class World {
       if (x < -40 || x > VIEW_W + 40) continue;
       const frame = bear && !b.onGround ? (b.vy < 0 ? 2 : 3) // in the air: rising, then coming down
         : r && b.state === 'retch' ? 2 // a shambler bringing up goo
+        : r && b.state === 'reel' ? 2  // a plant thing drawn back to whip
+        : r && b.state === 'lash' ? 3  // and whipping
         : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
@@ -3876,6 +4539,7 @@ export class World {
         : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
         : PROTOMAC[b.kind] ? (!b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (b.state === 'windup' ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
+        : drone && b.seeker ? (b.state !== 'idle' && Math.floor(this.tick / (b.armed ? 4 : 2)) % 2 ? 1 : 0) // the red drone, flashing once roused
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
       const hover = b.sprite === 'gravbike' ? -(Math.floor(this.tick / 18) % 2) : 0; // bobbing on its light
@@ -3924,27 +4588,15 @@ export class World {
         ctx.fillRect(2, sh - b.h, sw - 4, b.h - 4);
       }
       ctx.restore();
-      if (m && m.shield && (b.shieldDown === 0 || b.fieldFlash > 0) && !(m.cloak && b.seen === 0 && !b.fieldFlash)) {
-        // The force field: an unbroken shell of light round him while it is
-        // up, with a glint running round it. As it goes down it flares
-        // white, filled, and swells for a moment.
-        const flare = b.fieldFlash > 0 ? 1 + (FIELD_FLASH - b.fieldFlash) * 0.4 : 0;
-        const cx = Math.round(b.x - camX) + b.w / 2, cy = Math.round(b.y) + b.h / 2;
-        const rx = b.w / 2 + 4 + flare, ry = b.h / 2 + 3 + flare;
-        if (flare) {
-          ctx.fillStyle = `rgba(200, 245, 255, ${0.45 * b.fieldFlash / FIELD_FLASH})`;
-          for (let y = -Math.floor(ry); y <= ry; y++) {
-            const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))));
-            ctx.fillRect(Math.round(cx - half), Math.round(cy + y), half * 2, 1);
-          }
-        }
-        const glint = (this.tick / 40) * Math.PI * 2;
-        for (let i = 0; i < 96; i++) {
-          const a = (i / 96) * Math.PI * 2;
-          const near = Math.cos(a - glint) > 0.9;
-          ctx.fillStyle = flare ? '#ffffff' : near ? '#e8fbff' : 'rgba(122, 232, 255, 0.8)';
-          ctx.fillRect(Math.round(cx + Math.cos(a) * rx - 0.5), Math.round(cy + Math.sin(a) * ry - 0.5), 1, 1);
-        }
+      if (m && m.shield && !(m.cloak && b.seen === 0 && !b.fieldFlash)) {
+        // The force field: a shell of light round him (drawField). As it
+        // goes down it flares; while it is down it is fainter and its edge
+        // wiggles, less and less, until it is back and still.
+        const down = b.shieldDown > 0 ? b.shieldDown / m.shield : 0;
+        drawField(ctx, Math.round(b.x - camX) + b.w / 2, Math.round(b.y) + b.h / 2, b.w / 2 + 4, b.h / 2 + 3, this.tick, {
+          flare: b.fieldFlash > 0 ? b.fieldFlash / FIELD_FLASH : 0, down,
+          colour: down ? 'rgba(122, 232, 255, 0.45)' : 'rgba(122, 232, 255, 0.8)', glint: down ? 'rgba(122, 232, 255, 0.8)' : '#e8fbff', fill: '200, 245, 255',
+        });
       }
       if (b.kind === 'robot' && b.state === 'stunned') {
         // Stunned: sparks going round over its head.
@@ -4088,6 +4740,12 @@ export class World {
         ctx.fillRect(Math.round(x - s.vx * 0.6) - 1, Math.round(y - s.vy * 0.6), 2, 1);
         ctx.fillStyle = s.color;
         ctx.fillRect(x - 1, y, 3, 1);
+      } else if (s.kind === 'barb') {
+        // What the others in the lab spit: a needle like Malloc's, along the way it flies.
+        for (let i = 3; i >= 0; i--) {
+          ctx.fillStyle = i > 1 ? '#3a8a5a' : i ? s.color : '#ffffff';
+          ctx.fillRect(Math.round(x - s.vx * i * 0.6), Math.round(y - s.vy * i * 0.6), 2, 2);
+        }
       } else if (s.kind === 'zap') {
         // A drone's bolt: a short bright dash along the way it flies.
         ctx.fillStyle = '#2a6a9a';

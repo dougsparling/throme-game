@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PORT = 8700 + Math.floor(Math.random() * 90);
+const PORT = 20000 + process.pid % 20000; // its own, so that parts of the suite can run side by side
 const URL_ = `http://127.0.0.1:${PORT}/`;
 let server, browser;
 
@@ -1013,7 +1013,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   assert.deepEqual(r.first, { mode: 'choice', choice: ['STAGE A RAID', 'WAIT'], field: true, post: true });
   assert.deepEqual(r.waited, { mode: 'overworld', onThrome: true, again: ['STAGE A RAID', 'WAIT'] });
   assert.deepEqual(r.inside, { mode: 'overworld', onCamp: true, music: 'burning', patrols: 5, reach: true, loops: true });
-  assert.deepEqual(r.loot, { gained: 10, sorted: { worn: 3, medical: 7 }, done: true });
+  assert.deepEqual(r.loot, { gained: 10, sorted: { worn: 3, medical: 7, barracks: 0, greenhouse: 0 }, done: true });
   assert.deepEqual(r.fight, { mode: 'level', sky: 'camp', music: 'burningArea', epsilon: true, exits: true });
   assert.deepEqual(r.alerted, { mode: 'overworld', alert: 1, patrols: 6, faster: true, said: 'THE CAMP IS ALERTED' });
   assert.deepEqual(r.broken, { alert: 1, gone: true });
@@ -1415,7 +1415,7 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
   assert.deepEqual({ right, key, up }, { right: true, key: true, up: false });
 });
 
-test('rage: double damage, faster, a point off every hit, then spent on the ground', async () => {
+test('rage: three quarters more damage, faster, a point off every hit, then spent on the ground', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -1449,7 +1449,7 @@ test('rage: double damage, faster, a point off every hit, then spent on the grou
   assert.deepEqual(errors, []);
   assert.equal(r.assigned, 'rage');
   assert.ok(r.raging.on, 'the ability button did not start the rage');
-  assert.equal(r.raging.dealt, r.calm.dealt * 2, 'damage was not doubled');
+  assert.ok(Math.abs(r.raging.dealt - r.calm.dealt * 1.75) < 1e-9, 'damage was not three quarters again');
   assert.equal(r.raging.speed, r.calm.speed * 1.5, 'not half as fast again');
   assert.ok(Math.abs((r.raging.jump / r.calm.jump) ** 2 - 1.5) < 1e-9, 'not half as high again');
   assert.equal(r.raging.took, 2, 'a point did not come off the hit');
@@ -2573,6 +2573,12 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     split.mode2 = t.mode;
     // Party A goes in at airlock A; then the ship takes party B round to B, and that is where the game goes on.
     split.atA = t.party.map((c) => c.id);
+    // It pulls out of the clamp at A first, stern first and off the screen, and then the screen fades.
+    const out = so.scene;
+    split.leaves = { kind: out.kind, from: Math.round(out.at.y / 16) };
+    t.input.pressed.menu = true; t.step(2); // no menu meanwhile: it would stop here
+    until(() => out.over, 600);
+    split.leaves.off = out.at.y > out.cam.y + 240 && !t.otherSquad;
     until(() => !!t.otherSquad, 300);
     split.ship = so.scene && so.scene.kind;
     until(() => !so.scene && t.mode === 'overworld', 600);
@@ -2630,7 +2636,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   assert.deepEqual(r.arrival, { cutscene: 'approach', dock: 'dock', docked: true, beat: 'arrival' });
   assert.deepEqual(r.split, {
     mode: 'split', everyone: 8, leaders: ['malloc', 'malloc', 'michael', 'malloc', 'jasper', 'malloc'], kit: 'malloc',
-    pause: ['MALLOC: CRYSTAL KIT'], kitMenu: ['ASSIGN CRYSTAL', 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock',
+    pause: ['MALLOC: CRYSTAL KIT'], kitMenu: ['ASSIGN CRYSTAL', 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock', leaves: { kind: 'undock', from: 69, off: true },
     party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], whereB: true, idleA: true, shipAtB: true,
   });
   assert.deepEqual(r.field, { menu: ['IDENTIFY CRYSTAL', 'ASSIGN CRYSTAL', 'HEAL', 'BACK'], mode: 'village', identified: true, back: 'overworld' });
@@ -2761,4 +2767,666 @@ test('the dev panel dresses everyone, changes the party and sends it to the hub'
   assert.deepEqual(errors, []);
   assert.ok(r.dressed >= 7 && r.fit && r.sapping <= 1, JSON.stringify(r));
   assert.deepEqual({ smaller: r.smaller, shuffled: r.shuffled, mode: r.mode, onScreen: r.onScreen }, { smaller: 3, shuffled: 4, mode: 'village', onScreen: true });
+});
+
+test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, and a rack at the end with the same six vials every time', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.molunis.cityFor('barracks'));
+    t.step(2);
+    const w = t.world, lv = t.level;
+    const swarms = {};
+    for (const b of w.beasts) if (b.kind === 'drone') (swarms[b.pack] ||= []).push(b);
+    const seekersPerSwarm = Object.values(swarms).map((s) => s.filter((b) => b.seeker).length);
+    const guns = w.beasts.filter((b) => b.kind === 'turret').length;
+    const cover = [16, 24, 42].map((x) => [lv.solidAt(x, 12), lv.solidAt(x, 11)]);
+
+    // A red drone flies at whoever is on screen and blows up on them.
+    const seeker = w.beasts.find((b) => b.seeker);
+    w.beasts = [seeker];
+    t.dev.hooks.healAll();
+    p.x = seeker.x - 60;
+    p.y = 12 * 16 - p.h - 1;
+    w.rouse(seeker);
+    const hp = p.hp;
+    let thrown = 0;
+    for (let i = 0; i < 300 && w.beasts.length; i++) { t.step(1); thrown = Math.max(thrown, Math.abs(p.vx)); }
+    const blast = { gone: w.beasts.length === 0, took: hp - p.hp, thrown };
+
+    // The rack.
+    t.dev.hooks.healAll();
+    const raw = t.crystal.raw;
+    p.x = lv.terminal.x + 2;
+    p.y = 12 * 16 - p.h - 1;
+    p.vx = p.vy = 0;
+    t.step(2);
+    const pages = t.mode;
+    skip();
+    const gained = t.crystal.raw - raw;
+    t.step(400);
+    const after = { mode: t.mode, cleared: t.molunis.cityFor('barracks').cleared };
+    const before = { ...t.crystal.powers, bio: t.crystal.biomedical, rean: t.crystal.reanimation };
+    t.crystal.raw = 6; // only what the rack gave
+    t.enterVillage(t.molunis.cityFor('concourse'));
+    t.identify();
+    skip();
+    const found = { reflect: t.crystal.powers.reflect - before.reflect, rage: t.crystal.powers.rage - before.rage, bio: t.crystal.biomedical - before.bio, rean: t.crystal.reanimation - before.rean };
+    return { seekersPerSwarm, guns, cover, blast, pages, gained, after, found };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.seekersPerSwarm.length >= 4 && r.seekersPerSwarm.every((n) => n === 1), `red drones per swarm: ${r.seekersPerSwarm}`);
+  assert.ok(r.guns >= 4, 'no guns');
+  assert.deepEqual(r.cover, [[true, true], [true, true], [true, true]], 'tipped bunks two high are not solid');
+  assert.ok(r.blast.gone, 'the red drone did not blow up');
+  assert.ok(r.blast.took > 1 && r.blast.thrown > 4, `a weak blast: ${JSON.stringify(r.blast)}`);
+  assert.equal(r.pages, 'story');
+  assert.equal(r.gained, 6);
+  assert.deepEqual(r.after, { mode: 'overworld', cleared: true });
+  assert.deepEqual(r.found, { reflect: 1, rage: 1, bio: 2, rean: 2 });
+});
+
+test('the reflect crystal sends one hit in four back: a shot back the way it came, a blow onto whoever struck it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.crystal.powers.reflect = 1;
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    t.assign(p.character.id, 'reflect');
+    w.beasts = [];
+    t.step(60);
+    const random = Math.random;
+    const hp = p.hp;
+    // A shot, sent back into a gun behind where it came from.
+    Math.random = () => 0;
+    w.addBeast('turret', p.x + 70, p.y + 16);
+    const drone = w.beasts[0];
+    const shot = { kind: 'zap', hostile: true, damage: 2, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, vy: 0, life: 90, color: '#7ae8ff' };
+    w.addShot(shot);
+    t.step(4);
+    const back = { hostile: shot.hostile, vx: shot.vx > 0, took: hp - p.hp };
+    t.step(40);
+    back.droneHit = drone.hp < drone.maxHp;
+    // A blow, back onto the bear that struck it.
+    w.beasts = [];
+    w.shots = []; // anything the gun still had in the air
+    t.step(60);
+    w.addBeast('bear', p.x + p.w + 2, p.y + p.h, 'y');
+    const bear = w.beasts[0];
+    w.rouse(bear);
+    for (let i = 0; i < 60 && bear.hp === bear.maxHp; i++) t.step(1);
+    const blow = { bearHurt: bear.maxHp - bear.hp, thrown: !!bear.thrown, took: hp - p.hp };
+    // Not again until it has cooled, as long as the safety after a hit,
+    // however the dice fall: a second shot just after the first lands.
+    w.beasts = [];
+    t.step(60);
+    const before = p.hp;
+    w.addShot({ ...shot, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, hostile: true, reflected: false, life: 90 });
+    t.step(4);
+    const firstBack = p.hp === before && p.reflectCool > 0;
+    t.step(25); // past the safety, not past the cooling
+    w.addShot({ ...shot, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, hostile: true, reflected: false, life: 90 });
+    t.step(4);
+    const cooling = { firstBack, second: before - p.hp };
+    // And when it does not.
+    t.dev.hooks.healAll();
+    t.step(60);
+    Math.random = () => 0.99;
+    w.beasts = [];
+    t.step(60);
+    w.addShot({ ...shot, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, hostile: true, reflected: false, life: 90 });
+    t.step(4);
+    const landed = p.character.maxHealth - p.hp;
+    Math.random = random;
+    return { back, blow, cooling, landed };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.back, { hostile: false, vx: true, took: 0, droneHit: true });
+  assert.ok(r.blow.bearHurt > 0 && r.blow.thrown && r.blow.took === 0, JSON.stringify(r.blow));
+  assert.deepEqual(r.cooling, { firstBack: true, second: 2 });
+  assert.equal(r.landed, 2);
+});
+
+test('the greenhouse: plant things whip a vine at an angle and pull whoever it catches in; the rack feeds the party and gives a vial that only Thomas, with Atlas there, puts into the sword', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(8); // the Forge: Thomas is at the concourse
+    skip();
+    t.dev.hooks.fillRoster();
+    const dome = t.molunis.cityFor('greenhouse');
+    t.enterCity(dome);
+    t.step(2);
+    const w = t.world, lv = t.level;
+    const creepers = w.beasts.filter((b) => b.kind === 'creeper').length;
+    const insects = w.beasts.filter((b) => b.kind === 'insect').length;
+
+    // A plant thing on the floor; whoever is on screen high up off to one
+    // side, held in place there (as if on a ledge) until the vine has them.
+    const plant = w.beasts.find((b) => b.kind === 'creeper');
+    w.beasts = [plant];
+    const lash = (dx, dy) => {
+      t.dev.hooks.healAll();
+      p.invulnerable = 0;
+      plant.state = 'charge';
+      plant.vine = null;
+      plant.walked = plant.walkFor = 1000;
+      let aim = null, caught = false, held = 0, end = null;
+      const hp = p.hp;
+      for (let i = 0; i < 260; i++) {
+        if (!caught) { p.x = plant.x + dx; p.y = plant.y + dy; p.vx = p.vy = 0; }
+        t.step(1);
+        if (plant.state === 'lash' && aim === null) aim = plant.vine.angle;
+        if (plant.vine && plant.vine.caught) caught = true;
+        if (caught && p.reeled) held++;
+        if (caught && plant.state !== 'lash') { end = Math.hypot(p.x + p.w / 2 - (plant.x + plant.w / 2), p.y + p.h / 2 - plant.y); break; }
+      }
+      return { aim, caught, took: hp - p.hp, held, end };
+    };
+    const whip = lash(110, -60);
+    const far = lash(-140, -20);
+    // A blow across the vine while it is out cuts it: it lets go, and the plant takes one.
+    t.dev.hooks.healAll();
+    plant.hp = plant.maxHp;
+    plant.state = 'charge';
+    plant.walked = plant.walkFor = 1000;
+    p.x = plant.x + 120; p.y = plant.y - 20;
+    let cut = null;
+    for (let i = 0; i < 120 && !cut; i++) {
+      p.x = plant.x + 120; p.y = plant.y - 20; p.vx = p.vy = 0;
+      t.step(1);
+      const v = plant.vine;
+      if (v && !v.back && v.len > 40) {
+        const root = w.vineRoot(plant), mx = root.x + Math.cos(v.angle) * 30, my = root.y + Math.sin(v.angle) * 30;
+        w.strike(mx - 6, my - 6, 12, 12, 1, 0, 10, new Set());
+        cut = { cut: v.cut, back: v.back, took: plant.maxHp - plant.hp };
+        t.step(1);
+        cut.reeled = !!p.reeled;
+      }
+    }
+
+    // The rack: everyone in the party eats, and there is a vial.
+    w.beasts = [];
+    t.dev.hooks.healAll();
+    for (const c of t.party) t.player.health[c.id] = 1;
+    const raw = t.crystal.raw;
+    p.x = lv.terminal.x + 2;
+    p.y = 12 * 16 - p.h - 1;
+    t.step(2);
+    skip();
+    const fed = t.party.every((c) => t.player.health[c.id] === 3);
+    const gained = t.crystal.raw - raw;
+    t.step(400);
+    const cleared = dome.cleared;
+
+    // Thomas at the concourse, with Atlas dead: he keeps it.
+    const atlas = t.characters.find((c) => c.id === 'atlas');
+    t.fallen.add(atlas);
+    t.crystal.raw = 1;
+    t.enterVillage(t.molunis.cityFor('concourse'));
+    t.identify();
+    skip();
+    const kept = { raw: t.crystal.raw, honed: t.crystal.honed };
+    // With Atlas alive, it goes into the sword.
+    t.fallen.delete(atlas);
+    t.identify();
+    const pages = t.pageCount;
+    skip();
+    const honed = { raw: t.crystal.raw, honed: t.crystal.honed, player: p.honed, pages };
+    return { creepers, insects, whip, far, cut, fed, gained, cleared, kept, honed };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.creepers >= 5 && r.insects >= 10, `${r.creepers} plant things, ${r.insects} insects`);
+  for (const [name, w] of Object.entries({ high: r.whip, far: r.far })) {
+    if (name === 'high') assert.ok(w.aim !== null && Math.abs(Math.sin(w.aim)) > 0.2, `the vine was not thrown at an angle: ${w.aim}`);
+    assert.ok(w.caught && w.took > 0, `${name}: the vine did not catch and hurt`);
+    assert.ok(w.held > 5 && w.end !== null && w.end < 30, `${name}: not reeled all the way in: ${JSON.stringify(w)}`);
+  }
+  assert.deepEqual(r.cut, { cut: true, back: true, took: 1, reeled: false });
+  assert.ok(r.fed, 'the party did not eat');
+  assert.equal(r.gained, 1);
+  assert.ok(r.cleared);
+  assert.deepEqual(r.kept, { raw: 1, honed: false });
+  assert.equal(r.honed.raw, 0);
+  assert.ok(r.honed.honed && r.honed.player, 'the sword was not honed');
+  assert.ok(r.honed.pages >= 5, 'the scene with Atlas did not play');
+});
+
+test("raises add and cuts multiply: rage and the honed sword make 2.25, haste and rage 1.7", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { combine } = await import('./src/crystal.js');
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.giveCrystal();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    const bear = w.beasts.find((b) => b.kind === 'bear');
+    w.beasts = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    t.assign('atlas', 'rage');
+    t.assign('atlas', 'haste');
+    const hit = (source) => { bear.hp = 1000; w.damageHunter(bear, 4, true, source); return 1000 - bear.hp; };
+    const plain = hit('honed');
+    const walk = p.speedUp;
+    t.input.ability = true; t.step(1); t.input.ability = false; t.step(1);
+    return { combine: [combine(1.5, 2), combine(0.5, 0.5), combine(2, 0.5)], plain, raging: hit('honed'), melee: hit('melee'), walk, rageWalk: p.speedUp };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.combine, [2.5, 0.25, 1]);
+  assert.equal(r.plain, 6);
+  assert.equal(r.raging, 9);
+  assert.equal(r.melee, 7);
+  assert.ok(Math.abs(r.walk - 1.2) < 1e-9 && Math.abs(r.rageWalk - 1.7) < 1e-9, `${r.walk} ${r.rageWalk}`);
+});
+
+test('the fallen are raised from the heal list, not the roster, and HEAL is open for them with nobody wounded', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(1);
+    skip();
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.healAll();
+    const atlas = t.characters.find((c) => c.id === 'atlas');
+    t.fallen.add(atlas);
+    t.crystal.reanimation = 1;
+    t.crystal.biomedical = 0;
+    t.enterVillage();
+    const off = t.healMenuOff;
+    t.rosterPick('atlas');
+    const fromRoster = { fallen: t.fallen.has(atlas), note: t.hubNote };
+    t.healPick('atlas');
+    skip();
+    return { off, fromRoster, raised: !t.fallen.has(atlas), left: t.crystal.reanimation };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.off, '', 'HEAL was shut with someone to raise');
+  assert.ok(r.fromRoster.fallen && /HEAL/.test(r.fromRoster.note), 'the roster raised them');
+  assert.ok(r.raised && r.left === 0, 'the heal list did not raise them');
+});
+
+test('the buried hatch in the Sodam opens only with Malloc in the party; his file clears the lab', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const malloc = t.characters.find((c) => c.id === 'malloc');
+    const hatch = t.overworld.cityFor('mlab');
+    const hidden = !hatch.revealed;
+    t.dev.hooks.jumpTo(19); // Gan has talked: the deep Sodam is open
+    skip();
+    const shown = t.overworld.cityFor('mlab').revealed;
+    const place = t.overworld.cityFor('mlab');
+    const slab = !t.overworld.roomFor(place.x, place.y);
+
+    // Never met him, then met him but left him behind, then with him fallen: it stays shut.
+    const knock = () => { t.enterCity(place); const pages = t.pageCount, words = t.pageWords; skip(); return { mode: t.mode, pages, words }; };
+    const unmet = knock();
+    t.recruit('malloc');
+    t.dev.hooks.fillRoster();
+    if (t.party.includes(malloc)) t.dev.hooks.toggle('malloc');
+    const waiting = knock();
+    t.dev.hooks.toggle('jasper');
+    if (!t.party.includes(malloc)) t.dev.hooks.toggle('malloc');
+    t.fallen.add(malloc);
+    const dead = knock();
+    t.fallen.delete(malloc);
+
+    // With him it opens.
+    const opened = knock();
+    const inside = { dark: t.level.dark, others: t.world.beasts.length };
+    // His file, reached with him dead: nothing is cleared, and nothing gained.
+    const file = { ...t.level.terminal };
+    const reach = () => { t.world.beasts = []; p.x = file.x + 2; p.y = 13 * 16 - p.h - 1; p.vx = p.vy = 0; t.step(2); };
+    const raw = t.crystal.raw;
+    t.fallen.add(malloc);
+    reach();
+    skip();
+    t.step(300);
+    const alone = { mode: t.mode, cleared: place.cleared, gained: t.crystal.raw - raw };
+    t.fallen.delete(malloc);
+    // And with him.
+    knock();
+    reach();
+    skip();
+    const lit = !t.level.dark;
+    t.step(400);
+    const done = { mode: t.mode, cleared: place.cleared, gained: t.crystal.raw - raw };
+    t.step(120);
+    return { hidden, shown, slab, unmet, waiting, dead, opened, inside, alone, lit, done };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.hidden && r.shown && r.slab, JSON.stringify([r.hidden, r.shown, r.slab]));
+  for (const k of ['unmet', 'waiting', 'dead']) assert.equal(r[k].mode, 'overworld', `${k}: it opened`);
+  assert.equal(r.opened.mode, 'level');
+  assert.deepEqual(r.inside, { dark: true, others: 15 });
+  assert.deepEqual(r.alone, { mode: 'level', cleared: false, gained: 0 });
+  assert.ok(r.lit);
+  assert.deepEqual(r.done, { mode: 'overworld', cleared: true, gained: 3 });
+});
+
+test('the others in the buried lab climb walls and ceilings without leaving them, spit for one, and fall when hurt; phased, nothing touches Malloc', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const malloc = t.characters.find((c) => c.id === 'malloc');
+    t.dev.hooks.jumpTo(19);
+    skip();
+    t.recruit('malloc');
+    if (!t.party.includes(malloc)) { t.dev.hooks.toggle('jasper'); t.dev.hooks.toggle('malloc'); }
+    t.enterCity(t.overworld.cityFor('mlab'));
+    skip();
+    t.step(30);
+    const w = t.world, lv = t.level;
+    lv.terminal = null; // knocked about for so long, he would end up at the file
+    w.beasts = w.beasts.filter((b) => b.kind !== 'free'); // he has a test of his own
+    const seen = { floor: 0, ceiling: 0, wall: 0 };
+    let buried = 0, adrift = 0, barbs = 0;
+    const hits = new Set();
+    for (const tx of [15, 35, 46, 60, 72, 91]) {
+      t.dev.hooks.healAll();
+      p.x = tx * 16 + 3; p.y = 13 * 16 - 60; p.vx = p.vy = 0;
+      for (let i = 0; i < 700; i++) {
+        const hp = p.hp;
+        p.invulnerable = Math.min(p.invulnerable, 1);
+        t.step(1);
+        if (p.hp < hp) hits.add(hp - p.hp);
+        if (p.hp < 4) t.dev.hooks.healAll();
+        barbs = Math.max(barbs, w.shots.filter((s) => s.kind === 'barb').length);
+        for (const b of w.beasts) {
+          if (lv.rectHitsSolid(b.x, b.y, b.w, b.h)) buried++;
+          if (!b.hold) continue;
+          if (!lv.rectHitsSolid(b.x - b.hold.x, b.y - b.hold.y, b.w, b.h)) adrift++;
+          seen[b.hold.y === -1 ? 'floor' : b.hold.y === 1 ? 'ceiling' : 'wall']++;
+        }
+      }
+    }
+    // One on the ceiling, hurt but not killed, comes down.
+    const b = w.beasts.find((o) => o.hold && o.hold.y === 1);
+    w.beasts = [b];
+    b.hp = b.held = b.maxHp;
+    w.damageHunter(b, 4, true, 'needle');
+    t.step(1);
+    const loose = b.hold === null;
+    t.step(60);
+    const fell = { loose, floor: b.hold && b.hold.y === -1 };
+
+    // Phasing: not his until the file is read; then a shot goes through him.
+    w.beasts = [];
+    w.shots = [];
+    t.dev.hooks.healAll();
+    p.revive(malloc, w);
+    t.crystal.powers.phase = 1;
+    const before = p.ability;
+    t.assign('malloc', 'phase');
+    const shoot = () => { w.addShot({ kind: 'barb', hostile: true, damage: 1, x: p.x - 20, y: p.y + 10, vx: 3, vy: 0, life: 40, color: '#fff' }); const hp = p.hp; t.step(20); return hp - p.hp; };
+    p.invulnerable = 0;
+    t.input.ability = true;
+    t.step(1);
+    const phased = { ability: p.ability, on: p.phased > 0, took: shoot() };
+    // Let go: solid at once, and the button does nothing until it has rested.
+    t.input.ability = false;
+    t.step(1);
+    const solid = { on: p.phased > 0, took: shoot() };
+    const press = () => { t.input.ability = false; t.step(1); t.input.ability = true; t.step(1); return p.phased > 0; };
+    const early = press();
+    t.input.ability = false;
+    t.step(300);
+    // Held on: it ends by itself after ten seconds, and stays ended while it is still held.
+    const rested = press();
+    let held = 1;
+    while (p.phased > 0 && held < 2000) { t.step(1); held++; }
+    t.step(400);
+    const over = { early, rested, held, on: p.phased > 0 };
+    t.input.ability = false;
+    return { seen, buried, adrift, barbs, hits: [...hits], fell, before, phased, solid, over };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.seen.floor && r.seen.ceiling && r.seen.wall, JSON.stringify(r.seen));
+  assert.equal(r.buried, 0);
+  assert.equal(r.adrift, 0);
+  assert.ok(r.barbs > 0);
+  assert.deepEqual(r.hits, [1]);
+  assert.deepEqual(r.fell, { loose: true, floor: true });
+  assert.equal(r.before, null);
+  assert.deepEqual(r.phased, { ability: 'phase', on: true, took: 0 });
+  assert.deepEqual(r.solid, { on: false, took: 1 });
+  assert.ok(!r.over.early && r.over.rested && !r.over.on && Math.abs(r.over.held - 600) <= 2, JSON.stringify(r.over));
+});
+
+test('FREE: phased, nothing hits him; he comes solid out of the aim, fires and goes; beaten, Malloc puts on the phase control crystal at once', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const malloc = t.characters.find((c) => c.id === 'malloc');
+    t.dev.hooks.jumpTo(19);
+    skip();
+    t.recruit('malloc');
+    if (!t.party.includes(malloc)) { t.dev.hooks.toggle('jasper'); t.dev.hooks.toggle('malloc'); }
+    const place = t.overworld.cityFor('mlab');
+    const enter = () => { t.enterCity(place); skip(); t.step(30); t.world.beasts = t.world.beasts.filter((b) => b.kind === 'free'); };
+    const walkIn = () => { p.x = 88 * 16; p.y = 13 * 16 - 60; p.vx = p.vy = 0; t.step(2); };
+
+    // With Malloc dead he does not show himself.
+    enter();
+    t.fallen.add(malloc);
+    walkIn();
+    const quiet = { mode: t.mode, boss: !!t.world.boss() };
+    t.fallen.delete(malloc);
+
+    enter();
+    walkIn();
+    const met = t.mode;
+    skip();
+    const w = t.world, lv = t.level, b = w.boss();
+    const shut = lv.solidAt(83, 12) && lv.terminal === null;
+    p.revive(malloc, w);
+
+    // Phased, neither a shot nor a blow does anything.
+    b.phased = true;
+    const hp = b.hp;
+    w.strike(b.x - 4, b.y - 4, 20, 36, 3, -2, 10, new Set());
+    const through = b.hp === hp && !w.hits(b, b.x + 4, b.y + 4, 2, 2);
+
+    // Standing still with the aim to the left: where he turns up, and whether he is ever in a wall when he does.
+    let was = b.phased, forms = 0, behind = 0, stuck = 0, shots = 0, taken = 0;
+    for (let i = 0; i < 1500; i++) {
+      p.x = 94 * 16; p.y = 12 * 16 - 28; p.vx = p.vy = 0;
+      t.input.aim = null;
+      p.facing = -1;
+      const h = p.hp;
+      t.step(1);
+      taken = Math.max(taken, h - p.hp);
+      if (p.hp < 3) t.dev.hooks.healAll();
+      shots = Math.max(shots, w.shots.length);
+      if (was && !b.phased) { forms++; if (b.x > p.x) behind++; }
+      if (!b.phased && lv.rectHitsSolid(b.x, b.y, b.w, b.h)) stuck++;
+      was = b.phased;
+    }
+    // Hit hard while solid, he goes at once.
+    while (b.phased) t.step(1);
+    const whole = b.hp;
+    w.damageHunter(b, 50, true, 'needle');
+    const most = whole - b.hp; // as much as he can lose at once
+    t.step(1);
+    const flinched = b.phased && most < 50;
+
+    // Beaten: he is not killed, the crystal goes on Malloc, over an ability but not over the sapping crystal.
+    t.crystal.powers.punch = 1;
+    t.assign('malloc', 'punch');
+    t.dev.hooks.healAll();
+    while (b.phased) { t.step(1); if (p.hp < 3) t.dev.hooks.healAll(); }
+    b.hp = b.came = 5;
+    w.damageHunter(b, 9, true, 'needle');
+    const kneels = b.kneeling;
+    t.step(100);
+    const after = t.mode;
+    skip();
+    const won = { worn: [...t.crystal.equipped.malloc].sort(), punch: t.crystal.powers.punch, ability: p.ability, open: !lv.solidAt(83, 12), file: !!lv.terminal, gone: !t.world.beasts.some((o) => o.kind === 'free') };
+    // On anyone else it does nothing, and Thomas keeps his own punch; back on Malloc it works.
+    t.assign('malloc', null);
+    const off = p.ability;
+    t.recruit('thomas');
+    const onOther = (id) => {
+      t.assign(id, 'phase');
+      p.setCharacter(t.characters.find((c) => c.id === id), t.world);
+      const r = [t.crystal.equipped[id].includes('phase'), p.ability];
+      t.assign(id, null);
+      return r;
+    };
+    const others = { atlas: onOther('atlas'), thomas: onOther('thomas') };
+    t.assign('malloc', 'phase');
+    p.setCharacter(malloc, t.world);
+    const back = p.ability;
+    enter();
+    const again = t.world.beasts.length;
+    return { quiet, met, shut, through, forms, behind, stuck, shots, taken, flinched, kneels, after, won, off, others, back, again };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.quiet, { mode: 'level', boss: false });
+  assert.equal(r.met, 'story');
+  assert.ok(r.shut && r.through && r.flinched && r.kneels, JSON.stringify(r));
+  assert.ok(r.forms >= 5 && r.behind > r.forms / 2, `came solid ${r.forms} times, ${r.behind} out of the aim`);
+  assert.equal(r.stuck, 0);
+  assert.ok(r.shots > 1);
+  assert.equal(r.taken, 1);
+  assert.equal(r.after, 'story');
+  assert.deepEqual(r.won, { worn: ['phase', 'sapping'], punch: 1, ability: 'phase', open: true, file: true, gone: true });
+  assert.equal(r.off, null);
+  assert.deepEqual(r.others, { atlas: [true, null], thomas: [true, 'punch'] });
+  assert.equal(r.back, 'phase');
+  assert.equal(r.again, 0);
+});
+
+test("Alan's wrench: caught at once off a wall beside him, it still waits before the next throw", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.enterCity(t.overworld.cityFor('regan'));
+    t.step(60);
+    t.world.beasts = [];
+    p.revive(t.characters.find((c) => c.id === 'alan'), t.world);
+    t.level.wallRight = Math.floor(p.x / 16) + 2; // a wall just in front of him
+    p.facing = 1;
+    t.input.attack = true;
+    const throws = [];
+    let had = false, caught = 0;
+    for (let i = 0; i < 300; i++) {
+      t.step(1);
+      const out = t.world.shots.some((s) => s.kind === 'wrench');
+      if (out && !had) throws.push(i);
+      if (!out && had && !caught) caught = i - throws[0];
+      had = out;
+    }
+    t.input.attack = false;
+    return { caught, gaps: throws.slice(1).map((n, i) => n - throws[i]) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.caught > 0 && r.caught < 30, `back after ${r.caught}`);
+  assert.ok(r.gaps.length >= 3 && r.gaps.every((g) => g >= 45 && g <= 47), JSON.stringify(r.gaps));
+});
+
+test('a party lost before going back to the Village forfeits the scene there, and that is saved', async () => {
+  const { page, errors, close } = await open();
+  const before = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.jumpTo(19);
+    skip();
+    t.enterWorm();
+    for (let i = 0; i < 3000 && t.mode !== 'village' && t.mode !== 'story'; i++) {
+      if (t.menu.open) t.input.pressed.attack = true;
+      else t.player.dead = t.player.dead || 'health';
+      t.step(1);
+    }
+    const lost = { mode: t.mode, upgraded: t.orionUpgraded, fallen: t.fallen.size };
+    t.enterVillage(); // and going back later is too late
+    sessionStorage.setItem('keepSave', '1');
+    t.save();
+    return { lost, later: { mode: t.mode, upgraded: t.orionUpgraded } };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const after = await page.evaluate(() => {
+    const t = window.throme;
+    for (let i = 0; i < 400 && t.mode === 'title'; i++) { if (i % 20 === 0) t.input.pressed.attack = true; t.step(1); }
+    const loaded = t.mode;
+    t.enterVillage();
+    return { loaded, mode: t.mode, upgraded: t.orionUpgraded };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(before.lost, { mode: 'village', upgraded: false, fallen: 4 });
+  assert.deepEqual(before.later, { mode: 'village', upgraded: false });
+  assert.deepEqual(after, { loaded: 'overworld', mode: 'village', upgraded: false });
+});
+
+test('thrown back by a flashfire, the Orion stays put until the direction held is let go of and pressed again; another direction works at once', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.dev.hooks.jumpTo(3);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.dev.hooks.healAll();
+    if (t.mode !== 'overworld') { t.input.pressed.cancel = true; t.step(5); }
+    o.bikes = [];
+    const burn = () => {
+      o.parkAt({ x: 24, y: 26 });
+      o.vehicle.invulnerable = 0;
+      t.input.up = false;
+      t.step(2);
+      t.input.up = true;
+      t.input.pressed.up = true;
+      for (let i = 0; i < 2000; i++) {
+        t.step(1);
+        if (o.vehicle.invulnerable > 50) return true;
+        if (o.vehicleTile().y < 20) { o.parkAt({ x: 24, y: 26 }); }
+      }
+      return false;
+    };
+    const mode = t.mode, burned = burn();
+    const at = { ...o.vehicleTile() };
+    t.step(150);
+    const stayed = o.vehicleTile().x === at.x && o.vehicleTile().y === at.y && !o.vehicle.moving;
+    // Another direction, with the first still held.
+    t.input.down = true; t.input.pressed.down = true;
+    t.step(15);
+    const other = o.vehicleTile().y - at.y;
+    t.input.down = false;
+    t.step(60);
+    const still = o.vehicleTile().y > at.y;
+    // Let go and pressed again.
+    t.input.up = false; t.step(1);
+    const from = o.vehicleTile().y;
+    t.input.up = true; t.input.pressed.up = true;
+    t.step(8);
+    const again = o.vehicle.moving || o.vehicleTile().y < from;
+    return { mode, burned, stayed, other, still, again };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.mode, 'overworld');
+  assert.ok(r.burned && r.stayed && r.other > 0 && r.still && r.again, JSON.stringify(r));
 });

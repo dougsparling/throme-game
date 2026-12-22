@@ -41,6 +41,41 @@ export function drawLevelLight(ctx, level, camX, tick) {
   }
 }
 
+// The dark in a level that has it (level.js, `dark`), over its tiles and
+// whoever is in it and under what gives its own light. It is black but for
+// holes round each light, { x, y, r } in the level, three steps from dim at
+// the edge to clear in the middle, pixel by pixel so the edges stay hard.
+const DARK = 0.94;
+const DARK_STEPS = [[1, 0.35], [0.78, 0.55], [0.56, 1]]; // of the radius, and how much of the dark that is left goes
+let darkness = null;
+export function drawDark(ctx, lights, camX, tick) {
+  if (!darkness) {
+    darkness = document.createElement('canvas');
+    darkness.width = VIEW_W;
+    darkness.height = VIEW_H;
+  }
+  const d = darkness.getContext('2d');
+  d.globalCompositeOperation = 'source-over';
+  d.clearRect(0, 0, VIEW_W, VIEW_H);
+  d.fillStyle = `rgba(3, 6, 10, ${DARK})`;
+  d.fillRect(0, 0, VIEW_W, VIEW_H);
+  d.globalCompositeOperation = 'destination-out';
+  for (const l of lights) {
+    const cx = Math.round(l.x - camX), cy = Math.round(l.y);
+    if (cx < -l.r || cx > VIEW_W + l.r) continue;
+    if (l.faulty && (Math.floor(tick / 5) * 7 + Math.round(l.x)) % 23 < 4) continue; // a lamp cutting out
+    for (const [part, gone] of DARK_STEPS) {
+      const r = Math.round(l.r * part);
+      d.fillStyle = `rgba(0, 0, 0, ${gone})`;
+      for (let y = -r; y < r; y++) {
+        const half = Math.round(Math.sqrt(r * r - (y + 0.5) * (y + 0.5)));
+        d.fillRect(cx - half, cy + y, half * 2, 1);
+      }
+    }
+  }
+  ctx.drawImage(darkness, 0, 0);
+}
+
 // Inside the sandworm: the wall of the gut all round, never still. Ribs of
 // muscle run up it, bending and crowding as it squeezes, the whole of it
 // swells and slackens like breathing, and slime crawls down it. Drawn in

@@ -1356,6 +1356,123 @@ def drone_sheet():
     return sheet
 
 
+def seeker_frame(lit):
+    """The red drone, 10x10: the same orb painted red, with no emitters, a
+    hazard band round it in place of the black bar, and a warhead nose
+    underneath. `lit` is it diving, its eye and band white-hot. Doug's brief
+    (2026-12-21): a red drone that seeks the party and blows up on it."""
+    img = Image(10, 10)
+    ellipse(img, 4.5, 4.5, 3.6, 3.6, rgb("b8302a"))
+    for x, y in ((3, 2), (4, 2), (3, 3)):
+        img.set(x, y, rgb("ff8a70"))
+    band = rgb("ffd040") if not lit else rgb("fff6c8")
+    for x in range(1, 9):
+        img.set(x, 4, band if x % 2 else rgb("16121f"))
+        img.set(x, 5, rgb("16121f") if x % 2 else band)
+    img.set(6, 4, rgb("ffffff") if lit else rgb("ff5a3c"))  # its eye
+    img.rect(4, 0, 2, 1, rgb("5a606a"))
+    img.rect(3, 8, 4, 1, rgb("6a1a16"))                # the warhead
+    img = outlined(img, rgb("16121f"))
+    if lit:
+        img.set(4, 9, rgb("ffb040"))
+        img.set(5, 9, rgb("ffb040"))
+    return img
+
+
+def creeper_frame(pose):
+    """The greenhouse's plant thing, 24x28, facing right: a thick stalk on
+    root legs, broad leaves, and a pod for a head that splits into a maw.
+    One arm is a coil of vine. `pose` 0 and 1 are the shuffle, 2 is reeling
+    back to whip (head and arm drawn back), 3 is the lash (lunging, the arm
+    thrown forward: the vine itself is drawn by the game). Doug's brief
+    (2026-12-21)."""
+    img = Image(24, 28)
+    stalk, stalk_dark, maw, pod = rgb("4a7a3a"), rgb("2a4a24"), rgb("c83a5a"), rgb("6a9a4a")
+    lean = (0, 0, -3, 3)[pose]
+    feet = ((6, 13), (8, 11), (7, 12), (6, 14))[pose]
+    for x in feet:                                            # root legs
+        img.rect(x, 21, 3, 6, stalk_dark)
+        img.set(x - 1, 26, stalk_dark)
+        img.set(x + 3, 26, stalk_dark)
+    ellipse(img, 11 + lean / 2, 16, 6, 7, stalk)              # the stalk
+    for x, y, d in ((4, 15, -1), (17, 17, 1)):                # broad leaves
+        for i in range(5):
+            img.rect(x + d * i + lean // 2, y - i // 2, 2, 2, rgb("5aa04a") if i % 2 else rgb("3a7a3a"))
+    hx, hy = 12 + lean, 6 + (1 if pose == 3 else 0)
+    ellipse(img, hx, hy, 5, 5, pod)                           # the pod
+    open_ = pose in (2, 3)
+    img.rect(hx + 1, hy - (2 if open_ else 1), 5, 4 if open_ else 2, maw)  # the maw
+    img.rect(hx + 2, hy - 1, 3, 1, rgb("ffd8e0"))             # teeth
+    img.set(hx - 2, hy - 2, rgb("ffe060"))                    # an eye-spot
+    # The vine arm: coiled at the side, drawn back, or thrown forward.
+    if pose == 2:
+        for i in range(6):
+            img.set(5 - i // 2, 10 + i, stalk_dark)
+        img.rect(1, 9, 3, 3, stalk_dark)
+    elif pose == 3:
+        img.rect(16, 12, 7, 2, stalk_dark)
+    else:
+        ellipse(img, 17, 14 + pose, 2.5, 2.5, stalk_dark)
+        img.set(17, 14 + pose, stalk)
+    return outlined(img, rgb("16121f"))
+
+
+def creeper_sheet():
+    sheet = Image(24 * 4, 28)
+    for i in range(4):
+        sheet.blit(creeper_frame(i), 24 * i, 0)
+    return sheet
+
+
+def sibling_frame(pose):
+    """One of the others in the lab under the Sodam, 16x16, facing right, on
+    whatever is under it (the game turns it to the wall or the ceiling): a
+    man, near enough, down on all fours, thin and pale and black-haired as
+    Malloc is, his elbows and knees bent up higher than his back. `pose` 0
+    and 1 creep, 2 is braced to spit, head up. Its eyes are drawn by the
+    game, over the dark. Doug's brief (2026-12-21): like Malloc, climbing
+    the walls and ceiling."""
+    img = Image(16, 16)
+    skin, lit, shade, hair = rgb("8ea69a"), rgb("c4d6c6"), rgb("50665e"), rgb("241c30")
+
+    def limb(points, color):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(steps + 1):
+                img.set(round(x0 + (x1 - x0) * i / steps), round(y0 + (y1 - y0) * i / steps), color)
+
+    step = (0, 2, 0)[pose]
+    limb([(4, 10), (6, 6), (5 + step, 14)], shade)             # the far leg and arm
+    limb([(9, 10), (11, 7), (10 - step, 14)], shade)
+    limb([(4, 10), (8, 9), (10, 9)], skin)                     # the back, a thin line
+    limb([(4, 11), (8, 10), (10, 10)], lit)
+    limb([(5, 12), (8, 11)], shade)
+    limb([(3, 10), (2, 5), (1 + step, 14)], lit)               # the near leg, its knee up past the back
+    limb([(9, 10), (8, 6), (13 - step, 14)], lit)              # and the near arm
+    hx, hy = (12, 7) if pose != 2 else (12, 5)
+    img.rect(hx - 1, hy, 4, 4, lit)                            # the head
+    img.rect(hx - 2, hy - 1, 4, 2, hair)
+    img.rect(hx - 2, hy, 1, 4, hair)
+    img.rect(hx + 1, hy + 1, 2, 1, rgb("101018"))              # the sockets
+    if pose == 2:
+        img.rect(hx + 1, hy + 3, 2, 1, rgb("4a1420"))          # its mouth, open
+    return outlined(img, rgb("0c0a12"))
+
+
+def sibling_sheet():
+    sheet = Image(48, 16)
+    for i in range(3):
+        sheet.blit(sibling_frame(i), 16 * i, 0)
+    return sheet
+
+
+def seeker_sheet():
+    sheet = Image(20, 10)
+    sheet.blit(seeker_frame(False), 0, 0)
+    sheet.blit(seeker_frame(True), 10, 0)
+    return sheet
+
+
 def turret_frame(lit):
     """A gun emplacement, 16x12, facing right: a housing, a sensor head and
     a barrel angled down at whoever is below. `lit` is the moment before and
@@ -3061,6 +3178,20 @@ def ow_launch(rng):
     return t
 
 
+def ow_hatch(rng):
+    """The hatch of the buried lab in the deep Sodam: a round steel lid with
+    hazard stripes, set in old concrete, sand in its rim. Invented."""
+    t = ow_pad(rng)
+    for y in range(16):
+        for x in range(16):
+            d = (x - 7.5) ** 2 + (y - 7.5) ** 2
+            if d < 50:
+                t.set(x, y, rgb("0c1211") if d >= 38 else rgb("c8b040") if d >= 27 and (x + y) // 2 % 2 else rgb("20262c") if d >= 27 else rgb("6e8a80"))
+    t.rect(5, 7, 6, 2, rgb("0c1211"))                 # where a handle would be: there is none, only its plate
+    t.rect(5, 5, 5, 1, rgb("c8f0d8"))
+    return t
+
+
 def ow_ship(rng, lit=False):
     """A Returner ship down on the pad by the ancient port, beside a launch
     tower, with the concrete scorched under it. Solid. Lit: its landing
@@ -3086,7 +3217,7 @@ def ow_ship_lit(rng):
 
 OW_TILES = [ow_sand, ow_sand_b, ow_road, ow_ruin_a, ow_ruin_b, ow_rubble, ow_city, ow_city_clear, ow_village, ow_camp, ow_ruins,
             ow_burn, ow_ember, ow_flare_a, ow_flare_b, ow_ruin_c, ow_dune_a, ow_dune_b, ow_port, ow_ship, ow_ship_lit,
-            ow_pad, ow_pad_crack, ow_launch]
+            ow_pad, ow_pad_crack, ow_launch, ow_hatch]
 
 
 def overworld_sheet():
@@ -3198,9 +3329,10 @@ def mo_lot(rng):
     return t
 
 
-def mo_dome(rng, corner):
+def mo_dome(rng, corner, intact=False):
     """One quarter of an abandoned dome 32 across: a pale shell, ribbed,
-    with a few panels gone dark. `corner` is 0-3: TL, TR, BL, BR."""
+    with a few panels gone dark. `corner` is 0-3: TL, TR, BL, BR. An
+    `intact` one has every panel."""
     t = mo_sand(rng)
     ox, oy = (0 if corner in (0, 2) else -16), (0 if corner in (0, 1) else -16)
     for y in range(16):
@@ -3214,10 +3346,23 @@ def mo_dome(rng, corner):
                 t.set(x, y, shade)
             elif r < 16:
                 t.set(x, y, rgb("2a1610"))             # where it meets the sand
-    for x, y in ((5, 6), (9, 4), (11, 10), (4, 11)):
-        px, py = (x if corner in (0, 2) else 15 - x), (y if corner in (0, 1) else 15 - y)
-        if t.get(px, py) != rgb("6a2e22"):
-            t.rect(px, py, 2, 2, rgb("2a2a34"))        # broken panels
+    if intact:
+        return t
+    # Broken panels: a few holes of different sizes, scattered at random
+    # (their own generator, so the tiles after these do not change).
+    holes = random.Random(311 + corner * 7)
+    for _ in range(holes.randrange(1, 4)):
+        for _ in range(20):
+            px, py = holes.randrange(1, 14), holes.randrange(1, 14)
+            if t.get(px, py) in (rgb("c8c0b0"), rgb("a8a094"), rgb("7a746a")):
+                break
+        w, h = holes.choice(((1, 1), (2, 1), (1, 2), (2, 2), (3, 2)))
+        for j in range(h):
+            for i in range(w):
+                if t.get(px + i, py + j) not in (rgb("6a2e22"), rgb("2a1610")):
+                    t.set(px + i, py + j, rgb("2a2a34"))
+        if w * h > 1:
+            t.set(px - 1, py, rgb("4a4640"))                  # a bent edge
     return t
 
 
@@ -3470,6 +3615,117 @@ def mo_ship(rng):
 
 
 MO_TILES += [mo_pad, mo_gantry, mo_beacon, mo_ship]
+
+
+# The barracks north of the concourse (Doug's brief, 2026-12-21): a long low
+# prefab block with a corrugated olive roof, two tiles deep, and its door on
+# the east end. After the spaceport's so that no ids move. Invented.
+def mo_barracks(rng, south):
+    t = Image(16, 16, rgb("4a4e3c"))
+    for x in range(0, 16, 3):
+        t.rect(x, 0, 1, 16, rgb("5e6450"))                    # corrugation
+        t.rect(x + 1, 0, 1, 16, rgb("3a3e2e"))
+    if not south:
+        t.rect(0, 0, 16, 2, rgb("2a1610"))
+        t.rect(0, 2, 16, 1, rgb("7a7e66"))                    # the roof's edge
+    else:
+        t.rect(0, 12, 16, 1, rgb("2e3224"))
+        t.rect(0, 13, 16, 3, rgb("2a1610"))                   # its shadow on the sand
+        t.rect(5, 5, 6, 4, rgb("7a1e1a"))                     # a painted roundel
+        t.rect(7, 6, 2, 2, rgb("ffd040"))
+    return t
+
+
+def mo_barracks_n(rng): return mo_barracks(rng, False)
+def mo_barracks_s(rng): return mo_barracks(rng, True)
+
+
+def mo_barracks_door(rng):
+    """The barracks' east end, with its door standing open: the way in."""
+    t = mo_sand(rng)
+    t.rect(0, 0, 5, 16, rgb("3a3e2e"))                        # the end wall
+    t.rect(0, 0, 5, 1, rgb("7a7e66"))
+    t.rect(4, 0, 1, 16, rgb("2a1610"))
+    t.rect(1, 3, 3, 8, rgb("0c0c08"))                         # the doorway, dark
+    t.rect(5, 2, 4, 2, rgb("5e6450"))                         # the door, swung out
+    t.rect(5, 3, 1, 9, rgb("5e6450"))
+    t.rect(5, 14, 11, 2, rgb("56241a"))
+    return t
+
+
+MO_TILES += [mo_barracks_n, mo_barracks_s, mo_barracks_door]
+
+
+# The greenhouse (Doug's brief, 2026-12-21): the one dome with every panel
+# still in it, greened from the inside, and an airlock on the side the track
+# comes in on (its west side, in its south-west quarter). After the
+# barracks so that no ids move.
+def mo_greenhouse(rng, corner):
+    t = mo_dome(rng, corner, intact=True)
+    tint = {rgb("c8c0b0"): rgb("b8d0a8"), rgb("a8a094"): rgb("8aaa80"), rgb("7a746a"): rgb("5a7a56")}
+    for y in range(16):
+        for x in range(16):
+            c = t.get(x, y)
+            if c in tint:
+                t.set(x, y, tint[c])
+    for x, y in ((6, 9), (10, 6), (9, 11), (12, 12), (4, 13)):  # leaves pressed to the glass
+        px, py = (x if corner in (0, 2) else 15 - x), (y if corner in (0, 1) else 15 - y)
+        if t.get(px, py) in tint.values():
+            t.set(px, py, rgb("3a6a3a"))
+    if corner == 2:
+        t.rect(1, 2, 5, 6, rgb("5a5e5a"))                     # the airlock
+        t.rect(1, 2, 5, 1, rgb("8a8e86"))
+        t.rect(2, 3, 3, 4, rgb("16121f"))
+        t.set(3, 4, rgb("7ae8ff"))
+    return t
+
+
+def mo_greenhouse_tl(rng): return mo_greenhouse(rng, 0)
+def mo_greenhouse_tr(rng): return mo_greenhouse(rng, 1)
+def mo_greenhouse_bl(rng): return mo_greenhouse(rng, 2)
+def mo_greenhouse_br(rng): return mo_greenhouse(rng, 3)
+
+
+MO_TILES += [mo_greenhouse_tl, mo_greenhouse_tr, mo_greenhouse_bl, mo_greenhouse_br]
+
+
+# The barracks' perimeter (Doug, 2026-12-21): a wall of olive concrete
+# blocks round the compound, and the gate, already broken in: its two
+# leaves torn down and lying flat across the way in, its posts snapped.
+# After the greenhouse so that no ids move.
+def mo_wall(rng):
+    t = mo_sand(rng)
+    t.rect(1, 1, 14, 14, rgb("2a1610"))                        # its shadow
+    t.rect(0, 0, 14, 14, rgb("5e6450"))
+    for y in (0, 5, 10):                                       # courses of blocks
+        t.rect(0, y, 14, 1, rgb("7a7e66"))
+        for x in range(0 if y % 10 == 0 else 3, 14, 6):
+            t.rect(x, y + 1, 1, 4, rgb("3a3e2e"))
+    for _ in range(3):
+        t.set(rng.randrange(14), rng.randrange(14), rgb("3a3e2e"))
+    return t
+
+
+def mo_gate_broken(rng):
+    """The way in through the wall: snapped posts at either side and the
+    gate's leaves lying flat in the sand, buckled. It can be driven over."""
+    t = mo_sand(rng)
+    for x in (0, 13):
+        t.rect(x, 0, 3, 4, rgb("5e6450"))                      # a post's stump
+        t.rect(x, 0, 3, 1, rgb("7a7e66"))
+    t.rect(2, 5, 7, 4, rgb("4a4e3c"))                          # one leaf, flat
+    t.rect(2, 5, 7, 1, rgb("6a6e5a"))
+    t.rect(4, 6, 1, 3, rgb("2e3224"))
+    t.rect(8, 9, 6, 5, rgb("4a4e3c"))                          # the other, twisted
+    t.rect(8, 9, 6, 1, rgb("6a6e5a"))
+    t.set(10, 11, rgb("2e3224"))
+    t.set(12, 12, rgb("8a4a2a"))                               # rust
+    for x, y in ((1, 12), (6, 14), (14, 6)):                   # bits of it
+        t.set(x, y, rgb("5e6450"))
+    return t
+
+
+MO_TILES += [mo_wall, mo_gate_broken]
 
 
 # A raiding party's buggy from above, nose up, for the Molunis map. 16x16.
@@ -3987,6 +4243,349 @@ TILES += [tile_ship_display, tile_ship_display_b, tile_ship_console, tile_ship_s
 
 
 # --------------------------------------------------------------------------
+# The barracks on Molunis, north of the concourse: the settlement's garrison,
+# left in a hurry. Drab prefab walls, war banners with the concourse's
+# red-bordered yellow circle over black chevrons, racks with nothing in
+# them, bunks stacked three high, overturned bunks for cover, rubbish
+# everywhere, and at the far end the crystal rack somebody tore open. Doug's
+# brief (2026-12-21); the look is invented.
+# --------------------------------------------------------------------------
+
+BK_WALL, BK_SEAM, BK_EDGE, BK_DARK = rgb("3e4234"), rgb("2a2c22"), rgb("545a46"), rgb("1e2018")
+BK_STEEL, BK_STEEL_LIT, BK_STEEL_DARK = rgb("5a5e5a"), rgb("8a8e86"), rgb("34362f")
+BK_CLOTH, BK_CLOTH_LIT, BK_CLOTH_DARK = rgb("8a8466"), rgb("a8a282"), rgb("5e5a44")
+
+
+def tile_bk_wall(rng):
+    """Prefab wall panels, olive drab, bolted at the seams."""
+    t = Image(16, 16, BK_WALL)
+    t.rect(0, 0, 16, 1, BK_EDGE)
+    t.rect(0, 15, 16, 1, BK_SEAM)
+    t.rect(15, 0, 1, 16, BK_SEAM)
+    for y in (2, 13):
+        t.set(2, y, BK_EDGE)
+        t.set(13, y, BK_EDGE)
+    for _ in range(3):                                        # scuffs
+        t.set(rng.randrange(1, 15), rng.randrange(1, 15), BK_DARK)
+    return t
+
+
+def war_banner(rng, bottom):
+    """A war banner on the wall: dark red, the yellow circle with its red
+    ring, and black chevrons under it. Torn at the foot."""
+    t = tile_bk_wall(rng)
+    red, red_lit, red_dark = rgb("7a1e1a"), rgb("9a2e26"), rgb("4a100e")
+    t.rect(3, 0, 10, 16, red)
+    t.rect(3, 0, 1, 16, red_lit)
+    t.rect(12, 0, 1, 16, red_dark)
+    if not bottom:
+        t.rect(2, 0, 12, 2, BK_STEEL_DARK)                    # the pole it hangs from
+        t.rect(2, 0, 12, 1, BK_STEEL_LIT)
+        ellipse(t, 7.5, 9, 3.8, 3.8, rgb("16121f"))
+        ellipse(t, 7.5, 9, 3.0, 3.0, rgb("ffd040"))
+        ellipse(t, 7.5, 9, 1.2, 1.2, rgb("c8322c"))
+    else:
+        for y in (1, 5):                                      # chevrons
+            for i in range(4):
+                t.rect(4 + i, y + i, 1, 2, rgb("16121f"))
+                t.rect(11 - i, y + i, 1, 2, rgb("16121f"))
+        for x in range(3, 13):                                # a ragged foot
+            cut = rng.randrange(1, 5)
+            for y in range(16 - cut, 16):
+                t.set(x, y, BK_WALL)
+    return t
+
+
+def tile_war_banner_top(rng): return war_banner(rng, False)
+def tile_war_banner_bottom(rng): return war_banner(rng, True)
+
+
+def gun_rack(rng, bottom):
+    """A gun rack on the wall, empty: steel uprights, cradles for four
+    rifles, and the pale stencils where the rifles used to hang."""
+    t = tile_bk_wall(rng)
+    t.rect(1, 0, 14, 16, BK_DARK)
+    t.rect(1, 0, 1, 16, BK_STEEL)
+    t.rect(14, 0, 1, 16, BK_STEEL)
+    ghost = rgb("4e5444")
+    for x in (3, 6, 9, 12):
+        if not bottom:
+            t.rect(x, 2, 1, 14, ghost)                        # where a barrel stood
+            t.rect(x - 1, 4, 3, 1, BK_STEEL_LIT)              # its clip
+        else:
+            t.rect(x, 0, 1, 7, ghost)
+            t.rect(x - 1, 7, 2, 4, ghost)                     # where a stock sat
+            t.rect(x - 1, 11, 3, 2, BK_STEEL)                 # the cradle
+            t.rect(x - 1, 11, 3, 1, BK_STEEL_LIT)
+    if bottom:
+        t.rect(1, 14, 14, 2, BK_STEEL_DARK)
+    else:
+        t.rect(1, 0, 14, 1, BK_STEEL_LIT)
+    return t
+
+
+def tile_gun_rack_top(rng): return gun_rack(rng, False)
+def tile_gun_rack_bottom(rng): return gun_rack(rng, True)
+
+
+def bunk(rng, right):
+    """Half of a bunk two tiles long, one of a stack: a steel frame, a bare
+    mattress, and nobody in it. The post is at the outer end."""
+    t = tile_bk_wall(rng)
+    t.rect(0, 9, 16, 4, BK_CLOTH)                             # the mattress
+    t.rect(0, 9, 16, 1, BK_CLOTH_LIT)
+    t.rect(0, 12, 16, 1, BK_CLOTH_DARK)
+    t.rect(0, 13, 16, 2, BK_STEEL)                            # the rail under it
+    t.rect(0, 13, 16, 1, BK_STEEL_LIT)
+    px = 14 if right else 0
+    t.rect(px, 0, 2, 16, BK_STEEL)                            # the post
+    t.rect(px, 0, 1, 16, BK_STEEL_LIT)
+    if rng.random() < 0.5:                                    # a stain, or a tear
+        t.rect(rng.randrange(3, 11), 10, 3, 1, BK_CLOTH_DARK)
+    return t
+
+
+def tile_bunk_left(rng): return bunk(rng, False)
+def tile_bunk_right(rng): return bunk(rng, True)
+
+
+def overturned(rng, top):
+    """A bunk tipped on its side, frame toward the room: cover. Solid. A
+    stack of two is two high."""
+    t = Image(16, 16)
+    t.rect(1, 0, 14, 16, BK_CLOTH_DARK)                       # the mattress, behind
+    t.rect(2, 0, 12, 16, BK_CLOTH)
+    t.rect(0, 0, 2, 16, BK_STEEL)                             # the frame
+    t.rect(14, 0, 2, 16, BK_STEEL)
+    t.rect(0, 0, 1, 16, BK_STEEL_LIT)
+    for y in (3, 8, 13):                                      # slats
+        t.rect(2, y, 12, 1, BK_STEEL_DARK)
+    if top:
+        t.rect(0, 0, 16, 2, BK_STEEL)
+        t.rect(0, 0, 16, 1, BK_STEEL_LIT)
+    else:
+        t.rect(0, 15, 16, 1, BK_STEEL_DARK)
+    return t
+
+
+def tile_bunk_over(rng): return overturned(rng, False)
+def tile_bunk_over_top(rng): return overturned(rng, True)
+
+
+def tile_litter(rng):
+    """Rubbish on the floor in front of the wall: a boot, a helmet,
+    papers, a mug, ration tins."""
+    t = tile_bk_wall(rng)
+    ellipse(t, 4, 13, 3, 2.5, rgb("4a5a3a"))                  # a helmet
+    t.rect(1, 14, 7, 2, rgb("2e3824"))
+    t.rect(9, 12, 5, 3, rgb("2a2018"))                        # a boot
+    t.rect(12, 9, 2, 4, rgb("2a2018"))
+    for _ in range(4):                                        # papers
+        x, y = rng.randrange(0, 13), rng.randrange(8, 14)
+        t.rect(x, y, 3, 2, rgb("c8c4b0"))
+    t.rect(7, 14, 2, 2, rgb("8a8e86"))                        # a tin
+    return t
+
+
+def vial_rack(rng, bottom):
+    """The crystal rack at the far end: a steel cabinet of cradles, its door
+    wrenched off its hinge and hanging, most cradles empty, two still lit.
+    Below, glints of what fell."""
+    t = tile_bk_wall(rng)
+    t.rect(1, 0, 14, 16, BK_STEEL_DARK)
+    t.rect(1, 0, 1, 16, BK_STEEL)
+    t.rect(14, 0, 1, 16, BK_STEEL)
+    glow = rgb("7ae8ff")
+    for row, y in enumerate((3, 9) if not bottom else (1,)):
+        for i, x in enumerate((3, 6, 9, 12)):
+            t.rect(x, y, 2, 4, BK_DARK)                       # a cradle
+            if not bottom and (row, i) in ((0, 2), (1, 0)):
+                t.rect(x, y + 1, 2, 3, glow)                  # still lit: what is left
+    if not bottom:
+        t.rect(1, 0, 14, 1, BK_STEEL_LIT)
+        t.rect(14, 1, 2, 13, BK_STEEL)                        # the door, hanging open
+        t.rect(15, 1, 1, 13, BK_STEEL_LIT)
+    else:
+        t.rect(1, 6, 14, 1, BK_STEEL)
+        t.rect(14, 0, 2, 9, BK_STEEL)
+        for x, y in ((3, 13), (8, 14), (11, 12)):             # fallen vials in the rubbish
+            t.rect(x, y, 2, 1, glow)
+        t.rect(0, 13, 16, 3, rgb("2a2c22"))
+        for x, y in ((3, 13), (9, 14), (12, 13)):
+            t.rect(x, y, 2, 1, glow)
+            t.set(x, y - 1, rgb("d8f8ff"))
+    return t
+
+
+def tile_vial_rack_top(rng): return vial_rack(rng, False)
+def tile_vial_rack_bottom(rng): return vial_rack(rng, True)
+
+
+def tile_bk_hanger(rng):
+    """The wall behind a gun hung from the ceiling: the two steel rods it hangs by."""
+    t = tile_bk_wall(rng)
+    for x in (5, 10):
+        t.rect(x, 0, 1, 16, BK_STEEL)
+        t.set(x, rng.randrange(2, 14), BK_STEEL_LIT)
+    return t
+
+
+TILES += [tile_bk_wall, tile_war_banner_top, tile_war_banner_bottom, tile_gun_rack_top, tile_gun_rack_bottom,
+          tile_bunk_left, tile_bunk_right, tile_bunk_over, tile_bunk_over_top, tile_litter,
+          tile_vial_rack_top, tile_vial_rack_bottom, tile_bk_hanger]
+
+
+# --------------------------------------------------------------------------
+# The greenhouse on Molunis, inside the one dome still whole: a tall glass
+# hall gone wild. Planting beds, overgrowth up the panes, vines hanging from
+# the frames, trellis walkways, fruit, and a rack of garden tools at the
+# far end. Doug's brief (2026-12-21); the look is invented. The glass
+# itself is the concourse's.
+# --------------------------------------------------------------------------
+
+LEAF, LEAF_LIT, LEAF_DARK, STEM = rgb("3a7a3a"), rgb("5aa04a"), rgb("1e4a24"), rgb("4a3a22")
+SOIL, SOIL_DARK = rgb("4a3022"), rgb("2e1c14")
+
+
+def leaves(t, rng, n, x0=0, y0=0, w=16, h=16):
+    for _ in range(n):
+        x, y = x0 + rng.randrange(w), y0 + rng.randrange(h)
+        c = rng.choice((LEAF, LEAF, LEAF_LIT, LEAF_DARK))
+        t.rect(x, y, 2, 1, c)
+        t.set(x, y + 1, c)
+
+
+def tile_gh_floor(rng):
+    """A path of pale tiles, soil and moss in the joints."""
+    t = Image(16, 16, rgb("9a9484"))
+    t.rect(0, 0, 16, 1, rgb("c8c0ac"))
+    t.rect(7, 1, 1, 15, SOIL)
+    t.rect(0, 8, 16, 1, SOIL)
+    for x in (2, 11, 13):
+        t.set(x, 0, LEAF_LIT)                                 # moss creeping over the edge
+    t.rect(8, 9, 8, 7, rgb("8a8474"))
+    return t
+
+
+def tile_gh_soil(rng):
+    t = Image(16, 16, SOIL_DARK)
+    for _ in range(10):
+        t.set(rng.randrange(16), rng.randrange(16), SOIL)
+    return t
+
+
+def tile_planter(rng):
+    """A raised bed: a steel box of soil with plants spilling over. Solid."""
+    t = Image(16, 16)
+    t.rect(0, 5, 16, 11, rgb("5a5e5a"))
+    t.rect(0, 5, 16, 1, rgb("8a8e86"))
+    t.rect(1, 6, 14, 3, SOIL)
+    t.rect(0, 15, 16, 1, rgb("34362f"))
+    for x in range(0, 16, 3):                                 # what grows in it
+        h = rng.randrange(2, 6)
+        t.rect(x, 5 - h, 1, h, STEM)
+        t.rect(x - 1, 5 - h, 3, 2, rng.choice((LEAF, LEAF_LIT)))
+    leaves(t, rng, 4, 0, 6, 16, 6)                            # spilling over the side
+    return t
+
+
+def tile_overgrowth(rng):
+    """A tangle of leaves against the glass. Decoration; it lets the light through here and there."""
+    t = tile_glass(rng)
+    t.rect(3, 0, 2, 16, STEM)
+    t.rect(10, 0, 2, 16, STEM)
+    leaves(t, rng, 38)
+    return t
+
+
+def tile_overgrowth_top(rng):
+    """The top of the tangle: fronds against the glass."""
+    t = tile_glass(rng)
+    t.rect(3, 8, 2, 8, STEM)
+    t.rect(10, 5, 2, 11, STEM)
+    leaves(t, rng, 18, 0, 6, 16, 10)
+    for x, y in ((2, 7), (9, 4), (12, 3)):
+        t.rect(x, y, 3, 2, LEAF_LIT)
+    return t
+
+
+def tile_vines(rng):
+    """Vines hanging from the frames, over the glass."""
+    t = tile_glass(rng)
+    for x in (2, 7, 12):
+        length = rng.randrange(8, 17)
+        for y in range(length):
+            t.set(x + (y // 4) % 2, y, LEAF_DARK if y % 3 else LEAF)
+        t.rect(x - 1, length - 2, 3, 2, LEAF_LIT)
+    return t
+
+
+def tile_trellis(rng):
+    """A trellis walkway: a thin lattice deck, overgrown. Stood on, jumped up through."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 3, rgb("6a5a3a"))
+    t.rect(0, 0, 16, 1, rgb("9a8a5a"))
+    for x in range(1, 16, 4):
+        t.rect(x, 3, 1, 3, rgb("4a3e28"))                     # the lattice under it
+    leaves(t, rng, 6, 0, 0, 16, 5)
+    for x in (4, 13):
+        t.rect(x, 3, 1, rng.randrange(4, 10), LEAF_DARK)      # tendrils
+    return t
+
+
+def tile_fruit(rng):
+    """A bush heavy with fruit, near the end: the food."""
+    t = tile_glass(rng)
+    ellipse(t, 8, 9, 7, 6.5, LEAF_DARK)
+    ellipse(t, 7, 8, 5.5, 5, LEAF)
+    leaves(t, rng, 8, 2, 3, 12, 10)
+    for x, y in ((4, 7), (9, 5), (11, 10), (6, 11), (12, 6)):
+        t.rect(x, y, 2, 2, rgb("e0702a"))
+        t.set(x, y, rgb("ffb060"))
+    t.rect(7, 14, 2, 2, STEM)
+    return t
+
+
+def garden_rack(rng, bottom):
+    """A rack of garden tools against the glass: a hoe, a rake, shears, a
+    pruning hook, a spade. In the bottom half, on its shelf, a vial."""
+    t = tile_glass(rng)
+    t.rect(1, 0, 1, 16, rgb("5a5e5a"))
+    t.rect(14, 0, 1, 16, rgb("5a5e5a"))
+    handle, metal = rgb("8a6a3a"), rgb("b8c0c8")
+    if not bottom:
+        t.rect(1, 2, 14, 1, rgb("8a8e86"))                    # the bar they hang from
+        for x in (3, 6, 9, 12):
+            t.rect(x, 3, 1, 13, handle)
+        t.rect(2, 3, 3, 1, metal)                             # hoe
+        for i in range(4):
+            t.set(5 + i % 2, 3 + i, metal)                    # rake teeth
+        t.rect(9, 4, 2, 3, metal)                             # shears
+        t.rect(12, 3, 2, 1, metal)                            # the hook
+        t.set(13, 4, metal)
+    else:
+        for x in (3, 6, 9, 12):
+            t.rect(x, 0, 1, 8, handle)
+        t.rect(11, 6, 3, 3, metal)                            # the spade's blade
+        t.rect(1, 11, 14, 2, rgb("5a5e5a"))                   # the shelf
+        t.rect(1, 11, 14, 1, rgb("8a8e86"))
+        t.rect(6, 7, 2, 4, rgb("7ae8ff"))                     # the vial
+        t.set(6, 7, rgb("ffffff"))
+        t.rect(6, 6, 2, 1, rgb("5a5e5a"))
+        t.rect(2, 13, 2, 3, rgb("5a5e5a"))                    # its feet
+        t.rect(12, 13, 2, 3, rgb("5a5e5a"))
+    return t
+
+
+def tile_garden_rack_top(rng): return garden_rack(rng, False)
+def tile_garden_rack_bottom(rng): return garden_rack(rng, True)
+
+
+TILES += [tile_gh_floor, tile_gh_soil, tile_planter, tile_overgrowth, tile_overgrowth_top,
+          tile_vines, tile_trellis, tile_fruit, tile_garden_rack_top, tile_garden_rack_bottom]
+
+
+# --------------------------------------------------------------------------
 # Alan Zackary, rescued from the Epsilon's jail. From his notes: a young
 # man, attractive, a crystal engineer who carries talking equipment, an
 # omnitool among it (the intelligent wrench). Fair hair, the mechanic's
@@ -4446,6 +5045,9 @@ def main():
     put(bear_sheet(), "bear.png")
     put(insect_sheet(), "insect.png")
     put(drone_sheet(), "drone.png")
+    put(seeker_sheet(), "seeker.png")
+    put(creeper_sheet(), "creeper.png")
+    put(sibling_sheet(), "sibling.png")
     put(drone_patrol_sprite(), "drone_patrol.png")
     put(RED_MAN.sheet(), "redman.png")
     put(walter_calling(), "walter_call.png")

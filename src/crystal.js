@@ -27,6 +27,18 @@
 //             for each enemy they kill: the draining that stands in for the
 //             Regeneration on his sheet (docs/roster.md). It needs no
 //             identifying. A crystal of its own is Doug's brief (2026-11-22).
+//   reflect   found only in the barracks on Molunis, among the vials fallen
+//             from its rack (main.js, BARRACKS_VIALS). Unlike the other two
+//             found kinds it is unidentified until Ryman or Thomas looks at
+//             it. Doug's brief (2026-12-21), from nothing in the notes.
+//   phase     phase control, lifted off FREE at the end of the buried lab in
+//             the deep Sodam (main.js, "the buried lab"), and there is no
+//             other. Malloc puts it on there and then, and knows what it
+//             does, so it needs no identifying. The phasing is the
+//             Insubstantiality on Malloc's sheet, which has it with a slowed
+//             time rate; as crystal it is Doug's brief (2026-12-21). It
+//             unlocks what is latent in him (`only`): anyone else can wear
+//             it, and it takes up the place, but it does nothing for them.
 // The numbers, and crystal as something found and worn, are invented.
 // Names and descriptions are in text.js (CRYSTAL_KINDS).
 //
@@ -49,28 +61,59 @@ export const POWERS = {
   // Everything in the level but the wearer runs at one tick in `rate`, for
   // `ticks` ticks; `cool` is ticks from using it to using it again.
   timesense: { ability: true, ticks: 180, rate: 3, cool: 1200 },
-  // For `ticks` the wearer does `damage` times the damage, moves `speed`
+  // For `ticks` the wearer does `damage` times the damage (it was twice; Doug, 2026-12-21), moves `speed`
   // times as fast, jumps `jump` times as high, and takes `off` less from
   // every hit (never less than 1). Then they are spent: crouched where they
   // land for `rest` ticks, unable to move, attack or swap out, with no
   // cover to speak of. `cool` is ticks from using it to using it again. The
   // screen goes red while it lasts and the red fades through the rest.
   // On Burke it is Squishy who is spent, and Burke walks on (Doug, 2026-12-20).
-  rage: { ability: true, ticks: 420, rest: 180, damage: 2, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
+  rage: { ability: true, ticks: 420, rest: 180, damage: 1.75, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
   // On the ground, jump gathers instead of jumping, for up to `charge`
   // ticks; letting go springs, from an ordinary jump's height for a tap to
   // `height` pixels (nearly the height of the screen) for a full hold.
   leap: { found: true, charge: 60, height: 165 },
   // Each kill the wearer makes heals them `heal` (world.js, wither).
   sapping: { found: true, heal: 1 },
+  // Of a hit going back where it came from, instead of landing: a shot
+  // turns round and flies back the way it came, now the party's, and can
+  // hit whoever fired it; a blow lands on whoever struck it, for the same
+  // damage, and throws them as a blow from the party would (world.js,
+  // hurtPlayer). The wearer is shut in a yellow field all the while it is worn.
+  reflect: { found: true, chance: 0.25 },
+  // While the button is held, for `max` ticks at most, nothing touches the
+  // wearer, shots included, and they move at `speed` times their pace and
+  // cannot attack; `cool` is ticks from the end of it to using it again.
+  // Walls still stop them. Held, ten seconds and five are Doug's (2026-12-21).
+  phase: { ability: true, found: true, only: 'malloc', max: 600, speed: 0.6, cool: 300 },
 };
 export const POWER_IDS = Object.keys(POWERS);
+
+// How factors on the same number combine (Doug, 2026-12-21): the ones that
+// raise it add their raises (x1.5 and x1.75 make x2.25, not x2.625), and the ones
+// that lower it multiply (x0.5 and x0.5 make x0.25, never nothing). The
+// raises are applied, then the cuts.
+export function combine(...factors) {
+  let raise = 1, cut = 1;
+  for (const f of factors) {
+    if (f > 1) raise += f - 1;
+    else cut *= f;
+  }
+  return raise * cut;
+}
+
+// Atlas's sword, once the gardener's crystal from the greenhouse has soaked
+// into it (main.js, "Atlas's sword"): it hits `damage` times as hard, and
+// its blade glows blue. Doug's brief (2026-12-21).
+export const HONED = { damage: 1.5 };
 
 // A character wears two vials at most: two passive kinds, or one active
 // (an ability: `ability` above) and one passive. Never two abilities, so
 // there is only ever one on the ability button, and never two of a kind.
 // Doug's brief (2026-12-19); it was one vial each.
 export const SLOTS = 2;
+// Whether a kind does anything for this character (by id): some are for one person only.
+export const worksOn = (k, id) => !POWERS[k].only || POWERS[k].only === id;
 export const isActive = (k) => !!POWERS[k].ability;
 export function canWear(kinds) {
   return kinds.length <= SLOTS && kinds.filter(isActive).length <= 1 && new Set(kinds).size === kinds.length;

@@ -1,7 +1,7 @@
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
-import { letGo } from './world.js';
-import { POWERS } from './crystal.js';
+import { letGo, drawField } from './world.js';
+import { POWERS, HONED, combine, worksOn } from './crystal.js';
 import { difficulty } from './difficulty.js';
 
 // The character on screen. One Player object persists; swapping characters
@@ -68,6 +68,8 @@ const SWORD_DAMAGE = 10;
 
 const AIM_DOWN = 25 * Math.PI / 180; // holding down angles a shot at the ground
 const HURT_INVULNERABLE = 45; // ticks of safety after being hit
+const REFLECT_FLASH = 10;     // ticks the reflect crystal's field flares as it sends a hit back
+const REFLECT_COOL = HURT_INVULNERABLE; // ticks before it can send another back: as long as the safety after a hit
 const THROB_TICKS = 26;
 const REVIVE_INVULNERABLE = 120; // and after stepping in for someone who died
 
@@ -102,7 +104,7 @@ const WRENCH_SPEED = 4.2;
 const WRENCH_OUT = 22;        // about five and a half tiles out
 const WRENCH_DAMAGE = 6;
 const WRENCH_LIFE = 240;      // if it somehow cannot get back to him
-const WRENCH_COOLDOWN = 8;
+const WRENCH_COOLDOWN = 45;    // ticks from one throw to the next at least, however soon it is back: three quarters of a second (Doug, 2026-12-21; it was 8, and up close he hit far too often)
 
 // Judas on a wall
 const WALL_KICK = 2.2;        // sideways speed when he jumps off a wall
@@ -167,6 +169,15 @@ export class Player {
     this.owed = {};           // per character id: a part of a point of damage carried to the next hit (difficulty.js)
     this.nulledFor = {};      // per character id: ticks until Walter's anti-crystal wears off (nullify)
     this.wardFlash = 0;       // ticks left of the flare when a ward takes a hit
+    this.reflectFlash = 0;    // ticks left of the flare when the reflect crystal sends a hit back
+    this.reflectCool = 0;     // ticks until the reflect crystal can send another back (REFLECT_COOL)
+    this.phased = 0;          // ticks left of being phased (the phase control crystal): nothing touches them
+    this.honed = false;       // Atlas's sword has the greenhouse's crystal in it (crystal.js, HONED); main.js sets it
+    // Caught on a plant thing's vine and being reeled in (world.js, WHIP):
+    // { x, y, speed }, the point they are dragged toward. The world sets it
+    // afresh every tick it lasts; while it is set they cannot move themselves.
+    this.reeled = null;
+    this.evaded = false;      // the last hit missed them (the evasion crystal)
     // Abilities (crystal.js). The waits are the party's, not each character's:
     // swapping does not get round them.
     this.abilityCool = 0;     // ticks until the punch or the time sense can be used again
@@ -198,6 +209,7 @@ export class Player {
     this.barrierLeft = POWERS.barrier.max;
     this.slow = 0;
     this.rage = this.spent = 0;
+    this.phased = 0;
     this.abilityCool = 0;
     this.nulledFor = {};
     this.suppressedFor = 0;
@@ -260,7 +272,7 @@ export class Player {
   // gives, or failing that their own.
   get ability() {
     const worn = this.nulled ? [] : this.equipped[this.character.id] || [];
-    return worn.find((k) => POWERS[k].ability) || this.character.ability || null;
+    return worn.find((k) => POWERS[k].ability && worksOn(k, this.character.id)) || this.character.ability || null;
   }
 
   // Whether it can be used this moment.
@@ -292,6 +304,9 @@ export class Player {
     if (this.barrierUp) { this.barrierLeft--; this.barrierSide = side; this.facing = side; }
     else if (this.barrierLeft < b.max && this.tick % 2 === 0) this.barrierLeft++;
 
+    // Phased for as long as it is held, up to a limit; the wait starts when it ends.
+    if (this.phased > 0 && (a !== 'phase' || !down || --this.phased === 0)) this.endPhase();
+
     if (!pressed || this.abilityCool > 0) return this.barrierUp;
     if (a === 'punch' && !this.swing) {
       const p = POWERS.punch;
@@ -308,17 +323,27 @@ export class Player {
       this.rage = POWERS.rage.ticks;
       this.abilityCool = POWERS.rage.cool;
       sfx.play('rumble');
+    } else if (a === 'phase') {
+      this.phased = POWERS.phase.max;
+      sfx.play('slow');
     }
     return this.barrierUp;
+  }
+
+  // Solid again, and the wait before the next begins.
+  endPhase() {
+    this.phased = 0;
+    this.invulnerable = 0;
+    this.abilityCool = POWERS.phase.cool;
   }
 
   // How much faster than usual whoever is on screen moves, and how much
   // higher they jump (as a multiple of the height): haste and rage.
   get speedUp() {
-    return (this.wears('haste') ? POWERS.haste.speed : 1) * (this.rage > 0 ? POWERS.rage.speed : 1);
+    return combine(this.wears('haste') ? POWERS.haste.speed : 1, this.rage > 0 ? POWERS.rage.speed : 1, this.phased > 0 ? POWERS.phase.speed : 1);
   }
   get jumpVelocity() {
-    return this.character.jumpVelocity * (this.rage > 0 ? Math.sqrt(POWERS.rage.jump) : 1);
+    return this.character.jumpVelocity * Math.sqrt(combine(this.rage > 0 ? POWERS.rage.jump : 1)); // a jump's height goes as the square of its speed
   }
 
   // The rage crystal's clock: the fury runs out into the rest, and Walter's
@@ -374,14 +399,29 @@ export class Player {
     return true;
   }
 
+  // The reflect crystal: whether the hit coming in now goes back instead
+  // (crystal.js). If it does, whoever is on screen is safe for a moment, as
+  // after a miss, and the field flares. What goes back is world.js's job.
+  // After one it cannot again for REFLECT_COOL (Doug, 2026-12-21).
+  reflects() {
+    if (this.invulnerable > 0 || this.dead || this.reflectCool > 0 || !this.wears('reflect') || Math.random() >= POWERS.reflect.chance) return false;
+    this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
+    this.reflectFlash = REFLECT_FLASH;
+    this.reflectCool = REFLECT_COOL;
+    sfx.play('zap');
+    return true;
+  }
+
   // Take a hit. Returns false if it was ignored. `fromDir` is the direction
   // the hit was travelling, for knockback.
   hurt(damage, fromDir) {
+    this.evaded = false;
     if (this.invulnerable > 0 || this.dead) return false;
     const c = this.character;
     if (this.wears('evasion') && Math.random() < POWERS.evasion.chance) {
       // It missed. A moment's safety, and nothing else.
       this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
+      this.evaded = true;
       return false;
     }
     if (this.warded) {
@@ -475,6 +515,7 @@ export class Player {
     if (character === this.character) return;
     if (this.crouched) { this.y -= CROUCH_DROP; this.crouched = false; } // they come on standing
     this.resetAttack();
+    if (this.phased > 0) this.endPhase();
     this.character = character;
     this.mode = 'foot';
     this.h = BODY_H; // if he was riding, the hitbox bottom moves up to his feet
@@ -501,6 +542,8 @@ export class Player {
     for (const id in this.wardDown) if (this.wardDown[id] > 0) this.wardDown[id]--;
     for (const id in this.nulledFor) if (this.nulledFor[id] > 0) this.nulledFor[id]--;
     if (this.wardFlash > 0) this.wardFlash--;
+    if (this.reflectFlash > 0) this.reflectFlash--;
+    if (this.reflectCool > 0) this.reflectCool--;
     if (this.suppressedFor > 0) this.suppressedFor--;
     // Spent after a rage: down where they are and helpless. Holding down for
     // them crouches them on landing (and brings Jasper's plate down first).
@@ -515,6 +558,11 @@ export class Player {
     if (this.crouched) input = { ...input, attack: false, ability: false };
     // Behind a barrier there is no attacking.
     if (this.updateAbility(input, world)) input = { ...input, attack: false };
+    // Phased, nothing touches him, and he touches nothing.
+    if (this.phased > 0) {
+      this.invulnerable = Math.max(this.invulnerable, 2);
+      input = { ...input, attack: false };
+    }
     const telekinetic = c.attack === 'telekinesis';
     this.focusing = telekinetic && input.attack;
 
@@ -531,12 +579,13 @@ export class Player {
       this.facing = input.aim.x >= this.x + this.w / 2 ? 1 : -1;
     }
 
-    if (this.mode === 'hover' && this.focusing) this.dropPlate();
+    if (this.mode === 'hover' && (this.focusing || this.reeled)) this.dropPlate();
 
-    if (this.mode === 'hover') this.updateHover(input, dir, level);
+    if (this.reeled) this.updateReeled(level);
+    else if (this.mode === 'hover') this.updateHover(input, dir, level);
     else this.updateFoot(input, dir, level);
 
-    if (c.ridesPlate && this.mode === 'foot') this.updatePlate(input, level);
+    if (c.ridesPlate && this.mode === 'foot' && !this.reeled) this.updatePlate(input, level); // off the plate while a vine has him
 
     this.updateAttack(input, world);
 
@@ -785,7 +834,7 @@ export class Player {
     if (s.t >= cutStart && s.t < cutEnd) {
       const cx = this.x + this.w / 2;
       const x = this.facing > 0 ? cx : cx - SWING_REACH;
-      world.strike(x, this.y - 14, SWING_REACH, this.h + 14, this.facing * 4.5, -3.2, SWORD_DAMAGE, s.hit);
+      world.strike(x, this.y - 14, SWING_REACH, this.h + 14, this.facing * 4.5, -3.2, SWORD_DAMAGE, s.hit, this.honed ? 'honed' : 'melee');
       if (s.t === cutEnd - 1) {
         // The blade bites into whatever is at the end of the arc.
         const tip = this.bladePoint(this.bladeAngle(), BLADE_LENGTH);
@@ -910,6 +959,27 @@ export class Player {
   }
 
   // ---- on foot ------------------------------------------------------------
+
+  // Dragged in on a vine: straight at the point, through the air. Whatever
+  // is in the way sideways they are hauled up and over.
+  updateReeled(level) {
+    const r = this.reeled;
+    const dx = r.x - (this.x + this.w / 2), dy = r.y - (this.y + this.h / 2), d = Math.hypot(dx, dy) || 1;
+    const speed = Math.min(r.speed, d);
+    this.cling = 0; // off any wall
+    this.vx = (dx / d) * speed;
+    this.vy = (dy / d) * speed;
+    const x = this.x, want = this.vx;
+    this.moveX(level);
+    if (Math.abs(this.x - x) < Math.abs(want) * 0.5 && Math.abs(dx) > this.w) {
+      // Held against something: hauled straight up it instead, until it is cleared.
+      if (!level.rectHitsSolid(this.x, this.y - speed, this.w, this.h)) this.y -= speed;
+      this.vy = 0;
+      this.onGround = false;
+      return;
+    }
+    this.moveY(level);
+  }
 
   updateFoot(input, dir, level) {
     const c = this.character;
@@ -1133,7 +1203,7 @@ export class Player {
     }
 
     // Blink while recovering from a hit.
-    const hidden = this.invulnerable > 0 && Math.floor(this.invulnerable / 3) % 2 === 1;
+    const hidden = this.invulnerable > 0 && !this.phased && Math.floor(this.invulnerable / 3) % 2 === 1;
 
     // The sprite is wider and taller than the body hitbox; feet and centre line up.
     const sx = Math.round(this.x - camX) - (FRAME_W - this.w) / 2;
@@ -1145,7 +1215,9 @@ export class Player {
     } else {
       ctx.translate(sx, sy);
     }
+    if (this.phased > 0) ctx.globalAlpha = this.phased < 60 && Math.floor(this.phased / 4) % 2 ? 0.7 : 0.35; // half there, and flickering through the last second
     if (!hidden) ctx.drawImage(this.sprites[this.character.id], this.frame() * FRAME_W, 0, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
+    ctx.globalAlpha = 1;
     if (this.focusing && !riding) {
       // Sparks at the hand while telekinesis is engaged.
       ctx.fillStyle = 'rgba(160, 180, 255, 0.9)';
@@ -1165,6 +1237,7 @@ export class Player {
     ctx.restore();
 
     if (this.swing) this.drawBlade(ctx, camX);
+    if (this.wears('reflect')) this.drawReflectField(ctx, camX, bob);
 
     if (this.rifleAim > 0 && this.level) {
       // Judas aiming: the muzzle glows, then the sight line shows.
@@ -1182,16 +1255,36 @@ export class Player {
     }
   }
 
+  // The reflect crystal's field: a yellow shell of light round whoever
+  // wears it, all the while, drawn as the Returner soldiers' is (world.js,
+  // drawField). As it sends a hit back it flares; until it can send another
+  // its edge wiggles, less and less, and lies still once it is ready.
+  drawReflectField(ctx, camX, bob) {
+    drawField(ctx, Math.round(this.x - camX) + this.w / 2, Math.round(this.y) + bob + this.h / 2, this.w / 2 + 5, this.h / 2 + 3, this.tick, {
+      flare: this.reflectFlash / REFLECT_FLASH, down: this.reflectCool / REFLECT_COOL,
+      colour: 'rgba(255, 214, 64, 0.8)', glint: '#fff6c8', fill: '255, 240, 170',
+    });
+  }
+
   drawBlade(ctx, camX) {
     const angle = this.bladeAngle();
     const t = this.swing.t;
     const cutting = t >= SWING_WINDUP && t < SWING_WINDUP + SWING_ACTIVE;
 
+    // Honed (crystal.js, HONED): a blue glow round the blade.
+    if (this.honed) {
+      ctx.fillStyle = `rgba(122, 200, 255, ${0.22 + 0.08 * Math.sin(this.tick / 5)})`;
+      for (let i = 4; i <= BLADE_LENGTH; i++) {
+        const p = this.bladePoint(angle, i);
+        ctx.fillRect(Math.round(p.x - camX) - 2, Math.round(p.y) - 2, 6, 6);
+      }
+    }
+
     // A smear behind the blade while it is cutting.
     if (cutting) {
       const step = (183 / SWING_ACTIVE) * DEG;
       for (let k = 1; k <= 3; k++) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.3 / k})`;
+        ctx.fillStyle = this.honed ? `rgba(122, 232, 255, ${0.4 / k})` : `rgba(255, 255, 255, ${0.3 / k})`;
         for (let i = 9; i <= BLADE_LENGTH; i++) {
           const p = this.bladePoint(angle - step * k * 0.6, i);
           ctx.fillRect(Math.round(p.x - camX), Math.round(p.y), 2, 2);
@@ -1215,7 +1308,7 @@ export class Player {
     }
     for (let i = 4; i <= BLADE_LENGTH; i++) {
       const p = this.bladePoint(angle, i);
-      ctx.fillStyle = i % 5 === 0 ? '#ffffff' : '#d0d4e0';
+      ctx.fillStyle = i % 5 === 0 || (this.honed && (i + (this.tick >> 2)) % 7 === 0) ? '#ffffff' : this.honed ? '#9ae0ff' : '#d0d4e0';
       ctx.fillRect(Math.round(p.x - camX), Math.round(p.y), 2, 2);
     }
   }

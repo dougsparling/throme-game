@@ -41,6 +41,12 @@ export const M = {
   TRACK: 27,
   // The spaceport, and a ship that has landed. After the track's fifteen.
   PAD: 43, GANTRY: 44, BEACON: 45, SHIP: 46,
+  // The barracks north of the concourse. After the spaceport's.
+  BARRACKS_N: 47, BARRACKS_S: 48, BARRACKS_DOOR: 49,
+  // The greenhouse: the one dome still whole, its airlock in its south-west quarter.
+  GREEN_TL: 50, GREEN_TR: 51, GREEN_BL: 52, GREEN_BR: 53,
+  // The wall round the barracks' compound, and its gate, broken in.
+  WALL: 54, GATE_BROKEN: 55,
 };
 const NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8;
 const TRACK_DIRS = [[0, -1, NORTH, SOUTH], [1, 0, EAST, WEST], [0, 1, SOUTH, NORTH], [-1, 0, WEST, EAST]]; // dx, dy, the side, the side opposite
@@ -51,6 +57,8 @@ const SOLID = new Set([
   M.WRECK_A, M.WRECK_B, M.HAULER_DEAD, M.ROOF_N, M.ROOF, M.ROOF_S, M.PILLBOX, M.WINDOW,
   M.BOX, M.HUT, M.ROCK, M.FIRE_A, M.FIRE_B, M.STORM_A, M.STORM_B,
   M.GANTRY, M.SHIP,
+  M.BARRACKS_N, M.BARRACKS_S,
+  M.GREEN_TL, M.GREEN_TR, M.GREEN_BL, M.GREEN_BR, M.WALL,
 ]);
 
 const W = 40, H = 40;
@@ -61,6 +69,24 @@ const CONCOURSE = [2, 16, 6, 6];
 const DOOR = { x: 8, y: 19 };
 
 const LAB_DOOR = { x: 33, y: 6 }; // under the dome at [33, 4]
+
+// The barracks: a long low block as [x, y, w, h], and its door on the east
+// end, inside a walled compound ([x, y, w, h], the wall its edge) at the top
+// of the map, its gate on the south side already broken in. Doug's brief
+// (2026-12-21): north of the concourse, past the lot, walled, the gate
+// breached. Where exactly is invented.
+const BARRACKS = [4, 5, 4, 2];
+const BARRACKS_DOOR = { x: 8, y: 6 };
+const COMPOUND = [2, 3, 10, 7];
+const GATE = { x: 9, y: 9 };
+
+// The greenhouse: the dome at [24, 14], the one with every panel still in
+// it. The way in is from the track, which runs into its west side: the
+// place is the track's last tile, and keeps its piece of track (see
+// tileFor). Doug's brief (2026-12-21); which dome is invented.
+const GREENHOUSE = [24, 14];
+const GREENHOUSE_DOOR = { x: 23, y: 15 };
+let greenhouseTrack = 0; // the piece of track on that tile, once it is laid
 
 // The spaceport, in the south-east corner: its pad as [x, y, w, h], the gun
 // towers at the pad's corners, and the way in, at the foot of the beacon.
@@ -86,6 +112,12 @@ const CITIES = [
   // The laboratory: the airlock of the dome in the north-east. Optional;
   // Burke is inside (level.js, buildBurkeLab). Invented.
   { area: 'lab', name: PLACES.lab, x: LAB_DOOR.x, y: LAB_DOOR.y, alwaysShown: true },
+  // The barracks, north of the concourse. Optional: drones, guns, and
+  // crystal at the far end (level.js, buildBarracks).
+  { area: 'barracks', name: PLACES.barracks, x: BARRACKS_DOOR.x, y: BARRACKS_DOOR.y, alwaysShown: true },
+  // The greenhouse, in the one dome still whole. Optional: plant things and
+  // insects, food, and one vial at the far end (level.js, buildGreenhouse).
+  { area: 'greenhouse', name: PLACES.greenhouse, x: GREENHOUSE_DOOR.x, y: GREENHOUSE_DOOR.y, alwaysShown: true },
   // The spaceport: on the map once the party has reached the Forge.
   { area: 'spaceport', name: PLACES.spaceport, x: SPACEPORT.x, y: SPACEPORT.y },
 ];
@@ -105,9 +137,11 @@ const TRACK_ROWS = [24, 28];   // first and last row
 const TRACK_REUSE = 3, TRACK_TURN = 40, TRACK_BESIDE = 30;
 const START = { x: 9, y: 24 };
 
-// The derelict parking lot north of the concourse: [x, y, w, h], and its wrecks.
-const LOT = [2, 6, 11, 7];
-const LOT_WRECKS = [[3, 7], [6, 7], [10, 8], [4, 10], [8, 11], [11, 11], [7, 9]];
+// The derelict parking lot north of the concourse, between it and the
+// barracks: [x, y, w, h], and its wrecks. Columns 9 and 10 are kept clear,
+// the way up from the concourse to the barracks' gate.
+const LOT = [2, 11, 11, 4];
+const LOT_WRECKS = [[3, 11], [6, 12], [4, 14], [7, 14], [11, 13], [12, 11], [7, 11]];
 
 const RAIL_ROW = 19;           // the rails run east from here
 const BOX = { x: 10, y: 18 };  // the rusted box at their base
@@ -205,6 +239,17 @@ function buildMolunis(map) {
   for (const [x, y] of GANTRIES) map.set(x, y, M.GANTRY);
   keep(px, py, pw, ph);
 
+  // The barracks, its compound's wall, and the broken gate.
+  const [wx, wy, ww, wh] = COMPOUND;
+  for (let y = wy; y < wy + wh; y++) for (let x = wx; x < wx + ww; x++) {
+    if (x === wx || x === wx + ww - 1 || y === wy || y === wy + wh - 1) map.set(x, y, M.WALL);
+  }
+  map.set(GATE.x, GATE.y, M.GATE_BROKEN);
+  const [bx, by, bw, bh] = BARRACKS;
+  for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) map.set(x, y, y === by ? M.BARRACKS_N : M.BARRACKS_S);
+  keep(wx, wy, ww, wh);
+  keep(GATE.x, GATE.y + 1);
+
   // The rails, the box at their base, the building to the east.
   for (let x = BOX.x + 1; x < W; x++) { map.set(x, RAIL_ROW, M.RAIL); reserved.add(key(x, RAIL_ROW)); }
   map.set(BOX.x, BOX.y, M.BOX);
@@ -213,8 +258,9 @@ function buildMolunis(map) {
   keep(HUT.x, HUT.y);
 
   for (const [x, y] of DOMES) {
-    map.set(x, y, M.DOME_TL); map.set(x + 1, y, M.DOME_TR);
-    map.set(x, y + 1, M.DOME_BL); map.set(x + 1, y + 1, M.DOME_BR);
+    const whole = x === GREENHOUSE[0] && y === GREENHOUSE[1];
+    map.set(x, y, whole ? M.GREEN_TL : M.DOME_TL); map.set(x + 1, y, whole ? M.GREEN_TR : M.DOME_TR);
+    map.set(x, y + 1, whole ? M.GREEN_BL : M.DOME_BL); map.set(x + 1, y + 1, whole ? M.GREEN_BR : M.DOME_BR);
     keep(x, y, 2, 2);
   }
   for (const [x, y] of SMALL_DOMES) { map.set(x, y, M.DOME_SMALL); keep(x, y); }
@@ -228,6 +274,7 @@ function buildMolunis(map) {
   keep(START.x, START.y);
   keep(DOOR.x, DOOR.y);
   keep(LAB_DOOR.x, LAB_DOOR.y);
+  keep(BARRACKS_DOOR.x, BARRACKS_DOOR.y);
   for (const site of RAID_SITES) keep(site.x, site.y);
 
   // Track out to everything, nearest first, so that the far stretches branch
@@ -241,6 +288,7 @@ function buildMolunis(map) {
   for (const end of ends) layTrack(map, links, end);
   for (const [k, mask] of links) map.set(k % W, Math.floor(k / W), M.TRACK + mask);
   for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.HAULER_DEAD);
+  greenhouseTrack = map.get(GREENHOUSE_DOOR.x, GREENHOUSE_DOOR.y);
 
   // The drone patrols. Their loops stay clear of rocks.
   for (const { loop: [x0, y0, x1, y1], start, reverse } of PATROLS) {
@@ -274,7 +322,7 @@ function layTrack(map, links, [ex, ey, ew, eh]) {
   const key = (x, y) => y * W + x;
   const blocked = (x, y) => {
     const id = map.get(x, y);
-    return id === 0 || SOLID.has(id) || id === M.LOT || id === M.PAD || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y);
+    return id === 0 || SOLID.has(id) || id === M.LOT || id === M.PAD || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
   };
   // The side of the structure a tile is against, or 0.
   const against = (x, y) => {
@@ -338,7 +386,9 @@ export const MOLUNIS = {
   solid: SOLID,
   ground: M.SAND,
   build: buildMolunis,
-  tileFor: (city) => city.area === 'spaceport' ? M.BEACON : M.DOOR,
+  // The greenhouse's place is on the track: it stays track.
+  tileFor: (city) => city.area === 'spaceport' ? M.BEACON : city.area === 'barracks' ? M.BARRACKS_DOOR
+    : city.area === 'greenhouse' ? greenhouseTrack : M.DOOR,
   // What comes when the beacon is lit: where the ships land, the tile a
   // landed ship is, and where their buggies are going.
   raid: { sites: RAID_SITES, shipTile: M.SHIP, target: DOOR },

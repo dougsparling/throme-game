@@ -1,6 +1,6 @@
 import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
-import { makeBackdrop, drawLevelBackdrop, drawLevelLight } from './backdrop.js';
+import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD, SUPPRESSED_TICKS } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
@@ -17,11 +17,11 @@ import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
 import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
-import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn } from './crystal.js';
+import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -88,12 +88,13 @@ function drawHud(player) {
   const c = player.character;
   drawText(ctx, c.name, 8, 8, '#d8ffe0');
   // The crystal they wear, after the name, one after the other. A ward is
-  // dim while it recharges, and an ability while it cannot be used.
+  // dim while it recharges, an ability while it cannot be used, and a kind
+  // that does nothing for them always.
   const worn = player.equipped[c.id] || [];
   let after = 8 + textWidth(c.name) + 6;
   for (const k of worn) {
     const name = CRYSTAL_KINDS[k].name;
-    drawText(ctx, name, after, 8, player.nulled ? '#5a3a6a' : k === 'rage' && player.rage > 0 ? '#ff5a3c' : (k === 'ward' && !player.warded) || (k === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
+    drawText(ctx, name, after, 8, player.nulled ? '#5a3a6a' : k === 'rage' && player.rage > 0 ? '#ff5a3c' : (k === 'ward' && !player.warded) || !worksOn(k, c.id) || (k === player.ability && !player.abilityReady) ? '#2a5a6a' : '#7ae8ff');
     // Struck through while Walter's anti-crystal has it switched off.
     if (player.nulled) { ctx.fillStyle = '#c07ae8'; ctx.fillRect(after - 1, 10, textWidth(name) + 1, 1); }
     after += textWidth(name) + 6;
@@ -146,7 +147,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -187,10 +188,31 @@ async function start() {
     loadImage('assets/walter_call.png'),
     loadImage('assets/blade.png'),
     loadImage('assets/tiles_soltaris.png'),
+    loadImage('assets/seeker.png'),
+    loadImage('assets/creeper.png'),
+    loadImage('assets/sibling.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
-  const portraits = { ryman, woman, red: redman, epsilon: scout, gan, thomas: sprites.thomas, alan: sprites.alan }; // sheets of people who are not playable, by story speaker or by who they are in a level
+  // FREE is Malloc in negative: his own sheet, with everything below the
+  // head turned from dark to pale (world.js, FREE).
+  const free = document.createElement('canvas');
+  free.width = sprites.malloc.width;
+  free.height = sprites.malloc.height;
+  {
+    const c = free.getContext('2d');
+    c.drawImage(sprites.malloc, 0, 0);
+    const px = c.getImageData(0, 0, free.width, free.height), d = px.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const x = (i / 4) % free.width, y = Math.floor(i / 4 / free.width), crouched = Math.floor(x / 16) === 12;
+      const light = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      if (!d[i + 3] || y < (crouched ? 16 : 11) || light < 16 || light > 130) continue; // the head, the outline and the hands stay
+      const v = Math.min(235, 105 + light * 1.7);
+      d[i] = v * 0.86; d[i + 1] = v; d[i + 2] = v * 0.92;
+    }
+    c.putImageData(px, 0, 0);
+  }
+  const portraits = { free, ryman, woman, red: redman, epsilon: scout, gan, thomas: sprites.thomas, alan: sprites.alan }; // sheets of people who are not playable, by story speaker or by who they are in a level
   // Their faces: a head-and-shoulders picture each, 48x42, rendered from the
   // same 3D figures as the sprites (art/3d/prompts/portraits.py), for the
   // swap menu and the story's pages. By character id or story speaker; the
@@ -474,10 +496,19 @@ async function start() {
   // `raw` too) are known to be of one sort, by where they were found: `worn`
   // from the Epsilon's armoury turn out to be kinds that are worn, and
   // `medical` from their infirmary biomedical or reanimation (see "the
-  // encampment").
-  const noSorted = () => ({ worn: 0, medical: 0 });
-  const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {} };
+  // encampment"). `barracks` from the rack in the barracks on Molunis
+  // are the kinds in BARRACKS_VIALS, in that order. `greenhouse` from the
+  // greenhouse's rack is the vial for Atlas's sword (see "Atlas's sword").
+  const noSorted = () => ({ worn: 0, medical: 0, barracks: 0, greenhouse: 0 });
+  // What fell from the barracks' rack, always (Doug's brief, 2026-12-21). The
+  // reflect crystal is found nowhere else (crystal.js). First in the list,
+  // so that it is never the one left out if fewer are counted.
+  const BARRACKS_VIALS = ['reflect', 'rage', 'reanimation', 'reanimation', 'biomedical', 'biomedical'];
+  // `freed` is whether FREE has been beaten in the buried lab.
+  // `honed` is whether Atlas's sword has the greenhouse's crystal in it.
+  const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {}, honed: false, freed: false };
   player.equipped = crystal.equipped;
+  player.honed = false;
   const wornBy = (c) => crystal.equipped[c.id] || [];
   for (const c of CHARACTERS) { c.baseMaxHealth ??= c.maxHealth; c.maxHealth = c.baseMaxHealth; } // as they were, on a game after a game over
 
@@ -534,6 +565,7 @@ async function start() {
       ammo: player.ammo,
       crystal,
       orionUpgraded: upgraded,
+      visitForfeited,
       difficulty: difficulty.id,
       port: overworld.portState(), // the ships at the port: which the worm took, which was rammed, whether it has flown
     });
@@ -614,6 +646,7 @@ async function start() {
     if (timeSkipped()) reviveForStory(THOMAS);
     player.ammo = data.ammo;
     upgraded = !!data.orionUpgraded; // a save from before there was a grav unit to fit has none
+    visitForfeited = !!data.visitForfeited;
     overworld.boost = upgraded ? ORION_BOOST : 1;
     Object.assign(crystal, data.crystal);
     // A save from before there was crystal to wear has none of this.
@@ -622,6 +655,13 @@ async function start() {
     // A save from when each wore one vial has a kind where there is now a list.
     crystal.equipped = Object.fromEntries(Object.entries(data.crystal.equipped).map(([id, k]) => [id, Array.isArray(k) ? k : [k]]));
     player.equipped = crystal.equipped;
+    crystal.honed = !!data.crystal.honed; // a save from before the greenhouse has it not
+    player.honed = crystal.honed;
+    // A save from when Malloc's file taught him to phase, before there was
+    // FREE to take it from: the buried lab is there to be done again.
+    crystal.freed = !!data.crystal.freed;
+    if (crystal.phasing) overworld.reopen('mlab');
+    delete crystal.phasing;
     for (const c of recruited) bringCrystal(c); // Malloc, in a save from before he came with his crystal
     applyCrystal();
     // A save made at the moment of a death names the one who died.
@@ -823,14 +863,14 @@ async function start() {
       // is where the party goes from here (again, if they were driven out).
       const hall = story.beat.at === 'hall' && pagesRead
         ? [{ label: VILLAGE.toForge, run: () => fadeThrough(() => enterCity(molunis.cityFor('hall'))) }] : [];
-      const away = thomasAway(), wounded = mostWounded();
+      const away = thomasAway();
       return [
         ...hall,
         { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
         { label: VILLAGE.assign, run: openAssign, off: away || (anyToAssign() ? '' : VILLAGE.assignOff) },
         {
           label: VILLAGE.heal, run: openHeal,
-          off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
+          off: away || healOff(),
         },
         { label: VILLAGE.takeGate, run: takeGate, off: defending() ? VILLAGE.takeGateOff : '' },
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
@@ -840,47 +880,44 @@ async function start() {
     }
     if (inField()) {
       // Only for those in the party: nobody else is here.
-      const wounded = mostWounded(party);
       return [
         // Identifying is Thomas's alone: the kit only takes crystal out and puts it in.
         ...(withKit() ? [] : [{ label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw ? '' : VILLAGE.identifyOff }]),
         { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
         {
           label: VILLAGE.heal, run: openHeal,
-          off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
+          off: healOff(),
         },
         { label: VILLAGE.back, run: leaveHub },
       ];
     }
     if (atShip()) {
       // As at the concourse: crystal is Thomas's, if he is here.
-      const away = thomasAway(), wounded = mostWounded();
+      const away = thomasAway();
       return [
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
         { label: VILLAGE.assign, run: openAssign, off: away || (anyToAssign() ? '' : VILLAGE.assignOff) },
         {
           label: VILLAGE.heal, run: openHeal,
-          off: away || (!crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : ''),
+          off: away || healOff(),
         },
         { label: VILLAGE.leave, run: () => setMode('overworld') },
       ];
     }
     if (abandoned()) {
       // Thomas is always here (see reviveForStory).
-      const wounded = mostWounded();
       return [
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         { label: VILLAGE.identify, run: identifyCrystal, off: crystal.raw || beaconPending() ? '' : VILLAGE.identifyOff },
         { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
         {
           label: VILLAGE.heal, run: openHeal,
-          off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
+          off: healOff(),
         },
         { label: VILLAGE.leave, run: () => setMode('overworld') },
       ];
     }
-    const wounded = mostWounded();
     const items = [
       { label: VILLAGE.speak, run: speakToRyman },
       { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
@@ -888,7 +925,7 @@ async function start() {
       { label: VILLAGE.assign, run: openAssign, off: anyToAssign() ? '' : VILLAGE.assignOff },
       {
         label: VILLAGE.heal, run: openHeal,
-        off: !crystal.biomedical ? VILLAGE.healNoCrystal : !wounded ? VILLAGE.healNobody : '',
+        off: healOff(),
       },
     ];
     items.push({ label: VILLAGE.leave, run: () => setMode('overworld') });
@@ -935,7 +972,12 @@ async function start() {
   // happened is saved. Doug's brief (2026-11-22).
   const ORION_BOOST = 1.25;  // the Orion with the grav unit: eight ticks a tile instead of ten
   let upgraded = false;      // the scene has happened
-  const visitPending = () => !upgraded && story.beat.at === 'port' && pagesRead && abandoned();
+  // A whole party lost while the scene could still happen forfeits it, for
+  // good: the new party goes out from the Village, and that is not a visit
+  // (it played then, a reward for losing). Doug (2026-12-21). Saved.
+  let visitForfeited = false;
+  const visitStillToCome = () => !upgraded && !visitForfeited && story.beat.at === 'port' && pagesRead;
+  const visitPending = () => visitStillToCome() && abandoned();
   function villageVisit() {
     upgraded = true;
     overworld.boost = ORION_BOOST;
@@ -955,8 +997,7 @@ async function start() {
 
   // The roster: everyone who has joined, in roster order. Picking someone
   // moves them between the party and the Village. The fallen are listed too
-  // (the Village keeps them); picking one spends a reanimation crystal on
-  // them if the party has one.
+  // (the Village keeps them); they are raised from the healing list, not here.
   let rosterOpen = false, rosterChoice = 0;
   const rosterList = () => CHARACTERS.filter((c) => recruited.has(c));
 
@@ -967,12 +1008,7 @@ async function start() {
   }
 
   function toggleMember(c) {
-    if (fallen.has(c)) {
-      if (!crystal.reanimation) villageNote = ROSTER.cannotRaise(c.name);
-      else if (thomasHub() && !thomasHere()) villageNote = ROSTER.nobodyToRaise;
-      else raise(c);
-      return;
-    }
+    if (fallen.has(c)) { villageNote = ROSTER.raiseUnderHeal(c.name); return; } // raising is under HEAL (Doug, 2026-12-21)
     if (refuses(c)) { villageNote = nextLine(thomasSalvaging() ? THOMAS_LINES.salvaging : THOMAS_LINES.refuses); return; }
     if (otherSquad && otherSquad.party.includes(c)) { villageNote = ROSTER.isWithOther(c.name); return; }
     if (party.includes(c)) {
@@ -1001,15 +1037,31 @@ async function start() {
     // the usual proportion. Anything else is anything.
     const armoury = Math.min(crystal.sorted.worn, crystal.raw);
     const infirmary = Math.min(crystal.sorted.medical, crystal.raw - armoury);
+    const barracks = Math.min(crystal.sorted.barracks, BARRACKS_VIALS.length, crystal.raw - armoury - infirmary);
+    // The greenhouse's vial is no kind of these (see "Atlas's sword").
+    const garden = Math.min(crystal.sorted.greenhouse, crystal.raw - armoury - infirmary - barracks);
+    const sortedCount = armoury + infirmary + barracks + garden;
     for (let i = 0; i < crystal.raw; i++) {
       const roll = Math.random();
-      if (i < armoury) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
+      const fixed = i >= armoury + infirmary && i < armoury + infirmary + barracks ? BARRACKS_VIALS[i - armoury - infirmary] : null;
+      if (i >= armoury + infirmary + barracks && i < sortedCount) continue;
+      if (fixed === 'biomedical') biomedical++;
+      else if (fixed === 'reanimation') reanimation++;
+      else if (fixed) powers[fixed]++;
+      else if (i < armoury) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
       else if (roll < REANIMATION_CHANCE) reanimation++;
-      else if (i >= armoury + infirmary && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
+      else if (i >= sortedCount && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
       else biomedical++;
     }
-    crystal.raw = 0;
-    crystal.sorted = noSorted();
+    // Only Thomas can tell what the greenhouse's vial is for, and it goes
+    // into Atlas's sword only with Atlas there, alive, to stop him throwing
+    // it away. Otherwise it stays with the unidentified crystal.
+    const atlas = byId('atlas');
+    const hones = garden > 0 && thomasHub() && recruited.has(atlas) && !fallen.has(atlas);
+    const held = hones ? 0 : garden;
+    crystal.raw = held;
+    crystal.sorted = { ...noSorted(), greenhouse: held };
+    if (hones) crystal.honed = player.honed = true;
     crystal.biomedical += biomedical;
     crystal.reanimation += reanimation;
     const worn = POWER_IDS.filter((k) => powers[k] > 0);
@@ -1023,11 +1075,13 @@ async function start() {
     if (reanimation) found.push(VILLAGE.found(VILLAGE.reanimation, reanimation));
     for (const k of worn) found.push(VILLAGE.found(CRYSTAL_KINDS[k].name, powers[k]));
     if (beacon) found.push(VILLAGE.found(CRYSTAL_KINDS.beacon.name, 1));
+    if (hones) found.push(GARDEN_VIAL.found);
+    else if (held) found.push(thomasHub() ? GARDEN_VIAL.noAtlas : GARDEN_VIAL.ryman);
     const thomas = thomasHub();
     const says = (k) => k === 'biomedical' ? (thomas ? THOMAS_LINES.onBiomedical : VILLAGE.rymanOnBiomedical)
       : k === 'reanimation' ? (thomas ? THOMAS_LINES.onReanimation : VILLAGE.rymanOnReanimation)
       : CRYSTAL_KINDS[k][thomas ? 'thomas' : 'ryman'];
-    const texts = [`${thomas ? nextLine(THOMAS_LINES.identifies) : VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`, ...fresh.map(says)];
+    const texts = [`${thomas ? nextLine(THOMAS_LINES.identifies) : VILLAGE.rymanIdentifies}\n\n${found.join('\n')}`, ...fresh.map(says), ...(hones ? GARDEN_VIAL.pages : [])];
     showPages(thomas ? { title: THOMAS_LINES.title, speaker: 'thomas' } : { title: VILLAGE.ryman, speaker: 'ryman' }, texts, () => {
       const next = beacon && story.reached('identify');
       if (next) beginBeat(next, 'village'); else setMode('village');
@@ -1144,25 +1198,44 @@ async function start() {
       const next = putOn(old, kind);
       if (!next) { villageNote = VILLAGE.noRoom(c.name); return; }
       dress(c, next);
-      villageNote = VILLAGE.nowWears(c.name, kindNames(next));
+      villageNote = worksOn(kind, c.id) ? VILLAGE.nowWears(c.name, kindNames(next)) : VILLAGE.wearsIdle(c.name, CRYSTAL_KINDS[kind].name);
     }
     // The cursor stays on the kind, wherever it is in the list now.
     const kinds = kindsFor(c);
     assignKind = Math.max(0, kinds.indexOf(kind));
   }
 
-  // Healing: a list of the living, in roster order. Picking someone spends
-  // one biomedical crystal on them. It opens on whoever is missing the most.
+  // Healing: everyone who has joined, in roster order, the fallen included
+  // (out in the field, only those in the party). Picking someone living
+  // spends one biomedical crystal on them; picking someone fallen spends a
+  // reanimation crystal raising them (Doug, 2026-12-21: it was on the
+  // roster). It opens on whoever is missing the most, or failing that the
+  // first who has fallen.
   let healOpen = false, healChoice = 0;
-  const healList = () => (inField() ? rosterList().filter((c) => party.includes(c)) : rosterList()).filter((c) => !fallen.has(c));
+  const healList = () => (inField() ? rosterList().filter((c) => party.includes(c)) : rosterList());
+  const anyFallen = () => healList().some((c) => fallen.has(c));
+  // Why HEAL cannot be chosen, or '' if it can.
+  function healOff() {
+    const wounded = mostWounded(healList()), down = anyFallen();
+    if ((wounded && crystal.biomedical) || (down && crystal.reanimation)) return '';
+    if (!wounded && !down) return VILLAGE.healNobody;
+    return !crystal.biomedical && !crystal.reanimation ? VILLAGE.healNoCrystal : wounded ? VILLAGE.healNoCrystal : VILLAGE.healNoReanimation;
+  }
 
   function openHeal() {
     healOpen = true;
-    healChoice = Math.max(0, healList().indexOf(mostWounded(healList())));
+    const list = healList(), wounded = mostWounded(list);
+    healChoice = Math.max(0, wounded && crystal.biomedical ? list.indexOf(wounded) : list.findIndex((c) => fallen.has(c)));
     villageNote = '';
   }
 
   function heal(c) {
+    if (fallen.has(c)) {
+      if (!crystal.reanimation) villageNote = ROSTER.cannotRaise(c.name);
+      else if (thomasHub() && !thomasHere()) villageNote = ROSTER.nobodyToRaise;
+      else raise(c);
+      return;
+    }
     if (!crystal.biomedical) { villageNote = VILLAGE.healNoCrystal; return; }
     if (healthOf(c) >= c.maxHealth) { villageNote = VILLAGE.healWhole(c.name); return; }
     crystal.biomedical--;
@@ -1203,7 +1276,7 @@ async function start() {
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
     // And on Soltaris, Soltaris's.
     if (map === soltaris && !level.music) level.music = 'soltarisArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free });
     standoffRaw = crystal.raw;
     kneel = null;
     wipe = null;
@@ -1215,7 +1288,75 @@ async function start() {
     fadeIn(); // every area opens from black
   }
 
-  function enterCity(target) {
+  // ---- the buried lab ----
+  // The hatch in the deep Sodam (overworld.js) has no handle on the outside.
+  // With Malloc in the party, alive, he goes through it and opens it from
+  // the inside, every time; without him it stays shut, and its pages hint
+  // at who could: more plainly to a party that knows him. The lab is
+  // level.js, buildMallocLab. At its far end is his file, which he has to be
+  // there for: it shows its pages, puts the lights on, gives three
+  // unidentified vials and clears the lab. Reached without him (he fell on the way) it
+  // only says to come back with him. Doug's brief (2026-12-21): only Malloc
+  // can open it, and the number on the door is the hint.
+  const mallocHere = () => { const c = byId('malloc'); return party.includes(c) && !fallen.has(c); };
+  let hatchOpened = false; // he has opened it already this session: a shorter page
+  // FREE, in the lab's last room, wakes once somebody is well inside it and
+  // Malloc is alive to be spoken to: the way back shuts, he talks, and the
+  // fight is on (world.js, updateFree). Beaten, he lets go of the phase
+  // control crystal, which Malloc puts on at once (it takes the place of an
+  // ability he wears, or of a passive kind that is not the sapping crystal),
+  // and the way back opens. If Malloc fell in the fight it goes with the
+  // spares. Once beaten he is gone for good (`crystal.freed`, saved). Doug's brief
+  // (2026-12-21): the boss, the crystal taken from him and put on there and
+  // then, Malloc knowing by instinct what it does. The words are invented.
+  const hasPhase = () => crystal.powers.phase > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes('phase'));
+  function shutDen(shut) {
+    const [x, y0, y1] = level.den.door;
+    for (let y = y0; y <= y1; y++) level.set(level.fg, x, y, shut ? T.FAC_BLOCK : T.EMPTY);
+    if (!shut) return;
+    for (const b of world.beasts) if (b.kind === 'sibling' && b.x + b.w > x * TILE && b.x < (x + 1) * TILE) Object.assign(b, { x: x * TILE - b.w, hold: null }); // not in the door as it shuts
+    if (world.golem) world.golem.state = 'gone'; // Burke calls him in after him
+  }
+  function wakeFree(b) {
+    shutDen(true);
+    level.den.file = level.terminal; // not while he is about
+    level.terminal = null;
+    showPages({ title: FREE.title, speaker: 'free' }, FREE.meets, () => {
+      b.state = 'drift';
+      b.timer = 0;
+      setMode('level');
+    });
+  }
+  function freeBeaten() {
+    const c = byId('malloc');
+    world.beasts = world.beasts.filter((b) => b.kind !== 'free');
+    world.freeDown = 0;
+    shutDen(false);
+    level.terminal = level.den.file;
+    crystal.freed = true;
+    if (!hasPhase()) crystal.powers.phase++; // (the dev panel may have given it already)
+    if (mallocHere() && crystal.powers.phase > 0) {
+      const old = wornBy(c);
+      const next = putOn(old, 'phase') || [old.includes('sapping') ? 'sapping' : old[0], 'phase'];
+      dress(c, next);
+      const spare = old.some((k) => !next.includes(k));
+      showPages({ title: FREE.title, speaker: 'free' }, [...FREE.beaten, FREE.lifted + (spare ? FREE.makesRoom : '')], () => setMode('level'));
+    } else showPages({ title: FREE.title, speaker: 'free' }, [...FREE.beatenAlone], () => setMode('level'));
+  }
+  function knockAtHatch(target) {
+    if (mallocHere()) {
+      const pagesOf = hatchOpened ? HATCH.again : HATCH.opens;
+      hatchOpened = true;
+      showPages({ title: HATCH.title, speaker: 'malloc' }, pagesOf, () => enterCity(target, true));
+      return;
+    }
+    const known = recruited.has(byId('malloc'));
+    showPages({ title: HATCH.title }, [...HATCH.shut, known ? HATCH.known : HATCH.unknown], () => setMode('overworld'));
+  }
+
+  // `opened`: past the buried lab's hatch.
+  function enterCity(target, opened = false) {
+    if (target.hatch && !opened) { knockAtHatch(target); return; }
     if (target.area === 'deck') { enterDeck(); return; }
     if (target.area === 'camp' && map === overworld) { enterCamp(target); return; }
     if (target.exit) { if (campAlert > 0 && !stoodDown()) breakOut(target); else leaveCamp(); return; }
@@ -1241,6 +1382,7 @@ async function start() {
     // from the one it was (Cisguard): `<area>After` in level.js, if there is one.
     const later = map === overworld && overworld.burning && AREAS[`${city.area}After`];
     startLevel((later || AREAS[city.area])());
+    if (level.den && crystal.freed) world.beasts = world.beasts.filter((b) => b.kind !== 'free'); // he has been and gone
   }
 
   // A patrol caught the party's vehicle: a bike on Throme, a group of
@@ -1466,6 +1608,8 @@ async function start() {
         const next = story.reached('ascent');
         if (next) beginBeat(next); else setMode('overworld');
       });
+    } else if (kind === 'undock') {
+      fadeThrough(roundToB);
     } else if (kind === 'dock') {
       soltaris.scene = null;
       moor(otherSquad ? 'b' : 'a');
@@ -1682,32 +1826,37 @@ async function start() {
     pickLeader();
     split.note = '';
   }
-  const DROP_HOLD = 50; // ticks to see party A in at A before the ship goes on to B
   function splitGo() {
     if (!splitReady()) { split.note = SPLIT.goOff; return false; }
     const first = splitGroup(0), second = splitGroup(1);
     kitHolder = split.leader;
     split = null;
-    // Party A in at A, on the map for a moment.
+    aboard = second;
+    // Party A in at A, and the ship pulls out of its clamp behind them
+    // (Doug, 2026-12-21); then the screen fades, and it is coming in at B.
     party = first;
     player.setCharacter(first[0], world);
     soltaris.parkAt(DOCKS.a.step);
     soltaris.vehicle.dir = 0; // in from the south end, facing up the hall
+    soltaris.props = []; // the scene draws the ship
+    soltaris.startScene('undock', { ...DOCKS.a.clamp, dir: DOCKS.a.dir });
     setMode('overworld');
-    fadeThrough(() => {
-      // Then round to B with party B; A waits where it went in.
-      otherSquad = { party: first, character: first[0], tile: DOCKS.a.step, dir: 0 };
-      soltaris.idle = { ...DOCKS.a.step, dir: 0, who: first[0].id };
-      party = second;
-      player.setCharacter(second[0], world);
-      soltaris.props = [];
-      soltaris.parkAt(DOCKS.b.step);
-      soltaris.vehicle.dir = 2;
-      dockThen = () => { notice = { text: MAP.splitUp, ticks: NOTICE_TICKS }; setMode('overworld'); };
-      soltaris.startScene('dock', { ...DOCKS.b.clamp, dir: DOCKS.b.dir });
-      setMode('overworld');
-    }, DROP_HOLD);
     return true;
+  }
+  // Then round to B with party B; A waits where it went in.
+  let aboard = []; // party B, on the way round
+  function roundToB() {
+    const first = party, second = aboard;
+    otherSquad = { party: first, character: first[0], tile: DOCKS.a.step, dir: 0 };
+    soltaris.idle = { ...DOCKS.a.step, dir: 0, who: first[0].id };
+    party = second;
+    player.setCharacter(second[0], world);
+    soltaris.props = [];
+    soltaris.parkAt(DOCKS.b.step);
+    soltaris.vehicle.dir = 2;
+    dockThen = () => { notice = { text: MAP.splitUp, ticks: NOTICE_TICKS }; setMode('overworld'); };
+    soltaris.startScene('dock', { ...DOCKS.b.clamp, dir: DOCKS.b.dir });
+    setMode('overworld');
   }
 
   // ---- Thomas in the field ----
@@ -2079,6 +2228,7 @@ async function start() {
   // Everyone in the party has fallen.
   function partyLost() {
     if (replacements().length) {
+      if (visitStillToCome()) visitForfeited = true; // no scene for losing: see "back at the Village"
       // The whole party is lost, but there are others on the roster. A new
       // party goes out from this world's hub (Throme's, from the encampment).
       party = replacements().slice(0, PARTY_SIZE);
@@ -2394,7 +2544,7 @@ async function start() {
       input.jumpPressed = false;
       return;
     }
-    if (pressed.menu && mode === 'overworld') {
+    if (pressed.menu && mode === 'overworld' && !map.scene) { // not while the map is showing something
       pauseOpen = true;
       pauseChoice = 0;
       input.jumpPressed = false;
@@ -2495,12 +2645,39 @@ async function start() {
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     warnLowHealth();
     world.crystalFound = 0;
+    if (level.den && mode === 'level' && !player.dead) {
+      const free = world.beasts.find((b) => b.kind === 'free');
+      if (free && free.state === 'wait' && player.x > level.den.wake && mallocHere()) { input.jumpPressed = false; wakeFree(free); return; }
+      if (world.freeDown > 80) { input.jumpPressed = false; freeBeaten(); return; }
+    }
     if (world.terminalUsed && mode === 'level' && !player.dead) {
+      // Someone it needs is not here to see it: it says so, and that is all.
+      if (level.terminalNeeds && !mallocHere()) {
+        input.jumpPressed = false;
+        world.terminalUsed = false;
+        level.terminal = null; // until the party comes in again
+        showPages({ title: HATCH.fileTitle }, HATCH.fileAlone, () => setMode('level'));
+        return;
+      }
+      if (city.hatch) {
+        level.dark = false; // he finds the light switch
+      }
       // The terminal: its pages, then the area is cleared.
       const words = TERMINALS[level.terminalWords || city.area];
       input.jumpPressed = false;
       world.terminalUsed = false;
       level.terminal = null; // used: it does not ask again
+      if (level.rackVials) {
+        // A rack at the end of an area: its vials, unidentified, of the
+        // sort the level says (the barracks' BARRACKS_VIALS, or the
+        // greenhouse's vial for Atlas's sword).
+        crystal.raw += level.rackVials;
+        if (level.rackSort) crystal.sorted[level.rackSort] += level.rackVials;
+      }
+      if (level.feast) {
+        // The greenhouse's fruit: everyone in the party who is alive recovers some health.
+        for (const c of party) if (!fallen.has(c)) player.health[c.id] = Math.min(c.maxHealth, (player.health[c.id] ?? c.maxHealth) + level.feast);
+      }
       showPages({ title: words.title }, words.pages, () => setMode('clear'));
       return;
     }
@@ -2737,7 +2914,13 @@ async function start() {
     const exitOpen = !level.mustKillAll || world.foesLeft() === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
       if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
-      if (level.terminal) drawText(ctx, AREA.terminal, level.terminal.x + 8 - textWidth(AREA.terminal) / 2 - camX, level.terminal.y - 3 * TILE, '#d8ffe0');
+      const termLabel = level.terminalLabel || AREA.terminal;
+      if (level.terminal) {
+        // Outlined in dark, so that it reads on a pale wall (the barracks').
+        const tx = Math.round(level.terminal.x + 8 - textWidth(termLabel) / 2 - camX), ty = level.terminal.y - 3 * TILE;
+        for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) drawText(ctx, termLabel, tx + ox, ty + oy, '#16121f');
+        drawText(ctx, termLabel, tx, ty, '#d8ffe0');
+      }
       if (level.drop) drawText(ctx, AREA.down, (level.drop.x0 + level.drop.x1) / 2 - 8 - camX, 11 * TILE, '#d8ffe0');
       if (level.exitLeftX !== null) drawText(ctx, AREA.exit, level.exitLeftX - 12 - camX, level.exitLeftBelow ? level.pixelHeight - 7 * TILE : 8 * TILE, '#d8ffe0');
       if (level.exitRect && !level.exitRect.unmarked) drawText(ctx, AREA.exit, (level.exitRect.x0 + level.exitRect.x1) / 2 - textWidth(AREA.exit) / 2 - camX, level.exitRect.y0 - 10, '#d8ffe0');
@@ -2785,6 +2968,14 @@ async function start() {
         const x = Math.max(2, Math.min(VIEW_W - 2 - textWidth(label), Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2)));
         drawText(ctx, label, x, Math.round(player.top) - 12 - Math.min(6, Math.floor(gone / 4)), Math.floor(gone / 4) % 2 ? '#f0d8ff' : '#c07ae8');
       }
+    }
+    if (level.dark) {
+      // The dark, over all of that, and then what shows in it: eyes, shots, crystal.
+      const lights = [...level.lamps, { x: player.x + player.w / 2, y: player.y + 12, r: 58 }];
+      for (const s of world.shots) if (s.kind === 'arrow' || s.kind === 'barb') lights.push({ x: s.x, y: s.y, r: s.kind === 'arrow' ? 34 : 10 });
+      for (const b of world.beasts) if (b.kind === 'free' && b.state !== 'wait' && !b.phased) lights.push({ x: b.x + b.w / 2, y: b.y + 12, r: 30 }); // solid, he shows
+      drawDark(ctx, lights, camX, tick);
+      world.drawEyes(ctx, camX);
     }
     world.drawShots(ctx, camX);
     ctx.restore();
@@ -2926,13 +3117,37 @@ async function start() {
   // `who` is a character id or a story speaker, for their face (or their
   // sheet's idle frame enlarged, if they have none), or else an image whose
   // top left is drawn enlarged (the Orion, the hauler).
+  // Someone who has fallen is drawn in grey (Doug, 2026-12-21).
   function drawPortrait(who, x, y) {
     ctx.fillStyle = '#2a4a3c';
     ctx.fillRect(x - 2, y - 2, 52, 46);
     ctx.fillStyle = '#0b1814';
     ctx.fillRect(x - 1, y - 1, 50, 44);
-    if (typeof who === 'string' && faces[who]) ctx.drawImage(faces[who], x, y);
-    else ctx.drawImage(typeof who === 'string' ? portraits[who] || sprites[who] : who, 0, 0, 16, 14, x, y, 48, 42);
+    const c = typeof who === 'string' && byId(who);
+    const shade = (img) => (c && fallen.has(c) ? grey(img) : img);
+    if (typeof who === 'string' && faces[who]) ctx.drawImage(shade(faces[who]), x, y);
+    else ctx.drawImage(shade(typeof who === 'string' ? portraits[who] || sprites[who] : who), 0, 0, 16, 14, x, y, 48, 42);
+  }
+
+  // A picture in greys, made once and kept. (Not the canvas's own filter,
+  // which not every browser draws.)
+  const greys = new Map();
+  function grey(img) {
+    if (!greys.has(img)) {
+      const g = document.createElement('canvas');
+      g.width = img.width;
+      g.height = img.height;
+      const gx = g.getContext('2d');
+      gx.drawImage(img, 0, 0);
+      const d = gx.getImageData(0, 0, g.width, g.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        const l = 0.3 * d.data[i] + 0.59 * d.data[i + 1] + 0.11 * d.data[i + 2];
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = l;
+      }
+      gx.putImageData(d, 0, 0);
+      greys.set(img, g);
+    }
+    return greys.get(img);
   }
 
   function renderVillage() {
@@ -3131,16 +3346,19 @@ async function start() {
     }
   }
 
-  // The living and their health, to pick who a biomedical crystal goes to.
-  // The one under the cursor is shown large on the left.
+  // Everyone and their health, to pick who a biomedical crystal goes to, or
+  // who of the fallen a reanimation crystal raises. The one under the
+  // cursor is shown large on the left, over what there is of each.
   function renderHeal() {
     const list = healList();
     drawPortrait(list[healChoice].id, 20, 104);
     drawCentred(ctx, `${VILLAGE.biomedical} ${crystal.biomedical}`, 44, 152, crystal.biomedical ? '#7ab890' : '#3a5a4c');
+    drawCentred(ctx, `${VILLAGE.reanimation} ${crystal.reanimation}`, 44, 160, crystal.reanimation ? '#7ab890' : '#3a5a4c');
     for (const [i, c] of list.entries()) {
-      const y = 104 + i * 10, chosen = i === healChoice;
-      drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : party.includes(c) ? '#d8ffe0' : '#7ab890');
-      drawHealth(c, 132, y);
+      const y = 104 + i * 10, chosen = i === healChoice, down = fallen.has(c);
+      drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : down ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890');
+      if (down) drawText(ctx, ROSTER.fallen, 132, y, '#a04038');
+      else drawHealth(c, 132, y);
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
         ctx.fillStyle = '#d8ffe0';
         ctx.fillRect(84, y + 2, 3, 1);
@@ -3228,7 +3446,7 @@ async function start() {
       }
     }
     if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
-    const hint = fallen.has(pick) ? (crystal.reanimation ? ROSTER.hintRaise : '')
+    const hint = fallen.has(pick) ? ROSTER.hintRaise
       : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : atShip() ? ROSTER.hintLeaveShip : ROSTER.hintLeave)
       : otherSquad && otherSquad.party.includes(pick) ? '' : refuses(pick) ? ROSTER.hintStays : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
@@ -3464,6 +3682,7 @@ async function start() {
   // as usual, and drop the party wherever the beat starts.
   function devJumpTo(index) {
     overworld.reset();
+    visitForfeited = false;
     overworld.boost = upgraded ? ORION_BOOST : 1; // the party keeps what it has, the faster Orion included
     molunis.reset();
     campMap.reset();
@@ -3550,7 +3769,7 @@ async function start() {
   // Everyone living on the roster is dressed in a random mix of worn
   // crystal: one or two kinds each, as many as they can wear. What they wore
   // goes back to the spares first; a kind with a spare uses it, and one
-  // without is made. The kinds there is only one of (sapping, high jump) go
+  // without is made. The kinds there is only one of (sapping, high jump, reflect) go
   // to one person each at most.
   function devDressAll() {
     const alive = rosterList().filter((c) => !fallen.has(c));
@@ -3712,6 +3931,8 @@ async function start() {
     // roster, and the line saying what that did.
     get hubMenu() { return villageMenu().map(({ label, off }) => ({ label, off: off || '' })); },
     rosterPick: (id) => toggleMember(byId(id)),
+    healPick: (id) => heal(byId(id)), // pick someone on the heal list: heals the living, raises the fallen
+    get healMenuOff() { return healOff(); },
     get hubNote() { return villageNote; },
     identify: identifyCrystal,
     assign: (id, kind = null) => setCrystal(byId(id), kind), // give someone a kind of crystal the party has spare, or none
@@ -3723,6 +3944,7 @@ async function start() {
     get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
     get kneeling() { return !!kneel; },
     get wiping() { return !!wipe; },           // the whole party lost to Walter, and him laughing over it
+    get cameraX() { return cameraX; },
     get cameraY() { return cameraY; },
     get orionUpgraded() { return upgraded; },       // the grav unit is in the Orion (see "back at the Village")            // the scene over the last of the Epsilon is playing
     takeGate,

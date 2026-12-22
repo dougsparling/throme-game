@@ -139,6 +139,31 @@ export const T = {
   SHIP_CONSOLE: 116,
   SHIP_SEAT: 117,
   SHIP_MEDICAL: 118,      // the bridge's medical station: where the field crystal kit is (buildDeck)
+  // The barracks on Molunis
+  BK_WALL: 119,
+  WAR_BANNER_TOP: 120,
+  WAR_BANNER_BOTTOM: 121,
+  GUN_RACK_TOP: 122,
+  GUN_RACK_BOTTOM: 123,
+  BUNK_LEFT: 124,
+  BUNK_RIGHT: 125,
+  BUNK_OVER: 126,         // a bunk tipped over: cover, one high, or two with BUNK_OVER_TOP on it
+  BUNK_OVER_TOP: 127,
+  LITTER: 128,
+  VIAL_RACK_TOP: 129,     // the crystal rack at the far end, torn open
+  VIAL_RACK_BOTTOM: 130,
+  BK_HANGER: 131,         // the rods a gun hangs by from the ceiling
+  // The greenhouse on Molunis
+  GH_FLOOR: 132,
+  GH_SOIL: 133,
+  PLANTER: 134,           // a raised bed: solid
+  OVERGROWTH: 135,
+  OVERGROWTH_TOP: 136,
+  VINES: 137,
+  TRELLIS: 138,           // a walkway: jumped up through and stood on, like the concourse's glass
+  FRUIT: 139,
+  GARDEN_RACK_TOP: 140,   // the rack of garden tools at the far end, with the vial
+  GARDEN_RACK_BOTTOM: 141,
 };
 
 const SOLID = new Set([
@@ -152,6 +177,8 @@ const SOLID = new Set([
   T.SCAFFOLD_DECK, T.TOWER_TOP, T.PAD,
   T.FLESH, T.FLESH_DEEP, T.FLESH_ROOF, T.FLESH_WALL,
   T.SHIP_CEILING, T.SHIP_FLOOR, T.SHIP_BASE, T.SHIP_BLOCK,
+  T.BUNK_OVER, T.BUNK_OVER_TOP,
+  T.GH_FLOOR, T.GH_SOIL, T.PLANTER,
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
@@ -160,7 +187,7 @@ const SOLID = new Set([
 // drones caught on the empty part under the glass). Nothing collides with
 // them from the side or from underneath, shots included; whatever comes
 // down on one from above lands on it, and down and jump drops through.
-const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE]);
+const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS]);
 
 // Small deterministic generator, so a level looks the same on every load.
 export function makeRng(seed) {
@@ -214,6 +241,11 @@ class Level {
     // A terminal, { x, y } with x its left and y the floor under it. Touching
     // it shows its pages (text.js, TERMINALS, by area) and clears the area.
     this.terminal = null;
+    // Too dark to see but for what is lit (backdrop.js, drawDark): whoever is
+    // on screen, a little way round them, and `lamps`: { x, y, r, faulty } in pixels.
+    this.dark = false;
+    this.lamps = [];
+    this.den = null;         // FREE's room, in the buried lab: see buildMallocLab
     this.emptied = null;     // a ruin with someone in it: the line shown on the map once they are out (default: the ruin's)
     // The sides of buildings closing off each end, where a level has no way
     // out: everything left of tile `wallLeft` and from `wallRight` on is
@@ -478,6 +510,12 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
         for (let up = 1; up <= h; up++) lv.set(lv.bg, x + i, FLOOR - up, rand() < 0.15 ? T.E_TENT_LIT : T.E_TENT);
         lv.set(lv.bg, x + i, FLOOR - h - 1, T.E_TENT_PEAK);
       }
+    },
+
+    // A plant thing from the greenhouse (world.js, WHIP), on whatever is
+    // highest in the column. Each notices the party for itself.
+    creeper(tx) {
+      lv.beastSpots.push({ kind: 'creeper', x: tx * TILE + 2, y: top(tx) * TILE });
     },
 
     // One of the Epsilon standing on the floor at tile `tx`: 'carrier' or 'scout'.
@@ -1871,6 +1909,282 @@ function buildBurkeLab() {
   return lv;
 }
 
+// The lab under the deep Sodam where Malloc woke: optional, and shut unless
+// he is in the party to go through its door (main.js, "the buried lab").
+// Dark, but for a few vats still lit, their lamps failing, and whoever is
+// on screen. The door says LAB M-A1, and its subjects are numbered M-A1100
+// to M-A110F, so there are fifteen others besides Malloc, on the floor, the
+// walls and the ceiling (world.js, SUBJECTS), the last of them FREE, the
+// boss, alone in the last room. The ceiling comes and goes,
+// with lintels hanging from it, so there are corners for them to come round,
+// and it is never so high that Atlas's sword cannot reach them with a jump.
+// At the far end is the room with the operating tables, and Malloc's file:
+// touching it with him there shows its pages, puts the lights on and clears
+// the area. The way in is a way out, and clears nothing.
+//
+// Doug's brief (2026-12-21): the door only Malloc can open, the number on
+// it, the dark, and things like him that climb and spit. Waking alone on an
+// operating table in the dark, the light switch and the door he kicked down
+// are from his backstory (players/Malloc.doc). The layout is invented.
+function buildMallocLab() {
+  const W = 104;
+  const k = streetKit(AREA.mlabBanner, W, 1100, [T.FAC_FLOOR, T.FAC_BASE]);
+  const lv = k.lv;
+  lv.backdrop = 'subway';           // nothing behind it: the walls cover everything
+  lv.music = 'cisguard';
+  lv.banner = AREA.mlabBanner;
+  lv.dark = true;
+  const FILE = W - 6;
+
+  // The ceiling, by stretches: [first tile, its lowest solid row].
+  const ROOF = [[0, 7], [9, 6], [27, 7], [33, 6], [50, 7], [57, 6], [76, 7], [83, 6]];
+  const roofAt = (x) => ROOF.filter(([from]) => x >= from).pop()[1];
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y <= roofAt(x); y++) lv.set(lv.fg, x, y, T.FAC_CEILING);
+    for (let y = roofAt(x) + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.LAB_WALL);
+  }
+  // A lintel: the wall between two rooms, with the way through under it three tiles high.
+  for (const x of [9, 26, 33, 49, 57, 75, 83]) {
+    for (let y = roofAt(x) + 1; y < k.FLOOR - 3; y++) lv.set(lv.fg, x, y, T.FAC_BLOCK);
+  }
+
+  const vat = (x, broken) => {
+    lv.set(lv.bg, x, k.FLOOR - 2, broken ? T.VAT_BROKEN_TOP : T.VAT_TOP);
+    lv.set(lv.bg, x, k.FLOOR - 1, broken ? T.VAT_BROKEN_BOTTOM : T.VAT_BOTTOM);
+    if (!broken) lv.lamps.push({ x: x * TILE + 8, y: (k.FLOOR - 1) * TILE, r: 34, faulty: x % 3 === 0 });
+  };
+  for (const [x, broken] of [[12, 0], [14, 1], [22, 1], [24, 1], [36, 1], [38, 0], [46, 1], [54, 1], [60, 1], [62, 1], [66, 0], [72, 1], [80, 1], [86, 1]]) vat(x, !!broken);
+  for (const x of [5, 6, 18, 30, 31, 42, 52, 69, 78, 79]) lv.set(lv.bg, x, k.FLOOR - 4, T.LAB_SHELF);
+
+  // Tables, some shoved together, and cabinets: cover from what comes down off the ceiling.
+  k.solid(T.LAB_TABLE, 16, 1, 2, 1);
+  k.solid(T.HALL_BLOCK, 29, 1);
+  k.solid(T.LAB_TABLE, 40, 1, 3, 1);
+  k.solid(T.HALL_BLOCK, 43, 2, 1, 2);
+  k.solid(T.LAB_TABLE, 53, 1, 1, 1);
+  k.solid(T.LAB_TABLE, 63, 1, 2, 1);
+  k.solid(T.HALL_BLOCK, 70, 2, 1, 2);
+  k.solid(T.LAB_TABLE, 79, 1, 2, 1);
+  // The last room: the operating tables, in a row. One of them was his.
+  for (const x of [87, 90, 93]) k.solid(T.LAB_TABLE, x, 1, 2, 1);
+
+  k.debris([4, 13, 19, 25, 31, 37, 45, 55, 61, 68, 74, 81, 89, 95]);
+
+  // The others: on the ceiling, or on the floor with their backs to the wall.
+  const above = (x) => lv.beastSpots.push({ kind: 'sibling', x: x * TILE + 2, y: (roofAt(x) + 1) * TILE + 12, hangs: true });
+  const below = (x) => lv.beastSpots.push({ kind: 'sibling', x: x * TILE + 2, y: k.FLOOR * TILE });
+  above(19);                        // the first, alone
+  above(30); below(35);
+  above(39); above(45); below(47);
+  above(52); below(59);
+  above(62); above(67); above(72);
+  above(78);
+  below(73); above(81);
+  // And the fifteenth, who has the last room to himself (world.js, FREE).
+  // He keeps out of sight until somebody is well inside (`wake`), and then
+  // the way back shuts behind them (tiles `door`) until he is beaten.
+  lv.den = { x0: 84 * TILE + 4, x1: W * TILE - 4, floor: k.FLOOR, wake: 87 * TILE, door: [83, k.FLOOR - 3, k.FLOOR - 1] };
+  lv.beastSpots.push({ kind: 'free', x: 95 * TILE, y: k.FLOOR * TILE });
+
+  lv.lamps.push({ x: 2 * TILE, y: (k.FLOOR - 2) * TILE, r: 52 }); // what gets in at the door
+  lv.lamps.push({ x: FILE * TILE + 8, y: (k.FLOOR - 1) * TILE, r: 36, faulty: true });
+  lv.set(lv.bg, FILE, k.FLOOR - 1, T.TERMINAL);
+  lv.terminal = { x: FILE * TILE, y: k.FLOOR * TILE };
+  lv.terminalLabel = AREA.file;
+  lv.terminalNeeds = 'malloc';      // without him it says nothing much, and clears nothing
+  lv.rackVials = 3;
+  lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end
+  lv.spawn = { x: 1 * TILE + 3, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;          // the way in is a way out, and clears nothing
+  return lv;
+}
+
+// The barracks on Molunis, north of the concourse: optional. The garrison's
+// quarters, left in a hurry: war banners on the walls, gun racks with
+// nothing in them, bunks stacked three high with nobody in them, rubbish
+// everywhere. Security drones still hang in its rooms, every swarm with a
+// red one in it (world.js, SEEKER), and guns hang from the ceiling on their
+// cables. Bunks tipped over are the cover, one high (crouch behind it) or
+// two (stand behind it), and they stop the drones' bolts as well as the
+// guns'. At the far end is the crystal rack somebody emptied: touching it
+// shows its pages, gives the six vials that fell from it (main.js,
+// BARRACKS_VIALS) and clears the area. The way in is a way out, and clears
+// nothing.
+//
+// Doug's brief (2026-12-21): the banners, the empty racks and bunks, the
+// debris, the rack at the end and the scene there, drones and guns, and
+// overturned bunks as cover one and two high. The layout is invented.
+function buildBarracks() {
+  const W = 100;
+  const k = streetKit(PLACES.barracks, W, 5527, [T.FAC_FLOOR, T.FAC_BASE]);
+  const lv = k.lv;
+  lv.backdrop = 'subway';           // nothing behind it: the walls cover everything
+  lv.music = 'molunisArea';
+  lv.banner = AREA.barracksBanner;
+  lv.seekers = true;                // a red drone in every swarm
+  const CEILING = 4;
+  const RACK = W - 6;               // the crystal rack
+
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y <= CEILING; y++) lv.set(lv.fg, x, y, T.FAC_CEILING);
+    for (let y = CEILING + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.BK_WALL);
+  }
+  const banner = (x) => { lv.set(lv.bg, x, CEILING + 2, T.WAR_BANNER_TOP); lv.set(lv.bg, x, CEILING + 3, T.WAR_BANNER_BOTTOM); };
+  const gunRack = (x) => { lv.set(lv.bg, x, k.FLOOR - 3, T.GUN_RACK_TOP); lv.set(lv.bg, x, k.FLOOR - 2, T.GUN_RACK_BOTTOM); };
+  // Bunks against the wall, two tiles long and `high` to a stack.
+  const bunks = (x, high = 3) => {
+    for (let up = 1; up <= high; up++) { lv.set(lv.bg, x, k.FLOOR - up, T.BUNK_LEFT); lv.set(lv.bg, x + 1, k.FLOOR - up, T.BUNK_RIGHT); }
+  };
+  // A bunk tipped over, one high or two: cover.
+  const tipped = (x, high) => {
+    k.solid(T.BUNK_OVER, x, 1);
+    if (high === 2) k.solid(T.BUNK_OVER_TOP, x, 2);
+  };
+  // A gun on a bracket hung from the ceiling by two rods, four tiles up, as in Cisguard.
+  const gun = (tx) => {
+    for (let y = CEILING + 1; y < k.FLOOR - 4; y++) lv.set(lv.bg, tx, y, T.BK_HANGER);
+    k.solid(T.FAC_BLOCK, tx, 4);
+    lv.beastSpots.push({ kind: 'turret', x: tx * TILE + 2, y: (k.FLOOR - 4) * TILE });
+  };
+
+  for (const x of [5, 17, 29, 41, 53, 65, 77, 92]) banner(x);
+  for (const x of [8, 9, 24, 36, 48, 49, 60, 72, 84]) gunRack(x);
+  for (const x of [2, 12, 20, 32, 44, 56, 68, 80]) bunks(x, x % 3 === 0 ? 2 : 3);
+  for (const x of [7, 15, 23, 27, 35, 39, 47, 51, 59, 63, 71, 75, 83, 86, 91]) {
+    if (lv.get(lv.bg, x, k.FLOOR - 1) === T.BK_WALL) lv.set(lv.bg, x, k.FLOOR - 1, T.LITTER);
+  }
+
+  // The way in: a bunk to learn the cover on, and the first swarm.
+  tipped(11, 1);
+  tipped(16, 2);
+  k.drones(20, 5, 3);
+  // A gun over the second room, with cover either side of it.
+  tipped(24, 2);
+  gun(30);
+  tipped(34, 1);
+  k.drones(38, 5, 3);
+  tipped(42, 2);
+  // Two guns, far apart, and a swarm between.
+  gun(48);
+  tipped(52, 1);
+  tipped(55, 2);
+  k.drones(58, 5, 4);
+  tipped(62, 1);
+  gun(66);
+  tipped(70, 2);
+  // The last stretch: a pair of guns, and the biggest swarm, in front of the rack.
+  tipped(74, 1);
+  gun(78);
+  tipped(81, 2);
+  k.drones(84, 5, 4);
+  gun(88);
+  tipped(90, 1);
+
+  // Loose junk for Jasper: helmets, tins, bits of bunk.
+  k.debris([4, 9, 14, 19, 26, 31, 37, 44, 50, 57, 61, 67, 73, 79, 85, 92]);
+
+  // The rack, and what is in front of it.
+  lv.set(lv.bg, RACK, k.FLOOR - 2, T.VIAL_RACK_TOP);
+  lv.set(lv.bg, RACK, k.FLOOR - 1, T.VIAL_RACK_BOTTOM);
+  lv.terminal = { x: RACK * TILE, y: k.FLOOR * TILE };
+  lv.terminalLabel = AREA.rack;
+  lv.rackVials = 6;
+  lv.rackSort = 'barracks';         // what the vials are (main.js, BARRACKS_VIALS)
+  lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end: the rack is the way
+  lv.spawn = { x: 1 * TILE + 3, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;          // the way in is a way out, and clears nothing
+  return lv;
+}
+
+// The greenhouse on Molunis, inside the one dome still whole: optional. A
+// tall hall of glass with the red land outside, gone wild: overgrowth up
+// the panes, vines hanging from the frames, raised beds to stand on and
+// trellis walkways overhead. The things that grow here shuffle about and
+// whip vines at the party from a distance, at any angle, reeling whoever
+// they catch in (world.js, WHIP), and most have a swarm of insects over
+// them. At the far end the party finds fruit, eats (everyone in the party
+// recovers two health) and finds a vial on a rack of garden tools: touching
+// the rack shows the pages, and clears the area. The vial is for a blade,
+// and Thomas works that out (main.js, "Atlas's sword"). The way in is a way
+// out, and clears nothing.
+//
+// Doug's brief (2026-12-21): the greenhouse with a high ceiling, the plant
+// monster and its vine whip, the insects, the food and the rack. The layout
+// is invented.
+function buildGreenhouse() {
+  const W = 96;
+  const k = streetKit(PLACES.greenhouse, W, 6413, [T.GH_FLOOR, T.GH_SOIL]);
+  const lv = k.lv;
+  lv.backdrop = 'molunis';          // the red land and the flashing sky, through the glass
+  lv.music = 'molunisArea';
+  lv.banner = AREA.greenhouseBanner;
+  const RACK = W - 5;
+
+  // The glass: panes in bays of six between white uprights, a rail across,
+  // and the frame of the roof along the top row.
+  for (let x = 0; x < W; x++) {
+    for (let y = 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, x % 6 === 0 ? T.MULLION : y === 6 ? T.TRANSOM : T.GLASS);
+    lv.set(lv.bg, x, 0, T.TRANSOM);
+  }
+  // Vines hanging from the roof, and overgrowth climbing the panes.
+  for (let x = 1; x < W; x += 2) if ((x * 7) % 5 < 3) lv.set(lv.bg, x, 1, T.VINES);
+  const tangle = (x, h) => {
+    for (let up = 1; up < h; up++) lv.set(lv.bg, x, k.FLOOR - up, T.OVERGROWTH);
+    lv.set(lv.bg, x, k.FLOOR - h, T.OVERGROWTH_TOP);
+  };
+  for (const [x, h] of [[2, 4], [3, 6], [9, 3], [14, 7], [15, 5], [22, 4], [29, 8], [30, 6], [37, 3], [44, 6], [45, 9], [52, 4],
+    [58, 5], [59, 7], [66, 3], [72, 8], [73, 5], [79, 4], [85, 6], [86, 3]]) tangle(x, h);
+  // A trellis walkway, overhead.
+  const walk = (x, up, w) => { for (let i = 0; i < w; i++) lv.set(lv.fg, x + i, k.FLOOR - up, T.TRELLIS); };
+
+  // Raised beds to stand on, and the walkways above them.
+  k.solid(T.PLANTER, 10, 1, 3, 1);
+  walk(16, 4, 5);
+  k.solid(T.PLANTER, 24, 1, 2, 1);
+  k.solid(T.PLANTER, 25, 2, 1, 1);
+  walk(27, 5, 6);
+  walk(35, 8, 4);
+  k.solid(T.PLANTER, 40, 1, 3, 1);
+  walk(46, 4, 4);
+  walk(51, 7, 5);
+  k.solid(T.PLANTER, 57, 1, 2, 1);
+  walk(62, 4, 6);
+  walk(69, 8, 4);
+  k.solid(T.PLANTER, 75, 1, 3, 1);
+  walk(79, 5, 5);
+  // The last bed: the fruit, along the far end.
+  for (const x of [84, 86, 88]) lv.set(lv.bg, x, k.FLOOR - 1, T.FRUIT);
+
+  // Broken pots and tools for Jasper.
+  k.debris([5, 13, 20, 26, 34, 39, 48, 55, 61, 68, 77, 82]);
+
+  // What lives here: plant things on the floor and the beds, and insects
+  // under the glass. After the first, which is alone to learn the vine on,
+  // each plant has a swarm hanging over it: backing off from insects is
+  // what the vine punishes (Doug, 2026-12-21).
+  k.creeper(14);
+  const pair = (tx, up, count, side) => { k.creeper(tx); k.insects(tx + side, up, count); };
+  pair(26, 6, 3, 2);
+  pair(41, 7, 3, -2);
+  pair(55, 6, 4, 2);
+  pair(64, 7, 3, 2);
+  pair(76, 6, 4, -2);
+  pair(85, 7, 3, -2);
+
+  // The rack of garden tools at the far end, with the vial.
+  lv.set(lv.bg, RACK, k.FLOOR - 2, T.GARDEN_RACK_TOP);
+  lv.set(lv.bg, RACK, k.FLOOR - 1, T.GARDEN_RACK_BOTTOM);
+  lv.terminal = { x: RACK * TILE, y: k.FLOOR * TILE };
+  lv.terminalLabel = AREA.rack;
+  lv.rackVials = 1;
+  lv.rackSort = 'greenhouse';       // what the vial is (main.js, "Atlas's sword")
+  lv.feast = 2;                     // everyone in the party recovers this much (main.js)
+  lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end: the rack is the way
+  lv.spawn = { x: 1 * TILE + 3, y: (k.FLOOR - 3) * TILE };
+  lv.exitLeftX = 2 * TILE;          // the way in is a way out, and clears nothing
+  return lv;
+}
+
 // Area id to builder. The overworld's cities refer to these ids.
 // The communications tower at the ancient port, where the glow was seen
 // (story.js). The one area that scrolls up instead of along: eight storeys,
@@ -2295,6 +2609,9 @@ export const AREAS = {
   cisguardAfter: () => buildCisguard(true), // Cisguard again, after the time skip: entered from the same place on the map
   hall: buildConcourseHall, // inside the concourse on Molunis; no place on the map of its own
   lab: buildBurkeLab,       // on Molunis: optional, with Burke in it
+  barracks: buildBarracks,  // on Molunis, north of the concourse: optional, crystal at the end
+  mlab: buildMallocLab,     // under the deep Sodam: optional, and only with Malloc
+  greenhouse: buildGreenhouse, // on Molunis, in the dome still whole: optional, Atlas's sword
   spaceport: buildSpaceport, // on Molunis: where the man in red lights the beacon
   tower: buildTower,         // the communications tower at the ancient port; no place on the map of its own
   roof: buildTowerRoof,      // its roof: Walter

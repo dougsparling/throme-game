@@ -34,10 +34,10 @@ import { PLACES, MAP, CAMP } from './text.js';
 // Units are pixels and 60 Hz ticks. Tile ids match the column order of
 // tiles_overworld.png in tools/gen_assets.py (id = column + 1).
 
-export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19, SHIP: 20, SHIP_LIT: 21, PAD: 22, PAD_CRACK: 23, LAUNCH: 24 };
+export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19, SHIP: 20, SHIP_LIT: 21, PAD: 22, PAD_CRACK: 23, LAUNCH: 24, HATCH: 25 };
 const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE, O.SHIP, O.SHIP_LIT, O.LAUNCH]);
 // What the sandworm cannot come up through, besides what is solid: the port's concrete.
-const HARD = new Set([O.PAD, O.PAD_CRACK]);
+const HARD = new Set([O.PAD, O.PAD_CRACK, O.HATCH]);
 
 const W = 48, H = 72;
 const SODAM_ROWS = 120;       // the deep Sodam, south of the city: see buildSodam (80 until Doug's call, 2026-12-20)
@@ -106,6 +106,10 @@ const CITIES = [
   // The ancient port, far down in the deep Sodam (buildSodam). It has no
   // area yet: going in is the beat.
   { area: 'port', name: PLACES.port, x: 31, y: PORT_ROW, late: true, storyOnly: true, port: true },
+  // A hatch the wind has uncovered, between the desert's first two walls of
+  // rock: the lab Malloc woke in. Optional, and it opens only with him in
+  // the party (main.js, "the buried lab"). On the map once the desert is.
+  { area: 'mlab', name: PLACES.mlab, x: 21, y: H + 36, late: true, hatch: true },
   // Its tower, and the roof of it. Never on the map: the story sends the
   // party into them from the port (main.js, "Walter").
   { area: 'tower', name: PLACES.tower, x: 31, y: PORT_ROW, late: true, inside: true },
@@ -241,6 +245,10 @@ function ascentSeconds(y) {
 // And coming in to dock at Soltaris: up from below the screen, slowing into
 // the clamp, then a moment before the party steps out.
 const DOCK = { rise: 210, height: 14, hold: 50 };
+// And pulling out again, with those let off standing by: `wait` ticks in the
+// clamp first, then backward out of it, gathering speed, until it is off the
+// screen, and `hold` ticks of empty stars.
+const UNDOCK = { wait: 45, accel: 0.014, most: 1.6, hold: 25 };
 
 // The Epsilon's skiff (see spawnChaser). The Orion does 1.6.
 const SKIFF_SPEED = 4;        // it cannot be outrun, and it turns as fast as it flies
@@ -656,6 +664,13 @@ function buildSodam(map) {
     map.set(x, y, O.RUBBLE);
     placed++;
   }
+  // The roof of the buried lab: a slab of old concrete round its hatch, five
+  // tiles by five, which the worm cannot come up through.
+  const hatch = map.cities.find((c) => c.hatch);
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    const corner = Math.abs(i) === 2 && Math.abs(j) === 2;
+    map.set(hatch.x + i, hatch.y + j, corner ? O.SAND_B : (i * 3 + j * 5 + 20) % 7 === 0 ? O.PAD_CRACK : O.PAD);
+  }
   // The pad: old concrete, cracked and broken, the sand drifted over it
   // round the edges and in patches inside.
   for (let j = 0; j < ph; j++) {
@@ -706,7 +721,7 @@ export const THROME = {
   build: buildThrome,
   burn: burnThrome,
   desert: { rows: SODAM_ROWS, build: buildSodam },
-  tileFor: (city) => city.port ? O.PORT : city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
+  tileFor: (city) => city.hatch ? O.HATCH : city.port ? O.PORT : city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
   // The Returners' ships, once they are down round the port: landing lights
   // blinking (main.js, "the ships"). They only land; nothing drives out.
   // They come down one after another round the pad, each starting down
@@ -768,6 +783,7 @@ export class Overworld {
     // its patch is in the cycle at tick 0, or -1 for none.
     this.patch = new Int16Array(this.width * this.fullHeight).fill(-1);
     this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
+    this.stalled = new Set(); // directions held when a flashfire threw the vehicle back: ignored until let go of
     this.wanted = 0; // index into DIRS of the direction pressed most recently
     this.safe = null; // the last tile the vehicle rested on outside the belt
     this.raid = null; // ships landing and buggies on their way: see startRaid
@@ -799,6 +815,7 @@ export class Overworld {
     if (!this.spec.desert) return;
     this.height = this.fullHeight;
     this.desertOpen = true;
+    for (const c of this.cities) if (c.hatch) this.reveal(c.area);
   }
 
   // Put the map into its second state, after the time skip (the world's spec
@@ -1373,6 +1390,12 @@ export class Overworld {
       this.set(ship.x, ship.y, beside && !this.spec.solid.has(beside) ? beside : this.spec.ground);
       this.scene.cam = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + TILE / 2, this.viewW, this.viewH);
     }
+    if (kind === 'undock') {
+      this.scene.dir = ship.dir === 2 ? 2 : 0;
+      this.scene.at = { x: ship.x * TILE, y: ship.y * TILE };
+      this.scene.from = { ...this.scene.at };
+      this.scene.speed = 0;
+    }
     if (kind === 'dock') {
       // The view is on the clamp from the start; the ship comes into it
       // from off the screen, nose first: up from below to a clamp in the
@@ -1391,8 +1414,8 @@ export class Overworld {
     sc.t++;
     if (sc.shake > 0) sc.shake--;
     if (sc.over) return;
-    if (sc.kind === 'ascent' || sc.kind === 'dock') {
-      if (sc.kind === 'ascent') this.updateAscent(sc, pressed); else this.updateDock(sc, pressed);
+    if (sc.kind === 'ascent' || sc.kind === 'dock' || sc.kind === 'undock') {
+      if (sc.kind === 'ascent') this.updateAscent(sc, pressed); else if (sc.kind === 'undock') this.updateUndock(sc, pressed); else this.updateDock(sc, pressed);
       if (sc.kind === 'ascent') {
         const to = this.clampCamera(sc.at.x + TILE / 2, sc.at.y + TILE / 2 - sc.high, this.viewW, this.viewH);
         sc.cam.x += (to.x - sc.cam.x) * 0.25;
@@ -1535,6 +1558,17 @@ export class Overworld {
     if (sc.t >= D.rise + D.hold) sc.over = true;
   }
 
+  // Out of the clamp the way it came, stern first, and off the screen. Jump or attack cuts it short.
+  updateUndock(sc, pressed) {
+    const U = UNDOCK, back = sc.dir === 2 ? -1 : 1;
+    if ((pressed.jump || pressed.attack) && sc.t > 10) { sc.over = true; return; }
+    if (sc.t < U.wait) return;
+    sc.speed = Math.min(U.most, sc.speed + U.accel);
+    sc.at.y += back * sc.speed;
+    if (!sc.gone && (sc.at.y > sc.cam.y + this.viewH + 4 || sc.at.y + TILE < sc.cam.y - 4)) sc.gone = sc.t;
+    if (sc.gone && sc.t - sc.gone >= U.hold) sc.over = true;
+  }
+
   // The ship is gone from the pad and down beside the Village (`at`, or
   // beside wherever the Village is).
   flyAway(ship, at = null) {
@@ -1597,17 +1631,25 @@ export class Overworld {
       ctx.fillStyle = g % 4 < 2 ? '#ffd070' : '#ff8a3a';
       for (let i = 0; i < 10; i++) ctx.fillRect(Math.round(sx + TILE / 2 + Math.cos(i * 0.9) * (4 + g)), Math.round(sy + TILE / 2 + Math.sin(i * 1.3) * (3 + g * 0.6)), 1, 1);
     }
-    if (sc.kind === 'ascent' || sc.kind === 'dock') {
+    if (sc.kind === 'ascent' || sc.kind === 'dock' || sc.kind === 'undock') {
       // Its shadow where it lifted off (or will settle), fading the higher it is; then the ship, its engines burning.
       const high = Math.round(sc.high || 0), sx = Math.round((sc.from || sc.to).x - cam.x), sy = Math.round((sc.from || sc.to).y - cam.y);
       // (Docking is out among the stars: no ground to cast a shadow on.)
-      const shade = sc.kind === 'dock' ? 0 : Math.max(0, 0.35 - (sc.from.y - sc.at.y + high) / 120);
+      const shade = sc.kind !== 'ascent' ? 0 : Math.max(0, 0.35 - (sc.from.y - sc.at.y + high) / 120);
       if (shade > 0) { ctx.fillStyle = `rgba(0, 0, 0, ${shade.toFixed(3)})`; ctx.fillRect(sx + 4, sy + 6, 8, 5); }
-      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y) - (sc.kind === 'dock' ? 0 : high);
+      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y) - (sc.kind !== 'ascent' ? 0 : high);
       const burn = sc.kind === 'ascent' ? 3 + Math.round(sc.vy || 0) : 2, back = sc.dir === 2 ? -burn - 1 : 15;
       ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffe27a' : '#ffb040';
-      ctx.fillRect(x + 4, y + back, 2, burn);
-      ctx.fillRect(x + 10, y + back, 2, burn);
+      if (sc.kind !== 'undock') {
+        ctx.fillRect(x + 4, y + back, 2, burn);
+        ctx.fillRect(x + 10, y + back, 2, burn);
+      } else if (sc.speed > 0) {
+        // Backing out on its nose jets.
+        const nose = sc.dir === 2 ? 15 : -3;
+        ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#9adcff';
+        ctx.fillRect(x + 6, y + nose, 1, 2);
+        ctx.fillRect(x + 9, y + nose, 1, 2);
+      }
       this.drawTurned(ctx, this.sprites.ship, x + TILE / 2, y + TILE / 2, sc.dir || 0);
     }
     if (sc.kind === 'flight' && !sc.landed) {
@@ -1730,12 +1772,16 @@ export class Overworld {
 
     // The Orion moves on the grid, one tile at a time. At rest on a tile it
     // takes the direction most recently pressed that is still held.
-    for (const [i, name] of DIR_NAMES.entries()) if (pressed[name]) this.wanted = i;
+    for (const [i, name] of DIR_NAMES.entries()) {
+      if (!input[name] || pressed[name]) this.stalled.delete(name);
+      if (pressed[name]) this.wanted = i;
+    }
+    const held = (name) => input[name] && !this.stalled.has(name);
     let event = null;
     if (!o.moving) {
       const tile = this.vehicleTile();
       if (!this.burns(tile.x, tile.y)) this.safe = tile;
-      let dir = input[DIR_NAMES[this.wanted]] ? this.wanted : DIR_NAMES.findIndex((name) => input[name]);
+      let dir = held(DIR_NAMES[this.wanted]) ? this.wanted : DIR_NAMES.findIndex(held);
       if (dir >= 0) {
         o.dir = dir;
         const tx = tile.x + DIRS[dir][0], ty = tile.y + DIRS[dir][1];
@@ -1758,11 +1804,14 @@ export class Overworld {
     if (o.invulnerable > 0) o.invulnerable--;
 
     // A flashfire under the Orion throws it back to where it last stood
-    // outside the belt.
+    // outside the belt. Whatever direction was held does nothing until it
+    // is let go of and pressed again, so that it does not drive straight
+    // back into the fire (Doug, 2026-12-21).
     const under = this.vehicleTile();
     if (this.fireAt(under.x, under.y) === 'flare') {
       this.parkAt(this.safe);
       o.invulnerable = BURN_INVULNERABLE;
+      for (const name of DIR_NAMES) if (input[name]) this.stalled.add(name);
       return { type: 'burned' };
     }
 
