@@ -1,32 +1,48 @@
 import { makeRng } from './level.js';
-import { PLACES } from './text.js';
+import { PLACES, SOLTARIS_WORDS } from './text.js';
 
 // Soltaris: the sphere round the sun that Throme calls the Nightstar, and
 // the game's last place. The party reaches it in the Returners' ship
 // (main.js, "the voyage"). This map is inside the shell: a long hall,
-// walled all round in black obsidian, floored with lighter panels, with a
-// ridge or a spire here and there and, very rarely, a gap with dim light
-// deep in it. Outside the walls are the stars, and the ship docks out
-// there: first in the clamp at the south end, by the airlock marked A,
-// where the first party goes in; then in the one at the north end, by B,
-// for the second. The crystal chamber's two entryways are A and B (the
-// ship's records, text.js), so each party works its way through its half
-// and the two meet in the middle.
+// walled all round in black obsidian, floored with lighter panels. Outside
+// the walls are the stars, and the ship docks out there: first in the clamp
+// at the south end, by the airlock marked A, where the first party goes in;
+// then in the one at the north end, by B, for the second. The crystal
+// chamber is across the middle, and its two entryways are A and B, so each
+// party works its way through its half and the two meet there.
 //
-// For now it is mostly empty on purpose (Doug's brief, 2026-12-21: "a
-// mostly empty space of obsidian"; then the same day the party inside,
-// the ship docking outside, A at one end and B at the other, the map
-// taller, the floor lighter and everything solid dark). The look and the
-// layout are invented.
+// Each half is a run of four sections (0 to 3) with a door between each and
+// the next. A door is opened by a switch in the other half, so the two
+// parties have to trade off: the switch in section n of one half opens the
+// door out of section n of the other. Neither can get further than one
+// section ahead, and neither can be stuck for good. A section is dark until
+// the door into it opens, and then it is lit, and stays so: nobody ever
+// walks in the dark.
+//
+// Sections 1 and 2 are each split by a wall with one way through it, a
+// passage: short, on foot, side on, and fought through (level.js,
+// buildPassage). It can be gone into from either end and left by either.
+// Searchlights sweep the same sections, and being caught in one is a fight
+// too (level.js, buildSpotted). What happens in all this is in main.js,
+// "inside Soltaris".
+//
+// Doug's brief (2026-12-21): the party inside, the ship docking outside, A
+// at one end and B at the other, the floor light and everything solid dark;
+// then the parties throwing switches that open each other's doors, three
+// doors a side, a maze but not too complex, lit a section at a time, and
+// ways that can only be crossed by a short fight. The look, the layout and
+// the numbers are invented. The searchlight is from the notes on Genesis,
+// whose telekinesis "manifests as spotlight" (chapter 3 notes).
 //
 // Tile ids match the column order of tiles_soltaris.png in
 // tools/gen_assets.py (id = column + 1).
 
 export const S = {
   GLASS: 1, GLASS_B: 2, SEAM: 3, RIDGE: 4, SPIRE: 5, VOID: 6, VOID_B: 7, WALL: 8, GAP: 9, AIRLOCK: 10, CLAMP: 11, WALL_B: 12,
+  DOOR: 13, DOOR_OPEN: 14, SWITCH: 15, SWITCH_ON: 16, HATCH: 17, CHAMBER: 18, CHAMBER_LIT: 19, LOCKER: 20, LOCKER_OPEN: 21, ENTRY: 22, VEIN: 23, BOB: 24, BOB_LIT: 25,
 };
 
-const SOLID = new Set([S.RIDGE, S.SPIRE, S.VOID, S.VOID_B, S.WALL, S.WALL_B, S.CLAMP]);
+const SOLID = new Set([S.RIDGE, S.SPIRE, S.VOID, S.VOID_B, S.WALL, S.WALL_B, S.CLAMP, S.DOOR, S.CHAMBER, S.CHAMBER_LIT, S.VEIN, S.BOB, S.BOB_LIT]);
 
 const W = 40, H = 72;
 const WALK_SPEED = 1.25;        // on foot, as in the Epsilon encampment
@@ -43,6 +59,81 @@ export const DOCKS = {
   b: { clamp: { x: MID, y: SPACE - 1 }, door: { x: MID, y: SPACE + WALL - 1 }, step: { x: MID, y: SPACE + WALL + 1 }, dir: 2 },
 };
 
+// The two halves, from the airlock inward, a row to a line: `#` wall, `=`
+// ridge, `^` spire, `o` a gap with light in it, `D` a door, `1` to `3` the
+// switches, `p`/`q` and `r`/`s` the two ends of each passage, `c` a locker,
+// `E` the entryway to the chamber. B is as drawn, from the north down. A is
+// turned right round, from the south up, with its two middle sections the
+// other way about, so that no two parties cross the same ground in turn.
+const FIRST = [
+  '####......................####',
+  '#............................#',
+  '#.####..####......####..####.#',
+  '#.#..#..#............#..#..#.#',
+  '#.#..#..#.==......==.#..#..#.#',
+  '#.#1.#....=...oo...=....#..#.#',
+  '#.#..#....==########....#..#.#',
+  '#............................#',
+];
+const WIDE = [
+  '#..............#.............#',
+  '#.####.###.###.#.###########.#',
+  '#.#......#...#.#.#.........#.#',
+  '#.#.####.#.#.#.#.#.#######.#.#',
+  '#.#.#c.#.#.#.#p#q..#..x..#.#.#',
+  '#.#.##.#.#.#.#.#.#.#.###.#.#.#',
+  '#.#....#...#...#.#...#.....#.#',
+  '#.######.###.###.#####.#####.#',
+  '#..............#.............#',
+];
+const NARROW = [
+  '#.............##.............#',
+  '#.###########.##.#####.#####.#',
+  '#.#.......#...##...#.....#...#',
+  '#.#.##.##.#.#s##r#.#.###.#.#.#',
+  '#.#.#...#.#.#.##.#.#.#c#...#.#',
+  '#...#.x.#...#.##...#...#.#...#',
+  '#.............##.............#',
+];
+const door = (at) => '#'.repeat(at) + 'D' + '#'.repeat(29 - at);
+const number = (rows, n) => rows.map((r) => r.replace('x', n));
+const HALVES = {
+  b: { rows: [...FIRST, door(11), ...number(WIDE, 2), door(20), ...number(NARROW, 3), door(6), '#####..........E##############'], ends: [8, 18, 26] },
+  a: { rows: [...FIRST, door(20), ...number(NARROW, 2), door(6), ...number(WIDE, 3), door(20), '##############E.......########'], ends: [8, 16, 26] },
+};
+const ROWS = HALVES.a.rows.length;      // of one half
+const CHAMBER_TOP = SPACE + WALL + ROWS; // the chamber's first row
+
+// Where row `r`, column `c` of a half's plan is on the map; and back again:
+// { half, r, c }, or null off both (the walls, the stars, the chamber).
+const place = (half, r, c) => (half === 'b' ? { x: SPACE + WALL + c, y: SPACE + WALL + r } : { x: W - 1 - SPACE - WALL - c, y: H - 1 - SPACE - WALL - r });
+function planOf(x, y) {
+  const half = y < H / 2 ? 'b' : 'a';
+  const c = half === 'b' ? x - SPACE - WALL : W - 1 - SPACE - WALL - x, r = half === 'b' ? y - SPACE - WALL : H - 1 - SPACE - WALL - y;
+  return r < 0 || r >= ROWS || c < 0 || c >= 30 ? null : { half, r, c };
+}
+// The section a tile is in, as 'b0' to 'b3' or 'a0' to 'a3', or null. A
+// door belongs to the section it leads out of, so it can be seen shut.
+function sectionAt(x, y) {
+  const p = planOf(x, y);
+  if (!p) return null;
+  const n = HALVES[p.half].ends.findIndex((end) => p.r <= end);
+  return p.half + (n < 0 ? 3 : n);
+}
+// Everything on the plans that is not wall or floor: [half, mark, x, y].
+const MARKS = Object.entries(HALVES).flatMap(([half, { rows }]) => rows.flatMap((row, r) => [...row].flatMap((mark, c) => {
+  const { x, y } = place(half, r, c);
+  return /[D1-3pqrscE]/.test(mark) ? [{ half, mark, x, y }] : [];
+})));
+const markAt = (half, mark) => MARKS.find((m) => m.half === half && m.mark === mark);
+
+// The doors, by the section each leads out of ('b0' and so on), and the
+// switch that opens each: the one in the same section of the other half.
+export const DOORS = Object.fromEntries(['a', 'b'].flatMap((half) => MARKS.filter((m) => m.half === half && m.mark === 'D')
+  .map((m) => ({ id: sectionAt(m.x, m.y), x: m.x, y: m.y })).map((d) => [d.id, d])));
+export const opens = (section) => (section[0] === 'a' ? 'b' : 'a') + section[1];
+
+const ENDS = { p: 'q', q: 'p', r: 's', s: 'r' }; // the far end of each passage
 const CITIES = [
   // The airlock at B, where the ship stays docked once both parties are in:
   // the hub of Soltaris. Its menu is the ship's (main.js).
@@ -52,8 +143,85 @@ const CITIES = [
   // The bridge, on the way here. Never on the map: it is here so that the
   // story can send the party into it (level.js, buildDeck).
   { area: 'deck', name: PLACES.deck, ...DOCKS.b.door, inside: true },
+  // Inside the chamber: where the two parties come together, which is the
+  // hub from then on, and the inner chamber, Genesis (main.js, "the
+  // chamber"). Neither is on the map: the overrides are the ways in.
+  { area: 'outer', name: PLACES.outer, ...place('b', ROWS - 1, 15), inside: true },
+  { area: 'core', name: PLACES.core, ...place('b', ROWS - 1, 15), inside: true },
+  // Each of the rest comes onto the map when its section is lit.
+  ...MARKS.filter((m) => m.mark !== 'D').map(({ half, mark, x, y }) => {
+    const section = sectionAt(x, y), at = { x, y, section };
+    if (mark === 'E') return { area: `entry_${half}`, name: half === 'a' ? PLACES.entryA : PLACES.entryB, ...at, entry: half, prompt: SOLTARIS_WORDS.entryPrompt, done: SOLTARIS_WORDS.entryDone };
+    if (mark === 'c') return { area: `locker_${section}`, name: PLACES.locker, ...at, vials: 2, prompt: SOLTARIS_WORDS.lockerPrompt, done: SOLTARIS_WORDS.lockerDone };
+    if (ENDS[mark]) return { area: `pass_${half}_${mark}`, name: PLACES.passage, ...at, passage: half + (mark < 'r' ? 1 : 2), right: x > markAt(half, ENDS[mark]).x, far: `pass_${half}_${ENDS[mark]}`, again: true };
+    return { area: `switch_${section}`, name: PLACES.switch, ...at, flips: section, prompt: SOLTARIS_WORDS.switchPrompt, done: SOLTARIS_WORDS.switchDone };
+  }),
 ];
 
+// The searchlights: circles of light that sweep a loop round the outside
+// passages of each part of sections 1 and 2, over the walls and all. Out of
+// the loop, between the inner walls, is out of the light. As
+// [half, column, row, column, row] on the plan.
+const LIGHT_SPEED = 0.95, LIGHT_RADIUS = 21;
+const LIGHTS = [
+  ['b', 1, 9, 14, 17], ['b', 16, 9, 28, 17], ['b', 16, 19, 28, 25], ['b', 1, 19, 13, 25],
+  ['a', 1, 9, 13, 15], ['a', 16, 9, 28, 15], ['a', 1, 17, 14, 25], ['a', 16, 17, 28, 25],
+];
+function makeLights() {
+  return LIGHTS.map(([half, c0, r0, c1, r1], i) => {
+    const path = [[c0, r0], [c1, r0], [c1, r1], [c0, r1]].map(([c, r]) => { const t = place(half, r, c); return { x: t.x * 16 + 8, y: t.y * 16 + 8 }; });
+    if (i % 2) path.reverse();
+    // Each starts at a different corner, away from the door it is nearest.
+    const seg = (i + 2) % 4;
+    return { path, seg, x: path[seg].x, y: path[seg].y, speed: LIGHT_SPEED, r: LIGHT_RADIUS, section: sectionAt(place(half, r0, c0).x, place(half, r0, c0).y) };
+  });
+}
+
+// ---- what is open ----
+// `map.thrown` is the switches thrown, by section, in order: all there is to
+// save. The rest follows from it.
+
+// Whether a tile can be made out: everything but the sections still dark.
+// The chamber is seen once either of the sections beside it is.
+function litAt(map, x, y) {
+  if (y >= CHAMBER_TOP && y < H - CHAMBER_TOP && x >= SPACE + WALL && x < W - SPACE - WALL) return map.lit.has('a3') || map.lit.has('b3');
+  const s = sectionAt(x, y);
+  return !s || map.lit.has(s);
+}
+// Light a section: what is in it goes on the map.
+function light(map, section) {
+  if (map.lit.has(section)) return;
+  map.lit.add(section);
+  for (const c of map.cities) if (c.section === section) map.reveal(c.area);
+}
+// Open the door out of a section, and light what is past it.
+export function openDoor(map, id) {
+  map.set(DOORS[id].x, DOORS[id].y, S.DOOR_OPEN);
+  light(map, id[0] + (Number(id[1]) + 1));
+}
+// Throw the switch in a section. With `quiet` (a saved game) its door is
+// open at once; otherwise the game shows that happening (openDoor).
+export function throwSwitch(map, section, quiet = false) {
+  if (map.thrown.includes(section)) return;
+  map.thrown.push(section);
+  map.markCleared(map.cityFor(`switch_${section}`));
+  if (quiet) openDoor(map, opens(section));
+}
+
+// The chamber itself, across the middle between the two overrides: a great
+// block of machinery with its ends rounded off, veins through it in a net
+// (every third row and fourth column, and straight to each override), and
+// lights set in it. `x`, `y` on the map, `r` a random number.
+function chamberTile(x, y, r) {
+  const cx = (W - 1) / 2, cy = (H - 1) / 2, dx = Math.abs(x - cx), dy = Math.abs(y - cy);
+  if ((dx / 12.5) ** 4 + (dy / 3.4) ** 4 > 1.02) return r < 0.2 ? S.WALL_B : S.WALL;
+  if (MARKS.some((m) => m.mark === 'E' && m.x === x) && dy > 1) return S.VEIN;
+  const row = y - CHAMBER_TOP;
+  if (r < 0.2) return S.BOB;
+  return row === 1 || row === 4 || x % 4 === 2 ? S.VEIN : S.CHAMBER;
+}
+
+const FLOORS = { '#': S.WALL, '=': S.RIDGE, '^': S.SPIRE, o: S.GAP, D: S.DOOR };
 function buildSoltaris(map) {
   const rand = makeRng(5150);
   for (let y = 0; y < H; y++) {
@@ -61,32 +229,28 @@ function buildSoltaris(map) {
       const edge = Math.min(x, y, W - 1 - x, H - 1 - y);
       const r = rand();
       let id = r < 0.25 ? S.GLASS_B : r < 0.3 ? S.SEAM : S.GLASS;
+      const p = planOf(x, y);
+      const mark = p && HALVES[p.half].rows[p.r][p.c];
       if (edge < SPACE) id = r < 0.15 ? S.VOID_B : S.VOID;
       else if (edge < SPACE + WALL) id = r < 0.2 ? S.WALL_B : S.WALL;
+      else if (!p) id = chamberTile(x, y, rand());
+      else if (mark === '#') id = r < 0.2 ? S.WALL_B : S.WALL;
+      else if (FLOORS[mark]) id = FLOORS[mark];
       map.tiles[y * W + x] = id;
     }
   }
-  // A little on the floor: ridges in short runs, a few spires, a rare gap.
-  // Nothing near either airlock.
-  const lo = SPACE + WALL, hiX = W - lo - 1, hiY = H - lo - 1;
-  const clear = (x, y) => Math.abs(x - MID) < 5 && (y < lo + 5 || y > hiY - 5);
-  const open = (x, y) => x > lo && y > lo && x < hiX && y < hiY && !clear(x, y);
-  const anywhere = () => [lo + 1 + Math.floor(rand() * (hiX - lo - 1)), lo + 1 + Math.floor(rand() * (hiY - lo - 1))];
-  for (let i = 0; i < 26; i++) {
-    let [x, y] = anywhere();
-    const across = rand() < 0.5, length = 2 + Math.floor(rand() * 4);
-    for (let j = 0; j < length; j++) {
-      if (open(x, y)) map.set(x, y, S.RIDGE);
-      if (across) x++; else y++;
-    }
-  }
-  for (let i = 0; i < 18; i++) { const [x, y] = anywhere(); if (open(x, y)) map.set(x, y, S.SPIRE); }
-  for (let i = 0; i < 7; i++) { const [x, y] = anywhere(); if (open(x, y)) map.set(x, y, S.GAP); }
   // Each end: the clamp outside, and the airlock through the wall.
   for (const d of Object.values(DOCKS)) {
     map.set(d.clamp.x, d.clamp.y, S.CLAMP);
     for (let k = 0; k < WALL; k++) map.set(d.door.x, d.door.y + (d === DOCKS.a ? k : -k), S.AIRLOCK);
   }
+  map.thrown = [];
+  map.overrides = []; // the halves whose override has been thrown
+  map.lit = new Set();
+  map.lights = makeLights();
+  map.feint = null; // Genesis's lie about the other party: 'told' until they are seen again, then 'seen' (main.js)
+  light(map, 'a0');
+  light(map, 'b0');
 }
 
 export const SOLTARIS = {
@@ -97,11 +261,18 @@ export const SOLTARIS = {
   solid: SOLID,
   ground: S.GLASS,
   build: buildSoltaris,
-  tileFor: () => S.AIRLOCK,
-  // The stars outside twinkle, and the light in a gap comes and goes.
+  tileFor: (c) => (c.flips ? (c.cleared ? S.SWITCH_ON : S.SWITCH) : c.passage ? S.HATCH : c.entry ? S.ENTRY : c.vials ? (c.cleared ? S.LOCKER_OPEN : S.LOCKER) : S.AIRLOCK),
+  litAt,
+  openDoor,
+  // The stars outside twinkle, the light in a gap comes and goes, and the
+  // crystal chamber is never still: pulses run out along its veins, and its
+  // lights come and go, faster once an override has been thrown.
   animate(map, tx, ty, id) {
     if (id === S.VOID || id === S.VOID_B) return (Math.floor(map.tick / 40) + tx * 7 + ty * 3) % 5 === 0 ? S.VOID_B : S.VOID;
     if (id === S.GAP) return Math.floor(map.tick / 50 + tx) % 3 === 0 ? S.GLASS : id;
+    const quick = map.overrides.length ? 2 : 1;
+    if (id === S.VEIN) return (Math.floor(map.tick * quick / 7) - Math.abs(tx - 20) - Math.abs(ty - 36) + 400) % 11 < 2 ? S.CHAMBER_LIT : id;
+    if (id === S.BOB) return Math.floor(map.tick * quick / 23 + tx * 5 + ty * 3) % 5 < 2 ? S.BOB_LIT : id;
     return id;
   },
 };

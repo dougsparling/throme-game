@@ -176,12 +176,12 @@ Beyond the two departures above, the game changes these, all Doug's calls unless
 - **The time skip is months, not fifteen years** (2026-11-16: fifteen years does not fit what is to come). Nothing says how long it has been until a Scaper at Cisguard says so.
 - **Saigon's first visit** is the street and the subway. The mall, the Klein, the cube and the deal with Sari are told in the pages, not played.
 - **Cisguard** is a dark ruined facility of machines with the Scapers in tanks (invented, to Doug's brief), not the notes' walled prison and its silver robots. After the time skip the party goes back there and finds it failing.
-- **Molunis** is the concourse hall to the Forge, the laboratory (Burke) and the spaceport, then a raid by Returner ships on the concourse that the man in red's beacon calls (invented). Genesis, Yakusi, the enslaved staff, the ceasefire and the maintenance tunnels are not in the game. Thomas, not Genesis, has the Forge make the anti-crystal.
+- **Molunis** is the concourse hall to the Forge, the laboratory (Burke) and the spaceport, then a raid by Returner ships on the concourse that the man in red's beacon calls (invented). Genesis is not there: the game has it on Soltaris instead, in charge of the assemblers. Yakusi, the enslaved staff, the ceasefire and the maintenance tunnels are not in the game. Thomas, not Genesis, has the Forge make the anti-crystal.
 - **After the time skip** the Epsilon run the party down on the map instead of waiting in Saigon, and there is no burning Saigon area. The Village is abandoned, not grounded and raided. Walter is fought at an ancient port in the deep Sodam, which the chapter 5 notes mention only as where the Protomac launched the Agaros.
 - **Malloc's past** is his backstory document's, which he never learned in the campaign: in the game he can find it in the lab he woke in, an optional place in the deep Sodam (where it is, and the others like him in it, are invented; Doug's brief, 2026-12-21).
 - **The Orion** talks in the notes (it has lost its memory, and it fits the Saigon gate exactly). In the game it is only the vehicle.
 
 ## Open questions
 
-- The ending: what leads from Soltaris to the Nightstar's destruction.
+- What the party knows, before it ends Soltaris, of what that will cost the world's crystal.
 - How Malloc joined the tribe.

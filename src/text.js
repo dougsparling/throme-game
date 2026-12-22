@@ -74,6 +74,14 @@ export const PLACES = {
   deck: 'THE BRIDGE',         // the same ship's bridge, on the way up to Soltaris
   dockA: 'DOCK A',            // Soltaris: the airlock where the first party goes in
   dockB: 'DOCK B',            // and the second; the ship stays docked there: the hub
+  switch: 'SWITCH',           // inside Soltaris: each opens a door in the other half
+  passage: 'PASSAGE',         // a way under the floor there, that has to be fought through
+  locker: 'LOCKER',           // crystal, once
+  entryA: 'OVERRIDE A',       // the two overrides, either side of the crystal chamber
+  entryB: 'OVERRIDE B',
+  outer: 'THE CRYSTAL CHAMBER', // inside it, where the parties come together: the last hub
+  core: 'THE INNER CHAMBER',  // Genesis
+  spotted: 'THE LIGHT FINDS YOU', // caught in a searchlight there
   campAmbush: 'FOOT PATROL',  // a patrol caught the party inside the encampment
 };
 
@@ -85,6 +93,7 @@ export const BOSSES = {
   membrane: 'MEMBRANE',    // three of them, one in front of each knot in the sandworm
   beam: 'SUPPORT BEAM',    // two hold up each launch tower at the port
   barrier: 'BARRICADE',    // three round the last ship
+  core: 'GENESIS',
 };
 
 // ---- the story ----------------------------------------------------------------
@@ -474,9 +483,96 @@ export const BEATS = {
       "THE SHIP SETTLES INTO A CLAMP ON THE OUTSIDE OF THE SHELL WITH A JOLT THAT EVERYONE FEELS IN THEIR TEETH, AND GOES STILL.\n\nBEYOND THE WINDOWS, A WALL OF BLACK GLASS THAT GOES ON FOREVER, AND STARS. BESIDE THE CLAMP, AN AIRLOCK, AND OVER IT ONE LETTER: A.",
       "THE CRYSTAL CHAMBER HAS TWO WAYS IN, ENTRYWAYS A AND B, AND THE OVERRIDES HAVE TO BE THROWN AT BOTH AT ONCE.\n\nSO THE PARTY SPLITS IN TWO. ONE PARTY GOES IN HERE, AND THE SHIP TAKES THE OTHER ROUND TO B.",
     ],
-    goal: "TO BE CONTINUED",
-    reminder: "THAT PART OF THE STORY IS NOT BUILT YET.",
+    goal: "REACH THE CRYSTAL CHAMBER",
+    reminder: "THE CRYSTAL CHAMBER IS IN THE MIDDLE OF SOLTARIS.",
   },
+  // Both overrides thrown: into the chamber, and the two parties are one
+  // again (main.js, "the chamber"). Doug's brief (2026-12-21); invented words.
+  regroup: {
+    title: "THE CRYSTAL CHAMBER",
+    pages: [
+      "THE SECOND OVERRIDE GOES OVER, AND EVERY MACHINE IN THE SHELL STOPS WHERE IT STANDS.\n\nTHEN THE GREAT DARK THING BETWEEN THE TWO DOORS BEGINS TO OPEN, PLATE BY PLATE BY PLATE, LIKE SOMETHING THAT HAS NOT BEEN ASKED TO IN A THOUSAND YEARS.",
+      "INSIDE THERE IS NO FLOOR TO SPEAK OF, ONLY WALKWAYS, AND BLUE LIGHT RUNNING UNDER THEM IN VEINS AS THICK AS A MAN. IT ALL RUNS THE SAME WAY: INWARD.",
+      "ON THE FAR SIDE A DOOR STANDS OPEN, AND SOMEBODY IS COMING THROUGH IT.\n\nNOBODY SAYS ANYTHING CLEVER. THERE IS A GOOD DEAL OF HOLDING ON TO EACH OTHER, AND MORE THAN ONE OF THEM HAS SOMETHING IN THEIR EYE.",
+      "AHEAD IS ONE MORE DOOR, AND NOT MUCH ROOM BEHIND IT. FOUR CAN GO IN. THE REST WILL WAIT HERE, AND BE READY.",
+    ],
+    goal: "ENTER THE INNER CHAMBER",
+    reminder: "GENESIS IS IN THE INNER CHAMBER.",
+  },
+  // Genesis beaten. Then the ending (ending.js). What it says is Doug's
+  // brief as far as its conviction goes, and its being wrong; the anti-crystal
+  // is what the Forge made to end this (chapter 5 notes). The words are invented.
+  release: {
+    title: "GENESIS",
+    pages: [
+      "THE LIGHT GUTTERS. THE VOICE IS SMALL NOW, AND COMES FROM ONE PLACE.\n\n'PLEASE. IF I LET GO, IT DIES. I HAVE HELD IT FOR SO LONG.'",
+      (name) => `${name} SETS THE ANTI-CRYSTAL AGAINST THE GLASS. IT DOES NOT DO ANYTHING THAT ANYBODY CAN SEE. IT ONLY GOES QUIET, AND THE QUIET SPREADS.`,
+      "'OH,' SAYS GENESIS.\n\nALL AROUND THEM, FOR THE FIRST TIME IN A THOUSAND YEARS, THE STAR HAS STOPPED TREMBLING.\n\n'IT WAS ME.'",
+      "FAR AWAY, SOMETHING VERY LARGE BEGINS TO CRACK.\n\nTHEY RUN FOR THE SHIP.",
+    ],
+    goal: "",
+    reminder: "",
+  },
+};
+
+// ---- inside Soltaris ------------------------------------------------------------
+
+// Genesis, which holds Soltaris: a level voice from everywhere. It believes
+// every word it says about the star, and is wrong: it is what is shaking
+// it. Nothing should say so outright until it sees it for itself, at the very
+// end (BEATS.release). In the campaign Genesis was the
+// mind of the base on Molunis, made by Hans Toloway, and had run the building
+// of Soltaris (chapter 3 notes, session log); putting it here, its
+// conviction and its lie about the other party are Doug's brief
+// (2026-12-21). The words are invented.
+export const GENESIS = {
+  title: 'GENESIS',
+  // The first switch either party throws.
+  first: [
+    "THE LIGHTS COME UP SOMEWHERE FAR AWAY. THEN A VOICE, LEVEL AND POLITE, FROM EVERYWHERE AT ONCE.\n\n'YOU ARE NOT SCHEDULED.'",
+    "'I AM GENESIS. HANS TOLOWAY MADE ME TO BUILD THIS PLACE, AND I BUILT IT, AND I HAVE KEPT IT. PLEASE DO NOT TOUCH ANYTHING ELSE.'",
+    "'THE STAR IS NOT WELL. IT HAS TREMBLED SINCE THE DAY I CLOSED MY HANDS AROUND IT. EVERY DAY IT TREMBLES MORE, AND EVERY DAY I HOLD ON TIGHTER. IF I LET GO, EVERYTHING DIES. DO YOU UNDERSTAND?'",
+  ],
+  // The fourth: a lie. The door that opens is the other party's.
+  feint: [
+    "'I AM SORRY TO BE THE ONE TO TELL YOU,' SAYS GENESIS. 'THE OTHERS ARE DEAD. IT WAS QUICK. I MADE SURE OF THAT.'",
+    "'THE DOOR YOU HAVE JUST OPENED, YOU HAVE OPENED FOR NOBODY. THERE IS NO REASON FOR YOU TO GO ON. GO BACK TO YOUR SHIP. I WILL NOT STOP YOU.'",
+  ],
+  // The first sight of the other party after that. `name` is whoever is on screen there.
+  alive: (name) => [
+    `${name} IS VERY MUCH ALIVE, AND SO IS EVERYBODY ELSE HERE.\n\n'IT SAID YOU WERE DEAD,' ${name} SAYS TO THE DARK, IN CASE ANYBODY CAN HEAR. 'IT WAS VERY NICE ABOUT IT.'`,
+  ],
+  // The first override thrown: that party stays at it, and the other has its own to reach.
+  held: (name) => [
+    `THE OVERRIDE GOES OVER, AND STAYS OVER ONLY AS LONG AS SOMEBODY LEANS ON IT.\n\n${name} LEANS ON IT. 'WE HAVE GOT THIS ONE. GO!'`,
+    "'STOP,' SAYS GENESIS. IT IS NOT POLITE ANY MORE. 'STOP. STOP. YOU DO NOT KNOW WHAT YOU ARE DOING.'",
+  ],
+  // What it says over the fight on the way to the second, a line at a time as the party gets nearer.
+  pleads: ['PLEASE STOP', 'I AM HOLDING IT TOGETHER', 'YOU WILL KILL IT. YOU WILL KILL EVERYONE', 'I HAVE BEEN SO CAREFUL', 'PLEASE'],
+  // And in its own chamber: going in, as it weakens, and when a fresh party comes in after one is lost.
+  meets: [
+    "IT IS NOT LARGE. AFTER ALL THIS, IT IS A LIGHT IN A ROOM, WITH ARMOUR GOING ROUND AND ROUND IT.\n\n'I WILL NOT LET GO,' SAYS GENESIS.",
+  ],
+  weakens: ['I WILL NOT LET GO', 'IT IS SHAKING. CAN YOU NOT FEEL IT SHAKING?', 'HELP ME HOLD IT'],
+  mends: 'THE OTHERS GO IN. GENESIS GATHERS ITSELF',
+  // The last switch.
+  last: [
+    "'YOU THINK I AM KEEPING THE LIGHT FROM YOU,' SAYS GENESIS. 'I AM KEEPING YOU FROM THE LIGHT. I HAVE RUN IT NINE HUNDRED MILLION TIMES. IN EVERY ONE, I LET GO, AND THE STAR TEARS ITSELF APART.'",
+    "'I HAVE NEVER ONCE RUN IT WITHOUT ME IN IT. THERE WOULD BE NO POINT. PLEASE. COME AWAY FROM THE CHAMBER.'",
+  ],
+};
+
+export const SOLTARIS_WORDS = {
+  switchPrompt: `PRESS ${X} TO THROW IT`,
+  switchDone: 'THROWN',
+  lockerPrompt: `PRESS ${X} TO OPEN IT`,
+  lockerDone: 'EMPTY',
+  entryPrompt: `PRESS ${X} TO GO IN`,
+  entryDone: 'THROWN',
+  locker: (n) => `${n} VIALS OF CRYSTAL`,
+  oneLeft: 'ONE OVERRIDE TO GO',
+  opened: 'A DOOR IS OPEN FOR THE OTHER PARTY',
+  feintHint: `${Z}: ARE THEY THERE?`, // in place of the line about the other party, until they are seen
 };
 
 // ---- the bridge ---------------------------------------------------------------
@@ -862,6 +958,8 @@ export function help(touch) {
   'RAIDERS: RUN THEIR BUGGIES DOWN ON THE MAP BEFORE ONE REACHES THE CONCOURSE. RED ARROWS POINT TO THEM. A FIGHT IS WON BY DESTROYING THE BUGGY. THE SOLDIERS KEEP THEIR DISTANCE AND FIRE IN BURSTS OF THREE. EACH HAS A FORCE FIELD THAT STOPS ONE HIT AND COMES BACK IN TWO SECONDS: HIT THEM AGAIN QUICKLY. NOW AND THEN ONE JETS UP OVER YOUR HEAD AND FIRES DOWN: KEEP MOVING. THE BUGGY ALSO LOBS SHELLS, FROM ANY DISTANCE. THE GROUND GLOWS RED WHERE ONE WILL LAND: GET OFF IT.',
   `ONCE THE SHIPS ARE DOWN, ${Z} ON THE MAP SENDS A SECOND PARTY OUT FROM THE CONCOURSE IN ANOTHER HAULER, MADE UP OF WHOEVER WAS WAITING THERE. ${Z} AGAIN GOES BACK AND FORTH BETWEEN THE TWO.`,
   `AT SOLTARIS THE PARTY SPLITS IN TWO FOR GOOD. ${Z} ON THE MAP GOES BACK AND FORTH BETWEEN THEM. ON THE SHIP'S BRIDGE ON THE WAY, ${X} READS A CONSOLE OR TALKS TO WHOEVER IS BESIDE YOU. WHEN THE PARTY SPLITS, THE LEADER OF THE PARTY WITHOUT THOMAS CARRIES THE FIELD CRYSTAL KIT: WITH THEM IN THE PARTY, THE MAP'S MENU HAS THEM HAND OUT CRYSTAL AND HEAL WITH IT, AS THOMAS DOES. ONLY THOMAS CAN IDENTIFY IT.`,
+  `INSIDE SOLTARIS, A SWITCH OPENS A DOOR FOR THE OTHER PARTY, SO TAKE IT IN TURNS. KEEP OUT OF THE MOVING LIGHTS. IF EITHER PARTY IS LOST, SO ARE YOU. IN THE PASSAGES, A PANEL THAT RATTLES IS ABOUT TO OPEN: HIT IT AND IT JAMS. PIPES THAT GLOW ARE ABOUT TO BLOW, AND THEY HURT THE MACHINES TOO. A MACHINE THAT FALLS CAN BE MENDED BY THE LITTLE WHITE ONES: KEEP HITTING IT UNTIL IT IS GONE, OR GET THE MENDER FIRST.`,
+  'GENESIS IS BEHIND PLATES THAT GO ROUND IT: HIT IT THROUGH THE GAPS, OR HAVE JASPER TEAR ONE OFF. IT GROWS BACK IN A FEW SECONDS. DOTTED LINES ARE WHERE BEAMS ARE ABOUT TO BE. WHEN THE FLOOR SPARKS, GET OFF IT. IF THE WHOLE PARTY IS LOST THE NEXT GOES STRAIGHT IN, BUT GENESIS GETS BACK HALF OF WHAT IT HAD LOST.',
   ':THE MAP',
   `STEER THE ORION AND PRESS ${X} ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP.`,
   ':',
@@ -993,6 +1091,8 @@ export const GAME_OVER = {
   caption: 'The efforts of the Toloways have failed, and Throme continues its descent into anarchy...',
   // When a raiding party reaches the concourse. The saved game is kept.
   concourse: 'The raiders have taken the concourse, and with it the Forge and the only gate home...',
+  // When either party is lost at Soltaris. The saved game is kept.
+  soltaris: 'One half of Soltaris has fallen silent, and nobody is left to answer the other...',
   prompt: `PRESS ${X}`,
 };
 
@@ -1002,6 +1102,7 @@ export const STORY_PROMPT = `${X} TO GO ON`;
 // ---- in an area -----------------------------------------------------------------
 
 export const AREA = {
+  override: 'OVERRIDE',       // over the console at the end of the way to each, inside Soltaris
   exit: 'EXIT',
   down: 'DOWN',                     // over the way down into the next stage
   help: 'HELP',                     // over someone waiting to be rescued
@@ -1160,6 +1261,7 @@ export const VILLAGE = {
   // What just happened.
   mended: (name) => `${name} IS MENDED`,
   rises: (name) => `${name} RISES WITH A SUDDEN SPASM AND GASP`,
+  toCore: 'THE INNER CHAMBER',
   partyLost: 'THE PARTY IS LOST. ANOTHER MUST GO.',
   // Joining, from a rescue: the last page of it.
   joinsAfterRescue: (name) => `${name} JOINS THE PARTY.`,
@@ -1288,6 +1390,7 @@ export const ROSTER = {
   full: 'THE PARTY IS FULL',
   stays: (name) => `${name} STAYS AT THE VILLAGE`,
   staysConcourse: (name) => `${name} STAYS IN THE CONCOURSE`,
+  staysOuter: (name) => `${name} WAITS HERE, READY`,
   staysShip: (name) => `${name} STAYS ABOARD THE SHIP`,
   joins: (name) => `${name} JOINS THE PARTY`,
   withOther: 'WITH THE OTHER PARTY',          // someone out with the second party during a raid

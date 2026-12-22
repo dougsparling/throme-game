@@ -635,7 +635,89 @@ export const FREE = {
   form: 22, spent: 40, needles: 5, more: 7, every: 4, needleSpeed: 4.6, needleLife: 60, spread: 0.1, damage: 1,
   linger: 38, speed: 2.6, dodge: 46, flinch: 15, cap: 15, feint: 0.3, up: 2, color: '#d8ffe0',
 };
-const specOf = (kind) => (kind === 'free' ? FREE : null) || SUBJECTS[kind] || MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
+// The assemblers that built Soltaris, and go on building it, under Genesis.
+//   builder     The common one, on four quick legs. It walks in, raises its
+//               torch for `windup` ticks and burns whoever is in front of it.
+//   mender      Small, tough and fast, and has nothing to fight with. It
+//               makes for the nearest assembler lying broken, and in `mend`
+//               ticks has it back up as good as new; knocked off it, it
+//               has to start again. With nothing to mend it keeps away.
+//   fabricator  A furnace on treads: bulky, armoured and slow. It keeps
+//               `shy` pixels off, and every `every` ticks its hatch glows for
+//               `tell` and out comes a drone, up to `most` in the air.
+//   panel       An access panel in the wall, that they come out of. It is
+//               only wall until it rattles (`rattle` ticks); hit hard enough
+//               then, it jams, and nothing comes. Then one every `gap`.
+// A builder or a fabricator whose health runs out does not go: it breaks
+// down (`falls`) and lies there with its health over again. Take that off it
+// too and it is gone for good; leave it, and a mender may get to it.
+// Doug's brief (2026-12-21): the mender small, tough, fast and unarmed, the
+// broken ones that have to be destroyed twice, the bulky one that turns out
+// drones and avoids the party, the panels. The numbers are invented. That
+// Genesis ran the building of Soltaris, and the self-replicating assemblers,
+// are from the chapter 3 notes and Hans Toloway's journal.
+const ASSEMBLERS = {
+  builder: {
+    w: 14, h: 13, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
+    notice: 200, speed: 1.4, accel: 0.13, hop: -5.2, climb: 2,
+    reach: 18, windup: 24, recover: 50, damage: 2, swingSfx: 'zap',
+  },
+  mender: {
+    w: 11, h: 9, spriteW: 14, spriteH: 12, hp: 20, armour: 1,
+    speed: 2.3, accel: 0.22, hop: -5.2, climb: 2, mend: 100, near: 10, shy: 80,
+  },
+  fabricator: {
+    w: 28, h: 26, spriteW: 34, spriteH: 32, hp: 40, armour: 2, falls: true, fallenH: 18,
+    notice: 190, speed: 0.55, accel: 0.04, shy: 120, every: 260, tell: 45, most: 3,
+  },
+  panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 8, armour: 0, near: 84, rattle: 55, gap: 34 },
+};
+// Pipework on Soltaris that is harmless until someone comes within `near`
+// pixels: then it glows for `fuse` ticks and blows, once, hurting anything
+// within `radius`, the assemblers too, so they can be led past one. Doug's
+// brief (2026-12-21); the numbers are invented.
+const CONDUIT = { near: 38, fuse: 48, radius: 40, damage: 4, hits: 12 };
+
+// Genesis: the core of Soltaris, a ball of light hanging in the middle of
+// its chamber, behind four curved plates of armour that go round and round
+// it. Nothing gets through a plate. There are gaps between them, and Jasper
+// can tear one off (it is his to throw, then, at the core or anything
+// else): another grows in its place `regrow` ticks later. It never moves,
+// and it is never the core itself that is the danger but what comes out of
+// it, one thing after another (CORE_MOVES), more and faster as its health
+// goes (its three `phases`):
+//   spiral  arms of slow orbs winding outward
+//   burst   rings of orbs, each with a gap in it somewhere
+//   aimed   fans of quicker orbs at whoever is on screen
+//   beam    thin lines first, then beams along them that sweep round
+//   floor   the floor of the room crackles, and then nobody can stand on it
+// And anyone who stays where they are for `still.after` ticks has an orb
+// sent straight at them, and another every `still.every` until they move.
+// So nowhere is safe for long. If the whole party is lost the next goes
+// straight in, and it has back half of what it had lost (main.js, "the
+// chamber"). Doug's brief (2026-12-21): the ring of platforms, bullets and
+// lasers that keep everyone moving, the plates and tearing them off, about
+// five seconds to grow back, the half. The numbers are invented.
+export const CORE = {
+  w: 32, h: 32, pad: 8, spriteW: 32, spriteH: 32, hp: 260, armour: 0, r: 17, // `pad` is what lets Atlas's sword reach it
+  plates: 4, arc: 1.08, plateR: 29, thick: 6, spin: [0.011, -0.014, 0.018], regrow: 300,
+  touch: 2, last: 210, // ticks it takes to go, at the end
+  phases: [2 / 3, 1 / 3], rest: [55, 40, 26],
+  orb: { damage: 1, life: 300 },
+  still: { after: 75, every: 50, near: 18, speed: 2.3 },
+  spiral: { ticks: [130, 150, 170], every: [11, 9, 8], arms: [2, 3, 3], speed: 1.25, turn: 0.29 },
+  burst: { volleys: [2, 3, 3], every: 46, count: 16, gap: 3, speed: 1.45 },
+  aimed: { volleys: [4, 5, 6], every: 26, fan: 3, spread: 0.22, speed: 2 },
+  beam: { warn: 62, ticks: [90, 110, 130], beams: [1, 2, 3], sweep: 0.0095, half: 3, damage: 2 },
+  floor: { warn: 80, ticks: 130, every: 420, damage: 2, up: 7 },
+};
+const CORE_MOVES = [
+  ['spiral', 'aimed', 'beam'],
+  ['burst', 'beam', 'spiral', 'aimed'],
+  ['beam', 'burst', 'spiral', 'beam', 'aimed'],
+];
+
+const specOf = (kind) => (kind === 'free' ? FREE : null) || (kind === 'core' ? CORE : null) || ASSEMBLERS[kind] || SUBJECTS[kind] || MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -652,6 +734,10 @@ const MAGNETIC = {
   toaster: { hits: COVER_DAMAGE },
   robot: { heavy: true },
   crazed: { hits: COVER_DAMAGE },
+  builder: { hits: DEBRIS_DAMAGE },
+  mender: { hits: DEBRIS_DAMAGE },
+  fabricator: { heavy: true },
+  plate: { hits: COVER_DAMAGE },
   // A tower's gun is bolted down. He cannot move it, but while he has hold
   // of it, it shakes on its mounting and cannot fire.
   turret: { fixed: true },
@@ -697,7 +783,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['sibling', 'toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
+const KNOCKED_MACHINES = new Set(['builder', 'mender', 'sibling', 'toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -799,11 +885,17 @@ const BEHAVIOUR = {
   walter: (w, b, p) => w.updateWalter(b, p),
   sibling: (w, b, p) => w.updateSibling(b, p),
   free: (w, b, p) => w.updateFree(b, p),
+  builder: (w, b, p) => (b.state === 'wreck' ? w.lieBroken(b) : w.updateMelee(b, p, ASSEMBLERS.builder)),
+  mender: (w, b, p) => w.updateMender(b, p),
+  fabricator: (w, b, p) => (b.state === 'wreck' ? w.lieBroken(b) : w.updateFabricator(b, p)),
+  panel: (w, b, p) => w.updatePanel(b, p),
+  core: (w, b, p) => w.updateCore(b, p),
+  plate: (w, b) => w.updatePlate(b),
 };
 
 // The kinds that wait to notice the party and come in numbers: hitting one
 // sets every other one of its kind on the screen on the party (damageHunter).
-const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling']);
+const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator']);
 
 export class World {
   // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout.
@@ -841,6 +933,11 @@ export class World {
     this.waves = [];     // { x, dir, speed, h, wait }
     this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
     this.finale = null;
+    this.conduits = level.conduits.map((c) => ({ ...c, state: 'quiet', t: 0 })); // quiet | fuse | spent (CONDUIT)
+    this.hatches = [];   // access panels done with: { x, y, jammed }
+    this.beams = [];     // Genesis's beams: { a, turn, t, warn, ticks }
+    this.live = null;    // and its floor: { t }, warning and then live
+    this.coreDown = 0;   // ticks since Genesis was beaten; the game takes it from there (main.js, "the chamber")
     this.freeDown = 0;   // ticks since FREE was beaten; the game takes it from there (main.js, "the buried lab")
     for (const s of level.beastSpots) {
       this.addBeast(s.kind, s.x, s.y, s.pack, s.swarm);
@@ -850,6 +947,7 @@ export class World {
       if (s.wall !== undefined) b.wall = s.wall; // what it holds up (level.walls)
       if (s.lean) b.lean = s.lean;
       if (s.kind === 'free') Object.assign(b, { state: 'wait', phased: true }); // until the game wakes him
+      if (s.brood) Object.assign(b, { brood: [...s.brood], delay: s.delay, phased: true }); // an access panel: only wall, until it rattles
       if (s.hangs) b.hold = { x: 0, y: 1 }; // on the ceiling (the others in the lab: updateSibling)
       if (s.sprite) b.sprite = s.sprite; // drawn as something else (the grav bike at the port)
     }
@@ -933,7 +1031,7 @@ export class World {
 
   // Everything the party can hurt.
   targets() {
-    return this.beasts;
+    return this.beasts.filter((b) => (b.kind !== 'panel' || !b.phased) && b.kind !== 'plate'); // an access panel only while it rattles, and Genesis's armour never
   }
 
   // How many Protomac are left, snipers and blades: some areas cannot be
@@ -955,7 +1053,7 @@ export class World {
     // A membrane only once it is in sight: the nearest still whole. A
     // support beam or a barricade the same, the nearest to whoever is on screen.
     return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling) || (b.kind === 'walter' && !this.finale)
-      || (b.kind === 'free' && b.state !== 'wait' && !b.kneeling)
+      || (b.kind === 'free' && b.state !== 'wait' && !b.kneeling) || (b.kind === 'core' && !b.kneeling)
       || (b.kind === 'membrane' && b === this.nextMembrane() && this.view && b.x < this.view.x + this.view.w)
       || (PORT_BARS.has(b.kind) && b === this.nearestOf(b.kind) && this.onScreen(b))) || null;
   }
@@ -1021,7 +1119,7 @@ export class World {
   nearestGrabbable(x, y, range, facing = 0, aim = null) {
     let best = null, bestScore = Infinity;
     for (const d of [...this.debris, ...this.beasts]) {
-      if (d.kind ? !MAGNETIC[d.kind] || d.grip || d.thrown || d.hp <= 0 : d.state === 'held') continue;
+      if (d.kind ? !MAGNETIC[d.kind] || d.state === 'wreck' || d.grip || d.thrown || d.hp <= 0 : d.state === 'held') continue;
       const dx = d.x + d.w / 2 - x;
       const dist = Math.hypot(dx, d.y + d.h / 2 - y);
       if (dist >= range) continue;
@@ -1069,6 +1167,7 @@ export class World {
   // for Atlas's sword once the crystal is in it.
   strike(x, y, w, h, vx, vy, damage, already, source = 'melee') {
     const overlaps = (o) => o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y;
+    this.struckFrom = { x: x + w / 2, y: y + h / 2 }; // for Genesis's plates
     const vine = this.vineAt(x, y, w, h);
     if (vine) this.cutVine(vine, x + w / 2, y + h / 2);
     for (const d of this.debris) {
@@ -1116,7 +1215,7 @@ export class World {
   // are too much to move, and so is anything Jasper has hold of. The big
   // robot is only shoved back a little, and carries on with what it was doing.
   knock(b, vx, vy) {
-    if (b.hp <= 0 || b.grip === 'held' || b.grip === 'pinned') return;
+    if (b.hp <= 0 || b.grip === 'held' || b.grip === 'pinned' || b.state === 'wreck') return;
     if (b.jet > 0) { b.vx = vx; b.vy = vy; return; } // on his jet he is shoved, and flies back
     if (b.kind === 'gan') { b.vx = vx * KNOCK_HEAVY; b.vy = vy * KNOCK_HEAVY; return; } // and Gan, who is always flying, though less
     if (b.kind === 'robot') { b.vx = vx * KNOCK_HEAVY; return; }
@@ -1132,6 +1231,14 @@ export class World {
   // Returns the damage that got through. `source` is what did it: a shot's
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
+    if (hunter.kind === 'core' && (source === 'melee' || source === 'honed') && this.struckFrom && this.plateTowards(hunter, this.struckFrom)) {
+      // A blow lands on whichever plate is between it and the core.
+      const a = Math.atan2(this.struckFrom.y - (hunter.y + 16), this.struckFrom.x - (hunter.x + 16));
+      this.spark(hunter.x + 16 + Math.cos(a) * CORE.plateR, hunter.y + 16 + Math.sin(a) * CORE.plateR, '#ffffff', 5);
+      sfx.play('field');
+      return 0;
+    }
+    if (hunter.kind === 'plate') return 0; // nothing hurts it
     if (hunter.kneeling || hunter.phased) return 0; // he is beaten (see kneel, freeFalls), or not all there
     // Everything that comes here is the party's doing: in a rage it hits
     // harder (not what the reflect crystal sent back: that is the
@@ -1168,6 +1275,7 @@ export class World {
     hunter.hp -= dealt;
     hunter.hurtFlash = 5;
     if (hunter.kind === 'free' && hunter.hp <= 0) { this.freeFalls(hunter); return dealt; }
+    if (hunter.kind === 'core' && hunter.hp <= 0) { this.coreFalls(hunter); return dealt; }
     if (hunter.kind === 'walter') {
       // Hit, he lets go of the blood he was taking. And he does not die of it (FINALE).
       if (hunter.state === 'drain') this.walterThrows(hunter);
@@ -1190,7 +1298,8 @@ export class World {
     }
     this.spark(cx, cy, '#ff7a5a', 3);
     // A kill by the party, with the sapping crystal worn, drains the body.
-    if (hunter.hp <= 0 && source && this.player && this.player.wears('sapping')) this.wither(hunter);
+    // (An assembler only the once, however often it is broken and mended.)
+    if (hunter.hp <= 0 && source && !hunter.drained && this.player && this.player.wears('sapping')) { hunter.drained = true; this.wither(hunter); }
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
     return dealt;
   }
@@ -1260,6 +1369,7 @@ export class World {
       else if (b.grip) this.updateGripped(b);
       else if (b.kneeling) { b.vx *= 0.8; this.moveBeast(b); }
       else BEHAVIOUR[b.kind](this, b, player);
+      if (b.hp <= 0 && b.state !== 'wreck' && specOf(b.kind) && specOf(b.kind).falls) this.breakDown(b);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
       // The dead drop whatever crystal they carried.
       if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
@@ -1275,7 +1385,8 @@ export class World {
           this.spark(ex, ey, '#c8302a', 6);
         }
         sfx.play('pop');
-      } else if (b.hp <= 0 && (b.kind === 'drone' || b.kind === 'turret' || MACHINES[b.kind])) {
+      } else if (b.hp <= 0 && (b.kind === 'drone' || b.kind === 'turret' || MACHINES[b.kind] || ASSEMBLERS[b.kind])) {
+        if (b.kind === 'panel') this.hatches.push({ x: b.x, y: b.y, jammed: true });
         // A drone, a gun or a machine that is destroyed blows up. Only for show.
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         this.spark(cx, cy, '#ffffff', 8);
@@ -1288,9 +1399,11 @@ export class World {
       const robes = this.beasts.filter((b) => EPSILON[b.kind]);
       if (robes.length && robes.every((b) => b.hp <= 0)) this.kneel(robes[robes.length - 1]);
     }
-    this.beasts = this.beasts.filter((b) => b.hp > 0);
+    this.beasts = this.beasts.filter((b) => b.hp > 0 && !b.emptied);
     this.streamDrones(player, view);
     this.updateHazards(player);
+    this.updateConduits(player);
+    this.updateCoreThings(player);
     this.updateLasers(player);
     this.updateWormGut(player, view);
     this.updateWalterThings(player);
@@ -1340,6 +1453,7 @@ export class World {
 
     this.updateGolem(player);
     if (this.freeDown > 0) this.freeDown++;
+    if (this.coreDown > 0) this.coreDown++;
 
     // Touching the level's terminal.
     const term = level.terminal;
@@ -1418,6 +1532,7 @@ export class World {
       s.x += (dx / far) * s.speed * 1.1;
       s.y += (dy / far) * s.speed * 1.1;
     }
+    if (!s.back && this.plateAt(s.x, s.y)) { this.ring(s.x, s.y); s.back = true; s.struck.clear(); }
     const vine = this.vineAt(s.x - 4, s.y - 4, 8, 8);
     if (vine) this.cutVine(vine, s.x, s.y);
     for (const t of this.targets()) {
@@ -1518,6 +1633,12 @@ export class World {
       }
     }
 
+    if (this.plateAt(s.x, s.y) || this.plateAt(s.x - s.vx / 2, s.y - s.vy / 2)) {
+      this.ring(s.x, s.y);
+      if (s.kind === 'arrow') this.arrowLanded = true;
+      s.life = 0;
+      return;
+    }
     const vine = this.vineAt(s.x - 3, s.y - 3, 6, 6);
     if (vine) {
       this.cutVine(vine, s.x, s.y);
@@ -1543,6 +1664,7 @@ export class World {
     if (Math.hypot(d.vx, d.vy) > DEBRIS_HURT_SPEED) {
       const vine = this.vineAt(d.x, d.y, d.w, d.h);
       if (vine) this.cutVine(vine, d.x + d.w / 2, d.y + d.h / 2);
+      if (this.plateAt(d.x + d.w / 2, d.y + d.h / 2)) { this.ring(d.x + d.w / 2, d.y + d.h / 2); d.vx *= -0.3; d.vy = -2; }
       for (const hunter of this.targets()) {
         if (this.hits(hunter, d.x, d.y, d.w, d.h)) {
           this.damageHunter(hunter, d.cover ? COVER_DAMAGE : DEBRIS_DAMAGE, false, 'debris');
@@ -1710,6 +1832,7 @@ export class World {
   updateThrown(b) {
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const hard = Math.hypot(b.vx, b.vy) > DEBRIS_HURT_SPEED;
+    if (b.thrown === 'flying' && this.plateAt(cx, cy)) { this.ring(cx, cy); b.vx *= -0.3; b.vy = -2; b.thrown = 'tumbling'; }
     if (b.thrown === 'flying' && hard) {
       // Until it hits something it hurts what it hits, and itself.
       for (const t of this.targets()) {
@@ -2331,12 +2454,448 @@ export class World {
     }
   }
 
+  // Builders that keep coming, on the way to an override: one more from
+  // just off one side of the screen, then the other, whichever has room.
+  streamBuilder(st, view) {
+    if (this.beasts.filter((b) => b.kind === 'builder' && b.state !== 'wreck').length >= st.max) return;
+    const m = ASSEMBLERS.builder;
+    this.streamSide = !this.streamSide;
+    for (const left of [this.streamSide, !this.streamSide]) {
+      const x = left ? view.x - m.w - 4 : view.x + view.w + 4;
+      if (x < TILE || x + m.w > this.level.pixelWidth - TILE || this.level.rectHitsSolid(x, st.floor - m.h, m.w, m.h)) continue;
+      this.addBeast('builder', x, st.floor);
+      this.beasts[this.beasts.length - 1].state = 'chase';
+      return;
+    }
+  }
+
+  // ---- Genesis (CORE) ------------------------------------------------------
+
+  core() { return this.beasts.find((b) => b.kind === 'core') || null; }
+  corePhase(b) { return CORE.phases.filter((p) => b.hp <= b.maxHp * p).length; }
+
+  // The plate covering a direction from the core, if one does.
+  plateAcross(core, a) {
+    return this.beasts.find((p) => p.kind === 'plate' && p.state === 'orbit' && p.grown >= 1
+      && Math.abs(Math.atan2(Math.sin(p.angle - a), Math.cos(p.angle - a))) < CORE.arc / 2) || null;
+  }
+  plateTowards(core, at) { return this.plateAcross(core, Math.atan2(at.y - (core.y + 16), at.x - (core.x + 16))); }
+  // The plate at a point, if there is one.
+  plateAt(x, y) {
+    if (this.level.kind !== 'core') return null;
+    const core = this.core();
+    if (!core || core.kneeling) return null;
+    const dx = x - (core.x + 16), dy = y - (core.y + 16);
+    return Math.abs(Math.hypot(dx, dy) - CORE.plateR) <= CORE.thick / 2 + 1 ? this.plateAcross(core, Math.atan2(dy, dx)) : null;
+  }
+  // Something ringing off a plate.
+  ring(x, y) {
+    this.spark(x, y, '#ffffff', 3);
+    this.spark(x, y, '#7ae8ff', 2);
+    sfx.play('field');
+  }
+
+  addPlate(core, slot, grown) {
+    this.beasts.push({
+      kind: 'plate', slot, state: 'orbit', grown, angle: 0, x: core.x, y: core.y, w: 14, h: 14, vx: 0, vy: 0, facing: 1,
+      hp: 1, maxHp: 1, armour: 0, hurtFlash: 0, timer: 0, pack: null, swarm: null,
+    });
+    this.movePlate(core, this.beasts[this.beasts.length - 1]);
+  }
+  movePlate(core, p) {
+    p.angle = core.spin + (p.slot / CORE.plates) * Math.PI * 2;
+    p.x = core.x + 16 + Math.cos(p.angle) * CORE.plateR - p.w / 2;
+    p.y = core.y + 16 + Math.sin(p.angle) * CORE.plateR - p.h / 2;
+  }
+  // One that is no longer going round: torn off, and lying where it fell.
+  updatePlate(p) {
+    if (p.state !== 'orbit') p.hp = 0;
+  }
+
+  updateCore(b, player) {
+    const at = this.corePhase(b), cx = b.x + 16, cy = b.y + 16;
+    if (!b.slots) {
+      b.slots = Array(CORE.plates).fill(0);
+      b.spin = 0;
+      b.move = -1;
+      b.wait = 90; // a moment to take it in
+      b.floorWait = CORE.floor.every;
+      for (let i = 0; i < CORE.plates; i++) this.addPlate(b, i, 1);
+    }
+    if (at !== b.phase) {
+      if (b.phase !== undefined && at > b.phase) { this.spark(cx, cy, '#a8f0ff', 24); sfx.play('shatter'); }
+      b.phase = at;
+    }
+    b.spin += CORE.spin[at];
+    // The plates: one that has been torn off is grown again after a while.
+    for (let i = 0; i < CORE.plates; i++) {
+      const on = this.beasts.find((p) => p.kind === 'plate' && p.slot === i && p.state === 'orbit' && !p.grip && !p.thrown);
+      if (on) { on.grown = Math.min(1, on.grown + 1 / 30); this.movePlate(b, on); continue; }
+      if (!b.slots[i]) b.slots[i] = CORE.regrow;
+      else if (--b.slots[i] === 0) this.addPlate(b, i, 0);
+    }
+    if (player.dead) return;
+    if (Math.hypot(player.x + player.w / 2 - cx, player.y + player.h / 2 - cy) < CORE.r + 8) player.hurt(CORE.touch, Math.sign(player.x + player.w / 2 - cx) || 1);
+    const px = player.x + player.w / 2, py = player.y + player.h / 2, S = CORE.still;
+    if (!b.seen || Math.hypot(px - b.seen.x, py - b.seen.y) > S.near) b.seen = { x: px, y: py, t: 0 };
+    else if (++b.seen.t >= S.after && (b.seen.t - S.after) % S.every === 0) { this.orb(cx, cy, Math.atan2(py - cy, px - cx), S.speed); sfx.play('zap'); }
+    // What comes out of it, in turn. In the last phase the beams come with something else as well.
+    if (b.wait > 0) { b.wait--; b.t = 0; } else {
+      if (!b.t) { b.move = (b.move + 1) % CORE_MOVES[at].length; b.doing = CORE_MOVES[at][b.move]; b.ran = at; b.a = Math.random() * Math.PI * 2; b.way = Math.random() < 0.5 ? -1 : 1; }
+      b.t++;
+      if (this.coreMove(b, player, b.doing, b.ran, cx, cy)) { b.wait = CORE.rest[at]; b.t = 0; }
+    }
+    // The floor, from the second phase on, whatever else it is doing.
+    if (at > 0 && !this.live && --b.floorWait <= 0) { this.live = { t: 0 }; b.floorWait = CORE.floor.every; sfx.play('charge'); }
+  }
+
+  orb(cx, cy, a, speed) {
+    this.addShot({
+      kind: 'orb', hostile: true, damage: CORE.orb.damage, x: cx + Math.cos(a) * CORE.r, y: cy + Math.sin(a) * CORE.r,
+      vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: CORE.orb.life, color: '#a8f0ff', radius: 2,
+    });
+  }
+
+  // One tick, `b.t` in, of what it is doing. True once it is done.
+  coreMove(b, player, doing, at, cx, cy) {
+    const t = b.t - 1, m = CORE[doing];
+    const toward = Math.atan2(player.y + player.h / 2 - cy, player.x + player.w / 2 - cx);
+    if (doing === 'spiral') {
+      if (t % m.every[at] === 0) {
+        for (let i = 0; i < m.arms[at]; i++) this.orb(cx, cy, b.a + (i / m.arms[at]) * Math.PI * 2, m.speed);
+        b.a += m.turn * b.way;
+        if (t % (m.every[at] * 3) === 0) sfx.play('zap');
+      }
+      return b.t >= m.ticks[at];
+    }
+    if (doing === 'burst') {
+      if (t % m.every === 0) {
+        // The gap is off to one side of whoever is on screen: near enough to get to.
+        const gap = toward + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.5);
+        for (let i = 0; i < m.count; i++) if (i >= m.gap) this.orb(cx, cy, gap + ((i - (m.gap - 1) / 2) / m.count) * Math.PI * 2, m.speed);
+        sfx.play('pop');
+      }
+      return b.t >= m.volleys[at] * m.every;
+    }
+    if (doing === 'aimed') {
+      if (t % m.every === 0) { for (let i = 0; i < m.fan; i++) this.orb(cx, cy, toward + (i - (m.fan - 1) / 2) * m.spread, m.speed); sfx.play('zap'); }
+      return b.t >= m.volleys[at] * m.every;
+    }
+    // The beams start well clear of whoever is on screen, and sweep toward them the short way.
+    if (t === 0) {
+      const n = m.beams[at];
+      for (let i = 0; i < n; i++) this.beams.push({ a: toward - b.way * (n === 3 ? 0.9 : 1.1) + (i / n) * Math.PI * 2, turn: b.way * m.sweep, t: 0, warn: m.warn, ticks: m.ticks[at] });
+      sfx.play('charge');
+    }
+    if (at === 2 && t > m.warn && t % 40 === 0) for (let i = 0; i < 2; i++) this.orb(cx, cy, toward + (i - 0.5) * 0.5, 1.5);
+    return b.t >= m.warn + m.ticks[at];
+  }
+
+  // The beams and the floor.
+  updateCoreThings(player) {
+    const core = this.level.kind === 'core' && this.core();
+    if (!core) return;
+    const cx = core.x + 16, cy = core.y + 16, F = CORE.floor;
+    for (const l of this.beams) {
+      if (++l.t < l.warn) continue;
+      if (l.t === l.warn) sfx.play('rush');
+      l.a += l.turn;
+      if (player.dead) continue;
+      // The nearest point of whoever is on screen to the line, near enough: their middle, their head and their feet.
+      const ux = Math.cos(l.a), uy = Math.sin(l.a), px = player.x + player.w / 2 - cx;
+      for (const y of [player.top + 4, player.y + player.h / 2, player.y + player.h - 4]) {
+        const py = y - cy, along = px * ux + py * uy, off = Math.abs(px * uy - py * ux);
+        if (along > CORE.r && off < CORE.beam.half + 3) { player.hurt(CORE.beam.damage, Math.sign(px) || 1); break; }
+      }
+    }
+    this.beams = this.beams.filter((l) => l.t < l.warn + l.ticks);
+    if (this.live) {
+      const t = ++this.live.t, floor = (this.level.height - 2) * TILE;
+      if (t === F.warn) sfx.play('zap');
+      if (t >= F.warn && t % 30 === 0) sfx.play('zap');
+      if (t >= F.warn && !player.dead && player.y + player.h > floor - F.up) player.hurt(F.damage, Math.sign(cx - player.x) || 1);
+      if (t >= F.warn + F.ticks) this.live = null;
+    }
+  }
+
+  // Another party has come in after the last was lost: it has back half of what it had lost.
+  coreRecovers() {
+    const b = this.core();
+    if (!b || b.kneeling) return;
+    b.hp += (b.maxHp - b.hp) / 2;
+    b.wait = 120;
+    b.t = 0;
+    this.shots = this.shots.filter((s) => !s.hostile);
+    this.beams = [];
+    this.live = null;
+    this.spark(b.x + 16, b.y + 16, '#5aff9a', 30);
+  }
+
+  // Beaten: everything it had in the air goes out, and its armour falls off it.
+  coreFalls(b) {
+    b.hp = 1;
+    b.kneeling = true;
+    this.coreDown = 1;
+    this.shots = this.shots.filter((s) => !s.hostile);
+    this.beams = [];
+    this.live = null;
+    for (const p of this.beasts) if (p.kind === 'plate' && p.state === 'orbit') Object.assign(p, { state: 'off', thrown: 'tumbling', vx: Math.cos(p.angle) * 2.5, vy: -2 });
+    sfx.play('shatter');
+  }
+
+  drawCoreThings(ctx, camX) {
+    const b = this.level.kind === 'core' && this.core();
+    if (!b) return;
+    const cx = Math.round(b.x + 16 - camX), cy = Math.round(b.y + 16), tick = this.tick;
+    const disc = (r, colour) => { ctx.fillStyle = colour; for (let j = -r; j < r; j++) { const h = Math.round(Math.sqrt(r * r - (j + 0.5) ** 2)); ctx.fillRect(cx - h, cy + j, h * 2, 1); } };
+    // A line out from the core, `half` pixels either side of it, as far as the walls.
+    const line = (a, half, colour, dashed) => {
+      ctx.fillStyle = colour;
+      const ux = Math.cos(a), uy = Math.sin(a), flat = Math.abs(ux) > Math.abs(uy);
+      for (let d = CORE.r; d < 260; d++) {
+        if (dashed && (d + tick) % 8 < 4) continue;
+        const x = Math.round(cx + ux * d), y = Math.round(cy + uy * d);
+        if (flat) ctx.fillRect(x, y - half, 1, half * 2 + 1); else ctx.fillRect(x - half, y, half * 2 + 1, 1);
+      }
+    };
+    if (this.live) {
+      const t = this.live.t, y = (this.level.height - 2) * TILE, on = t >= CORE.floor.warn;
+      for (let x = 0; x < VIEW_W; x += 4) {
+        const h = on ? 3 + Math.floor(Math.abs(Math.sin(x * 1.7 + tick * 0.9)) * 7) : (x / 4 + Math.floor(tick / 4)) % 5 === 0 ? 3 : 1;
+        ctx.fillStyle = on ? (x / 4 + tick) % 3 ? '#7ae8ff' : '#ffffff' : '#3a9ad0';
+        ctx.fillRect(x, y - h, on ? 2 : 3, h);
+      }
+    }
+    for (const l of this.beams) {
+      if (l.t < l.warn) { line(l.a, 0, 'rgba(255, 90, 106, 0.8)', true); continue; }
+      const thin = l.t > l.warn + l.ticks - 8;
+      if (!thin) line(l.a, CORE.beam.half, 'rgba(255, 90, 106, 0.55)');
+      line(l.a, thin ? 0 : 1, '#ffe8ec');
+    }
+    // The core: blue, going to red as it is hurt; coming apart, white.
+    const hurt = 1 - b.hp / b.maxHp, going = b.kneeling ? Math.min(1, this.coreDown / CORE.last) : 0;
+    const beat = Math.round(Math.sin(tick / (b.phase === 2 ? 5 : 11)) * 1.5);
+    const mix = (from, to, k) => `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * k)).join(', ')})`;
+    const shake = going ? (tick % 2 ? 1 : -1) : 0;
+    ctx.save();
+    ctx.translate(shake, 0);
+    disc(CORE.r + 4 + beat, 'rgba(90, 190, 255, 0.18)');
+    disc(CORE.r, '#0b1420');
+    disc(CORE.r - 2, mix([42, 122, 176], [176, 42, 74], b.kneeling ? 1 : hurt));
+    disc(CORE.r - 6 + beat, mix([122, 224, 255], [255, 122, 138], b.kneeling ? 1 : hurt));
+    disc(CORE.r - 11 + beat, b.hurtFlash > 0 ? '#ffd9a0' : '#ffffff');
+    if (going) disc(Math.max(1, Math.round((CORE.r - 2) * going)), '#ffffff');
+    if (going) for (let i = 0; i < 9; i++) if ((i * 0.1) < going) line(i * 2.4 + 0.3, 0, `rgba(255, 255, 255, ${(0.7 * going).toFixed(2)})`);
+    ctx.restore();
+    // The plates: curved, drawn a dot at a time; one in Jasper's hands is only a piece of metal.
+    for (const p of this.beasts) {
+      if (p.kind !== 'plate') continue;
+      if (p.state !== 'orbit' || p.grip || p.thrown) {
+        const x = Math.round(p.x - camX), y = Math.round(p.y);
+        ctx.fillStyle = '#16121f'; ctx.fillRect(x, y + 3, 14, 8);
+        ctx.fillStyle = '#8a90a4'; ctx.fillRect(x + 1, y + 4, 12, 6);
+        ctx.fillStyle = '#e8ecf4'; ctx.fillRect(x + 1, y + 4, 12, 1);
+        continue;
+      }
+      ctx.globalAlpha = 0.25 + 0.75 * p.grown;
+      const half = (CORE.arc / 2) * p.grown;
+      for (let d = -CORE.thick / 2; d <= CORE.thick / 2; d++) {
+        const r = CORE.plateR + d;
+        ctx.fillStyle = d === CORE.thick / 2 ? '#e8ecf4' : d === -CORE.thick / 2 ? '#16121f' : '#6a7084';
+        for (let a = -half; a <= half; a += 0.6 / r) ctx.fillRect(Math.round(cx + Math.cos(p.angle + a) * r), Math.round(cy + Math.sin(p.angle + a) * r), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // ---- the assemblers of Soltaris (ASSEMBLERS) -----------------------------
+
+  // Its health has run out: it goes down where it is, with as much again to
+  // take off it before it is gone.
+  breakDown(b) {
+    const m = specOf(b.kind);
+    b.hp = b.maxHp;
+    b.state = 'wreck';
+    b.thrown = b.grip = null;
+    b.armour = 0;
+    b.vx *= 0.4;
+    b.y += b.h - m.fallenH;
+    b.h = m.fallenH;
+    const cx = b.x + b.w / 2;
+    this.spark(cx, b.y, '#ffffff', 6);
+    this.spark(cx, b.y, '#ffb040', 10);
+    sfx.play('pop');
+  }
+
+  lieBroken(b) {
+    b.vx *= 0.8;
+    this.moveBeast(b);
+    if (this.tick % 40 === 0) this.spark(b.x + b.w / 2, b.y, '#7ae8ff', 1);
+  }
+
+  // A mender has put it back together. (Unless there is no longer room for it to stand.)
+  getUp(b) {
+    const m = specOf(b.kind);
+    if (this.level.rectHitsSolid(b.x, b.y + b.h - m.h, m.w, m.h)) return;
+    b.y += b.h - m.h;
+    b.h = m.h;
+    b.hp = b.maxHp;
+    b.armour = m.armour;
+    b.state = 'chase';
+    b.timer = 0;
+    this.spark(b.x + b.w / 2, b.y + b.h / 2, '#5aff9a', 12);
+    sfx.play('rev');
+  }
+
+  updateMender(b, player) {
+    const m = ASSEMBLERS.mender;
+    const middle = (o) => o.x + o.w / 2;
+    let job = null;
+    for (const o of this.beasts) {
+      if (o.state !== 'wreck' || o.hp <= 0) continue;
+      if (!job || Math.abs(middle(o) - middle(b)) < Math.abs(middle(job) - middle(b))) job = o;
+    }
+    let want = 0;
+    if (job) {
+      const dx = middle(job) - middle(b), dy = job.y + job.h - (b.y + b.h);
+      if (Math.abs(dx) < m.near && Math.abs(dy) < TILE) {
+        if (b.state !== 'mend' || b.job !== job) { b.state = 'mend'; b.job = job; b.timer = m.mend; }
+        b.facing = Math.sign(dx) || b.facing;
+        if (this.tick % 5 === 0) this.spark(middle(job), job.y, this.tick % 2 ? '#5aff9a' : '#e8fbff', 1);
+        if (--b.timer <= 0) { b.state = 'chase'; b.job = null; this.getUp(job); }
+      } else {
+        b.state = 'chase';
+        want = Math.sign(dx);
+      }
+    } else {
+      // Nothing to do: out of the way, but not far.
+      b.state = 'chase';
+      const dx = middle(player) - middle(b), off = Math.abs(dx);
+      want = off < m.shy ? -Math.sign(dx) || 1 : off > m.shy * 2 ? Math.sign(dx) : 0;
+    }
+    if (want) b.facing = want;
+    if (this.atEdge(b, want)) want = 0;
+    this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  updateFabricator(b, player) {
+    const m = ASSEMBLERS.fabricator;
+    const { dx } = this.offset(b, player);
+    let want = 0;
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < m.notice && !player.dead) { this.rouse(b); b.timer = Math.floor(m.every * 0.6); }
+    } else if (b.state === 'chase') {
+      b.facing = Math.sign(dx) || b.facing;
+      if (Math.abs(dx) < m.shy) want = -Math.sign(dx) || 1;
+      if (++b.timer >= m.every && !player.dead && this.beasts.filter((o) => o.kind === 'drone').length < m.most) {
+        b.state = 'tell';
+        b.timer = m.tell;
+        sfx.play('charge');
+      }
+    } else if (b.state === 'tell' && --b.timer <= 0) {
+      this.addBeast('drone', b.x + b.w / 2 - DRONE_W / 2, b.y - DRONE_H - 2, 'made');
+      const d = this.beasts[this.beasts.length - 1];
+      d.state = 'chase';
+      d.vy = -1.5;
+      this.spark(b.x + b.w / 2, b.y, '#ffb040', 8);
+      b.state = 'chase';
+      b.timer = 0;
+    }
+    if (this.atEdge(b, want)) want = 0;
+    this.walk(b, want, m.speed, m.accel);
+  }
+
+  updatePanel(b, player) {
+    const m = ASSEMBLERS.panel;
+    b.timer++;
+    if (b.state === 'idle') {
+      if (b.delay != null ? b.timer < b.delay : Math.abs(this.offset(b, player).dx) > m.near) return;
+      b.state = 'rattle';
+      b.phased = false;
+      b.timer = 0;
+      sfx.play('clanks');
+    } else if (b.state === 'rattle') {
+      if (b.timer < m.rattle) return;
+      b.state = 'open';
+      b.phased = true; // too late to jam it
+      b.timer = m.gap;
+      sfx.play('crash');
+    }
+    if (b.state !== 'open' || b.timer < m.gap) return;
+    b.timer = 0;
+    const kind = b.brood.shift();
+    if (!kind) { b.emptied = true; this.hatches.push({ x: b.x, y: b.y, jammed: false }); return; }
+    this.addBeast(kind, b.x + b.w / 2 - specOf(kind).w / 2, b.y + b.h);
+    const out = this.beasts[this.beasts.length - 1];
+    out.state = 'chase';
+    out.vy = -2;
+    this.spark(b.x + b.w / 2, b.y + 6, '#ffb040', 5);
+  }
+
+  updateConduits(player) {
+    for (const c of this.conduits) {
+      if (c.state === 'spent') continue;
+      const off = (o) => Math.hypot(o.x + o.w / 2 - c.x, o.y + o.h / 2 - c.y);
+      if (c.state === 'quiet') {
+        if (!player.dead && off(player) < CONDUIT.near) { c.state = 'fuse'; c.t = 0; sfx.play('charge'); }
+        continue;
+      }
+      if (++c.t < CONDUIT.fuse) continue;
+      c.state = 'spent';
+      sfx.play('boom');
+      this.spark(c.x, c.y, '#ffffff', 14);
+      this.spark(c.x, c.y, '#ffb040', 22);
+      this.spark(c.x, c.y, '#c8302a', 12);
+      if (!player.dead && off(player) < CONDUIT.radius) player.hurt(CONDUIT.damage, Math.sign(player.x + player.w / 2 - c.x) || 1);
+      for (const b of this.beasts) if (off(b) < CONDUIT.radius) this.damageHunter(b, CONDUIT.hits, false);
+    }
+  }
+
+  // The conduits, and the access panels: shut, rattling with light at their
+  // edges, open, or jammed.
+  drawSolThings(ctx, camX) {
+    const box = (x, y, w, h, colour) => { ctx.fillStyle = colour; ctx.fillRect(x, y, w, h); };
+    for (const c of this.conduits) {
+      const x = Math.round(c.x - camX) - 5, y = Math.round(c.y) - 20;
+      if (x < -20 || x > VIEW_W + 20) continue;
+      box(x, y, 10, 40, '#0b0a12');
+      if (c.state === 'spent') {
+        // Burst: the ends of it, and black between.
+        box(x + 1, y, 8, 9, '#34334a');
+        box(x + 1, y + 32, 8, 8, '#34334a');
+        box(x - 3, y + 11, 16, 18, 'rgba(5, 4, 9, 0.6)');
+        continue;
+      }
+      const hot = c.state === 'fuse' ? c.t / CONDUIT.fuse : 0;
+      const beat = hot && Math.floor(this.tick / (hot > 0.6 ? 2 : 5)) % 2;
+      if (hot) box(x - 3, y - 2, 16, 44, `rgba(255, 140, 50, ${(0.12 + 0.3 * hot).toFixed(2)})`);
+      box(x + 1, y, 8, 40, hot ? (beat ? '#ffe27a' : '#ff8a3a') : '#34334a');
+      box(x + 2, y, 2, 40, hot ? '#ffffff' : '#55546e');
+      for (const j of [4, 18, 32]) box(x - 1, y + j, 12, 4, hot ? '#c8502a' : '#4a4a5e');
+    }
+    const panel = (px, py, state, t) => {
+      const shake = state === 'rattle' ? (Math.floor(t / 2) % 2 ? 1 : -1) : 0;
+      const x = Math.round(px - camX) + shake, y = Math.round(py);
+      if (x < -24 || x > VIEW_W + 8) return;
+      if (state === 'rattle') box(x - 1, y - 1, 18, 26, Math.floor(t / 4) % 2 ? '#ffb040' : '#c8602a'); // light leaking round it
+      box(x, y, 16, 24, '#0b0a12');
+      if (state === 'open') { box(x + 2, y + 2, 12, 22, '#1a0e0a'); box(x + 2, y + 20, 12, 4, '#6a3018'); return; }
+      box(x + 1, y + 1, 14, 22, '#3a3950');
+      box(x + 1, y + 1, 14, 1, '#6a688a');
+      for (let i = 0; i < 4; i++) box(x + 4, y + 6 + i * 3, 8, 1, '#16152a'); // its slats
+      if (state === 'jammed') { box(x + 5, y + 3, 2, 14, '#16152a'); box(x + 7, y + 12, 5, 2, '#16152a'); }
+    };
+    for (const h of this.hatches) panel(h.x, h.y, h.jammed ? 'jammed' : 'open', 0);
+    for (const b of this.beasts) if (b.kind === 'panel') panel(b.x, b.y, b.state, b.timer);
+  }
+
   // Where a level has drones that keep coming (`level.stream`): one more
   // every so often, from just off the left of the screen and just off the
   // right in turn, already after the party.
   streamDrones(player, view) {
     const st = this.level.stream;
     if (!st || !view || player.dead || player.x >= st.until || this.tick % st.every !== 0) return;
+    if (st.kind === 'builder') { this.streamBuilder(st, view); return; }
     if (st.kind === 'soldier') { this.streamSoldier(st, view); return; }
     if (this.beasts.filter((b) => b.kind === 'drone').length >= st.max) return;
     this.streamSide = !this.streamSide;
@@ -4140,6 +4699,12 @@ export class World {
       return;
     }
 
+    // Where he cannot follow Burke up (Genesis's chamber), he falls apart and is called to him.
+    if (this.level.golemFollows) {
+      g.apart = player.onGround && Math.abs(g.y + GOLEM_H - (player.y + player.h)) > TILE ? (g.apart || 0) + 1 : 0;
+      if (g.apart > 30) { g.apart = 0; this.spark(g.x + GOLEM_W / 2, g.y + GOLEM_H / 2, '#b08a84', 10); g.state = 'gone'; return; }
+    }
+
     // Walk toward the mouse, or after Burke.
     const gx = g.x + GOLEM_W / 2;
     const px = player.x + player.w / 2;
@@ -4468,6 +5033,8 @@ export class World {
   }
 
   drawBeasts(ctx, camX) {
+    this.drawSolThings(ctx, camX);
+    this.drawCoreThings(ctx, camX);
     const cache = this.cache;
     if (cache) {
       // A sealed canister, or what is left of it once it has been opened.
@@ -4508,6 +5075,7 @@ export class World {
     this.drawLasers(ctx, camX);
     this.drawVines(ctx, camX);
     for (const b of this.beasts) {
+      if (b.kind === 'panel' || b.kind === 'core' || b.kind === 'plate') continue; // drawn before this
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
       if (b.kind === 'walter') { this.drawWalter(ctx, b, camX); continue; }
       if (b.kind === 'free') { this.drawFree(ctx, b, camX); continue; }
@@ -4531,6 +5099,10 @@ export class World {
         : r && b.state === 'reel' ? 2  // a plant thing drawn back to whip
         : r && b.state === 'lash' ? 3  // and whipping
         : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
+        : b.state === 'wreck' ? 3 // an assembler, broken down
+        : b.kind === 'mender' ? (b.state === 'mend' ? 2 : Math.floor(b.stride / 5) % 2)
+        : b.kind === 'builder' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 6) % 2)
+        : b.kind === 'fabricator' ? (b.state === 'tell' ? 2 : Math.floor(b.stride / 4) % 2)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)
@@ -4618,7 +5190,7 @@ export class World {
           ctx.fillRect(bx + ox, by + oy, 1, 1);
         }
       }
-      if ((bear || b.kind === 'robot' || b.kind === 'buggy') && b.hp < b.maxHp) {
+      if ((bear || b.kind === 'robot' || b.kind === 'buggy' || b.kind === 'fabricator' || b.state === 'wreck') && b.hp < b.maxHp) {
         const hx = Math.round(b.x - camX + (b.w - 26) / 2); // the bar is 18 wide, centred over it
         ctx.fillStyle = '#16121f';
         ctx.fillRect(hx + 4, Math.round(b.y) - 9, 18, 3);
@@ -4718,6 +5290,17 @@ export class World {
         ctx.fillStyle = s.color;
         ctx.fillRect(Math.round(x + ux * 5 - uy * 2), Math.round(y + uy * 5 + ux * 2), 1, 1);
         ctx.fillRect(Math.round(x + ux * 5 + uy * 2), Math.round(y + uy * 5 - ux * 2), 1, 1);
+        continue;
+      }
+      if (s.kind === 'orb') {
+        // Genesis's: round, white in the middle, easy to see coming.
+        ctx.fillStyle = '#0b1420';
+        ctx.fillRect(x - 3, y - 2, 6, 4);
+        ctx.fillRect(x - 2, y - 3, 4, 6);
+        ctx.fillStyle = Math.floor((this.tick + s.life) / 6) % 2 ? '#7ae0ff' : '#3aa0e0';
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x - 1, y - 1, 2, 2);
         continue;
       }
       if (s.kind === 'goo') {

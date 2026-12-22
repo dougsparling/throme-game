@@ -725,7 +725,7 @@ export class Player {
 
   updateTelekinesis(input, world) {
     const cx = this.x + this.w / 2;
-    if (this.held && this.held.hp <= 0) this.held = null; // an enemy he had hold of was destroyed, or went over an edge
+    if (this.held && (this.held.hp <= 0 || this.held.state === 'wreck')) this.held = null; // an enemy he had hold of was destroyed, or went over an edge
     if (this.focusing && !this.held && this.mode === 'foot') {
       const d = world.nearestGrabbable(cx, this.y + BODY_H / 2, GRAB_RANGE, this.facing, input.aim);
       if (d) {

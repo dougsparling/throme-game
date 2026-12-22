@@ -4945,7 +4945,371 @@ def so_wall_b(rng):
     return so_wall(rng, 1)
 
 
-SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_ridge, so_spire, so_void, so_void_b, so_wall, so_gap, so_airlock, so_clamp, so_wall_b]
+def so_door(rng, is_open=False):
+    """A door across a way through: two leaves of dark metal and a red light where they meet, or drawn back, with green."""
+    t = so_obsidian(rng)
+    light = rgb("5aff9a") if is_open else rgb("ff4a3a")
+    if is_open:
+        t.rect(0, 0, 2, 16, SO_GLASS)
+        t.rect(14, 0, 2, 16, SO_GLASS)
+        t.rect(2, 0, 1, 16, SO_LIT)
+        t.rect(13, 0, 1, 16, SO_LIT)
+        t.set(1, 7, light)
+        t.set(14, 7, light)
+        return t
+    t.rect(0, 1, 16, 14, rgb("4a4a5e"))
+    t.rect(0, 1, 16, 1, rgb("7a7a94"))
+    t.rect(0, 14, 16, 1, SO_DEEP)
+    for x in (3, 12):
+        t.rect(x, 3, 1, 10, SO_SEAM)
+    t.rect(7, 1, 2, 14, SO_DEEP)
+    t.rect(6, 6, 4, 4, SO_GLASS)
+    t.rect(7, 7, 2, 2, light)
+    return t
+
+
+def so_door_open(rng):
+    return so_door(rng, True)
+
+
+def so_switch(rng, on=False):
+    """A switch on a plinth, seen from above: a slot with a lever at one end or the other, and a light."""
+    t = so_obsidian(rng)
+    t.rect(2, 2, 12, 12, SO_GLASS)
+    t.rect(3, 3, 10, 10, rgb("4a4a5e"))
+    t.rect(3, 3, 10, 1, rgb("7a7a94"))
+    t.rect(7, 4, 2, 8, SO_DEEP)
+    t.rect(5, 4 if on else 9, 6, 3, rgb("5aff9a") if on else rgb("ffb040"))
+    t.rect(5, 4 if on else 9, 6, 1, rgb("ffffff"))
+    return t
+
+
+def so_switch_on(rng):
+    return so_switch(rng, True)
+
+
+def so_hatch(rng):
+    """One end of a passage: a hatch in the floor, a dark way down, orange light on its rungs."""
+    t = so_obsidian(rng)
+    t.rect(1, 1, 14, 14, rgb("4a4a5e"))
+    t.rect(1, 1, 14, 1, rgb("7a7a94"))
+    t.rect(3, 3, 10, 10, SO_DEEP)
+    for y in (4, 7, 10):
+        t.rect(4, y, 8, 1, rgb("d0782a"))
+    return t
+
+
+# The crystal chamber, from outside: a great opaque block of machinery between
+# the two overrides, veins of blue running through it and lights that come and
+# go. Doug's brief (2026-12-21): opaque, hinting at complexity, glowing bobs,
+# veins of blue. The look is invented.
+CH_BODY, CH_LIT, CH_DEEP = rgb("121a26"), rgb("26384e"), rgb("070b12")
+
+
+def so_chamber(rng):
+    """Its casing: small plates packed close, no two alike."""
+    t = Image(16, 16, CH_BODY)
+    t.rect(0, 0, 16, 1, CH_LIT)
+    t.rect(0, 0, 1, 16, CH_LIT)
+    t.rect(0, 15, 16, 1, CH_DEEP)
+    t.rect(15, 0, 1, 16, CH_DEEP)
+    for x, y, w, h in ((2, 2, 5, 4), (9, 3, 4, 7), (3, 8, 4, 5), (9, 12, 5, 2)):
+        t.rect(x, y, w, h, CH_DEEP)
+        t.rect(x, y, w, 1, CH_LIT)
+    t.set(11, 6, rgb("2a6a8a"))
+    return t
+
+
+def so_vein(rng, lit=False):
+    """The casing with a vein across it each way: a pulse goes along them (the game swaps the two)."""
+    t = so_chamber(rng)
+    c, edge = (rgb("a8f0ff"), rgb("3a9ad0")) if lit else (rgb("2a7ab0"), rgb("16405e"))
+    y = 7
+    for x in range(16):
+        dy = (0, 0, -1, -1, 0, 1, 1, 0)[x % 8]
+        t.rect(x, y + dy - 1, 1, 4, edge)
+        t.rect(x, y + dy, 1, 2, c)
+    for yy in range(16):
+        dx = (0, 1, 1, 0, 0, -1, -1, 0)[yy % 8]
+        t.rect(7 + dx - 1, yy, 4, 1, edge)
+        t.rect(7 + dx, yy, 2, 1, c)
+    return t
+
+
+def so_chamber_lit(rng):
+    return so_vein(rng, True)
+
+
+def so_vein_dim(rng):
+    return so_vein(rng, False)
+
+
+def so_bob(rng, lit=False):
+    """A round light set in the casing."""
+    t = so_chamber(rng)
+    ring, glow, hot = (rgb("3a9ad0"), rgb("7ae0ff"), rgb("ffffff")) if lit else (rgb("26384e"), rgb("1c4a66"), rgb("2a7ab0"))
+    for y in range(16):
+        for x in range(16):
+            d = math.hypot(x - 7.5, y - 7.5)
+            if d < 6.4:
+                t.set(x, y, CH_DEEP if d > 5.4 else ring if d > 4.2 else glow if d > 2 else hot)
+    return t
+
+
+def so_bob_lit(rng):
+    return so_bob(rng, True)
+
+
+def so_locker(rng, emptied=False):
+    """A supply locker: a pale case, a strip of blue on its lid; or open, with nothing in it."""
+    t = so_obsidian(rng)
+    t.rect(2, 4, 12, 9, SO_GLASS)
+    t.rect(3, 5, 10, 7, SO_DEEP if emptied else rgb("8a90a4"))
+    t.rect(3, 5, 10, 1, rgb("4a4a5e") if emptied else rgb("c4cada"))
+    if not emptied:
+        t.rect(3, 8, 10, 1, rgb("4ac8d8"))
+        t.rect(7, 7, 2, 3, rgb("e8fbff"))
+    return t
+
+
+def so_locker_open(rng):
+    return so_locker(rng, True)
+
+
+def so_entry(rng):
+    """An entryway to the crystal chamber: a step lit blue from the glass behind it."""
+    t = Image(16, 16, rgb("2a4a60"))
+    t.rect(0, 0, 16, 16, rgb("23384c"))
+    for d in range(0, 8, 2):
+        c = rgb("4aa8d0") if d % 4 == 0 else rgb("2a5a78")
+        t.rect(d, d, 16 - 2 * d, 1, c)
+        t.rect(d, 15 - d, 16 - 2 * d, 1, c)
+        t.rect(d, d, 1, 16 - 2 * d, c)
+        t.rect(15 - d, d, 1, 16 - 2 * d, c)
+    return t
+
+
+SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_ridge, so_spire, so_void, so_void_b, so_wall, so_gap, so_airlock, so_clamp, so_wall_b,
+            so_door, so_door_open, so_switch, so_switch_on, so_hatch, so_chamber, so_chamber_lit, so_locker, so_locker_open, so_entry,
+            so_vein_dim, so_bob, so_bob_lit]
+
+
+# Inside Soltaris, side on (level.js, buildPassage): the shell's black glass
+# for walls, lighter ribs, pipework along the top and a strip of amber light.
+# Invented.
+SOL_WALL, SOL_WALL_LIT, SOL_RIB, SOL_RIB_LIT = rgb("1a1926"), rgb("24233a"), rgb("34334a"), rgb("55546e")
+SOL_AMBER, SOL_AMBER_DIM = rgb("ffb040"), rgb("6a4420")
+
+
+def tile_sol_wall(rng):
+    """Black glass, with a slant of sheen."""
+    t = Image(16, 16, SOL_WALL)
+    t.rect(0, 0, 1, 16, SO_DEEP)
+    t.rect(0, 15, 16, 1, SO_DEEP)
+    for i in range(5):
+        t.set(5 + i, 10 - i, SOL_WALL_LIT)
+    return t
+
+
+def tile_sol_rib(rng):
+    """An upright rib of the shell's frame."""
+    t = tile_sol_wall(rng)
+    t.rect(5, 0, 6, 16, SOL_RIB)
+    t.rect(5, 0, 1, 16, SOL_RIB_LIT)
+    t.rect(10, 0, 1, 16, SO_DEEP)
+    t.rect(7, 4, 2, 2, SO_DEEP)
+    t.rect(7, 11, 2, 2, SO_DEEP)
+    return t
+
+
+def tile_sol_pipes(rng):
+    """Pipework along the top of the wall."""
+    t = tile_sol_wall(rng)
+    for y in (3, 9):
+        t.rect(0, y, 16, 4, SOL_RIB)
+        t.rect(0, y, 16, 1, SOL_RIB_LIT)
+        t.rect(0, y + 3, 16, 1, SO_DEEP)
+    t.rect(6, 2, 3, 12, SOL_RIB_LIT)
+    return t
+
+
+def tile_sol_light(rng):
+    """The same, with a strip of amber light under it."""
+    t = tile_sol_pipes(rng)
+    t.rect(2, 14, 12, 1, SOL_AMBER)
+    t.rect(2, 15, 12, 1, SOL_AMBER_DIM)
+    return t
+
+
+def tile_sol_ceiling(rng):
+    t = Image(16, 16, SO_GLASS)
+    t.rect(0, 0, 1, 16, SO_DEEP)
+    t.rect(0, 13, 16, 3, SOL_RIB)
+    t.rect(0, 15, 16, 1, SOL_RIB_LIT)
+    return t
+
+
+def tile_sol_floor(rng):
+    t = Image(16, 16, SO_FLOOR)
+    t.rect(0, 0, 16, 2, SO_SHEEN)
+    t.rect(0, 0, 16, 1, rgb("6a688a"))
+    t.rect(0, 3, 16, 1, SO_SEAM)
+    t.rect(0, 4, 1, 12, SO_SEAM)
+    return t
+
+
+def tile_sol_base(rng):
+    t = Image(16, 16, SO_GLASS)
+    t.rect(0, 0, 16, 1, SO_DEEP)
+    t.rect(8, 0, 1, 16, SO_DEEP)
+    return t
+
+
+def tile_sol_block(rng):
+    """Something half built and left on the floor: cover, and a step up."""
+    t = Image(16, 16, SOL_RIB)
+    t.rect(0, 0, 16, 1, rgb("7a7a94"))
+    t.rect(0, 0, 1, 16, SOL_RIB_LIT)
+    t.rect(15, 0, 1, 16, SO_DEEP)
+    t.rect(0, 15, 16, 1, SO_DEEP)
+    t.rect(3, 4, 10, 8, SO_GLASS)
+    for x in (4, 7, 10):
+        t.rect(x, 5, 2, 6, SOL_WALL_LIT)
+    t.set(12, 13, SOL_AMBER)
+    return t
+
+
+TILES += [tile_sol_wall, tile_sol_rib, tile_sol_pipes, tile_sol_light, tile_sol_ceiling, tile_sol_floor, tile_sol_base, tile_sol_block]
+
+
+def tile_sol_platform(rng):
+    """A platform in Genesis's chamber: a thin lit slab, jumped up through and stood on (ONE_WAY)."""
+    t = Image(16, 16)
+    t.rect(0, 0, 16, 4, rgb("34506a"))
+    t.rect(0, 0, 16, 1, rgb("a8f0ff"))
+    t.rect(0, 3, 16, 1, rgb("0b1420"))
+    for x in (3, 11):
+        t.rect(x, 4, 2, 1, rgb("3a9ad0"))
+    return t
+
+
+def tile_sol_vein(rng):
+    """The wall of the inner chamber: black glass with blue in it."""
+    t = tile_sol_wall(rng)
+    y = rng.randrange(4, 11)
+    for x in range(16):
+        y = max(2, min(13, y + rng.choice((-1, 0, 0, 1))))
+        t.set(x, y, rgb("16344a"))
+        if rng.random() < 0.15:
+            t.set(x, y, rgb("1c4a66"))
+    return t
+
+
+def tile_sol_console(rng):
+    """The override: a console with one big lever's worth of red light on it."""
+    t = tile_sol_wall(rng)
+    t.rect(1, 4, 14, 4, SOL_RIB)
+    t.rect(1, 4, 14, 1, SOL_RIB_LIT)
+    t.rect(5, 5, 6, 2, rgb("ff4a3a"))
+    t.rect(3, 8, 10, 8, SOL_RIB)
+    t.rect(3, 8, 10, 1, SO_DEEP)
+    t.rect(6, 10, 4, 4, rgb("3a9ad0"))
+    t.rect(7, 11, 2, 2, rgb("a8f0ff"))
+    return t
+
+
+TILES += [tile_sol_platform, tile_sol_vein, tile_sol_console]
+
+
+# The assemblers that built Soltaris and never stopped (world.js,
+# ASSEMBLERS). Drawn from shapes, facing right. Each has a last frame lying
+# broken, which a mender can put back together. Doug's brief (2026-12-21):
+# a mender small, tough and fast and unarmed; a bulky one that turns out
+# drones, slow, and keeps away. The look is invented.
+ASM, ASM_LIT, ASM_DARK, ASM_JOINT = rgb("8a6a3a"), rgb("d0a860"), rgb("54401f"), rgb("3a3a4a")
+
+
+def builder_frame(pose):
+    """The common assembler, 20x18: a low body on four jointed legs, a torch on an arm.
+    `pose` 0 and 1 walk, 2 has the torch raised, 3 is broken."""
+    img = Image(20, 18)
+    if pose == 3:
+        img.rect(3, 12, 11, 4, ASM_DARK)
+        img.rect(4, 12, 8, 1, ASM)
+        img.rect(1, 15, 5, 1, ASM_JOINT)
+        img.rect(12, 15, 6, 1, ASM_JOINT)
+        img.rect(14, 13, 3, 1, ASM_JOINT)
+        img.set(10, 14, rgb("4a1a14"))
+        return outlined(img, rgb("16121f"))
+    step = 1 if pose == 1 else 0
+    for x, d in ((4, -1), (7, 0), (11, 0), (14, 1)):
+        foot = x + d * 2 + (step if x in (4, 11) else -step)
+        img.rect(x, 11, 1, 3, ASM_JOINT)
+        img.rect(foot, 13, 1, 4, ASM_JOINT)
+    img.rect(3, 6, 12, 6, ASM)
+    img.rect(3, 6, 12, 1, ASM_LIT)
+    img.rect(3, 11, 12, 1, ASM_DARK)
+    img.rect(5, 8, 3, 2, ASM_DARK)
+    img.rect(12, 8, 2, 2, rgb("ff5a3c"))
+    if pose == 2:
+        img.rect(14, 2, 1, 5, ASM_JOINT)
+        img.rect(15, 1, 3, 2, ASM_LIT)
+        img.set(18, 1, rgb("e8fbff"))
+    else:
+        img.rect(15, 7, 3, 1, ASM_JOINT)
+        img.rect(17, 8, 1, 3, ASM_LIT)
+    return outlined(img, rgb("16121f"))
+
+
+def mender_frame(pose):
+    """The mender, 14x12: a plated shell on quick little legs, a green lamp. Pose 2 is mending, a tool out."""
+    img = Image(14, 12)
+    for x in ((3, 6, 9) if pose != 1 else (4, 7, 10)):
+        img.rect(x, 8, 1, 3, ASM_JOINT)
+    img.rect(2, 4, 9, 5, rgb("c4cada"))
+    img.rect(3, 3, 7, 1, rgb("ffffff"))
+    img.rect(2, 8, 9, 1, rgb("7a8094"))
+    img.rect(5, 4, 1, 4, rgb("7a8094"))
+    img.rect(8, 5, 2, 2, rgb("5aff9a"))
+    if pose == 2:
+        img.rect(11, 5, 1, 3, ASM_JOINT)
+        img.set(12, 8, rgb("e8fbff"))
+    return outlined(img, rgb("16121f"))
+
+
+def fabricator_frame(pose):
+    """The fabricator, 34x32: a furnace on treads. Pose 1 rolls, 2 has its hatch open and glowing, 3 is broken."""
+    img = Image(34, 32)
+    top = 6 if pose != 3 else 14
+    img.rect(3, 24, 28, 6, ASM_JOINT)                         # treads
+    img.rect(3, 24, 28, 1, rgb("5a5a6e"))
+    for x in range(4 + (2 if pose == 1 else 0), 30, 5):
+        img.rect(x, 26, 3, 3, rgb("5a5a6e"))
+    img.rect(5, top, 24, 25 - top, ASM)                       # the body
+    img.rect(5, top, 24, 1, ASM_LIT)
+    img.rect(5, top, 1, 25 - top, ASM_LIT)
+    img.rect(28, top, 1, 25 - top, ASM_DARK)
+    img.rect(5, 23, 24, 1, ASM_DARK)
+    if pose == 3:
+        img.rect(9, 17, 12, 4, ASM_DARK)
+        img.rect(20, 14, 6, 2, rgb("1a1216"))
+        return outlined(img, rgb("16121f"))
+    glow = pose == 2
+    img.rect(9, 11, 12, 9, ASM_DARK)                          # the hatch
+    img.rect(10, 12, 10, 7, rgb("ff8a3a") if glow else rgb("241a14"))
+    if glow:
+        img.rect(12, 14, 6, 3, rgb("ffe27a"))
+    img.rect(24, 9, 3, 2, rgb("ff5a3c"))                      # its eye
+    img.rect(8, 2, 3, 5, ASM_DARK)                            # stacks
+    img.rect(13, 3, 3, 4, ASM_DARK)
+    return outlined(img, rgb("16121f"))
+
+
+def strip(frames):
+    sheet = Image(frames[0].w * len(frames), frames[0].h)
+    for i, f in enumerate(frames):
+        sheet.blit(f, i * f.w, 0)
+    return sheet
 
 
 def soltaris_sheet():
@@ -5064,6 +5428,9 @@ def main():
     put(ship_sprite(), "ship.png")
     put(camp_sheet(), "tiles_camp.png")
     put(soltaris_sheet(), "tiles_soltaris.png")
+    put(strip([builder_frame(i) for i in range(4)]), "builder.png")
+    put(strip([mender_frame(i) for i in range(3)]), "mender.png")
+    put(strip([fabricator_frame(i) for i in range(4)]), "fabricator.png")
     put(from_grid(WALKER, WALKER_PAL, 16), "walker.png")
     put(from_grid(PATROL, PATROL_PAL, 16), "foot_patrol.png")
     rat = rat_sheet()

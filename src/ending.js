@@ -20,8 +20,8 @@
 //
 // Doug's brief (2026-11-15). The Nightstar as a shell round the sun, and
 // flashfires as its doing, are from the campaign's world notes; how any of
-// it looks is invented. Nothing in the game leads here yet: it is played
-// from the dev panel.
+// it looks is invented. It comes after Genesis is beaten (main.js, "the
+// chamber"), and can be played from the dev panel.
 
 import { VIEW_W, VIEW_H } from './view.js';
 import { O } from './overworld.js';

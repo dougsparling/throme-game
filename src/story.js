@@ -53,7 +53,8 @@
 //             that land round the port (main.js, "the ships"), 'flight' for
 //             the ship to come down at the Village, 'ascent' for it to
 //             leave again, 'deck' to read the three consoles on its bridge
-//             on the way to Soltaris (level.js, buildDeck), or null when
+//             on the way to Soltaris (level.js, buildDeck), 'chamber' for
+//             both overrides to be thrown, 'core' to beat Genesis, or null when
 //             there is nothing further
 //   campPrompt  after the pages, the choice to raid the encampment now or
 //             wait (main.js, "the encampment"), as going into it again does
@@ -198,8 +199,14 @@ const TRACK = [
   { id: 'voyage', reveals: [], before: 'surface', talker: true, hospital: true, startsIn: 'deck', at: 'deck' },
   // Soltaris coming up out of the dark (voyage.js, 'approach'), the ship
   // docking, and the party splitting in two to cross the shell (main.js,
-  // "splitting the party"). The end of what is built.
-  { id: 'arrival', reveals: [], before: 'approach', docks: true, splits: true, at: null },
+  // "splitting the party"). Then each works through its half, opening the
+  // other's doors, to its entryway to the crystal chamber (soltaris.js).
+  { id: 'arrival', reveals: [], before: 'approach', docks: true, splits: true, at: 'chamber' },
+  // Both overrides thrown: into the chamber, the two parties one again,
+  // and a last hub to heal and choose who goes in (main.js, "the chamber").
+  { id: 'regroup', reveals: [], regroups: true, at: 'core' },
+  // Genesis beaten, the anti-crystal set against it, and the ending.
+  { id: 'release', reveals: [], ends: true, at: null },
 ];
 
 // Each beat with its words filled in from text.js.

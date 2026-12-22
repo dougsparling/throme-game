@@ -3430,3 +3430,289 @@ test('thrown back by a flashfire, the Orion stays put until the direction held i
   assert.equal(r.mode, 'overworld');
   assert.ok(r.burned && r.stayed && r.other > 0 && r.still && r.again, JSON.stringify(r));
 });
+
+// At Soltaris with both parties in and nothing thrown: party B on the map.
+const AT_SOLTARIS = `
+  const t = window.throme, so = t.soltaris, press = (k) => { t.input.pressed[k] = true; t.step(1); };
+  const settle = () => { for (let i = 0; i < 400 && (so.scene || t.mode === 'story'); i++) { if (t.mode === 'story') t.input.pressed.cancel = true; t.step(2); } };
+  t.input.pressed.attack = true; t.step(5);
+  t.dev.hooks.fillRoster();
+  t.dev.hooks.jumpTo(26); // the arrival
+  for (let i = 0; i < 2000 && t.mode !== 'split'; i++) { t.input.pressed.cancel = true; t.step(2); }
+  t.splitGo();
+  for (let i = 0; i < 2000 && (so.scene || !t.otherSquad || t.mode !== 'overworld'); i++) t.step(2);
+  const city = (area) => so.cityFor(area);
+  const use = (area) => { so.vehicle.invulnerable = 9999; so.parkAt(city(area)); press('attack'); };
+`;
+
+test('inside Soltaris each switch opens a door for the other party and lights what is past it; Genesis lies about them at the fourth; both overrides thrown bring the parties together at the last hub; it is saved', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    const out = { mode: t.mode, beat: t.story.beat.id, lit: [...so.lit].sort().join(), dark: !so.cityFor('switch_b1').revealed, shut: so.solidAt(14, 58) };
+    use('switch_b0');
+    out.scene = so.scene && so.scene.kind;
+    settle();
+    out.first = { open: !so.solidAt(14, 58), lit: [...so.lit].sort().join(), shown: city('switch_a1').revealed, mine: so.solidAt(16, 13) };
+    // The rest, going back and forth. The fourth is the lie.
+    press('squad'); use('switch_a0'); settle(); use('switch_a1');
+    settle();
+    out.hint = so.feint;
+    press('squad'); use('switch_b1');
+    for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(2);
+    out.lie = t.pageWords.join(' ').includes('THE OTHERS ARE DEAD');
+    settle();
+    out.told = so.feint;
+    press('squad');
+    out.alive = t.mode === 'story' && t.pageWords[0].includes('VERY MUCH ALIVE') && so.feint;
+    settle();
+    const raw = t.crystal.raw;
+    use('locker_a1'); use('locker_a1');
+    out.locker = t.crystal.raw - raw;
+    use('switch_a2'); settle();
+    press('squad'); use('switch_b2'); settle();
+    // An override is a fight, with more coming all the time, to the console at the end.
+    const fight = (area) => {
+      use(area); t.step(60);
+      const seen = [t.mode, t.level.kind];
+      for (let i = 0; i < 500; i++) { t.player.invulnerable = 60; t.step(1); }
+      seen.push(t.world.beasts.some((b) => b.kind === 'builder'));
+      t.player.x = t.level.terminal.x; t.player.y = 170; t.step(2);
+      return seen.join();
+    };
+    out.fightB = fight('entry_b');
+    out.held = [t.mode, t.pageWords[0].includes('LEANS ON IT'), t.story.beat.id];
+    settle();
+    press('squad');
+    out.fightA = fight('entry_a');
+    out.together = [t.story.beat.id, t.pageWords[0].includes('SECOND OVERRIDE')];
+    settle();
+    out.hub = [t.mode, t.hubMenu[0].label, t.otherSquad];
+    out.places = t.hubMenu.map((m) => m.label).join();
+    t.input.pressed.cancel = true; t.step(2);
+    t.save();
+    sessionStorage.setItem('keepSave', '1');
+    return out;
+  })()`);
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const loaded = await page.evaluate(() => {
+    const t = window.throme, so = t.soltaris;
+    t.input.pressed.attack = true; t.step(5);
+    const out = { thrown: so.thrown.length, overrides: so.overrides.join(), lit: so.lit.size, locker: so.cityFor('locker_a1').cleared, feint: so.feint, beat: t.story.beat.id, mode: t.mode, other: t.otherSquad };
+    so.vehicle.invulnerable = 999;
+    so.parkAt(so.cityFor('entry_b'));
+    t.input.pressed.attack = true; t.step(2);
+    out.hub = [t.mode, t.hubMenu[0].label].join();
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    mode: 'overworld', beat: 'arrival', lit: 'a0,b0', dark: true, shut: true, scene: 'door',
+    first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
+    hint: null, lie: true, told: 'told', alive: 'seen', locker: 2,
+    fightB: 'level,override,true', held: ['story', true, 'arrival'], fightA: 'level,override,true',
+    together: ['regroup', true], hub: ['village', 'THE INNER CHAMBER', null],
+    places: 'THE INNER CHAMBER,PARTY ROSTER,IDENTIFY CRYSTAL,ASSIGN CRYSTAL,HEAL,LEAVE',
+  });
+  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, locker: true, feint: 'seen', beat: 'regroup', mode: 'overworld', other: null, hub: 'village,THE INNER CHAMBER' });
+});
+
+test('Genesis: its plates stop shots and blows, Jasper tears one off and another grows in five seconds; a lost party is followed by the next with half its damage back; beaten, it is the ending', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    const t = window.throme, out = {};
+    t.input.pressed.attack = true; t.step(5);
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.jumpTo(27);
+    const skip = (to) => { for (let i = 0; i < 800 && t.mode !== to; i++) { t.input.pressed.cancel = true; t.step(1); } };
+    skip('village');
+    t.enterCore(); skip('level'); t.step(40);
+    const w = t.world, p = t.player, core = w.core(), plates = () => w.beasts.filter((b) => b.kind === 'plate' && b.state === 'orbit' && !b.grip && !b.thrown);
+    const cx = core.x + 16, cy = core.y + 16;
+    const quiet = (n) => { for (let i = 0; i < n; i++) { core.wait = 99; core.seen = null; core.floorWait = 999; p.invulnerable = 60; t.step(1); } };
+    out.party = t.party.length;
+    out.plates = plates().length;
+    // A shot straight at a plate, and one through a gap.
+    const shoot = (a) => {
+      const hp = core.hp;
+      w.addShot({ kind: 'needle', x: cx + Math.cos(a) * 44, y: cy + Math.sin(a) * 44, vx: -Math.cos(a) * 6, vy: -Math.sin(a) * 6, life: 60, color: '#fff', damage: 1, ignoresArmour: true });
+      quiet(10);
+      return hp - core.hp;
+    };
+    out.stopped = shoot(plates()[0].angle + 0.04);
+    out.through = shoot(plates()[0].angle + Math.PI / 4 + 0.04);
+    // Jasper, from the platform beside it.
+    if (p.character.id !== 'jasper') p.setCharacter(t.characters.find((c) => c.id === 'jasper'), w);
+    p.x = 66; p.y = 144 - p.h; quiet(5);
+    t.input.attack = true; quiet(12);
+    out.torn = [p.held && p.held.kind, plates().length];
+    quiet(20);
+    t.input.attack = false; quiet(150);
+    out.stillGone = plates().length;
+    quiet(180);
+    out.grown = plates().length;
+    // The floor, live.
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    w.shots = []; p.x = 30; p.y = 208 - p.h; p.vy = 0; p.invulnerable = 0;
+    p.health.atlas = 20;
+    w.live = { t: 79 }; core.wait = 99; t.step(3);
+    out.floor = p.hp < 20;
+    // The whole party lost: whoever is outside goes in, and it has half of what it had lost back.
+    w.live = null; w.beams = []; w.shots = [];
+    core.hp = 100;
+    const first = t.party.map((c) => c.id);
+    for (let i = 0; i < 8 && t.party.some((c) => first.includes(c.id)); i++) {
+      core.wait = 999; p.warded = false;
+      p.invulnerable = 0; p.health[p.character.id] = 1; p.hurt(99, 1);
+      for (let k = 0; k < 200; k++) { if (t.menu.open) t.input.pressed.attack = true; t.step(1); if (!t.party.some((c) => first.includes(c.id))) break; }
+    }
+    t.step(100);
+    out.next = [t.mode, t.party.length, t.party.some((c) => first.includes(c.id)), t.world === w, core.hp];
+    // Beaten.
+    p.invulnerable = 9999;
+    w.damageHunter(core, 999, true, 'needle');
+    out.boss = w.boss();
+    for (let i = 0; i < 400 && t.mode === 'level'; i++) t.step(1);
+    out.release = [t.mode, t.story.beat.id];
+    skip('ending');
+    out.end = [t.mode, t.ending.name];
+    return out;
+  })()`);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    party: 4, plates: 4, stopped: 0, through: 1, torn: ['plate', 3], stillGone: 3, grown: 4, floor: true,
+    next: ['level', 4, false, true, 180], boss: null, release: ['story', 'release'], end: ['ending', 'star'],
+  });
+});
+
+test('Atlas can climb the ring round Genesis from the floor to the top, and his sword reaches the core from beside it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    const t = window.throme, I = t.input;
+    I.pressed.attack = true; t.step(5);
+    t.dev.hooks.fillRoster(); t.dev.hooks.jumpTo(27);
+    t.enterCore(); for (let i = 0; i < 800 && t.mode !== 'level'; i++) { I.pressed.cancel = true; t.step(1); }
+    t.step(40);
+    const p = t.player, core = t.world.core(), up = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+    const go = (x, y) => {
+      for (let i = 0; i < 400; i++) {
+        core.wait = 99; core.floorWait = 999; core.seen = null; p.invulnerable = 60;
+        const dx = x - (p.x + p.w / 2), near = x === 128 ? 26 : 7;
+        I.right = dx > near; I.left = dx < -near; I.jump = true; if (p.onGround) I.jumpPressed = true;
+        t.step(1);
+        if (p.onGround && Math.abs(p.y + p.h - y) < 1) { I.left = I.right = I.jump = false; return true; }
+      }
+      return false;
+    };
+    for (const [x, y] of [[128, 176], [80, 144], [48, 112], [64, 80], [128, 48]]) up.push(go(x, y));
+    p.x = 74; p.y = 144 - p.h; p.vx = p.vy = 0; p.facing = 1;
+    for (const b of t.world.beasts) if (b.kind === 'plate') b.hp = 0;
+    const hp = core.hp;
+    for (let i = 0; i < 40; i++) { core.wait = 99; core.seen = null; core.floorWait = 999; p.invulnerable = 60; I.attack = i < 5; t.step(1); }
+    return { up, cut: hp - core.hp > 0 };
+  })()`);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { up: [true, true, true, true, true], cut: true });
+});
+
+test('a passage is gone into and left by either end; a searchlight that finds the party is a fight; losing either party at Soltaris is the end, and the save is kept', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    const out = {}, tile = () => { const v = so.vehicleTile(); return [v.x, v.y].join(); };
+    const at = (area) => [city(area).x, city(area).y].join();
+    const walkOut = (dir) => {
+      t.player.x = dir === 'left' ? 30 : t.level.exitX + 2; t.player.invulnerable = 999;
+      t.step(5);
+      const still = t.mode;
+      t.input[dir] = true; t.step(60); t.input[dir] = false; t.step(40);
+      return still;
+    };
+    for (const [area, dir, far] of [['pass_b_p', 'right', 'pass_b_q'], ['pass_b_q', 'left', 'pass_b_p'], ['pass_b_r', 'left', 'pass_b_s'], ['pass_b_p', 'left', 'pass_b_p']]) {
+      t.enterPassage(area);
+      const spawn = t.player.x < t.level.pixelWidth / 2 ? 'left' : 'right';
+      const still = walkOut(dir);
+      out[area + dir] = [spawn, still, t.mode, tile() === at(far)].join();
+    }
+    // A light, once its section is lit.
+    use('switch_b0'); settle();
+    t.input.pressed.squad = true; t.step(2);
+    const l = so.lights.find((k) => k.section === 'a1');
+    so.vehicle.invulnerable = 0;
+    so.parkAt({ x: Math.floor(l.x / 16), y: Math.floor(l.y / 16) });
+    t.step(60);
+    out.spotted = [t.mode, t.level.name];
+    out.panels = t.world.beasts.filter((b) => b.kind === 'panel').length;
+    for (const c of [...t.party]) { t.player.hurt(999, 1); t.player.invulnerable = 0; t.step(200); if (t.menu.open) { t.input.pressed.attack = true; t.step(200); } }
+    out.lost = t.mode;
+    out.saved = Object.keys(localStorage).length > 0;
+    return out;
+  })()`);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    pass_b_pright: 'left,level,overworld,true', pass_b_qleft: 'right,level,overworld,true', pass_b_rleft: 'right,level,overworld,true', pass_b_pleft: 'left,level,overworld,true',
+    spotted: ['level', 'THE LIGHT FINDS YOU'], panels: 3, lost: 'gameover', saved: true,
+  });
+});
+
+test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, a panel jams, a conduit blows and hurts them too', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    t.enterPassage('pass_b_p');
+    const w = t.world, p = t.player, out = {};
+    const safe = (n) => { for (let i = 0; i < n; i++) { p.invulnerable = 60; t.step(1); } };
+    const only = (...kinds) => { w.beasts = []; for (const [k, x] of kinds) { w.addBeast(k, x, 208); } return w.beasts; };
+    w.conduits = [];
+    safe(30);
+    let [b] = only(['builder', 200]);
+    const max = b.maxHp;
+    w.damageHunter(b, 99, false, 'melee'); safe(2);
+    out.falls = [w.beasts.includes(b), b.state, b.hp === max];
+    w.damageHunter(b, max - 1, false, 'melee'); safe(2);
+    out.holds = b.state;
+    w.damageHunter(b, 1, false, 'melee'); safe(2);
+    out.gone = !w.beasts.includes(b);
+    let m;
+    [b, m] = only(['builder', 200], ['mender', 300]);
+    w.damageHunter(b, 99, false, 'melee'); safe(240);
+    out.mended = [b.state !== 'wreck', b.hp === max, m.hp === m.maxHp];
+    const [f] = only(['fabricator', p.x + 60]);
+    const from = f.x - p.x;
+    f.state = 'chase';
+    safe(400);
+    out.fabricator = [f.x - p.x > from, w.beasts.some((o) => o.kind === 'drone')];
+    const [panel] = only(['panel', p.x + 40]);
+    Object.assign(panel, { phased: true, brood: ['builder', 'builder'], delay: null });
+    out.wall = w.damageHunter(panel, 5, false, 'melee');
+    safe(5);
+    out.rattles = panel.state;
+    w.damageHunter(panel, 99, false, 'melee'); safe(200);
+    out.jammed = [w.beasts.length, w.hatches.at(-1).jammed];
+    const [open_] = only(['panel', p.x + 40]);
+    Object.assign(open_, { phased: true, brood: ['builder', 'mender'], delay: null });
+    safe(150);
+    out.poured = w.beasts.map((o) => o.kind).join();
+    const [c] = only(['builder', p.x + 20]);
+    w.conduits = [{ x: p.x + 20, y: 190, state: 'quiet', t: 0 }];
+    t.step(5);
+    out.fuse = w.conduits[0].state;
+    const hp = p.hp;
+    p.x = 20; p.invulnerable = 0; c.x = w.conduits[0].x; c.state = 'recover'; c.timer = 200;
+    t.step(60);
+    out.blown = [w.conduits[0].state, c.state, p.hp === hp];
+    return out;
+  })()`);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true],
+    wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'builder,mender', fuse: 'fuse', blown: ['spent', 'wreck', true],
+  });
+});

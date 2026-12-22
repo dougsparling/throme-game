@@ -350,7 +350,7 @@ function stickAim(player, world, cameraX, cameraY) {
     for (const t of world.targets()) {
       const tx = t.x + t.w / 2, ty = t.y + t.h / 2;
       if (tx < cameraX || tx > cameraX + view.w || ty < cameraY || ty > cameraY + view.h) continue;
-      const score = Math.hypot(tx - cx, ty - cy) + (world.lineOfSight(cx, cy, tx, ty) ? 0 : 1000);
+      const score = Math.hypot(tx - cx, ty - cy) + (world.lineOfSight(cx, cy, tx, ty) ? 0 : 1000) + (t.state === 'wreck' ? 500 : 0); // what is broken down can wait
       if (score < bestScore) { best = { x: tx, y: ty }; bestScore = score; }
     }
     stick.ax = best ? best.x - cx : player.facing * AIM_FAR * 0.6;

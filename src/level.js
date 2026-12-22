@@ -164,6 +164,18 @@ export const T = {
   FRUIT: 139,
   GARDEN_RACK_TOP: 140,   // the rack of garden tools at the far end, with the vial
   GARDEN_RACK_BOTTOM: 141,
+  // Inside Soltaris
+  SOL_WALL: 142,
+  SOL_RIB: 143,
+  SOL_PIPES: 144,
+  SOL_LIGHT: 145,
+  SOL_CEILING: 146,
+  SOL_FLOOR: 147,
+  SOL_BASE: 148,
+  SOL_BLOCK: 149,
+  SOL_PLATFORM: 150,      // a platform round Genesis: jumped up through and stood on
+  SOL_VEIN: 151,
+  SOL_CONSOLE: 152,       // an override
 };
 
 const SOLID = new Set([
@@ -179,6 +191,7 @@ const SOLID = new Set([
   T.SHIP_CEILING, T.SHIP_FLOOR, T.SHIP_BASE, T.SHIP_BLOCK,
   T.BUNK_OVER, T.BUNK_OVER_TOP,
   T.GH_FLOOR, T.GH_SOIL, T.PLANTER,
+  T.SOL_CEILING, T.SOL_FLOOR, T.SOL_BASE, T.SOL_BLOCK,
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
@@ -187,7 +200,7 @@ const SOLID = new Set([
 // drones caught on the empty part under the glass). Nothing collides with
 // them from the side or from underneath, shots included; whatever comes
 // down on one from above lands on it, and down and jump drops through.
-const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS]);
+const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM]);
 
 // Small deterministic generator, so a level looks the same on every load.
 export function makeRng(seed) {
@@ -258,6 +271,7 @@ class Level {
     // `on` while it stands. A `laser` wall stops bodies but lets shots and
     // thrown debris through, so whatever powers it can be hit from this side.
     this.walls = [];
+    this.conduits = []; // pipework that blows up if anyone comes too near: { x, y }, its middle, in pixels (world.js, CONDUIT)
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -2587,6 +2601,129 @@ export function buildDeck(crew = []) {
   lv.spawn = { x: 20 * TILE, y: (FLOOR - 3) * TILE };
   lv.exitX = lv.pixelWidth + TILE; // no way out at the far end: the consoles are the way
   lv.music = 'title';              // the crystal theme: quiet, for once
+  return lv;
+}
+
+// ---- inside Soltaris ----
+// The passages under the floor of the shell, and wherever the party is when
+// a searchlight finds it: black glass walls, ribs and pipework, and the
+// assemblers that built the place (world.js, ASSEMBLERS). They come out of
+// access panels in the wall, which rattle first, and some of the pipework
+// blows up if anyone goes near. Doug's brief (2026-12-21); the layouts are
+// invented.
+function solKit(name, W, seed) {
+  const k = streetKit(name, W, seed, [T.SOL_FLOOR, T.SOL_BASE]);
+  const lv = k.lv, FLOOR = k.FLOOR, CEIL = 3; // the ceiling's bottom row: nine tiles of headroom
+  lv.backdrop = 'subway'; // nothing shows: the walls fill the view
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y <= CEIL; y++) lv.set(lv.fg, x, y, y === CEIL ? T.SOL_CEILING : T.SOL_BASE);
+    for (let y = CEIL + 1; y < FLOOR; y++) lv.set(lv.bg, x, y, x % 8 === 0 ? T.SOL_RIB : T.SOL_WALL);
+    lv.set(lv.bg, x, CEIL + 1, x % 8 === 4 ? T.SOL_LIGHT : T.SOL_PIPES);
+  }
+  // An access panel at tile `tx`, and what comes out of it, one at a time.
+  // It opens when someone comes near, or `delay` ticks in, if given.
+  k.panel = (tx, brood, delay = null) => lv.beastSpots.push({ kind: 'panel', x: tx * TILE, y: FLOOR * TILE, brood, delay });
+  k.conduit = (tx) => lv.conduits.push({ x: tx * TILE + 8, y: (FLOOR - 2) * TILE });
+  k.stands = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE, y: FLOOR * TILE });
+  k.blocks = (list) => { for (const [x, h] of list) k.solid(T.SOL_BLOCK, x, h, 1, h); };
+  lv.exitLeftX = 2 * TILE;
+  return k;
+}
+
+// The four passages, by half and number (soltaris.js, `passage`): what
+// stands in each, [tile, height]; the conduits' tiles; the panels, [tile,
+// what comes out]; and what is there already. The second of each half is
+// the harder. They fill again every time they are gone into.
+const PASSAGES = {
+  b1: { blocks: [[14, 1], [28, 2]], conduits: [10, 23, 36], panels: [[17, ['builder', 'builder']], [31, ['builder', 'mender']]], stands: [], debris: [6, 13, 21, 26, 34, 40] },
+  a1: { blocks: [[12, 2], [30, 1]], conduits: [9, 20, 34], panels: [[15, ['builder', 'mender']], [27, ['builder', 'builder']]], stands: [], debris: [5, 11, 18, 25, 32, 39] },
+  b2: { blocks: [[13, 1], [22, 2], [35, 1]], conduits: [10, 18, 27, 38], panels: [[15, ['builder', 'builder']], [32, ['builder', 'mender']]], stands: [['fabricator', 24]], debris: [6, 12, 20, 30, 37, 41] },
+  a2: { blocks: [[11, 1], [25, 2], [36, 2]], conduits: [8, 17, 29, 40], panels: [[13, ['builder', 'mender']], [33, ['builder', 'builder']]], stands: [['fabricator', 21]], debris: [5, 10, 19, 27, 35, 42] },
+};
+export function buildPassage(id, fromRight = false) {
+  const W = 48, P = PASSAGES[id];
+  const k = solKit(PLACES.passage, W, 8800 + id.charCodeAt(0) * 7 + Number(id[1])), lv = k.lv;
+  lv.kind = 'passage';
+  lv.banner = PLACES.passage;
+  k.blocks(P.blocks);
+  for (const tx of P.conduits) k.conduit(tx);
+  for (const [tx, brood] of P.panels) k.panel(tx, brood);
+  for (const [kind, tx] of P.stands) k.stands(kind, tx);
+  k.debris(P.debris);
+  lv.spawn = { x: (fromRight ? W - 5 : 4) * TILE, y: (k.FLOOR - 3) * TILE };
+  return lv;
+}
+
+// Caught in a searchlight: a short stretch of the same, a way out at each
+// end, and three panels already rattling. `rand` returns numbers in [0, 1).
+export function buildSpotted(rand = Math.random) {
+  const W = 32;
+  const k = solKit(PLACES.spotted, W, 8900), lv = k.lv;
+  lv.kind = 'ambush';
+  k.blocks([[11, 1], [21, 1]]);
+  const spots = [5, 8, 13, 18, 23, 26];
+  for (let i = spots.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [spots[i], spots[j]] = [spots[j], spots[i]];
+  }
+  const broods = [['builder', 'builder'], ['builder', 'mender'], rand() < 0.3 ? ['fabricator'] : ['builder']];
+  for (const [i, brood] of broods.entries()) k.panel(spots[i], brood, 20 + i * 70);
+  k.conduit(spots[3]);
+  k.debris([4, 10, 20, 27]);
+  lv.spawn = ambushSpawn(lv);
+  return lv;
+}
+
+// The way to an override, one from each half: a longer passage with no let-up.
+// Builders keep walking in from off the screen, both sides, from the first
+// step to the console at the far end, and touching that is throwing it. The
+// near end is a way back out to the map. Doug's brief (2026-12-21): a fight
+// right up until both are thrown; the layout is invented.
+const OVERRIDES = {
+  a: { blocks: [[14, 1], [24, 2], [40, 1], [50, 2]], conduits: [11, 21, 33, 46], panels: [[17, ['builder', 'builder']], [29, ['builder', 'mender']], [43, ['builder', 'builder']]], stands: [['fabricator', 37], ['mender', 53]] },
+  b: { blocks: [[12, 2], [27, 1], [38, 2], [49, 1]], conduits: [9, 19, 31, 44], panels: [[15, ['builder', 'mender']], [24, ['builder', 'builder']], [41, ['builder', 'builder']]], stands: [['fabricator', 34], ['mender', 52]] },
+};
+export function buildOverride(half) {
+  const W = 62, P = OVERRIDES[half];
+  const k = solKit(half === 'a' ? PLACES.entryA : PLACES.entryB, W, half === 'a' ? 8950 : 8960), lv = k.lv;
+  lv.kind = 'override';
+  lv.banner = lv.name;
+  k.blocks(P.blocks);
+  for (const tx of P.conduits) k.conduit(tx);
+  for (const [tx, brood] of P.panels) k.panel(tx, brood);
+  for (const [kind, tx] of P.stands) k.stands(kind, tx);
+  k.debris([6, 13, 20, 26, 35, 42, 48, 55]);
+  for (let x = W - 9; x < W; x++) for (let y = 5; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.SOL_VEIN);
+  lv.set(lv.bg, W - 4, k.FLOOR - 1, T.SOL_CONSOLE);
+  lv.terminal = { x: (W - 4) * TILE, y: k.FLOOR * TILE };
+  lv.terminalLabel = AREA.override;
+  lv.stream = { kind: 'builder', every: 210, max: 4, until: Infinity, floor: k.FLOOR * TILE };
+  lv.exitX = lv.pixelWidth + TILE; // the console is the way on
+  lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
+  return lv;
+}
+
+// Genesis: the inner chamber, one screen and no way out. The core hangs in
+// the middle (world.js, CORE) with a ring of platforms round it, each jumped
+// up through and dropped through. Every one is two tiles above the last with
+// a tile between them at most, which is Atlas's jump and no more, and from
+// the ones either side of the core his sword reaches it. Doug's brief
+// (2026-12-21); the layout is invented.
+export const CORE_AT = { x: 8 * TILE, y: 7 * TILE };
+const RING = [[6, 11, 4], [3, 9, 2], [11, 9, 2], [2, 7, 2], [12, 7, 2], [3, 5, 2], [11, 5, 2], [6, 3, 4]]; // [tile, row, how wide]
+export function buildCore() {
+  const W = 16;
+  const k = streetKit(PLACES.core, W, 9001, [T.SOL_FLOOR, T.SOL_BASE]), lv = k.lv;
+  lv.kind = 'core';
+  lv.banner = PLACES.core;
+  lv.backdrop = 'subway';
+  for (let x = 0; x < W; x++) for (let y = 0; y < k.FLOOR; y++) lv.set(lv.bg, x, y, x === 0 || x === W - 1 ? T.SOL_RIB : (x * 7 + y * 5) % 9 ? T.SOL_WALL : T.SOL_VEIN);
+  for (const [x, y, w] of RING) for (let i = 0; i < w; i++) lv.set(lv.fg, x + i, y, T.SOL_PLATFORM);
+  lv.beastSpots.push({ kind: 'core', x: CORE_AT.x - 16, y: CORE_AT.y + 16 });
+  k.debris([1, 14]);
+  lv.golemFollows = true; // Squishy cannot climb: he is called up to wherever Burke is
+  lv.spawn = { x: 2 * TILE, y: (k.FLOOR - 3) * TILE };
+  lv.exitX = lv.pixelWidth + TILE;
   return lv;
 }
 

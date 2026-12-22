@@ -225,6 +225,7 @@ export const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone a
 // The part each ship's buggy plays, by the ship (see huntGoal).
 const HUNT_PARTS = ['chase', 'ahead', 'cutoff', 'flank', 'flank'];
 // The scenes on the map after a fight at the port (see updateScene), in ticks.
+const DOOR_HOLD = 60;         // ticks the view rests on a door that has just opened (Soltaris)
 const SCENE_EASE = 0.08;      // the view's speed toward where it is going, as a part of the way there a tick
 const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, dust: 110, back: 40 };
 const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
@@ -799,6 +800,7 @@ export class Overworld {
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
     this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir, who } in tiles (main.js, the second party)
+    this.lights = []; // searchlights sweeping the floor (Soltaris): see updateLights
     this.props = []; // things standing on the map that are not tiles: { img, x, y, dir } in tiles (the ship, docked at Soltaris)
     spec.build(this);
     if (spec.desert) {
@@ -1351,6 +1353,8 @@ export class Overworld {
   //   ascent  with everyone aboard, it lifts off again beside the Village
   //           and climbs straight up the map, the view following, until the
   //           view reaches the top edge and the ship goes on off it.
+  //   door    inside Soltaris: a door the other party's switch has opened
+  //           (`ship` is the door).
   //   dock    at Soltaris (soltaris.js): the ship comes up from below the
   //           screen and slows into its clamp (`ship` is the clamp's tile).
   // The last two do not bring the view back: they hold where they end
@@ -1425,7 +1429,8 @@ export class Overworld {
       return;
     }
     let to = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + TILE / 2, this.viewW, this.viewH);
-    if (sc.kind === 'topple') this.updateTopple(sc, ship);
+    if (sc.kind === 'door') this.updateDoor(sc, ship, to, pressed);
+    else if (sc.kind === 'topple') this.updateTopple(sc, ship);
     else if (sc.kind === 'ram') this.updateRam(sc, ship);
     else {
       this.updateFlight(sc, pressed);
@@ -1440,6 +1445,21 @@ export class Overworld {
       this.sceneDone = sc.kind;
       this.scene = null;
     }
+  }
+
+  // Soltaris: the view goes to a door (`ship` is the door, { id, x, y }), it
+  // opens and what is past it is lit, and the view comes back. Jump or
+  // attack hurries it.
+  updateDoor(sc, door, to, pressed) {
+    const near = Math.hypot(to.x - sc.cam.x, to.y - sc.cam.y) < 3;
+    const hurry = (pressed.jump || pressed.attack) && sc.t > 10;
+    if (!sc.opened && ((near && sc.t > 20) || hurry)) {
+      sc.opened = sc.t;
+      sc.shake = 8;
+      this.spec.openDoor(this, door.id);
+      this.sounds.push('rumble');
+    }
+    if (sc.opened && (sc.t - sc.opened > DOOR_HOLD || hurry)) sc.back = true;
   }
 
   updateTopple(sc, ship) {
@@ -1829,6 +1849,11 @@ export class Overworld {
       }
     }
     if (event) return event;
+    const light = this.updateLights();
+    if (light) {
+      o.invulnerable = HIT_INVULNERABLE;
+      return { type: 'spotted', light };
+    }
     if (this.chaser && this.updateChaser(vehicleTile)) {
       this.chaser = null;
       o.moving = false; // stopped dead, wherever it was
@@ -1848,6 +1873,29 @@ export class Overworld {
       if (city && !city.cleared) return { type: 'enter', city };
     }
     return null;
+  }
+
+  // The searchlights (Soltaris): each goes round its loop over anything.
+  // Returns the one whose light the middle of the vehicle is in, if any.
+  // One in a section still dark is not lit yet, and neither moves nor sees.
+  updateLights() {
+    const o = this.vehicle, ox = o.x + o.w / 2, oy = o.y + o.h / 2;
+    let caught = null;
+    for (const l of this.lights) {
+      if (!this.lit.has(l.section)) continue;
+      let left = l.speed;
+      while (left > 0) {
+        const next = l.path[(l.seg + 1) % l.path.length];
+        const dx = next.x - l.x, dy = next.y - l.y, dist = Math.abs(dx) + Math.abs(dy);
+        if (dist <= left) { l.x = next.x; l.y = next.y; l.seg = (l.seg + 1) % l.path.length; left -= dist; } else {
+          l.x += Math.sign(dx) * left;
+          l.y += Math.sign(dy) * left;
+          left = 0;
+        }
+      }
+      if (o.invulnerable === 0 && Math.hypot(l.x - ox, l.y - oy) < l.r) caught = l;
+    }
+    return caught;
   }
 
   // The sandworm (see WORM_SIZE). Only in the deep Sodam, once it is open,
@@ -2281,6 +2329,23 @@ export class Overworld {
     }
   }
 
+  // The searchlights: a pale circle on the floor each, brighter at its
+  // edge, and drawn in rows so that it stays pixels.
+  drawLights(ctx, cam, viewW, viewH) {
+    for (const l of this.lights) {
+      if (!this.lit.has(l.section)) continue;
+      const x = Math.round(l.x - cam.x), y = Math.round(l.y - cam.y);
+      if (x < -l.r || x > viewW + l.r || y < -l.r || y > viewH + l.r) continue;
+      for (const [r, colour] of [[l.r, 'rgba(255, 236, 170, 0.22)'], [l.r - 3, 'rgba(255, 246, 210, 0.2)']]) {
+        ctx.fillStyle = colour;
+        for (let j = -r; j < r; j++) {
+          const half = Math.round(Math.sqrt(r * r - (j + 0.5) * (j + 0.5)));
+          ctx.fillRect(x - half, y + j, half * 2, 1);
+        }
+      }
+    }
+  }
+
   // On foot (with `sprites.walkers`, by character id): the character `who`
   // seen from overhead, standing or a frame of the walk, turned to face
   // `dir`. Without a sheet for them, the plain walker.
@@ -2322,6 +2387,11 @@ export class Overworld {
         if (!id) continue;
         const [jx, jy] = this.shaking(tx, ty);
         ctx.drawImage(this.sprites.tiles, (id - 1) * TILE, 0, TILE, TILE, tx * TILE - cam.x + jx, ty * TILE - cam.y + jy, TILE, TILE);
+        if (this.spec.litAt && !this.spec.litAt(this, tx, ty)) {
+          // A part of Soltaris whose lights are not on yet: next to nothing shows.
+          ctx.fillStyle = 'rgba(3, 3, 9, 0.93)';
+          ctx.fillRect(tx * TILE - cam.x, ty * TILE - cam.y, TILE, TILE);
+        }
       }
     }
 
@@ -2354,6 +2424,7 @@ export class Overworld {
       drawText(ctx, c.name, Math.floor(x + TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared && !(c.gate && this.gateOpen) ? '#5a8a70' : '#a6e8b8');
     }
 
+    this.drawLights(ctx, cam, viewW, viewH);
     for (const p of this.props) this.drawTurned(ctx, p.img, p.x * TILE + TILE / 2 - cam.x, p.y * TILE + TILE / 2 - cam.y, p.dir || 0);
 
     for (const b of this.bikes) {
@@ -2463,6 +2534,7 @@ export class Overworld {
     if (city) {
       // `done` is what a place says once it is finished with, where it says something of its own.
       const prompt = city.hub ? MAP.visit : city.exit ? CAMP.leave : city.gate && this.gateBroken ? MAP.gateBroken : city.gate && this.gateOpen ? MAP.gate
+        : city.prompt && !city.cleared ? city.prompt
         : city.cleared ? (city.done || (city.ruin ? MAP.pickedClean : MAP.cleared)) : city.hub ? MAP.visit : MAP.enter;
       const lines = [city.name, prompt];
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';

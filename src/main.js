@@ -1,13 +1,13 @@
-import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm } from './level.js';
+import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildSpotted, buildOverride, buildCore } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './backdrop.js';
 import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD, SUPPRESSED_TICKS } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
-import { World, drawCrystal, FINALE } from './world.js';
+import { World, drawCrystal, FINALE, CORE } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
-import { SOLTARIS, DOCKS } from './soltaris.js';
+import { SOLTARIS, DOCKS, DOORS, opens, throwSwitch } from './soltaris.js';
 import { Voyage } from './voyage.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
@@ -21,7 +21,7 @@ import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, SOLTARIS_WORDS } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -147,7 +147,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, builder, mender, fabricator, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -191,6 +191,9 @@ async function start() {
     loadImage('assets/seeker.png'),
     loadImage('assets/creeper.png'),
     loadImage('assets/sibling.png'),
+    loadImage('assets/builder.png'),
+    loadImage('assets/mender.png'),
+    loadImage('assets/fabricator.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -548,7 +551,11 @@ async function start() {
         tile: otherSquad.tile, dir: otherSquad.dir,
       } : null,
       kit: kitHolder ? kitHolder.id : null, // who carries the field crystal kit (see "splitting the party")
-      soltaris: { ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir },
+      // The switches thrown there, the lockers opened, and whether Genesis's lie is still believed.
+      soltaris: {
+        ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir, thrown: soltaris.thrown, overrides: soltaris.overrides, feint: soltaris.feint,
+        lockers: soltaris.cities.filter((c) => c.vials && c.cleared).map((c) => c.area),
+      },
       // The encampment: how alerted it is, which patrols are broken, which
       // places in it are done with, and where in it the party is.
       camp: {
@@ -630,7 +637,18 @@ async function start() {
     // past its cutscene: a save made then is past that, or replays it all.
     if (beatRead(DOCK_BEAT)) moor(data.squad ? 'b' : 'a');
     kitHolder = data.kit ? byId(data.kit) : null;
-    if (data.soltaris) { soltaris.parkAt(data.soltaris); soltaris.vehicle.dir = data.soltaris.dir; }
+    if (data.soltaris) {
+      // A save from when it was an empty hall: each party is back where it came in, as the walls are not where they were.
+      const old = !data.soltaris.thrown;
+      for (const id of data.soltaris.thrown || []) throwSwitch(soltaris, id, true);
+      for (const area of data.soltaris.lockers || []) soltaris.markCleared(soltaris.cityFor(area));
+      soltaris.feint = data.soltaris.feint || null;
+      soltaris.parkAt(old ? DOCKS[data.squad ? 'b' : 'a'].step : data.soltaris);
+      soltaris.vehicle.dir = data.soltaris.dir;
+      if (old && data.squad) data.squad.tile = DOCKS.a.step;
+      for (const half of data.soltaris.overrides || []) overrideOver(half);
+      if (story.index >= REGROUP_BEAT) regroup();
+    }
     if (data.squad) {
       otherSquad = { party: data.squad.party.map(byId), character: data.squad.character ? byId(data.squad.character) : null, tile: data.squad.tile, dir: data.squad.dir };
       soltaris.idle = { ...data.squad.tile, dir: data.squad.dir, who: (otherSquad.character || otherSquad.party[0]).id };
@@ -757,6 +775,8 @@ async function start() {
       else if (beat.flies) flyToVillage();
       else if (beat.ascends) ascend();
       else if (beat.splits) openSplit();
+      else if (beat.regroups) { regroup(); save(); enterVillage(); }
+      else if (beat.ends) { playEnding(0); endingFrom = 'start'; }
       else setMode('overworld');
     };
     // Thomas saying he will stay, under his own portrait. He is always alive
@@ -836,10 +856,15 @@ async function start() {
   // starts again from the hub of the world it was lost on.
   let hub = null; // the hub the party is at, or was last at
   // The encampment has none: Throme's Village is the hub there.
-  const hubOf = (m) => (m === campMap ? overworld : m).cities.find((c) => c.hub);
+  // On Soltaris it is the ship, until the parties are together in the crystal chamber: then it is that.
+  const hubOf = (m) => (m === soltaris && story.index >= REGROUP_BEAT ? soltaris.cityFor('outer') : (m === campMap ? overworld : m).cities.find((c) => c.hub));
   const atConcourse = () => hub && hub.area === 'concourse';
   // At Soltaris the hub is the ship, docked: crystal there is Thomas's too.
   const atShip = () => hub && hub.area === 'dock';
+  // And inside the crystal chamber. If Thomas is not there to see to crystal
+  // the field kit is, if whoever carries it is alive (see "the chamber").
+  const atOuter = () => !!hub && hub.area === 'outer';
+  const kitHere = () => !!kitHolder && !fallen.has(kitHolder);
   // Out on a map with Thomas in the party, he sees to crystal there and
   // then, as at a hub (see "Thomas in the field"): the hub is this, while he does.
   const FIELD = { area: 'field', name: VILLAGE.field };
@@ -848,7 +873,7 @@ async function start() {
   // The Village after the time skip: abandoned. No Ryman; Thomas sees
   // to crystal there as he does at the concourse, if he is alive. Invented.
   const abandoned = () => !!hub && hub.area === 'village' && timeSkipped();
-  const thomasHub = () => atConcourse() || abandoned() || atShip() || inField(); // a hub where crystal is Thomas's business
+  const thomasHub = () => atConcourse() || abandoned() || atShip() || inField() || (atOuter() && thomasHere()); // a hub where crystal is Thomas's business
   // On Molunis with the Forge still to reach: the party is kept in the
   // concourse, however it got there (driven out of the hall, a saved game).
   const forgePending = () => map === molunis && story.beat.at === 'hall';
@@ -889,6 +914,17 @@ async function start() {
           off: healOff(),
         },
         { label: VILLAGE.back, run: leaveHub },
+      ];
+    }
+    if (atOuter()) {
+      const away = thomasAway(), nobody = kitHere() ? '' : away;
+      return [
+        { label: VILLAGE.toCore, run: enterCore },
+        { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
+        { label: VILLAGE.identify, run: identifyCrystal, off: away || (crystal.raw ? '' : VILLAGE.identifyOff) },
+        { label: VILLAGE.assign, run: openAssign, off: nobody || (anyToAssign() ? '' : VILLAGE.assignOff) },
+        { label: VILLAGE.heal, run: openHeal, off: nobody || healOff() },
+        { label: VILLAGE.leave, run: () => setMode('overworld') },
       ];
     }
     if (atShip()) {
@@ -1014,7 +1050,7 @@ async function start() {
     if (party.includes(c)) {
       if (party.length === 1) { villageNote = ROSTER.lastOne; return; }
       party = party.filter((m) => m !== c);
-      villageNote = atConcourse() ? ROSTER.staysConcourse(c.name) : atShip() ? ROSTER.staysShip(c.name) : ROSTER.stays(c.name);
+      villageNote = atConcourse() ? ROSTER.staysConcourse(c.name) : atShip() ? ROSTER.staysShip(c.name) : atOuter() ? ROSTER.staysOuter(c.name) : ROSTER.stays(c.name);
     } else {
       if (party.length >= PARTY_SIZE) { villageNote = ROSTER.full; return; }
       party.push(c);
@@ -1276,8 +1312,10 @@ async function start() {
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
     // And on Soltaris, Soltaris's.
     if (map === soltaris && !level.music) level.music = 'soltarisArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free, builder, mender, fabricator });
     standoffRaw = crystal.raw;
+    voice = null;
+    voiceAt = 0;
     kneel = null;
     wipe = null;
     if (level.clanks) sfx.play('clanks'); // the tower: something up there, waking
@@ -1394,6 +1432,7 @@ async function start() {
     ambushBike = bike;
     ambushDir = dir; // the way the bike was heading, for the knock it gives on the way out (leaveAmbush)
     if (map === campMap) startLevel(buildCampAmbush(Math.random, campAlert)); // a foot patrol, in the encampment
+    else if (map === soltaris) startLevel(buildSpotted()); // a searchlight, inside Soltaris
     else startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
     ambushSize = ambushLeft();
   }
@@ -1415,6 +1454,7 @@ async function start() {
       if (ambushBike && map === campMap) alertCamp(); // it got away, and raises the alarm
       if (ambushDir !== null) map.recoil(ambushDir);
       if (map === campMap) campMap.vehicle.invulnerable = CAMP_GRACE;
+      if (map === soltaris) soltaris.vehicle.invulnerable = LIGHT_GRACE;
     }
     ambushBike = null;
     ambushDir = null;
@@ -1608,6 +1648,8 @@ async function start() {
         const next = story.reached('ascent');
         if (next) beginBeat(next); else setMode('overworld');
       });
+    } else if (kind === 'door') {
+      doorOpened();
     } else if (kind === 'undock') {
       fadeThrough(roundToB);
     } else if (kind === 'dock') {
@@ -1859,6 +1901,136 @@ async function start() {
     setMode('overworld');
   }
 
+  // ---- inside Soltaris ----
+  // The map is soltaris.js: two halves, a party in each, and in each a run
+  // of sections with doors between that only a switch in the other half
+  // opens. Throwing one shows the door opening (overworld.js, the scenes),
+  // and at the first, the fourth and the last of the six Genesis has
+  // something to say. At the fourth it says the other party is dead, which
+  // is a lie: they have an answer to that the next time the player goes
+  // over to them. The passages are fights that can be entered and left by
+  // either end (level.js, buildPassage), and a searchlight that finds the
+  // party is another (buildSpotted). Reaching the chamber's entryways with
+  // both parties is the objective. If either party is lost the game is
+  // over, and the saved game is kept. Doug's brief (2026-12-21).
+  const LIGHT_GRACE = 200; // ticks the searchlights leave the party alone after a fight, or a passage
+  const SQUAD_GRACE = 90;  // and after the player comes over to it from the other
+  const FEINT_AT = 4;
+  const switches = () => Object.keys(DOORS).length;
+  const REGROUP_BEAT = BEATS.findIndex((b) => b.regroups);
+  const entryFor = (half) => soltaris.cityFor(`entry_${half}`);
+  // Attack on one of the places in there. Returns true if it was one.
+  function useOnSoltaris(target) {
+    if (target.flips) {
+      throwSwitch(soltaris, target.flips);
+      sfx.play('rack');
+      soltaris.startScene('door', DOORS[opens(target.flips)]);
+    } else if (target.passage) {
+      fadeThrough(() => enterPassage(target));
+    } else if (target.vials) {
+      crystal.raw += target.vials;
+      soltaris.markCleared(target);
+      notice = { text: SOLTARIS_WORDS.locker(target.vials), ticks: NOTICE_TICKS };
+      sfx.play('heal');
+      save();
+    } else if (target.entry && story.index >= REGROUP_BEAT) {
+      enterVillage();
+    } else if (target.entry) {
+      fadeThrough(() => {
+        city = target;
+        ambush = false;
+        startLevel(buildOverride(target.entry));
+      });
+    } else return false;
+    return true;
+  }
+  // The door has been shown opening: Genesis, if it has anything to say.
+  function doorOpened() {
+    const n = soltaris.thrown.length;
+    const words = n === 1 ? GENESIS.first : n === FEINT_AT ? GENESIS.feint : n === switches() ? GENESIS.last : null;
+    notice = { text: SOLTARIS_WORDS.opened, ticks: NOTICE_TICKS };
+    if (n === FEINT_AT) soltaris.feint = 'told';
+    save();
+    if (words) showPages({ title: GENESIS.title }, words, () => setMode('overworld'));
+  }
+  // ---- the chamber ----
+  // The two overrides are either side of the crystal chamber, and the way
+  // to each is a fight with no let-up to a console (level.js,
+  // buildOverride). The first party to reach one stays at it, and the other
+  // has its own to reach, with Genesis pleading over the fight. With both
+  // thrown the chamber opens, the parties are one again, and it is the hub
+  // from then on: a last chance to identify, assign and heal, and to choose
+  // who goes in. Then the inner chamber, and Genesis (buildCore; world.js,
+  // CORE). There is no way out of there. If the whole party is lost, whoever
+  // is left outside goes straight in, up to four, and it has back half of
+  // what it had lost; if there is nobody, the game is over. Beaten, it is
+  // the last beat and then the ending. The save is from before the fight,
+  // and is kept. Doug's brief (2026-12-21).
+  function overrideOver(half) {
+    if (!soltaris.overrides.includes(half)) soltaris.overrides.push(half);
+    soltaris.markCleared(entryFor(half));
+  }
+  function overrideThrown() {
+    sfx.play('rack');
+    overrideOver(city.entry);
+    soltaris.parkAt(city);
+    const next = soltaris.overrides.length === 2 && story.reached('chamber');
+    if (next) { beginBeat(next); return; }
+    showPages({ title: player.character.name, speaker: player.character.id }, GENESIS.held(player.character.name), () => {
+      notice = { text: SOLTARIS_WORDS.oneLeft, ticks: NOTICE_TICKS };
+      setMode('overworld');
+    });
+  }
+  // Everyone is together in the chamber: everything on the map is open, and either override is the way in to it.
+  function regroup() {
+    for (const id of Object.keys(DOORS)) throwSwitch(soltaris, id, true);
+    for (const half of ['a', 'b']) {
+      overrideOver(half);
+      soltaris.reopen(entryFor(half).area).prompt = MAP.visit;
+    }
+    recallSquad();
+    if (!soltaris.cityUnderVehicle()?.entry) soltaris.parkAt(entryFor('b'));
+  }
+  let coreMet = false; // it has said its piece this session
+  function enterCore() {
+    const go = () => fadeThrough(() => {
+      city = soltaris.cityFor('core');
+      ambush = false;
+      startLevel(buildCore());
+    });
+    if (coreMet) { go(); return; }
+    coreMet = true;
+    showPages({ title: GENESIS.title }, GENESIS.meets, go);
+  }
+  // A line of Genesis's across the foot of the screen, over a fight.
+  let voice = null; // { text, ticks }
+  const say = (text) => { voice = { text, ticks: 200 }; };
+  let voiceAt = 0; // how many of the lines of this fight have been said
+  function genesisTalks() {
+    if (voice && --voice.ticks <= 0) voice = null;
+    if (level.kind === 'override' && soltaris.overrides.length === 1) {
+      const lines = GENESIS.pleads;
+      if (voiceAt < lines.length && player.x > level.pixelWidth * (voiceAt + 1) / (lines.length + 1)) say(lines[voiceAt++]);
+    } else if (level.kind === 'core') {
+      const core = world.core(), at = core ? world.corePhase(core) + 1 : 0;
+      if (at > voiceAt) { voiceAt = at; say(GENESIS.weakens[at - 1]); }
+    }
+  }
+
+  function enterPassage(target) {
+    city = target;
+    ambush = false;
+    startLevel(buildPassage(target.passage, target.right));
+    if (target.right) player.facing = -1;
+  }
+  // Out of a passage by its left or its right end: up onto the map there.
+  function leavePassage(left) {
+    const end = city.right === !left ? city : soltaris.cityFor(city.far);
+    soltaris.parkAt(end);
+    soltaris.vehicle.invulnerable = LIGHT_GRACE;
+    setMode('overworld');
+  }
+
   // ---- Thomas in the field ----
   // With Thomas in the party, wherever it is, the map's menu has him see to
   // crystal there and then: identify it, hand it out and heal with it, as
@@ -2012,6 +2184,14 @@ async function start() {
     m.parkAt(theirs.tile);
     o.dir = theirs.dir;
     m.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir, who: mine.character.id };
+    if (m === soltaris) {
+      o.invulnerable = SQUAD_GRACE;
+      if (soltaris.feint === 'told') {
+        // So much for that.
+        soltaris.feint = 'seen';
+        showPages({ title: player.character.name, speaker: player.character.id }, GENESIS.alive(player.character.name), () => setMode('overworld'));
+      }
+    }
     notice = { text: !first ? MAP.otherParty : party.includes(THOMAS) ? MAP.thomasGoes : MAP.secondParty, ticks: NOTICE_TICKS };
   }
 
@@ -2227,7 +2407,19 @@ async function start() {
 
   // Everyone in the party has fallen.
   function partyLost() {
-    if (replacements().length) {
+    if (level && level.kind === 'core' && mode === 'level' && replacements().length) {
+      // The next group goes straight in, and Genesis has back half of what it had lost ("the chamber").
+      party = replacements().slice(0, PARTY_SIZE);
+      world.coreRecovers();
+      voiceAt = world.corePhase(world.core()) + 1;
+      say(GENESIS.mends);
+      startSwap(party[0], true);
+      save();
+    } else if (map === soltaris && otherSquad) {
+      // Inside Soltaris one party is no use without the other ("inside Soltaris").
+      gameOverCaption = GAME_OVER.soltaris;
+      setMode('gameover');
+    } else if (replacements().length) {
       if (visitStillToCome()) visitForfeited = true; // no scene for losing: see "back at the Village"
       // The whole party is lost, but there are others on the roster. A new
       // party goes out from this world's hub (Throme's, from the encampment).
@@ -2380,7 +2572,10 @@ async function start() {
       // It cannot be skipped or left. Once the epilogue has stopped on its
       // last line, the primary button goes on.
       ending.update();
-      if (ok && ending.finished) setMode(endingFrom);
+      if (ok && ending.finished) {
+        if (endingFrom === 'start') { dev.dispose(); letGoOfEverything(); start(); } // the story is over: back to the title
+        else setMode(endingFrom);
+      }
       input.jumpPressed = false;
       return;
     }
@@ -2565,7 +2760,7 @@ async function start() {
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
       overworld.gateOpen = !timeSkipped() && (story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead)); // the gate is damaged on the way home
-      if ((pressed.jump || pressed.squad) && canDispatch() && !map.vehicle.moving && !map.watching) {
+      if ((pressed.jump || pressed.squad) && canDispatch() && !map.vehicle.moving && !map.watching && !map.scene) {
         switchSquad();
         input.jumpPressed = false;
         return;
@@ -2592,6 +2787,7 @@ async function start() {
       if (modeTicks % SAVE_EVERY_TICKS === 0 && !map.vehicle.moving && !map.scene) save(); // not part way through a scene at the port, or the ship docking
       watchForWorm();
       if (event?.type === 'caught') fadeThrough(() => enterAmbush(event.bike, undefined, event.dir));
+      else if (event?.type === 'spotted') fadeThrough(() => enterAmbush());
       else if (event?.type === 'worm') swallowed();
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
@@ -2601,6 +2797,7 @@ async function start() {
       else if (event?.type === 'fallen') concourseFallen();
       else if (event?.type === 'hunted') caughtBySkiff();
       else if (event?.type === 'enter' && event.city.hub) enterVillage(event.city);
+      else if (event?.type === 'enter' && map === soltaris && useOnSoltaris(event.city)) { /* done there */ }
       else if (event?.type === 'enter') fadeThrough(() => enterCity(event.city));
       input.jumpPressed = false;
       tick++;
@@ -2649,6 +2846,20 @@ async function start() {
       const free = world.beasts.find((b) => b.kind === 'free');
       if (free && free.state === 'wait' && player.x > level.den.wake && mallocHere()) { input.jumpPressed = false; wakeFree(free); return; }
       if (world.freeDown > 80) { input.jumpPressed = false; freeBeaten(); return; }
+    }
+    genesisTalks();
+    if (world.coreDown > CORE.last) {
+      const next = story.reached('core');
+      input.jumpPressed = false;
+      if (next) beginBeat(next); else setMode('overworld');
+      return;
+    }
+    if (world.terminalUsed && level.kind === 'override' && mode === 'level' && !player.dead) {
+      input.jumpPressed = false;
+      world.terminalUsed = false;
+      level.terminal = null;
+      overrideThrown();
+      return;
     }
     if (world.terminalUsed && mode === 'level' && !player.dead) {
       // Someone it needs is not here to see it: it says so, and that is all.
@@ -2717,7 +2928,9 @@ async function start() {
     // old woman's tent in the Regan camp (`exitRect`; `unmarked`, it has no EXIT over it).
     const r = level.exitRect;
     const atHatch = r && centre >= r.x0 && centre < r.x1 && player.y + player.h > r.y0 && player.y < r.y1;
-    const out = nearEnd || (open && (centre >= level.exitX || atHatch) && farExitOpen());
+    // A passage can be come into from either end, so its far end takes walking out on purpose too.
+    const farEnd = centre >= level.exitX && (level.kind !== 'passage' || input.right);
+    const out = nearEnd || (open && (farEnd || atHatch) && farExitOpen());
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
       && player.y + player.h >= level.pixelHeight - 4;
@@ -2730,6 +2943,7 @@ async function start() {
     else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
     else if (world.finale) letGoOfEverything(); // Walter's last blow (see "Walter")
     else if (raidWon || toppled) setMode('clear');
+    else if (out && level.kind === 'passage') fadeThrough(() => leavePassage(nearEnd));
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && level.kind === 'breakout') fadeThrough(leaveCampNow); // through the held way out, and out of the camp
     else if (out && level.kind === 'worm') fadeThrough(leaveWorm); // out through the knot, and back onto the sand
@@ -3003,6 +3217,10 @@ async function start() {
       ctx.fillRect(mx, my - 4, 1, 3);
       ctx.fillRect(mx, my + 2, 1, 3);
     }
+    if (voice && mode === 'level') {
+      const y = level.kind === 'core' ? VIEW_H - 28 : VIEW_H - 14; // over Genesis's health
+      if (voice.ticks > 24 || Math.floor(voice.ticks / 3) % 2) drawCentred(ctx, voice.text, VIEW_W / 2, y, '#a8f0ff');
+    }
     const banner = ambush ? level.name : level.kind === 'ruin' ? level.banner || AREA.ruinsBanner : level.banner;
     if (banner && mode === 'level' && modeTicks < AMBUSH_BANNER_TICKS) {
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
@@ -3162,6 +3380,7 @@ async function start() {
     drawCentred(ctx, hub.name, VIEW_W / 2, 20, '#d8ffe0');
     if (atConcourse()) drawConcourse();
     else if (atShip()) drawShipHub();
+    else if (atOuter()) drawOuter();
     else if (!inField()) drawConvoy(abandoned());
 
     if (rosterOpen) { renderRoster(); return; }
@@ -3177,6 +3396,9 @@ async function start() {
     } else if (atConcourse()) {
       drawPortrait(hauler, 20, 104);
       drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
+    } else if (atOuter()) {
+      drawPortrait(player.character.id, 20, 104);
+      drawCentred(ctx, player.character.name, 44, 152, '#7ab890');
     } else if (atShip()) {
       drawPortrait(ship, 20, 104);
       drawCentred(ctx, VILLAGE.ship, 44, 152, '#7ab890');
@@ -3231,6 +3453,32 @@ async function start() {
     ctx.fillRect(4, bottom, VIEW_W - 8, 4);
     ctx.fillRect(4, top, 4, bottom - top);
     ctx.fillRect(VIEW_W - 8, top, 4, bottom - top);
+  }
+
+  // Inside the crystal chamber: veins of blue in the dark, all running to
+  // the one door in the middle, and light behind it.
+  function drawOuter() {
+    const top = 32, bottom = 92, mid = VIEW_W / 2, y0 = (top + bottom) / 2;
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(8, top, VIEW_W - 16, bottom - top);
+    for (let i = 0; i < 9; i++) {
+      const from = top + 4 + i * 6.5;
+      for (let x = 10; x < mid - 14; x++) {
+        const k = (x - 10) / (mid - 24), y = Math.round(from + (y0 - from) * k * k + Math.sin(x / 9 + i * 2) * 2 * (1 - k));
+        ctx.fillStyle = (x - Math.floor(modeTicks * 0.7) + i * 17 + 9999) % 46 < 5 ? '#a8f0ff' : i % 2 ? '#16405e' : '#2a7ab0';
+        ctx.fillRect(x, y, 1, i % 3 ? 1 : 2);
+        ctx.fillRect(VIEW_W - 1 - x, y, 1, i % 3 ? 1 : 2);
+      }
+    }
+    const glow = 2 + Math.round(Math.sin(modeTicks / 14));
+    ctx.fillStyle = 'rgba(122, 224, 255, 0.2)';
+    ctx.fillRect(mid - 14 - glow, y0 - 20 - glow, 28 + glow * 2, 40 + glow * 2);
+    ctx.fillStyle = '#26384e';
+    ctx.fillRect(mid - 14, y0 - 20, 28, 40);
+    ctx.fillStyle = '#7ae0ff';
+    ctx.fillRect(mid - 9, y0 - 15, 18, 35);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(mid - 4, y0 - 10, 8, 30);
   }
 
   // Splitting the party at Soltaris: everyone, which party each is in, and
@@ -3576,7 +3824,8 @@ async function start() {
         }
       }
       if (map === soltaris && canDispatch()) {
-        drawText(ctx, MAP.switchHint, VIEW_W - 8 - textWidth(MAP.switchHint), 26, '#a6e8b8');
+        const hint = soltaris.feint === 'told' ? SOLTARIS_WORDS.feintHint : MAP.switchHint;
+        drawText(ctx, hint, VIEW_W - 8 - textWidth(hint), 26, '#a6e8b8');
       }
       if (takingShip() && map === overworld) {
         // How many ships are still standing on the pad.
@@ -3977,6 +4226,8 @@ async function start() {
     splitGo: () => splitGo(),
     get otherSquad() { return otherSquad ? otherSquad.party.map((c) => c.id) : null; },
     get docked() { return docked; },
+    enterCore, regroup, get voice() { return voice ? voice.text : null; },
+    enterPassage: (area) => enterPassage(soltaris.cityFor(area)), // straight into a passage by one of its ends ('pass_b_p')
     openField,
     step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
   };
