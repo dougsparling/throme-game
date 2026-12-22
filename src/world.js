@@ -638,6 +638,10 @@ export const FREE = {
 // The assemblers that built Soltaris, and go on building it, under Genesis.
 //   builder     The common one, on four quick legs. It walks in, raises its
 //               torch for `windup` ticks and burns whoever is in front of it.
+//               Every so often, with someone past its reach but no more than
+//               three tiles off and nothing between, it stops and charges
+//               (`zap`): a short bolt, weaker, that anything solid stops, and
+//               so does being out of range by then.
 //   mender      Small, tough and fast, and has nothing to fight with. It
 //               makes for the nearest assembler lying broken, and in `mend`
 //               ticks has it back up as good as new; knocked off it, it
@@ -645,15 +649,29 @@ export const FREE = {
 //   fabricator  A furnace on treads: bulky, armoured and slow. It keeps
 //               `shy` pixels off, and every `every` ticks its hatch glows for
 //               `tell` and out comes a drone, up to `most` in the air.
+//               Anyone who comes close to it, or tries to go over it, is
+//               shocked (`zap`): it stops and crackles for `charge` ticks,
+//               and then all round it, as far as `range`, for more than the
+//               builder's bolt, and they are thrown back.
+//   rigger      It hung loads from the ceiling. Now it runs along there to
+//               where whoever is on screen will be if they keep on as they
+//               are, stops, shakes for `tell` ticks, and drops: `damage` to
+//               them, and `self` to it, whatever it lands on. Then it lies
+//               `stun` ticks before it hauls itself back up. It comes out of
+//               a duct in the ceiling, which is a panel (`roof`).
 //   panel       An access panel in the wall, that they come out of. It is
 //               only wall until it rattles (`rattle` ticks); hit hard enough
-//               then, it jams, and nothing comes. Then one every `gap`.
+//               then, it jams, and nothing comes. Then the first after
+//               `first` ticks and one every `gap`, for a good while, but
+//               none while there are `crowd` assemblers up already.
 // A builder or a fabricator whose health runs out does not go: it breaks
 // down (`falls`) and lies there with its health over again. Take that off it
 // too and it is gone for good; leave it, and a mender may get to it.
 // Doug's brief (2026-12-21): the mender small, tough, fast and unarmed, the
 // broken ones that have to be destroyed twice, the bulky one that turns out
-// drones and avoids the party, the panels. The numbers are invented. That
+// drones and avoids the party, the panels; and (2026-12-22) more out of each
+// panel over longer, the builder's bolt, the fabricator's shock, and the
+// rigger, all as harmless machines put to fighting. The numbers are invented. That
 // Genesis ran the building of Soltaris, and the self-replicating assemblers,
 // are from the chapter 3 notes and Hans Toloway's journal.
 const ASSEMBLERS = {
@@ -661,6 +679,7 @@ const ASSEMBLERS = {
     w: 14, h: 13, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
     notice: 200, speed: 1.4, accel: 0.13, hop: -5.2, climb: 2,
     reach: 18, windup: 24, recover: 50, damage: 2, swingSfx: 'zap',
+    zap: { range: 48, charge: 54, every: 190, damage: 1, atOnce: 2, show: 10 },
   },
   mender: {
     w: 11, h: 9, spriteW: 14, spriteH: 12, hp: 20, armour: 1,
@@ -669,8 +688,13 @@ const ASSEMBLERS = {
   fabricator: {
     w: 28, h: 26, spriteW: 34, spriteH: 32, hp: 40, armour: 2, falls: true, fallenH: 18,
     notice: 190, speed: 0.55, accel: 0.04, shy: 120, every: 260, tell: 45, most: 3,
+    zap: { near: 30, range: 34, charge: 28, every: 100, damage: 3, throwX: 5, throwY: -2.5 },
   },
-  panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 8, armour: 0, near: 84, rattle: 55, gap: 34 },
+  rigger: {
+    w: 16, h: 16, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
+    notice: 260, speed: 3.2, accel: 0.2, tell: 20, fall: 24, lead: 110, damage: 3, self: 5, stun: 90, climb: 2.2, rest: 60,
+  },
+  panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 8, armour: 0, near: 84, roofNear: 210, rattle: 55, first: 34, gap: 140, crowd: 7 },
 };
 // Pipework on Soltaris that is harmless until someone comes within `near`
 // pixels: then it glows for `fuse` ticks and blows, once, hurting anything
@@ -736,6 +760,7 @@ const MAGNETIC = {
   crazed: { hits: COVER_DAMAGE },
   builder: { hits: DEBRIS_DAMAGE },
   mender: { hits: DEBRIS_DAMAGE },
+  rigger: { hits: COVER_DAMAGE },
   fabricator: { heavy: true },
   plate: { hits: COVER_DAMAGE },
   // A tower's gun is bolted down. He cannot move it, but while he has hold
@@ -783,7 +808,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['builder', 'mender', 'sibling', 'toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
+const KNOCKED_MACHINES = new Set(['builder', 'mender', 'rigger', 'sibling', 'toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -885,9 +910,10 @@ const BEHAVIOUR = {
   walter: (w, b, p) => w.updateWalter(b, p),
   sibling: (w, b, p) => w.updateSibling(b, p),
   free: (w, b, p) => w.updateFree(b, p),
-  builder: (w, b, p) => (b.state === 'wreck' ? w.lieBroken(b) : w.updateMelee(b, p, ASSEMBLERS.builder)),
+  builder: (w, b, p) => (b.state === 'wreck' ? w.lieBroken(b) : w.updateBuilder(b, p)),
   mender: (w, b, p) => w.updateMender(b, p),
   fabricator: (w, b, p) => (b.state === 'wreck' ? w.lieBroken(b) : w.updateFabricator(b, p)),
+  rigger: (w, b, p) => (b.state === 'wreck' ? w.lieBroken(b) : w.updateRigger(b, p)),
   panel: (w, b, p) => w.updatePanel(b, p),
   core: (w, b, p) => w.updateCore(b, p),
   plate: (w, b) => w.updatePlate(b),
@@ -895,7 +921,7 @@ const BEHAVIOUR = {
 
 // The kinds that wait to notice the party and come in numbers: hitting one
 // sets every other one of its kind on the screen on the party (damageHunter).
-const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator']);
+const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
 
 export class World {
   // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout.
@@ -934,6 +960,7 @@ export class World {
     this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
     this.finale = null;
     this.conduits = level.conduits.map((c) => ({ ...c, state: 'quiet', t: 0 })); // quiet | fuse | spent (CONDUIT)
+    this.bolts = [];     // builders' bolts, for the moment they show: { x0, y0, x1, y1, t }
     this.hatches = [];   // access panels done with: { x, y, jammed }
     this.beams = [];     // Genesis's beams: { a, turn, t, warn, ticks }
     this.live = null;    // and its floor: { t }, warning and then live
@@ -948,6 +975,7 @@ export class World {
       if (s.lean) b.lean = s.lean;
       if (s.kind === 'free') Object.assign(b, { state: 'wait', phased: true }); // until the game wakes him
       if (s.brood) Object.assign(b, { brood: [...s.brood], delay: s.delay, phased: true }); // an access panel: only wall, until it rattles
+      if (s.roof) Object.assign(b, { roof: true, w: 24, h: 10, y: s.y }); // a duct in the ceiling
       if (s.hangs) b.hold = { x: 0, y: 1 }; // on the ceiling (the others in the lab: updateSibling)
       if (s.sprite) b.sprite = s.sprite; // drawn as something else (the grav bike at the port)
     }
@@ -1386,7 +1414,7 @@ export class World {
         }
         sfx.play('pop');
       } else if (b.hp <= 0 && (b.kind === 'drone' || b.kind === 'turret' || MACHINES[b.kind] || ASSEMBLERS[b.kind])) {
-        if (b.kind === 'panel') this.hatches.push({ x: b.x, y: b.y, jammed: true });
+        if (b.kind === 'panel') this.hatches.push({ x: b.x, y: b.y, roof: b.roof, jammed: true });
         // A drone, a gun or a machine that is destroyed blows up. Only for show.
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         this.spark(cx, cy, '#ffffff', 8);
@@ -1402,6 +1430,7 @@ export class World {
     this.beasts = this.beasts.filter((b) => b.hp > 0 && !b.emptied);
     this.streamDrones(player, view);
     this.updateHazards(player);
+    this.bolts = this.bolts.filter((l) => --l.t > 0);
     this.updateConduits(player);
     this.updateCoreThings(player);
     this.updateLasers(player);
@@ -2747,6 +2776,83 @@ export class World {
     sfx.play('rev');
   }
 
+  // A builder: a melee machine that now and then stops to charge a bolt
+  // (ASSEMBLERS.builder.zap).
+  updateBuilder(b, player) {
+    const m = ASSEMBLERS.builder, z = m.zap;
+    // From its torch, held up, to the middle of whoever is on screen.
+    const x0 = b.x + b.w / 2 + b.facing * 5, y0 = b.y - 2;
+    const x1 = player.x + player.w / 2, y1 = player.y + player.h / 2;
+    const gap = Math.abs(x1 - (b.x + b.w / 2)) - (b.w + player.w) / 2; // between the two of them
+    const reaches = () => !player.dead && gap <= z.range && Math.abs(y1 - y0) <= z.range && this.lineOfSight(x0, y0, x1, y1);
+    if (b.state === 'charging') {
+      b.facing = Math.sign(x1 - x0) || b.facing;
+      if (--b.timer <= 0) {
+        const hit = reaches();
+        // Out of reach or behind something, it goes to ground just ahead.
+        this.bolts.push(hit ? { x0, y0, x1, y1, t: z.show } : { x0, y0, x1: x0 + b.facing * 14, y1: b.y + b.h, t: z.show });
+        if (hit && player.hurt(z.damage, b.facing)) this.spark(x1, y1, '#e8fbff', 6);
+        sfx.play('zap');
+        b.state = 'recover';
+        b.timer = m.recover;
+        b.zapWait = z.every;
+      }
+      this.walk(b, 0, m.speed, m.accel);
+      return;
+    }
+    // Not all at once: each starts at its own point in the wait.
+    b.zapWait = Math.max(0, (b.zapWait ?? 30 + Math.floor(Math.random() * z.every)) - 1);
+    if (b.state === 'chase' && b.zapWait === 0 && b.onGround && gap > m.reach && reaches()
+      && this.beasts.filter((o) => o.state === 'charging').length < z.atOnce) {
+      b.state = 'charging';
+      b.timer = z.charge;
+      sfx.play('charge');
+    }
+    this.updateMelee(b, player, m);
+  }
+
+  // A builder charging, its torch brighter and brighter; a fabricator, light
+  // crawling all over it; and the bolts.
+  drawBolts(ctx, camX) {
+    const z = ASSEMBLERS.builder.zap;
+    for (const b of this.beasts) {
+      if (b.state === 'shock') {
+        const k = 1 - b.shock / ASSEMBLERS.fabricator.zap.charge, x = Math.round(b.x - camX), y = Math.round(b.y);
+        ctx.fillStyle = `rgba(122, 232, 255, ${(0.12 + 0.35 * k).toFixed(2)})`;
+        ctx.fillRect(x - 3, y - 4, b.w + 6, b.h + 4);
+        for (let i = 0; i < 4 + 8 * k; i++) {
+          const s = Math.sin(i * 12.9 + Math.floor(this.tick / 3) * 78.2) * 43758.5, u = s - Math.floor(s);
+          ctx.fillStyle = i % 2 ? '#ffffff' : '#7ae8ff';
+          ctx.fillRect(x - 3 + Math.round(u * (b.w + 4)), y - 4 + Math.round((u * 7.3 % 1) * b.h), 2 + i % 3, 1);
+        }
+        continue;
+      }
+      if (b.state !== 'charging') continue;
+      const k = 1 - b.timer / z.charge, r = 2 + Math.round(5 * k);
+      const x = Math.round(b.x + b.w / 2 + b.facing * 5 - camX), y = Math.round(b.y) - 2;
+      ctx.fillStyle = `rgba(122, 232, 255, ${(0.2 + 0.35 * k).toFixed(2)})`;
+      ctx.fillRect(x - r, y - r + 1, r * 2, r * 2 - 2);
+      ctx.fillRect(x - r + 1, y - r, r * 2 - 2, r * 2);
+      ctx.fillStyle = Math.floor(this.tick / (k > 0.6 ? 2 : 4)) % 2 ? '#ffffff' : '#7ae8ff';
+      ctx.fillRect(x - 1, y - 1, 3, 3);
+      const a = this.tick / 5; // a spark going round it
+      ctx.fillRect(Math.round(x + Math.cos(a) * (r + 2)), Math.round(y + Math.sin(a) * (r + 2)), 1, 1);
+    }
+    for (const l of this.bolts) {
+      const n = Math.max(3, Math.ceil(Math.hypot(l.x1 - l.x0, l.y1 - l.y0) / 6));
+      let px = l.x0, py = l.y0;
+      for (let i = 1; i <= n; i++) {
+        const j = i < n ? Math.sin(i * 12.9 + Math.floor(l.t / 2) * 78.2) * 5 : 0;
+        const x = l.x0 + (l.x1 - l.x0) * i / n, y = l.y0 + (l.y1 - l.y0) * i / n + j;
+        for (let s = 0; s < 6; s++) {
+          ctx.fillStyle = l.t % 4 < 2 ? '#ffffff' : '#7ae8ff';
+          ctx.fillRect(Math.round(px + (x - px) * s / 6 - camX), Math.round(py + (y - py) * s / 6), 2, 2);
+        }
+        px = x; py = y;
+      }
+    }
+  }
+
   updateMender(b, player) {
     const m = ASSEMBLERS.mender;
     const middle = (o) => o.x + o.w / 2;
@@ -2782,8 +2888,18 @@ export class World {
     const m = ASSEMBLERS.fabricator;
     const { dx } = this.offset(b, player);
     let want = 0;
+    b.zapWait = Math.max(0, (b.zapWait || 0) - 1);
+    // How far whoever is on screen is from the nearest part of it.
+    const off = Math.hypot(Math.max(b.x - player.x - player.w, player.x - b.x - b.w, 0), Math.max(b.y - player.y - player.h, player.y - b.y - b.h, 0));
+    if (b.state === 'chase' && b.zapWait === 0 && off < m.zap.near && !player.dead) {
+      b.state = 'shock';
+      b.shock = m.zap.charge;
+      sfx.play('charge');
+    }
     if (b.state === 'idle') {
       if (Math.abs(dx) < m.notice && !player.dead) { this.rouse(b); b.timer = Math.floor(m.every * 0.6); }
+    } else if (b.state === 'shock') {
+      if (--b.shock <= 0) this.fabricatorShocks(b, player, off, Math.sign(dx) || b.facing);
     } else if (b.state === 'chase') {
       b.facing = Math.sign(dx) || b.facing;
       if (Math.abs(dx) < m.shy) want = -Math.sign(dx) || 1;
@@ -2805,11 +2921,116 @@ export class World {
     this.walk(b, want, m.speed, m.accel);
   }
 
+  // The fabricator lets go of its charge, all round it.
+  fabricatorShocks(b, player, off, dir) {
+    const z = ASSEMBLERS.fabricator.zap, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI + (i / 8) * Math.PI; // over it, from one side to the other
+      this.bolts.push({ x0: cx + Math.cos(a) * 12, y0: cy + Math.sin(a) * 12, x1: cx + Math.cos(a) * (z.range + b.w / 2), y1: cy + 8 + Math.sin(a) * (z.range + b.h / 2 + 8), t: 10 });
+    }
+    sfx.play('zap');
+    sfx.play('crack');
+    b.state = 'chase';
+    b.zapWait = z.every;
+    if (player.dead || off > z.range || !this.lineOfSight(cx, b.y + 4, player.x + player.w / 2, player.y + player.h / 2)) return;
+    if (this.hurtPlayer(player, z.damage, dir, b)) {
+      player.vx = dir * z.throwX;
+      player.vy = z.throwY;
+      this.spark(player.x + player.w / 2, player.y + player.h / 2, '#e8fbff', 10);
+    }
+  }
+
+  // The rigger (ASSEMBLERS): on the ceiling, over whoever is on screen, down
+  // on them, and back up.
+  updateRigger(b, player) {
+    const m = ASSEMBLERS.rigger, level = this.level;
+    const mid = b.x + b.w / 2, roofAt = (x) => level.solidAt(Math.floor(x / TILE), Math.floor((b.y - 1) / TILE));
+    if (b.state === 'idle') {
+      if (Math.abs(this.offset(b, player).dx) < m.notice && !player.dead) this.rouse(b);
+      return;
+    }
+    if (b.state === 'chase') {
+      // Off the ceiling (knocked down, or mended): up it goes.
+      if (!roofAt(mid)) { b.state = 'climb'; return; }
+      b.vy = 0;
+      b.timer = Math.max(0, b.timer - 1);
+      // To where they will be by the time it lands.
+      const ahead = Math.max(-m.lead, Math.min(m.lead, player.vx * (m.tell + m.fall)));
+      const dx = player.x + player.w / 2 + ahead - mid;
+      const want = player.dead || Math.abs(dx) < 3 ? 0 : Math.max(-1, Math.min(1, dx / 14));
+      b.vx += Math.max(-m.accel * 2, Math.min(m.accel * 2, want * m.speed - b.vx));
+      if (b.vx) b.facing = Math.sign(b.vx);
+      const x = b.x + b.vx, front = b.vx > 0 ? x + b.w : x;
+      if (roofAt(front) && !level.rectHitsSolid(x, b.y, b.w, b.h)) b.x = x; else b.vx = 0;
+      b.stride += Math.abs(b.vx);
+      // One at a time, or there is no way out from under them.
+      const others = this.beasts.some((o) => o !== b && o.kind === 'rigger' && (o.state === 'tell' || o.state === 'drop'));
+      if (!player.dead && Math.abs(dx) < 7 && b.timer === 0 && !others) { b.state = 'tell'; b.timer = m.tell; b.vx = 0; sfx.play('clanks'); }
+    } else if (b.state === 'tell') {
+      if (this.tick % 4 === 0) this.spark(mid, b.y, '#ffd9a0', 1);
+      if (--b.timer <= 0) { b.state = 'drop'; b.vy = 3; b.struck = false; }
+    } else if (b.state === 'drop') {
+      b.vx = 0;
+      this.moveBeast(b);
+      if (!b.struck && this.touches(b, player) && this.hurtPlayer(player, m.damage, Math.sign(player.x + player.w / 2 - mid) || 1, b)) b.struck = true;
+      if (!b.onGround || b.state !== 'drop') return;
+      // Down, and it has not done itself any good either.
+      b.hp -= m.self;
+      b.hurtFlash = 5;
+      b.state = 'stunned';
+      b.timer = m.stun;
+      this.spark(mid, b.y + b.h, '#ffd9a0', 10);
+      this.spark(mid, b.y + b.h, '#ffffff', 4);
+      sfx.play('crash');
+    } else if (b.state === 'stunned') {
+      b.vx *= 0.8;
+      this.moveBeast(b);
+      if (--b.timer <= 0) b.state = 'climb';
+    } else if (b.state === 'climb') {
+      // On its cable.
+      b.vx = b.vy = 0;
+      if (level.rectHitsSolid(b.x, b.y - m.climb, b.w, b.h)) {
+        b.y = Math.floor(b.y / TILE) * TILE;
+        if (roofAt(mid)) { b.state = 'chase'; b.timer = m.rest; } else b.x += b.x % TILE < TILE / 2 ? -1 : 1; // the edge of something: round it
+      } else b.y -= m.climb;
+    }
+  }
+
+  drawRigger(ctx, b, camX) {
+    const m = ASSEMBLERS.rigger, x = Math.round(b.x - camX) - 2;
+    if (x < -24 || x > VIEW_W + 8) return;
+    const wreck = b.state === 'wreck', down = b.state === 'stunned' || !!b.thrown;
+    const shake = b.state === 'tell' ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
+    const y = wreck ? Math.round(b.y + b.h) - m.spriteH + 1 : Math.round(b.y) - 1;
+    if (b.state === 'climb') {
+      // Its cable, up to the ceiling.
+      let top = Math.floor(b.y / TILE);
+      while (top > 0 && !this.level.solidAt(Math.floor((b.x + b.w / 2) / TILE), top)) top--;
+      ctx.fillStyle = '#9aa2c0';
+      ctx.fillRect(x + 10, (top + 1) * TILE, 1, Math.max(0, y - (top + 1) * TILE + 2));
+    }
+    if (b.state === 'tell') {
+      // Where it is about to come down.
+      ctx.fillStyle = `rgba(255, 90, 60, ${Math.floor(this.tick / 3) % 2 ? 0.4 : 0.2})`;
+      let floor = Math.floor((b.y + b.h) / TILE);
+      while (floor < this.level.height && !this.level.solidAt(Math.floor((b.x + b.w / 2) / TILE), floor)) floor++;
+      ctx.fillRect(x + 2, floor * TILE - 2, 16, 2);
+    }
+    const frame = wreck ? 3 : b.state === 'tell' || b.state === 'drop' ? 2 : Math.floor(b.stride / 5) % 2;
+    ctx.save();
+    ctx.translate(x + shake, y);
+    if (down) { ctx.translate(0, m.spriteH); ctx.scale(1, -1); } // on its back
+    ctx.drawImage(this.sprites.rigger, frame * m.spriteW, 0, m.spriteW, m.spriteH, 0, 0, m.spriteW, m.spriteH);
+    if (b.hurtFlash > 0) { ctx.globalAlpha = 0.6; ctx.fillStyle = '#ffffff'; ctx.fillRect(3, wreck ? 12 : 4, 14, wreck ? 4 : 10); }
+    ctx.restore();
+    if (b.grip === 'held') { ctx.fillStyle = 'rgba(150, 170, 255, 0.85)'; ctx.fillRect(x + 1, y + Math.floor(this.tick / 4) % 14, 1, 1); ctx.fillRect(x + 18, y + 14 - Math.floor(this.tick / 4) % 14, 1, 1); }
+  }
+
   updatePanel(b, player) {
     const m = ASSEMBLERS.panel;
     b.timer++;
     if (b.state === 'idle') {
-      if (b.delay != null ? b.timer < b.delay : Math.abs(this.offset(b, player).dx) > m.near) return;
+      if (b.delay != null ? b.timer < b.delay : Math.abs(this.offset(b, player).dx) > (b.roof ? m.roofNear : m.near)) return; // a duct sooner, or they would be past it
       b.state = 'rattle';
       b.phased = false;
       b.timer = 0;
@@ -2818,17 +3039,18 @@ export class World {
       if (b.timer < m.rattle) return;
       b.state = 'open';
       b.phased = true; // too late to jam it
-      b.timer = m.gap;
+      b.timer = m.gap - m.first;
       sfx.play('crash');
     }
     if (b.state !== 'open' || b.timer < m.gap) return;
+    if (b.brood.length && this.beasts.filter((o) => ASSEMBLERS[o.kind] && o.kind !== 'panel' && o.state !== 'wreck').length >= m.crowd) return;
     b.timer = 0;
     const kind = b.brood.shift();
-    if (!kind) { b.emptied = true; this.hatches.push({ x: b.x, y: b.y, jammed: false }); return; }
+    if (!kind) { b.emptied = true; this.hatches.push({ x: b.x, y: b.y, roof: b.roof, jammed: false }); return; }
     this.addBeast(kind, b.x + b.w / 2 - specOf(kind).w / 2, b.y + b.h);
     const out = this.beasts[this.beasts.length - 1];
     out.state = 'chase';
-    out.vy = -2;
+    if (b.roof) out.y = b.y; else out.vy = -2;
     this.spark(b.x + b.w / 2, b.y + 6, '#ffb040', 5);
   }
 
@@ -2873,6 +3095,20 @@ export class World {
       box(x + 2, y, 2, 40, hot ? '#ffffff' : '#55546e');
       for (const j of [4, 18, 32]) box(x - 1, y + j, 12, 4, hot ? '#c8502a' : '#4a4a5e');
     }
+    // A duct along the ceiling, that riggers come out of: its flap hangs once it is open.
+    const duct = (px, py, state, t) => {
+      const x = Math.round(px - camX) + (state === 'rattle' ? (Math.floor(t / 2) % 2 ? 1 : -1) : 0), y = Math.round(py);
+      if (x < -48 || x > VIEW_W + 24) return;
+      if (state === 'rattle') box(x - 1, y, 26, 11, Math.floor(t / 4) % 2 ? '#ffb040' : '#c8602a');
+      box(x - 12, y, 48, 8, '#0b0a12'); // the run of it, either side
+      box(x - 11, y, 46, 7, '#34334a');
+      box(x - 11, y + 1, 46, 1, '#55546e');
+      box(x, y, 24, 10, '#0b0a12');
+      if (state === 'open') { box(x + 2, y + 1, 20, 8, '#1a0e0a'); box(x + 1, y + 9, 2, 9, '#4a4a5e'); return; }
+      box(x + 1, y, 22, 9, '#3a3950');
+      for (let i = 0; i < 6; i++) box(x + 3 + i * 3, y + 2, 1, 5, '#16152a');
+      if (state === 'jammed') box(x + 4, y + 4, 16, 2, '#16152a');
+    };
     const panel = (px, py, state, t) => {
       const shake = state === 'rattle' ? (Math.floor(t / 2) % 2 ? 1 : -1) : 0;
       const x = Math.round(px - camX) + shake, y = Math.round(py);
@@ -2885,8 +3121,8 @@ export class World {
       for (let i = 0; i < 4; i++) box(x + 4, y + 6 + i * 3, 8, 1, '#16152a'); // its slats
       if (state === 'jammed') { box(x + 5, y + 3, 2, 14, '#16152a'); box(x + 7, y + 12, 5, 2, '#16152a'); }
     };
-    for (const h of this.hatches) panel(h.x, h.y, h.jammed ? 'jammed' : 'open', 0);
-    for (const b of this.beasts) if (b.kind === 'panel') panel(b.x, b.y, b.state, b.timer);
+    for (const h of this.hatches) (h.roof ? duct : panel)(h.x, h.y, h.jammed ? 'jammed' : 'open', 0);
+    for (const b of this.beasts) if (b.kind === 'panel') (b.roof ? duct : panel)(b.x, b.y, b.state, b.timer);
   }
 
   // Where a level has drones that keep coming (`level.stream`): one more
@@ -5079,6 +5315,7 @@ export class World {
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
       if (b.kind === 'walter') { this.drawWalter(ctx, b, camX); continue; }
       if (b.kind === 'free') { this.drawFree(ctx, b, camX); continue; }
+      if (b.kind === 'rigger') { this.drawRigger(ctx, b, camX); continue; }
       if (SUBJECTS[b.kind]) { this.drawSibling(ctx, b, camX); continue; }
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
@@ -5101,8 +5338,8 @@ export class World {
         : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.state === 'wreck' ? 3 // an assembler, broken down
         : b.kind === 'mender' ? (b.state === 'mend' ? 2 : Math.floor(b.stride / 5) % 2)
-        : b.kind === 'builder' ? (b.state === 'windup' ? 2 : Math.floor(b.stride / 6) % 2)
-        : b.kind === 'fabricator' ? (b.state === 'tell' ? 2 : Math.floor(b.stride / 4) % 2)
+        : b.kind === 'builder' ? (b.state === 'windup' || b.state === 'charging' ? 2 : Math.floor(b.stride / 6) % 2)
+        : b.kind === 'fabricator' ? (b.state === 'tell' ? 2 : b.state === 'shock' ? 0 : Math.floor(b.stride / 4) % 2)
         : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)
@@ -5198,6 +5435,7 @@ export class World {
         ctx.fillRect(hx + 5, Math.round(b.y) - 8, Math.max(1, Math.round(16 * b.hp / b.maxHp)), 1);
       }
     }
+    this.drawBolts(ctx, camX);
   }
 
   // Where a shell is going to come down: a patch of glowing ground as wide

@@ -5261,6 +5261,35 @@ def builder_frame(pose):
     return outlined(img, rgb("16121f"))
 
 
+def rigger_frame(pose):
+    """The rigger, 20x18, as it hangs from the ceiling: claws up, and a blunt weight under it.
+    `pose` 0 and 1 crawl, 2 has let go, 3 is broken, lying on the floor."""
+    img = Image(20, 18)
+    iron, iron_lit = rgb("5a5f78"), rgb("9aa2c0")
+    if pose == 3:
+        img.rect(3, 12, 10, 4, iron)
+        img.rect(3, 12, 10, 1, iron_lit)
+        img.rect(14, 13, 4, 3, ASM_DARK)
+        img.rect(1, 15, 4, 1, ASM_JOINT)
+        img.set(8, 14, rgb("4a1a14"))
+        return outlined(img, rgb("16121f"))
+    step = 1 if pose == 1 else 0
+    for x, d in ((4, -1), (8, -1), (11, 1), (15, 1)):
+        if pose == 2:
+            img.rect(x, 3, 1, 3, ASM_JOINT)                   # drawn in
+            continue
+        claw = x + d + (step if x in (4, 11) else -step)
+        img.rect(x, 3, 1, 3, ASM_JOINT)
+        img.rect(claw, 1, 2, 2, iron_lit)
+    img.rect(3, 6, 14, 4, ASM)
+    img.rect(3, 6, 14, 1, ASM_LIT)
+    img.rect(5, 10, 10, 5, iron)                              # the weight
+    img.rect(5, 14, 10, 1, iron_lit)
+    img.rect(6, 15, 8, 1, iron)
+    img.rect(8, 7, 4, 2, rgb("ffe27a") if pose == 2 else rgb("ff5a3c"))
+    return outlined(img, rgb("16121f"))
+
+
 def mender_frame(pose):
     """The mender, 14x12: a plated shell on quick little legs, a green lamp. Pose 2 is mending, a tool out."""
     img = Image(14, 12)
@@ -5429,6 +5458,7 @@ def main():
     put(camp_sheet(), "tiles_camp.png")
     put(soltaris_sheet(), "tiles_soltaris.png")
     put(strip([builder_frame(i) for i in range(4)]), "builder.png")
+    put(strip([rigger_frame(i) for i in range(4)]), "rigger.png")
     put(strip([mender_frame(i) for i in range(3)]), "mender.png")
     put(strip([fabricator_frame(i) for i in range(4)]), "fabricator.png")
     put(from_grid(WALKER, WALKER_PAL, 16), "walker.png")

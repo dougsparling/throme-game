@@ -2557,6 +2557,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     // The party without Thomas has a leader, who will carry the kit; choosing
     // someone goes round party A, party B, and leader.
     split.leaders = [t.splitLeader];
+    split.shown = [t.splitLeaders];
     t.splitToggle('michael');
     split.tooMany = t.splitGo();
     split.leaders.push(t.splitLeader);
@@ -2566,6 +2567,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     split.leaders.push(t.splitLeader);
     t.splitToggle('thomas'); // the kit goes to the other party, and so does the lead
     split.leaders.push(t.splitLeader);
+    split.shown.push(t.splitLeaders); // Thomas leads whichever party he is in
     t.splitToggle('thomas');
     split.leaders.push(t.splitLeader);
     split.go = t.splitGo();
@@ -2635,7 +2637,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   assert.deepEqual(r.music, ['burning', null, 'title', 'title', 'title', 'title', 'soltaris', 'soltaris'], 'the music on the way to Soltaris');
   assert.deepEqual(r.arrival, { cutscene: 'approach', dock: 'dock', docked: true, beat: 'arrival' });
   assert.deepEqual(r.split, {
-    mode: 'split', everyone: 8, leaders: ['malloc', 'malloc', 'michael', 'malloc', 'jasper', 'malloc'], kit: 'malloc',
+    mode: 'split', everyone: 8, leaders: ['malloc', 'malloc', 'michael', 'malloc', 'jasper', 'malloc'], shown: [['thomas', 'malloc'], ['jasper', 'thomas']], kit: 'malloc',
     pause: ['MALLOC: CRYSTAL KIT'], kitMenu: ['ASSIGN CRYSTAL', 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock', leaves: { kind: 'undock', from: 69, off: true },
     party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], whereB: true, idleA: true, shipAtB: true,
   });
@@ -3687,6 +3689,17 @@ test('a passage is gone into and left by either end; a searchlight that finds th
       const still = walkOut(dir);
       out[area + dir] = [spawn, still, t.mode, tile() === at(far)].join();
     }
+    // Two lights to each of the eight parts, which wander at the forks and never go through a wall.
+    const roam = so.lights.map((l) => ({ l, seen: new Set() }));
+    for (const s of ['a1', 'a2', 'b1', 'b2']) so.lit.add(s);
+    so.vehicle.invulnerable = 99999;
+    let inWall = 0;
+    for (let i = 0; i < 6000; i++) {
+      so.updateLights();
+      for (const { l, seen } of roam) { const x = Math.floor(l.x / 16), y = Math.floor(l.y / 16); seen.add(x + ',' + y); if (so.spec.solid.has(so.get(x, y))) inWall++; }
+    }
+    out.lights = [so.lights.length, inWall, roam.every(({ seen }) => seen.size > 40)];
+    for (const s of ['a1', 'a2', 'b1', 'b2']) so.lit.delete(s);
     // A light, once its section is lit.
     use('switch_b0'); settle();
     t.input.pressed.squad = true; t.step(2);
@@ -3696,7 +3709,8 @@ test('a passage is gone into and left by either end; a searchlight that finds th
     t.step(60);
     out.spotted = [t.mode, t.level.name];
     out.panels = t.world.beasts.filter((b) => b.kind === 'panel').length;
-    for (const c of [...t.party]) { t.player.hurt(999, 1); t.player.invulnerable = 0; t.step(200); if (t.menu.open) { t.input.pressed.attack = true; t.step(200); } }
+    out.fabricators = t.world.beasts.filter((b) => b.kind === 'fabricator').map((b) => (b.x < t.player.x ? 'left' : 'right')).join();
+    for (const c of [...t.party]) { t.player.invulnerable = 0; t.player.hurt(999, 1); t.step(200); if (t.menu.open) { t.input.pressed.attack = true; t.step(200); } }
     out.lost = t.mode;
     out.saved = Object.keys(localStorage).length > 0;
     return out;
@@ -3705,7 +3719,7 @@ test('a passage is gone into and left by either end; a searchlight that finds th
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     pass_b_pright: 'left,level,overworld,true', pass_b_qleft: 'right,level,overworld,true', pass_b_rleft: 'right,level,overworld,true', pass_b_pleft: 'left,level,overworld,true',
-    spotted: ['level', 'THE LIGHT FINDS YOU'], panels: 3, lost: 'gameover', saved: true,
+    spotted: ['level', 'THE LIGHT FINDS YOU'], panels: 4, fabricators: 'left,right', lights: [16, 0, true], lost: 'gameover', saved: true,
   });
 });
 
@@ -3746,7 +3760,49 @@ test('the assemblers: one that falls lies there with its health over again, a me
     const [open_] = only(['panel', p.x + 40]);
     Object.assign(open_, { phased: true, brood: ['builder', 'mender'], delay: null });
     safe(150);
-    out.poured = w.beasts.map((o) => o.kind).join();
+    out.poured = w.beasts.map((o) => o.kind).join(); // one, and the next a good while after
+    safe(150);
+    out.poured += ' ' + w.beasts.map((o) => o.kind).join();
+    // A builder's bolt: it reaches three tiles, and a block, or being further off, stops it.
+    const bolt = (px, bx) => {
+      const [z] = only(['builder', bx]);
+      p.x = px; p.y = 208 - p.h; p.vx = p.vy = 0; p.health[p.character.id] = p.character.maxHealth;
+      z.facing = -1; z.state = 'charging'; z.timer = 4;
+      const was = p.hp;
+      p.invulnerable = 0; t.step(6);
+      return was - p.hp;
+    };
+    out.bolt = [bolt(100, 145), bolt(100, 190), bolt(205, 245)]; // in reach; too far; the block at tile 14 between
+    const [far] = only(['builder', 145]);
+    p.x = 100; far.state = 'chase'; far.zapWait = 1; far.onGround = true; safe(3);
+    out.charges = far.state;
+    // The fabricator's shock: whoever is close when it goes, over it too, and not whoever has backed off.
+    const shock = (px, up) => {
+      const [f2] = only(['fabricator', 100]);
+      p.x = px; p.y = 208 - p.h - up; p.vx = p.vy = 0; p.health[p.character.id] = p.character.maxHealth;
+      f2.state = 'shock'; f2.shock = 2;
+      const was = p.hp;
+      p.invulnerable = 0; t.step(3);
+      return was - p.hp;
+    };
+    out.shock = [shock(138, 0), shock(108, 40), shock(190, 0)];
+    // A rigger: over whoever is on screen, down on them, hurt by it as they are, and back up; the second time it breaks.
+    let [r1] = only(['rigger', 160]);
+    r1.y = 64; r1.state = 'chase';
+    p.x = 100; p.y = 208 - p.h; p.vx = p.vy = 0; p.health[p.character.id] = p.character.maxHealth;
+    const whole = p.hp, seen = new Set();
+    for (let i = 0; i < 200 && r1.state !== 'stunned'; i++) { p.invulnerable = 0; p.vx = 0; t.step(1); seen.add(r1.state); }
+    out.rigger = [[...seen].join(), whole - p.hp, r1.maxHp - r1.hp];
+    for (let i = 0; i < 300 && r1.state !== 'chase'; i++) safe(1);
+    out.rigger.push(r1.state, r1.y);
+    for (let i = 0; i < 400 && r1.state !== 'wreck'; i++) safe(1);
+    out.rigger.push(r1.state);
+    // They come out of a duct in the ceiling, and stay up there.
+    const [duct] = only(['panel', 160]);
+    Object.assign(duct, { roof: true, w: 24, h: 10, y: 64, phased: true, brood: ['rigger'], delay: 0 });
+    safe(95);
+    out.duct = w.beasts.filter((o) => o.kind === 'rigger').map((o) => o.y).join();
+    safe(5);
     const [c] = only(['builder', p.x + 20]);
     w.conduits = [{ x: p.x + 20, y: 190, state: 'quiet', t: 0 }];
     t.step(5);
@@ -3761,6 +3817,6 @@ test('the assemblers: one that falls lies there with its health over again, a me
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true],
-    wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'builder,mender', fuse: 'fuse', blown: ['spent', 'wreck', true],
+    wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true],
   });
 });

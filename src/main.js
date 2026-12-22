@@ -147,7 +147,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, builder, mender, fabricator, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, builder, mender, fabricator, rigger, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -194,6 +194,7 @@ async function start() {
     loadImage('assets/builder.png'),
     loadImage('assets/mender.png'),
     loadImage('assets/fabricator.png'),
+    loadImage('assets/rigger.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -1313,7 +1314,7 @@ async function start() {
     if (map === overworld && overworld.burning && !level.music) level.music = 'burningArea';
     // And on Soltaris, Soltaris's.
     if (map === soltaris && !level.music) level.music = 'soltarisArea';
-    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free, builder, mender, fabricator });
+    world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free, builder, mender, fabricator, rigger });
     standoffRaw = crystal.raw;
     voice = null;
     voiceAt = 0;
@@ -1827,12 +1828,14 @@ async function start() {
   // map's menu has them hand out crystal and heal with it, as Thomas does
   // (see "Thomas in the field"). Choosing someone on the split screen goes
   // round party A, party B, and leader of the party without Thomas
-  // (Thomas only goes between A and B). Doug's brief (2026-12-21).
+  // (Thomas only goes between A and B, and is shown leading his). A party can
+  // be over four while people are moved about, but cannot set out like that.
+  // Doug's brief (2026-12-21).
   let split = null; // { side: Map(character, 0 or 1), leader, at } while the party is being split
   function openSplit() {
     const everyone = rosterList().filter((c) => !fallen.has(c));
     const half = Math.ceil(everyone.length / 2);
-    split = { side: new Map(everyone.map((c, i) => [c, i < half ? 0 : 1])), leader: null, at: 0, note: '' };
+    split = { side: new Map(everyone.map((c, i) => [c, i < half ? 0 : 1])), leader: null, at: 0 };
     pickLeader();
     recallSquad();
     map = soltaris;
@@ -1840,7 +1843,11 @@ async function start() {
   }
   const splitList = () => [...split.side.keys()];
   const splitGroup = (g) => splitList().filter((c) => split.side.get(c) === g);
-  const splitReady = () => [0, 1].every((g) => splitGroup(g).length >= 1 && splitGroup(g).length <= PARTY_SIZE);
+  const splitFits = (g) => splitGroup(g).length >= 1 && splitGroup(g).length <= PARTY_SIZE;
+  const splitReady = () => splitFits(0) && splitFits(1);
+  // Thomas leads whichever party he is in, as far as the screen says: he sees
+  // to crystal himself, without the kit (Doug, 2026-12-22).
+  const splitLeads = (c) => c === THOMAS || c === split.leader;
   // The party the kit goes with: the one without Thomas (B, if he is somehow not there).
   const kitSide = () => (split.side.has(THOMAS) ? 1 - split.side.get(THOMAS) : 1);
   // The leader stays the leader while they are in the party without Thomas;
@@ -1867,10 +1874,9 @@ async function start() {
       }
     }
     pickLeader();
-    split.note = '';
   }
   function splitGo() {
-    if (!splitReady()) { split.note = SPLIT.goOff; return false; }
+    if (!splitReady()) return false; // the screen says why (renderSplit)
     const first = splitGroup(0), second = splitGroup(1);
     kitHolder = split.leader;
     split = null;
@@ -3545,17 +3551,21 @@ async function start() {
       const y = 64 + i * 10, chosen = i === split.at, g = split.side.get(c);
       drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : '#b8d8c8');
       drawText(ctx, SPLIT.groups[g], 150, y, colours[g]);
-      if (split.leader === c) drawText(ctx, SPLIT.leader, 198, y, '#e8b8c8');
+      if (splitLeads(c)) drawText(ctx, SPLIT.leader, 198, y, '#e8b8c8');
       if (chosen && Math.floor(modeTicks / 20) % 2 === 0) { ctx.fillStyle = '#d8ffe0'; ctx.fillRect(84, y + 2, 3, 1); }
     }
     const goY = 64 + list.length * 10 + 6, onGo = split.at === list.length;
     drawText(ctx, SPLIT.go, 92, goY, splitReady() ? (onGo ? '#ffffff' : '#a6e8b8') : '#2f4a3c');
     if (onGo && Math.floor(modeTicks / 20) % 2 === 0) { ctx.fillStyle = '#d8ffe0'; ctx.fillRect(84, goY + 2, 3, 1); }
     for (const g of [0, 1]) {
-      const text = `${SPLIT.groups[g]}: ${splitGroup(g).length}`;
-      drawText(ctx, text, g ? 150 : 92, 180, colours[g]);
+      // The number is red while the party is too big, or empty.
+      const label = `${SPLIT.groups[g]}: `, x = g ? 150 : 92;
+      drawText(ctx, label, x, 180, colours[g]);
+      drawText(ctx, String(splitGroup(g).length), x + textWidth(label), 180, splitFits(g) ? colours[g] : '#ff4a3a');
     }
-    drawCentred(ctx, split.note || SPLIT.hint, VIEW_W / 2, 200, split.note ? '#ff8a6a' : '#5a8a70');
+    // On SET OUT with the parties wrong, why it cannot be chosen.
+    const wrong = onGo && !splitReady();
+    drawCentred(ctx, wrong ? SPLIT.goOff : SPLIT.hint, VIEW_W / 2, 200, wrong ? '#ff8a6a' : '#5a8a70');
   }
 
   // The Village: the convoy at rest, side on: hulls off the ground, a
@@ -3733,7 +3743,7 @@ async function start() {
     drawCentred(ctx, ROSTER.partySize(party.length, PARTY_SIZE), 44, 152, '#7ab890');
     for (const [i, c] of list.entries()) {
       const y = 104 + i * 10, chosen = i === rosterChoice;
-      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : otherSquad && otherSquad.party.includes(c) ? ROSTER.withOther : atConcourse() ? ROSTER.atConcourse : atShip() ? ROSTER.aboard : ROSTER.atVillage;
+      const where = fallen.has(c) ? ROSTER.fallen : party.includes(c) ? ROSTER.inParty : otherSquad && otherSquad.party.includes(c) ? ROSTER.withOther : atOuter() ? ROSTER.inReserve : atConcourse() ? ROSTER.atConcourse : atShip() ? ROSTER.aboard : ROSTER.atVillage;
       const colour = fallen.has(c) ? '#a04038' : party.includes(c) ? '#d8ffe0' : '#7ab890';
       drawText(ctx, c.name, 92, y, chosen ? '#ffffff' : colour);
       drawText(ctx, where, 132, y, colour);
@@ -3744,7 +3754,7 @@ async function start() {
     }
     if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
     const hint = fallen.has(pick) ? ROSTER.hintRaise
-      : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : atShip() ? ROSTER.hintLeaveShip : ROSTER.hintLeave)
+      : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : atShip() ? ROSTER.hintLeaveShip : atOuter() ? ROSTER.hintLeaveOuter : ROSTER.hintLeave)
       : otherSquad && otherSquad.party.includes(pick) ? '' : refuses(pick) ? ROSTER.hintStays : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
@@ -4270,6 +4280,7 @@ async function start() {
     deckUse: (near) => deckUse(near),
     get split() { return mode === 'split' ? splitList().map((c) => [c.id, split.side.get(c)]) : null; },
     splitToggle: (id) => splitToggle(byId(id)),
+    get splitLeaders() { return split ? splitList().filter(splitLeads).map((c) => c.id) : null; },
     get splitLeader() { return split && split.leader ? split.leader.id : null; },
     get kitHolder() { return kitHolder ? kitHolder.id : null; },
     get pauseItems() { return pauseMenu().map((m) => m.label); },

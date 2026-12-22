@@ -1875,7 +1875,8 @@ export class Overworld {
     return null;
   }
 
-  // The searchlights (Soltaris): each goes round its loop over anything.
+  // The searchlights (Soltaris): each goes from tile to tile, choosing at
+  // the forks (`turn`, soltaris.js).
   // Returns the one whose light the middle of the vehicle is in, if any.
   // One in a section still dark is not lit yet, and neither moves nor sees.
   updateLights() {
@@ -1885,9 +1886,8 @@ export class Overworld {
       if (!this.lit.has(l.section)) continue;
       let left = l.speed;
       while (left > 0) {
-        const next = l.path[(l.seg + 1) % l.path.length];
-        const dx = next.x - l.x, dy = next.y - l.y, dist = Math.abs(dx) + Math.abs(dy);
-        if (dist <= left) { l.x = next.x; l.y = next.y; l.seg = (l.seg + 1) % l.path.length; left -= dist; } else {
+        const dx = l.to.x - l.x, dy = l.to.y - l.y, dist = Math.abs(dx) + Math.abs(dy);
+        if (dist <= left) { l.x = l.to.x; l.y = l.to.y; l.turn(); left -= dist; } else {
           l.x += Math.sign(dx) * left;
           l.y += Math.sign(dy) * left;
           left = 0;

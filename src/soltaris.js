@@ -158,22 +158,54 @@ const CITIES = [
   }),
 ];
 
-// The searchlights: circles of light that sweep a loop round the outside
-// passages of each part of sections 1 and 2, over the walls and all. Out of
-// the loop, between the inner walls, is out of the light. As
-// [half, column, row, column, row] on the plan.
-const LIGHT_SPEED = 0.95, LIGHT_RADIUS = 21;
-const LIGHTS = [
+// The searchlights: circles of light, two to each part of sections 1 and
+// 2, that go about its passages, over the walls' edges and all, and at every
+// fork take any way but back. They never turn up a dead end, so a dead end
+// is out of the light: where the switches and the lockers are, and the
+// passages off the main way. A little slower than the party. Doug's brief
+// (2026-12-22; it was one to a part, round and round the outside): two, the
+// forks, a bit quicker. Each part as [half, column, row, column, row] on
+// the plan.
+const LIGHT_SPEED = 1.08, LIGHT_RADIUS = 21;
+const PARTS = [
   ['b', 1, 9, 14, 17], ['b', 16, 9, 28, 17], ['b', 16, 19, 28, 25], ['b', 1, 19, 13, 25],
   ['a', 1, 9, 13, 15], ['a', 16, 9, 28, 15], ['a', 1, 17, 14, 25], ['a', 16, 17, 28, 25],
 ];
+// The ways a light can go in a part: a Map from each tile, 'column,row', to
+// those beside it, [[c, r], ...], with the dead ends taken off.
+function lightWays([half, c0, r0, c1, r1]) {
+  const { rows } = HALVES[half], open = new Set();
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!/[#=^D]/.test(rows[r][c])) open.add(`${c},${r}`);
+  const beside = (key) => { const [c, r] = key.split(',').map(Number); return [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => open.has(`${x},${y}`)); };
+  for (let cut = true; cut;) {
+    cut = false;
+    for (const key of open) if (beside(key).length < 2) { open.delete(key); cut = true; }
+  }
+  return new Map([...open].map((key) => [key, beside(key)]));
+}
 function makeLights() {
-  return LIGHTS.map(([half, c0, r0, c1, r1], i) => {
-    const path = [[c0, r0], [c1, r0], [c1, r1], [c0, r1]].map(([c, r]) => { const t = place(half, r, c); return { x: t.x * 16 + 8, y: t.y * 16 + 8 }; });
-    if (i % 2) path.reverse();
-    // Each starts at a different corner, away from the door it is nearest.
-    const seg = (i + 2) % 4;
-    return { path, seg, x: path[seg].x, y: path[seg].y, speed: LIGHT_SPEED, r: LIGHT_RADIUS, section: sectionAt(place(half, r0, c0).x, place(half, r0, c0).y) };
+  return PARTS.flatMap((part) => {
+    const [half, c0, r0, c1, r1] = part, ways = lightWays(part);
+    // The way in to this part: the door from the section before, or the end of a passage.
+    const { rows } = HALVES[half], before = rows[r0 - 1].indexOf('D');
+    let way = [before, r0];
+    if (before < c0 || before > c1) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (/[p-s]/.test(rows[r][c])) way = [c, r];
+    // They start at the two corners furthest from it (of those a light can be at).
+    const corners = [[c0, r0], [c1, r0], [c1, r1], [c0, r1]].filter((at) => ways.has(at.join())).sort((a, b) => Math.hypot(b[0] - way[0], b[1] - way[1]) - Math.hypot(a[0] - way[0], a[1] - way[1]));
+    return corners.slice(0, 2).map((at) => {
+      const middle = ([c, r]) => { const t = place(half, r, c); return { x: t.x * 16 + 8, y: t.y * 16 + 8 }; };
+      return {
+        ...middle(at), speed: LIGHT_SPEED, r: LIGHT_RADIUS, section: sectionAt(place(half, r0, c0).x, place(half, r0, c0).y),
+        at, from: null, to: middle(at),
+        // Got to where it was going: on to the next tile, any way but back.
+        turn() {
+          const next = ways.get(this.at.join()).filter((n) => !this.from || n.join() !== this.from.join());
+          this.from = this.at;
+          this.at = next[Math.floor(Math.random() * next.length)];
+          this.to = middle(this.at);
+        },
+      };
+    });
   });
 }
 

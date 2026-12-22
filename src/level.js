@@ -1291,10 +1291,10 @@ const AMBUSH_STREETS = [
 // Where the party starts in an ambush: the middle of the stretch, on the
 // ground, or on top of whatever stands there (one site has rock in the
 // middle). Never inside it. A floor overhead is left overhead.
-function ambushSpawn(lv) {
-  const x = 16 * TILE - 5;
+function ambushSpawn(lv, mid = 16) {
+  const x = mid * TILE - 5;
   let ty = lv.height - 4; // feet on the ground: two rows of ground, two of character
-  while (ty > 0 && (lv.solidAt(15, ty) || lv.solidAt(16, ty) || lv.solidAt(15, ty + 1) || lv.solidAt(16, ty + 1))) ty--;
+  while (ty > 0 && (lv.solidAt(mid - 1, ty) || lv.solidAt(mid, ty) || lv.solidAt(mid - 1, ty + 1) || lv.solidAt(mid, ty + 1))) ty--;
   return { x, y: ty * TILE };
 }
 
@@ -2623,6 +2623,8 @@ function solKit(name, W, seed) {
   // An access panel at tile `tx`, and what comes out of it, one at a time.
   // It opens when someone comes near, or `delay` ticks in, if given.
   k.panel = (tx, brood, delay = null) => lv.beastSpots.push({ kind: 'panel', x: tx * TILE, y: FLOOR * TILE, brood, delay });
+  // The same in the ceiling, two tiles wide: a duct, which riggers come out of.
+  k.duct = (tx, brood, delay = null) => lv.beastSpots.push({ kind: 'panel', roof: true, x: tx * TILE, y: (CEIL + 1) * TILE, brood, delay });
   k.conduit = (tx) => lv.conduits.push({ x: tx * TILE + 8, y: (FLOOR - 2) * TILE });
   k.stands = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE, y: FLOOR * TILE });
   k.blocks = (list) => { for (const [x, h] of list) k.solid(T.SOL_BLOCK, x, h, 1, h); };
@@ -2633,12 +2635,13 @@ function solKit(name, W, seed) {
 // The four passages, by half and number (soltaris.js, `passage`): what
 // stands in each, [tile, height]; the conduits' tiles; the panels, [tile,
 // what comes out]; and what is there already. The second of each half is
-// the harder. They fill again every time they are gone into.
+// the harder. They fill again every time they are gone into. Every fight on
+// Soltaris has a fabricator in it, and menders (Doug, 2026-12-22).
 const PASSAGES = {
-  b1: { blocks: [[14, 1], [28, 2]], conduits: [10, 23, 36], panels: [[17, ['builder', 'builder']], [31, ['builder', 'mender']]], stands: [], debris: [6, 13, 21, 26, 34, 40] },
-  a1: { blocks: [[12, 2], [30, 1]], conduits: [9, 20, 34], panels: [[15, ['builder', 'mender']], [27, ['builder', 'builder']]], stands: [], debris: [5, 11, 18, 25, 32, 39] },
-  b2: { blocks: [[13, 1], [22, 2], [35, 1]], conduits: [10, 18, 27, 38], panels: [[15, ['builder', 'builder']], [32, ['builder', 'mender']]], stands: [['fabricator', 24]], debris: [6, 12, 20, 30, 37, 41] },
-  a2: { blocks: [[11, 1], [25, 2], [36, 2]], conduits: [8, 17, 29, 40], panels: [[13, ['builder', 'mender']], [33, ['builder', 'builder']]], stands: [['fabricator', 21]], debris: [5, 10, 19, 27, 35, 42] },
+  b1: { ducts: [[24, ['rigger', 'rigger']]], blocks: [[14, 1], [20, 1], [28, 2]], conduits: [10, 23, 36], panels: [[17, ['builder', 'mender', 'builder', 'builder']], [31, ['builder', 'builder', 'mender', 'mender']]], stands: [['fabricator', 25]], debris: [6, 13, 21, 26, 34, 40] },
+  a1: { ducts: [[18, ['rigger', 'rigger']]], blocks: [[12, 2], [22, 1], [30, 1]], conduits: [9, 20, 34], panels: [[15, ['builder', 'builder', 'mender', 'mender']], [27, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 24]], debris: [5, 11, 18, 25, 32, 39] },
+  b2: { ducts: [[20, ['rigger', 'rigger']]], blocks: [[13, 1], [22, 2], [35, 1]], conduits: [10, 18, 27, 38], panels: [[15, ['builder', 'mender', 'builder', 'builder']], [32, ['builder', 'builder', 'mender', 'mender']]], stands: [['fabricator', 24], ['mender', 29]], debris: [6, 12, 20, 30, 37, 41] },
+  a2: { ducts: [[23, ['rigger', 'rigger']]], blocks: [[11, 1], [25, 2], [36, 2]], conduits: [8, 17, 29, 40], panels: [[13, ['builder', 'builder', 'mender', 'mender']], [33, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 21], ['mender', 28]], debris: [5, 10, 19, 27, 35, 42] },
 };
 export function buildPassage(id, fromRight = false) {
   const W = 48, P = PASSAGES[id];
@@ -2648,29 +2651,36 @@ export function buildPassage(id, fromRight = false) {
   k.blocks(P.blocks);
   for (const tx of P.conduits) k.conduit(tx);
   for (const [tx, brood] of P.panels) k.panel(tx, brood);
+  for (const [tx, brood] of P.ducts) k.duct(tx, brood);
   for (const [kind, tx] of P.stands) k.stands(kind, tx);
   k.debris(P.debris);
   lv.spawn = { x: (fromRight ? W - 5 : 4) * TILE, y: (k.FLOOR - 3) * TILE };
   return lv;
 }
 
-// Caught in a searchlight: a short stretch of the same, a way out at each
-// end, and three panels already rattling. `rand` returns numbers in [0, 1).
+// Caught in a searchlight: a stretch of the same, a way out at each end,
+// three panels already rattling, a duct with riggers in it, and a
+// fabricator in the way to either end (Doug, 2026-12-22: it was too easy to
+// run past everything). `rand` returns numbers in [0, 1).
 export function buildSpotted(rand = Math.random) {
-  const W = 32;
+  const W = 48;
   const k = solKit(PLACES.spotted, W, 8900), lv = k.lv;
   lv.kind = 'ambush';
-  k.blocks([[11, 1], [21, 1]]);
-  const spots = [5, 8, 13, 18, 23, 26];
+  k.blocks([[11, 1], [19, 1], [29, 1], [37, 1]]);
+  const spots = [8, 13, 17, 21, 27, 31, 35, 40];
   for (let i = spots.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [spots[i], spots[j]] = [spots[j], spots[i]];
   }
-  const broods = [['builder', 'builder'], ['builder', 'mender'], rand() < 0.3 ? ['fabricator'] : ['builder']];
+  const broods = [['builder', 'mender', 'builder'], ['builder', 'builder', 'mender'], ['builder', 'mender', 'builder']];
   for (const [i, brood] of broods.entries()) k.panel(spots[i], brood, 20 + i * 70);
   k.conduit(spots[3]);
-  k.debris([4, 10, 20, 27]);
-  lv.spawn = ambushSpawn(lv);
+  k.conduit(spots[4]);
+  k.duct(rand() < 0.5 ? 17 : 30, ['rigger', 'rigger'], 10);
+  k.stands('fabricator', 14);
+  k.stands('fabricator', 32);
+  k.debris([5, 10, 16, 22, 26, 31, 38, 43]);
+  lv.spawn = ambushSpawn(lv, W / 2);
   return lv;
 }
 
@@ -2680,8 +2690,8 @@ export function buildSpotted(rand = Math.random) {
 // near end is a way back out to the map. Doug's brief (2026-12-21): a fight
 // right up until both are thrown; the layout is invented.
 const OVERRIDES = {
-  a: { blocks: [[14, 1], [24, 2], [40, 1], [50, 2]], conduits: [11, 21, 33, 46], panels: [[17, ['builder', 'builder']], [29, ['builder', 'mender']], [43, ['builder', 'builder']]], stands: [['fabricator', 37], ['mender', 53]] },
-  b: { blocks: [[12, 2], [27, 1], [38, 2], [49, 1]], conduits: [9, 19, 31, 44], panels: [[15, ['builder', 'mender']], [24, ['builder', 'builder']], [41, ['builder', 'builder']]], stands: [['fabricator', 34], ['mender', 52]] },
+  a: { ducts: [[22, ['rigger', 'rigger']], [47, ['rigger', 'rigger']]], blocks: [[14, 1], [24, 2], [40, 1], [50, 2]], conduits: [11, 21, 33, 46], panels: [[17, ['builder', 'mender', 'builder', 'builder']], [29, ['builder', 'builder', 'mender', 'mender']], [43, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 37], ['mender', 53]] },
+  b: { ducts: [[21, ['rigger', 'rigger']], [46, ['rigger', 'rigger']]], blocks: [[12, 2], [27, 1], [38, 2], [49, 1]], conduits: [9, 19, 31, 44], panels: [[15, ['builder', 'builder', 'mender', 'mender']], [24, ['builder', 'mender', 'builder', 'builder']], [41, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 34], ['mender', 52]] },
 };
 export function buildOverride(half) {
   const W = 62, P = OVERRIDES[half];
@@ -2691,6 +2701,7 @@ export function buildOverride(half) {
   k.blocks(P.blocks);
   for (const tx of P.conduits) k.conduit(tx);
   for (const [tx, brood] of P.panels) k.panel(tx, brood);
+  for (const [tx, brood] of P.ducts) k.duct(tx, brood);
   for (const [kind, tx] of P.stands) k.stands(kind, tx);
   k.debris([6, 13, 20, 26, 35, 42, 48, 55]);
   for (let x = W - 9; x < W; x++) for (let y = 5; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.SOL_VEIN);

@@ -92,11 +92,10 @@
 //               it does not wear out: the motif alone on a bell; then sung
 //               low, with its answer; then only fragments of it. It comes up
 //               out of the crystal theme as Soltaris fills the view.
-//   soltarisArea 126 bpm. Any fight on Soltaris. The void motif's leaps as
-//               an octave-jumping square bass that goes to the tritone each
-//               bar, an electric snare, the motif on the crushed lead and
-//               then at full length, a pulse running the chords the second
-//               time round.
+//   soltarisArea 120 bpm. Any fight on Soltaris. An octave-jumping square
+//               bass with gaps in it, a snare once a bar, and the void motif
+//               sung over it with room round it, then at full length. A
+//               pulse runs the chords there the second time round.
 //   genesis     172 bpm. The last fight: the void motif at high speed and
 //               under strain. Four sections of eight bars:
 //                 grip     the motif four times too fast, round and round
@@ -911,55 +910,55 @@ function soltarisTheme() {
   return { bpm: 56, length: LENGTH, cycle: 3, echo: 1.5, events: s.sorted() };
 }
 
-// A fight on Soltaris. Cold and driving: the void motif's leaps as an
-// octave-jumping bass in eighths, that goes to the tritone at the end of
-// every bar, over a kick, an electric snare and ticking sixteenths. In the
-// first half the motif is the hook, at its own speed, on the crushed lead,
-// answered by its answer; in the second it plays at full length over the
-// same bass, and the second time round a pulse runs the chords in
-// sixteenths under it.
+// A fight on Soltaris. Cold and driving, but with the emptiness of the map
+// left in it: a bass that leaps octaves and leaves gaps, a snare once a bar,
+// and the void motif sung in the open, with two bars of nothing after it.
+// The tritone comes only where the answer stops on it (the bars on G#),
+// over a chord that has it, so it is tense and not a clash. In the second
+// half the motif is at full length, and the second time round a pulse in
+// eighths and the map's bell come in there. It was all of it at once (a
+// tritone in every bar, a crushed lead, sixteenths throughout) until Doug
+// (2026-12-22) found it clamorous.
 function soltarisAreaTheme() {
   const s = new Score();
   const LENGTH = 64; // 16 bars
   const SECOND = [1];
 
-  const bars = ['D2', 'D2', 'Bb1', 'Bb1', 'D2', 'D2', 'G#1', 'A1', 'D2', 'D2', 'C2', 'C2', 'Bb1', 'Bb1', 'A1', 'A1'];
+  const bars = ['D2', 'D2', 'Bb1', 'Bb1', 'D2', 'G#1', 'A1', 'A1', 'D2', 'D2', 'C2', 'C2', 'Bb1', 'Bb1', 'G#1', 'G#1'];
   const PADS = {
-    D2: ['D3', 'A3', 'E4'], Bb1: ['Bb2', 'F3', 'E4'], 'G#1': ['G#2', 'D3', 'B3'],
+    D2: ['D3', 'A3', 'E4'], Bb1: ['Bb2', 'F3', 'D4'], 'G#1': ['G#2', 'D3', 'B3'],
     A1: ['A2', 'E3', 'D4'], C2: ['C3', 'G3', 'D4'],
   };
   bars.forEach((root, bar) => {
     const t = bar * 4, r = midi(root);
-    // Root, octave, root, fifth, octave, root, the tritone, octave.
-    [0, 12, 0, 7, 12, 0, 6, 12].forEach((up, i) => s.add(t + i / 2, 0.38, r + up, 'sqbass', i % 4 === 0 ? 0.19 : 0.13));
-    s.chord(t, 4, PADS[root], 'glass', 0.02);
+    // Root, octave, root, then root and octave again off the beat.
+    for (const [at, up] of [[0, 0], [0.5, 12], [1.5, 0], [2.5, 0], [3, 12]]) {
+      s.add(t + at, 0.36, r + up, 'sqbass', at === 0 ? 0.17 : 0.11);
+    }
+    s.chord(t, 4, PADS[root], 'glass', 0.024);
 
-    for (const k of [0, 1.75, 2.5]) s.add(t + k, 0.4, 'D1', 'kick', k === 0 ? 0.5 : 0.38);
-    s.add(t + 1, 0.5, 'D3', 'zap', 0.09);
-    s.add(t + 3, 0.5, 'D3', 'zap', 0.1);
-    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.05, 'D6', 'tick', i % 4 === 2 ? 0.04 : 0.016);
+    s.add(t, 0.4, 'D1', 'kick', 0.46);
+    s.add(t + 2.5, 0.4, 'D1', 'kick', 0.32);
+    s.add(t + 2, 0.5, 'D3', 'zap', 0.055);
+    for (let i = 0; i < 8; i++) s.add(t + i / 2, 0.05, 'D6', 'tick', i % 2 ? 0.026 : 0.012);
 
-    // Second time round: the chord in sixteenths on a pulse.
-    const cell = [...PADS[root], midi(PADS[root][0]) + 12];
-    for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.16, cell[i % 4], 'pulse', i % 4 === 0 ? 0.05 : 0.03, SECOND);
+    // Second time round, second half: the chord in eighths on a pulse.
+    if (bar >= 8) {
+      for (let i = 0; i < 8; i++) s.add(t + i / 2, 0.2, midi(PADS[root][i % 3]) + 12, 'pulse', i % 4 === 0 ? 0.035 : 0.022, SECOND);
+    }
   });
-  s.add(31, 1, 'D6', 'glitch', 0.06);
-  s.add(63, 1, 'D6', 'glitch', 0.06);
+  // The map's ping, in the gaps the tune leaves.
+  for (const t of [10, 26]) s.add(t, 0.1, 'D6', 'blip', 0.04);
 
-  // First half: the motif, the answer, the motif from B flat's F, the
-  // answer from the A down to D at last.
-  s.line(0, VOID, 'crush', 0.13, { gate: 0.85, shift: 12 });
-  s.line(8, VOID_ANSWER, 'crush', 0.12, { gate: 0.85, shift: 12 });
-  s.line(16, VOID, 'crush', 0.13, { gate: 0.85, shift: 12 });
-  s.line(24, [['G#4', 3], ['D4', 1], ['A4', 2], ['D4', 2]], 'crush', 0.12, { gate: 0.85, shift: 12 });
-  s.line(0, VOID, 'blip', 0.03, { gate: 0.5, shift: 24, passes: SECOND });
-  // Second half: the motif at full length, sung, with a bell over it.
+  // First half: the motif, a gap, the answer, a gap.
+  s.line(0, VOID, 'soft', 0.2, { gate: 0.85, shift: 12 });
+  s.line(16, VOID_ANSWER, 'soft', 0.18, { gate: 0.85, shift: 12 });
+  // Second half: both at full length, with a bell over them.
   s.line(32, VOID, 'soft', 0.22, { scale: 2 });
   s.line(48, VOID_ANSWER, 'soft', 0.2, { scale: 2 });
-  s.line(32, VOID, 'bell', 0.04, { scale: 2, shift: 12, passes: SECOND });
-  s.line(48, VOID_ANSWER, 'bell', 0.035, { scale: 2, shift: 12, passes: SECOND });
+  s.line(32, VOID, 'bell', 0.03, { scale: 2, shift: 12, passes: SECOND });
 
-  return { bpm: 126, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
+  return { bpm: 120, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
 }
 
 // Genesis: the map's theme with no room left in it. Everything in it is from

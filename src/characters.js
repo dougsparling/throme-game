@@ -83,7 +83,7 @@ export const CHARACTERS = [
     sheet: 'assets/burke.png',
     attack: null,          // he does not fight; Squishy does (world.js)
     golem: true,           // Squishy is with him while he is on screen
-    maxHealth: 3,          // very fragile
+    maxHealth: 4,          // very fragile (it was 3 until Doug, 2026-12-22)
     ...STANDARD,
   },
   {
