@@ -2241,11 +2241,7 @@ async function start() {
     m.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir, who: mine.character.id };
     if (m === soltaris) {
       o.invulnerable = SQUAD_GRACE;
-      if (soltaris.feint === 'told') {
-        // So much for that.
-        soltaris.feint = 'seen';
-        showPages({ title: player.character.name, speaker: player.character.id }, GENESIS.alive(player.character.name), () => setMode('overworld'));
-      }
+      if (soltaris.feint === 'told') soltaris.feint = 'seen'; // so much for that: nobody has to say so (Doug, 2026-12-22)
     }
     notice = { text: !first ? MAP.otherParty : party.includes(THOMAS) ? MAP.thomasGoes : MAP.secondParty, ticks: NOTICE_TICKS };
   }

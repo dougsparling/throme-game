@@ -9,7 +9,7 @@
 //             stars, and the ship from behind, small, heading for a point
 //             in the middle of them. The point is a black sphere, and it
 //             grows until it fills the screen: Soltaris, with almost
-//             nothing to see on it, a faint grid of seams where the
+//             nothing to see on it (sphere.js), a faint grid of seams where the
 //             starlight catches it and here and there a dim light deep
 //             in a gap.
 //   depart    The way back, once whoever is staying has stayed: the sphere
@@ -21,6 +21,7 @@
 // that appears and enlarges to fill the screen. How they look is invented.
 
 import { VIEW_W, VIEW_H } from './view.js';
+import { disc, drawSphere, makeRng } from './sphere.js';
 
 const TILE = 16;
 const SECOND = 60;
@@ -35,30 +36,6 @@ const SMOKE = 26;           // wisps of smoke on screen at once, on the way up t
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (p) => p * p * (3 - 2 * p);
-
-// A random number generator of its own, so the cutscenes are the same every
-// time and take nothing from Math.random.
-function makeRng(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// A filled circle with hard edges: one run of pixels a row.
-function disc(ctx, cx, cy, r, colour) {
-  ctx.fillStyle = colour;
-  const top = Math.max(-r, -cy - 1), bottom = Math.min(r, VIEW_H - cy + 1);
-  for (let y = Math.ceil(top); y <= bottom; y++) {
-    const half = Math.floor(Math.sqrt(Math.max(0, r * r - y * y)));
-    const x0 = Math.max(0, Math.round(cx) - half), x1 = Math.min(VIEW_W, Math.round(cx) + half + 1);
-    if (x1 > x0) ctx.fillRect(x0, Math.round(cy) + y, x1 - x0, 1);
-  }
-}
 
 function black(ctx, a) {
   if (a <= 0) return;
@@ -94,8 +71,6 @@ export class Voyage {
     } else {
       // Stars all round, drifting outward as the ship closes on the middle.
       this.stars = Array.from({ length: 150 }, () => ({ a: rand() * Math.PI * 2, d: 4 + Math.sqrt(rand()) * 186, bright: rand() }));
-      // The lights deep in gaps in the shell, by latitude and longitude.
-      this.gaps = Array.from({ length: 9 }, () => ({ lat: (rand() - 0.5) * 2.6, lon: rand() * Math.PI * 2, phase: rand() * 6 }));
       this.rand = rand;
     }
   }
@@ -223,7 +198,7 @@ export class Voyage {
     // Soltaris: a point, then a ball, growing faster as the ship closes in.
     const k = Math.log(A.fullRadius) / (A.full - A.appears);
     const r = t < A.appears ? 0 : Math.min(400, Math.exp(k * (t - A.appears)) - 0.5);
-    if (r > 0) this.drawSphere(ctx, cx, cy, r, t);
+    if (r > 0) drawSphere(ctx, cx, cy, r, t);
     // The ship, from behind and above, heading in, smaller as it goes.
     const along = clamp((t - A.stars) / (A.full - A.stars), 0, 1);
     if (along < 0.92) {
@@ -239,7 +214,7 @@ export class Voyage {
     ctx.fillStyle = '#01010a';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     this.drawStars(ctx, cx, cy, 1);
-    this.drawSphere(ctx, cx, cy, D.from * Math.exp(Math.log(D.to / D.from) * smooth(clamp(t / D.length, 0, 1))), t);
+    drawSphere(ctx, cx, cy, D.from * Math.exp(Math.log(D.to / D.from) * smooth(clamp(t / D.length, 0, 1))), t);
     // The ship, coming this way, bigger as it comes, until it is past.
     const along = clamp((t - D.ship) / (D.gone - D.ship), 0, 1);
     if (along > 0 && along < 1) this.drawShip(ctx, cx, cy + along * along * (VIEW_H - cy + 40), 0.3 + along * along * 2.7, Math.PI);
@@ -266,56 +241,5 @@ export class Voyage {
     ctx.fillRect(2, 6, 2, 3);
     ctx.drawImage(this.ship, -8, -8);
     ctx.restore();
-  }
-
-  // A black ball with almost nothing on it: a lit edge where the starlight
-  // catches it, a faint grid of seams on that side once it is big enough to
-  // show them, and a few dim lights deep in gaps, turning slowly with it.
-  drawSphere(ctx, cx, cy, r, t) {
-    disc(ctx, cx, cy, Math.max(1, Math.round(r)), '#08070d');
-    if (r < 3) return;
-    disc(ctx, cx - r * 0.18, cy - r * 0.2, Math.round(r * 0.78), '#0c0b14');
-    const turn = t * 0.0016, tilt = -0.4, st = Math.sin(tilt), ct = Math.cos(tilt);
-    // Where a point of the shell is on the screen, and how much it faces the starlight; null if round the back.
-    const at = (lat, lon) => {
-      const x = Math.cos(lat) * Math.sin(lon + turn), y = Math.sin(lat), z = Math.cos(lat) * Math.cos(lon + turn);
-      const y2 = y * ct - z * st, z2 = y * st + z * ct;
-      if (z2 <= 0.05) return null;
-      return { x: cx + x * r, y: cy - y2 * r, light: -x * 0.6 + y2 * 0.6 + z2 * 0.4 };
-    };
-    if (r > 18) {
-      const steps = Math.ceil(r * 2.2);
-      ctx.fillStyle = '#17162a';
-      for (let m = 0; m < 16; m++) {
-        const lon = (m / 16) * Math.PI * 2;
-        for (let i = 0; i <= steps; i++) {
-          const p = at(-Math.PI / 2 + (i / steps) * Math.PI, lon);
-          if (p && p.light > 0.55) ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
-        }
-      }
-      for (let l = 1; l < 8; l++) {
-        const lat = -Math.PI / 2 + (l / 8) * Math.PI;
-        for (let i = 0; i < steps * 2; i++) {
-          const p = at(lat, (i / (steps * 2)) * Math.PI * 2);
-          if (p && p.light > 0.55) ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
-        }
-      }
-    }
-    for (const g of this.gaps) {
-      const p = at(g.lat, g.lon);
-      if (!p) continue;
-      const glow = Math.sin(t / 40 + g.phase) * 0.5 + 0.5;
-      ctx.fillStyle = glow > 0.6 ? '#9a4a14' : '#4a1a08';
-      const s = r > 120 ? 2 : 1;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
-    }
-    // The rim: brightest toward the upper left.
-    const around = Math.ceil(r * 6);
-    for (let i = 0; i < around; i++) {
-      const a = (i / around) * Math.PI * 2, face = -Math.cos(a) * 0.6 - Math.sin(a) * 0.8;
-      if (face < -0.2) continue;
-      ctx.fillStyle = face > 0.6 ? '#3a3856' : face > 0.2 ? '#24223a' : '#14131f';
-      ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
-    }
   }
 }

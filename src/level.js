@@ -271,7 +271,7 @@ class Level {
     // `on` while it stands. A `laser` wall stops bodies but lets shots and
     // thrown debris through, so whatever powers it can be hit from this side.
     this.walls = [];
-    this.conduits = []; // pipework that blows up if anyone comes too near: { x, y }, its middle, in pixels (world.js, CONDUIT)
+    this.conduits = []; // pipework that blows up if anyone comes too near: { x, top, bottom, bulbs }, in pixels, `bulbs` the heights of the two that burst (world.js, CONDUIT)
   }
 
   get pixelWidth() { return this.width * TILE; }
@@ -2625,7 +2625,11 @@ function solKit(name, W, seed) {
   k.panel = (tx, brood, delay = null) => lv.beastSpots.push({ kind: 'panel', x: tx * TILE, y: FLOOR * TILE, brood, delay });
   // The same in the ceiling, two tiles wide: a duct, which riggers come out of.
   k.duct = (tx, brood, delay = null) => lv.beastSpots.push({ kind: 'panel', roof: true, x: tx * TILE, y: (CEIL + 1) * TILE, brood, delay });
-  k.conduit = (tx) => lv.conduits.push({ x: tx * TILE + 8, y: (FLOOR - 2) * TILE });
+  // A pipe the whole height of the hall, a bulb in each half of it.
+  k.conduit = (tx) => {
+    const top = (CEIL + 1) * TILE, bottom = FLOOR * TILE, middle = (top + bottom) / 2;
+    lv.conduits.push({ x: tx * TILE + 8, top, bottom, bulbs: [middle - 36, middle + 36] });
+  };
   k.stands = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE, y: FLOOR * TILE });
   k.blocks = (list) => { for (const [x, h] of list) k.solid(T.SOL_BLOCK, x, h, 1, h); };
   lv.exitLeftX = 2 * TILE;
@@ -2636,15 +2640,32 @@ function solKit(name, W, seed) {
 // stands in each, [tile, height]; the conduits' tiles; the panels, [tile,
 // what comes out]; and what is there already. The second of each half is
 // the harder. They fill again every time they are gone into. Every fight on
-// Soltaris has a fabricator in it, and menders (Doug, 2026-12-22).
+// Soltaris has a fabricator in it, menders, and one rigger; they are long, so that it
+// all comes a little at a time (both Doug, 2026-12-22).
 const PASSAGES = {
-  b1: { ducts: [[24, ['rigger', 'rigger']]], blocks: [[14, 1], [20, 1], [28, 2]], conduits: [10, 23, 36], panels: [[17, ['builder', 'mender', 'builder', 'builder']], [31, ['builder', 'builder', 'mender', 'mender']]], stands: [['fabricator', 25]], debris: [6, 13, 21, 26, 34, 40] },
-  a1: { ducts: [[18, ['rigger', 'rigger']]], blocks: [[12, 2], [22, 1], [30, 1]], conduits: [9, 20, 34], panels: [[15, ['builder', 'builder', 'mender', 'mender']], [27, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 24]], debris: [5, 11, 18, 25, 32, 39] },
-  b2: { ducts: [[20, ['rigger', 'rigger']]], blocks: [[13, 1], [22, 2], [35, 1]], conduits: [10, 18, 27, 38], panels: [[15, ['builder', 'mender', 'builder', 'builder']], [32, ['builder', 'builder', 'mender', 'mender']]], stands: [['fabricator', 24], ['mender', 29]], debris: [6, 12, 20, 30, 37, 41] },
-  a2: { ducts: [[23, ['rigger', 'rigger']]], blocks: [[11, 1], [25, 2], [36, 2]], conduits: [8, 17, 29, 40], panels: [[13, ['builder', 'builder', 'mender', 'mender']], [33, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 21], ['mender', 28]], debris: [5, 10, 19, 27, 35, 42] },
+  b1: {
+    blocks: [[14, 1], [26, 1], [40, 2], [56, 1], [70, 2], [84, 1]], conduits: [10, 20, 33, 46, 62, 77, 86],
+    panels: [[22, ['builder', 'mender', 'builder', 'builder']], [66, ['builder', 'builder', 'mender', 'mender']]], ducts: [[48, ['rigger']]],
+    stands: [['fabricator', 52]], debris: [6, 15, 23, 31, 39, 47, 55, 63, 71, 79, 87],
+  },
+  a1: {
+    blocks: [[12, 2], [24, 1], [42, 1], [58, 2], [72, 1], [86, 1]], conduits: [8, 18, 30, 47, 64, 79, 83],
+    panels: [[28, ['builder', 'builder', 'mender', 'mender']], [68, ['builder', 'mender', 'builder', 'builder']]], ducts: [[38, ['rigger']]],
+    stands: [['fabricator', 50]], debris: [6, 14, 22, 30, 38, 46, 54, 62, 70, 78, 87],
+  },
+  b2: {
+    blocks: [[13, 1], [28, 2], [44, 1], [60, 2], [76, 1], [86, 1]], conduits: [9, 19, 32, 40, 54, 70, 82],
+    panels: [[23, ['builder', 'mender', 'builder', 'builder']], [66, ['builder', 'builder', 'mender', 'mender']]], ducts: [[36, ['rigger']]],
+    stands: [['fabricator', 49], ['mender', 57]], debris: [6, 14, 22, 30, 38, 46, 54, 62, 70, 78, 87],
+  },
+  a2: {
+    blocks: [[11, 1], [25, 2], [39, 1], [55, 2], [71, 2], [85, 1]], conduits: [8, 18, 31, 44, 60, 76, 80],
+    panels: [[21, ['builder', 'builder', 'mender', 'mender']], [66, ['builder', 'mender', 'builder', 'builder']]], ducts: [[50, ['rigger']]],
+    stands: [['fabricator', 35], ['mender', 47]], debris: [6, 14, 22, 30, 38, 46, 54, 62, 70, 78, 86],
+  },
 };
 export function buildPassage(id, fromRight = false) {
-  const W = 48, P = PASSAGES[id];
+  const W = 96, P = PASSAGES[id];
   const k = solKit(PLACES.passage, W, 8800 + id.charCodeAt(0) * 7 + Number(id[1])), lv = k.lv;
   lv.kind = 'passage';
   lv.banner = PLACES.passage;
@@ -2659,27 +2680,26 @@ export function buildPassage(id, fromRight = false) {
 }
 
 // Caught in a searchlight: a stretch of the same, a way out at each end,
-// three panels already rattling, a duct with riggers in it, and a
+// three panels, one of them already rattling, a duct with a rigger in it, and a
 // fabricator in the way to either end (Doug, 2026-12-22: it was too easy to
 // run past everything). `rand` returns numbers in [0, 1).
 export function buildSpotted(rand = Math.random) {
-  const W = 48;
+  const W = 88;
   const k = solKit(PLACES.spotted, W, 8900), lv = k.lv;
   lv.kind = 'ambush';
-  k.blocks([[11, 1], [19, 1], [29, 1], [37, 1]]);
-  const spots = [8, 13, 17, 21, 27, 31, 35, 40];
+  k.blocks([[12, 1], [24, 1], [36, 1], [51, 1], [63, 1], [75, 1]]);
+  const spots = [9, 16, 21, 32, 40, 48, 55, 67, 71, 79];
   for (let i = spots.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [spots[i], spots[j]] = [spots[j], spots[i]];
   }
   const broods = [['builder', 'mender', 'builder'], ['builder', 'builder', 'mender'], ['builder', 'mender', 'builder']];
-  for (const [i, brood] of broods.entries()) k.panel(spots[i], brood, 20 + i * 70);
-  k.conduit(spots[3]);
-  k.conduit(spots[4]);
-  k.duct(rand() < 0.5 ? 17 : 30, ['rigger', 'rigger'], 10);
-  k.stands('fabricator', 14);
-  k.stands('fabricator', 32);
-  k.debris([5, 10, 16, 22, 26, 31, 38, 43]);
+  for (const [i, brood] of broods.entries()) k.panel(spots[i], brood, i ? null : 20);
+  for (const tx of spots.slice(3, 8)) k.conduit(tx);
+  k.duct(rand() < 0.5 ? 18 : 68, ['rigger']);
+  k.stands('fabricator', 27);
+  k.stands('fabricator', 59);
+  k.debris([6, 14, 20, 30, 38, 46, 53, 61, 69, 77, 83]);
   lv.spawn = ambushSpawn(lv, W / 2);
   return lv;
 }
@@ -2690,11 +2710,19 @@ export function buildSpotted(rand = Math.random) {
 // near end is a way back out to the map. Doug's brief (2026-12-21): a fight
 // right up until both are thrown; the layout is invented.
 const OVERRIDES = {
-  a: { ducts: [[22, ['rigger', 'rigger']], [47, ['rigger', 'rigger']]], blocks: [[14, 1], [24, 2], [40, 1], [50, 2]], conduits: [11, 21, 33, 46], panels: [[17, ['builder', 'mender', 'builder', 'builder']], [29, ['builder', 'builder', 'mender', 'mender']], [43, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 37], ['mender', 53]] },
-  b: { ducts: [[21, ['rigger', 'rigger']], [46, ['rigger', 'rigger']]], blocks: [[12, 2], [27, 1], [38, 2], [49, 1]], conduits: [9, 19, 31, 44], panels: [[15, ['builder', 'builder', 'mender', 'mender']], [24, ['builder', 'mender', 'builder', 'builder']], [41, ['builder', 'mender', 'builder', 'builder']]], stands: [['fabricator', 34], ['mender', 52]] },
+  a: {
+    blocks: [[14, 1], [30, 2], [46, 1], [62, 2], [78, 1], [94, 2]], conduits: [11, 22, 36, 52, 68, 84, 100],
+    panels: [[18, ['builder', 'mender', 'builder', 'builder']], [56, ['builder', 'builder', 'mender', 'mender']], [88, ['builder', 'mender', 'builder', 'builder']]], ducts: [[40, ['rigger']]],
+    stands: [['fabricator', 72], ['mender', 104]], debris: [6, 15, 23, 31, 39, 47, 55, 63, 71, 79, 87, 95, 103],
+  },
+  b: {
+    blocks: [[12, 2], [28, 1], [44, 2], [60, 1], [76, 2], [92, 1]], conduits: [9, 20, 34, 50, 65, 83, 98],
+    panels: [[16, ['builder', 'builder', 'mender', 'mender']], [54, ['builder', 'mender', 'builder', 'builder']], [86, ['builder', 'mender', 'builder', 'builder']]], ducts: [[38, ['rigger']]],
+    stands: [['fabricator', 68], ['mender', 102]], debris: [6, 14, 22, 30, 38, 46, 54, 62, 70, 78, 86, 94, 102],
+  },
 };
 export function buildOverride(half) {
-  const W = 62, P = OVERRIDES[half];
+  const W = 120, P = OVERRIDES[half];
   const k = solKit(half === 'a' ? PLACES.entryA : PLACES.entryB, W, half === 'a' ? 8950 : 8960), lv = k.lv;
   lv.kind = 'override';
   lv.banner = lv.name;
@@ -2703,12 +2731,12 @@ export function buildOverride(half) {
   for (const [tx, brood] of P.panels) k.panel(tx, brood);
   for (const [tx, brood] of P.ducts) k.duct(tx, brood);
   for (const [kind, tx] of P.stands) k.stands(kind, tx);
-  k.debris([6, 13, 20, 26, 35, 42, 48, 55]);
+  k.debris(P.debris);
   for (let x = W - 9; x < W; x++) for (let y = 5; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.SOL_VEIN);
   lv.set(lv.bg, W - 4, k.FLOOR - 1, T.SOL_CONSOLE);
   lv.terminal = { x: (W - 4) * TILE, y: k.FLOOR * TILE };
   lv.terminalLabel = AREA.override;
-  lv.stream = { kind: 'builder', every: 210, max: 4, until: Infinity, floor: k.FLOOR * TILE };
+  lv.stream = { kind: 'builder', every: 420, max: 4, until: Infinity, floor: k.FLOOR * TILE };
   lv.exitX = lv.pixelWidth + TILE; // the console is the way on
   lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
   return lv;
@@ -2718,10 +2746,12 @@ export function buildOverride(half) {
 // the middle (world.js, CORE) with a ring of platforms round it, each jumped
 // up through and dropped through. Every one is two tiles above the last with
 // a tile between them at most, which is Atlas's jump and no more, and from
-// the ones either side of the core his sword reaches it. Doug's brief
-// (2026-12-21); the layout is invented.
+// the ones either side of the core his sword reaches it. There is none
+// right under it, only a step up at each wall: Atlas could stand there and
+// hack at it (Doug, 2026-12-22). Doug's brief (2026-12-21); the layout is
+// invented.
 export const CORE_AT = { x: 8 * TILE, y: 7 * TILE };
-const RING = [[6, 11, 4], [3, 9, 2], [11, 9, 2], [2, 7, 2], [12, 7, 2], [3, 5, 2], [11, 5, 2], [6, 3, 4]]; // [tile, row, how wide]
+const RING = [[1, 11, 2], [13, 11, 2], [3, 9, 2], [11, 9, 2], [2, 7, 2], [12, 7, 2], [3, 5, 2], [11, 5, 2], [6, 3, 4]]; // [tile, row, how wide]
 export function buildCore() {
   const W = 16;
   const k = streetKit(PLACES.core, W, 9001, [T.SOL_FLOOR, T.SOL_BASE]), lv = k.lv;

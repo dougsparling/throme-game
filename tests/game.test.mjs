@@ -3466,7 +3466,7 @@ test('inside Soltaris each switch opens a door for the other party and lights wh
     settle();
     out.told = so.feint;
     press('squad');
-    out.alive = t.mode === 'story' && t.pageWords[0].includes('VERY MUCH ALIVE') && so.feint;
+    out.alive = t.mode === 'overworld' && so.feint; // nothing is said about it
     settle();
     const raw = t.crystal.raw;
     use('locker_a1'); use('locker_a1');
@@ -3572,7 +3572,7 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
       for (let k = 0; k < 200; k++) { if (t.menu.open) t.input.pressed.attack = true; t.step(1); if (!t.party.some((c) => first.includes(c.id))) break; }
     }
     t.step(100);
-    out.next = [t.mode, t.party.length, t.party.some((c) => first.includes(c.id)), t.world === w, core.hp];
+    out.next = [t.mode, t.party.length, t.party.some((c) => first.includes(c.id)), t.world === w, core.hp === 100 + (core.maxHp - 100) / 2];
     // Beaten.
     p.invulnerable = 9999;
     w.damageHunter(core, 999, true, 'needle');
@@ -3587,7 +3587,7 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     music: 'genesis', party: 4, plates: 4, stopped: 0, through: 1, torn: ['plate', 3], stillGone: 3, grown: 4, floor: true,
-    next: ['level', 4, false, true, 180], boss: null, release: ['story', 'release'], end: ['ending', 'star'],
+    next: ['level', 4, false, true, true], boss: null, release: ['story', 'release'], end: ['ending', 'star'],
   });
 });
 
@@ -3649,6 +3649,7 @@ test('Atlas can climb the ring round Genesis from the floor to the top, and his 
     const p = t.player, core = t.world.core(), up = [];
     p.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
     const go = (x, y) => {
+      if (y === 48) for (let i = 0; i < 60 && p.x + p.w / 2 < 76; i++) { p.invulnerable = 60; core.wait = 99; core.floorWait = 999; core.seen = null; I.right = true; t.step(1); } // to the edge first
       for (let i = 0; i < 400; i++) {
         core.wait = 99; core.floorWait = 999; core.seen = null; p.invulnerable = 60;
         const dx = x - (p.x + p.w / 2), near = x === 128 ? 26 : 7;
@@ -3658,7 +3659,7 @@ test('Atlas can climb the ring round Genesis from the floor to the top, and his 
       }
       return false;
     };
-    for (const [x, y] of [[128, 176], [80, 144], [48, 112], [64, 80], [128, 48]]) up.push(go(x, y));
+    for (const [x, y] of [[32, 176], [64, 144], [48, 112], [64, 80], [128, 48]]) up.push(go(x, y));
     p.x = 74; p.y = 144 - p.h; p.vx = p.vy = 0; p.facing = 1;
     for (const b of t.world.beasts) if (b.kind === 'plate') b.hp = 0;
     const hp = core.hp;
@@ -3797,6 +3798,18 @@ test('the assemblers: one that falls lies there with its health over again, a me
     out.rigger.push(r1.state, r1.y);
     for (let i = 0; i < 400 && r1.state !== 'wreck'; i++) safe(1);
     out.rigger.push(r1.state);
+    // It gets in front of someone who keeps going, on the ground or in the air, from behind them, and comes down on them.
+    for (let x = 3; x < 93; x++) for (let y = 4; y < 13; y++) t.level.set(t.level.fg, x, y, 0); // nothing in the way
+    out.led = [208 - p.h, 130, 70].map((y) => {
+      const [g] = only(['rigger', 60]);
+      g.y = 64; g.state = 'chase';
+      p.x = 100;
+      p.health[p.character.id] = p.character.maxHealth;
+      const was = p.hp;
+      for (let i = 0; i < 500 && g.state !== 'stunned'; i++) { p.invulnerable = 0; p.y = y; p.vy = 0; p.vx = 2.2; t.step(1); p.vx = 2.2; }
+      return was - p.hp;
+    }).join();
+    p.x = 100; p.y = 208 - p.h; p.vx = 0;
     // They come out of a duct in the ceiling, and stay up there.
     const [duct] = only(['panel', 160]);
     Object.assign(duct, { roof: true, w: 24, h: 10, y: 64, phased: true, brood: ['rigger'], delay: 0 });
@@ -3804,19 +3817,28 @@ test('the assemblers: one that falls lies there with its health over again, a me
     out.duct = w.beasts.filter((o) => o.kind === 'rigger').map((o) => o.y).join();
     safe(5);
     const [c] = only(['builder', p.x + 20]);
-    w.conduits = [{ x: p.x + 20, y: 190, state: 'quiet', t: 0 }];
+    w.conduits = [{ x: p.x + 20, top: 64, bottom: 208, bulbs: [100, 172], state: 'quiet', t: 0 }];
     t.step(5);
     out.fuse = w.conduits[0].state;
     const hp = p.hp;
     p.x = 20; p.invulnerable = 0; c.x = w.conduits[0].x; c.state = 'recover'; c.timer = 200;
     t.step(60);
     out.blown = [w.conduits[0].state, c.state, p.hp === hp];
+    // It goes at any height, and both bulbs together, so nobody is over it or between them.
+    w.beasts = [];
+    out.tall = [66, 122, 208 - p.h].map((y) => {
+      w.conduits = [{ x: 110, top: 64, bottom: 208, bulbs: [100, 172], state: 'quiet', t: 0 }];
+      p.health[p.character.id] = p.character.maxHealth;
+      const was = p.hp;
+      for (let i = 0; i < 60; i++) { p.x = 110 - p.w / 2; p.y = y; p.vx = p.vy = 0; p.invulnerable = 0; t.step(1); }
+      return was - p.hp;
+    }).join();
     return out;
   })()`);
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true],
-    wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true],
+    wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], led: '3,3,3', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
   });
 });

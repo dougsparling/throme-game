@@ -603,10 +603,6 @@ export const GENESIS = {
     "'I AM SORRY TO BE THE ONE TO TELL YOU,' SAYS GENESIS. 'THE OTHERS ARE DEAD. IT WAS QUICK. I MADE SURE OF THAT.'",
     "'THE DOOR YOU HAVE JUST OPENED, YOU HAVE OPENED FOR NOBODY. THERE IS NO REASON FOR YOU TO GO ON. GO BACK TO YOUR SHIP. I WILL NOT STOP YOU.'",
   ],
-  // The first sight of the other party after that. `name` is whoever is on screen there.
-  alive: (name) => [
-    `${name} IS VERY MUCH ALIVE, AND SO IS EVERYBODY ELSE HERE.\n\n'IT SAID YOU WERE DEAD,' ${name} SAYS TO THE DARK, IN CASE ANYBODY CAN HEAR. 'IT WAS VERY NICE ABOUT IT.'`,
-  ],
   // The first override thrown: that party stays at it, and the other has its own to reach.
   held: (name) => [
     `THE OVERRIDE GOES OVER, AND STAYS OVER ONLY AS LONG AS SOMEBODY LEANS ON IT.\n\n${name} LEANS ON IT. 'WE HAVE GOT THIS ONE. GO!'`,

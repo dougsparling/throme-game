@@ -1,8 +1,8 @@
 // The ending: a cutscene in three parts, drawn in code like the title's logo.
 //
-//   star   The Nightstar from outside: the sun inside a shell of obsidian
-//          scaffolding, turning slowly, with dim light showing through the
-//          gaps. Glowing cracks spread over it, and it blows apart.
+//   star   The Nightstar from outside, as it was on the way there
+//          (sphere.js): a black sphere with almost nothing on it, turning
+//          slowly. Glowing cracks spread over it, and it blows apart.
 //   map    A slow sweep across Throme's map. The flashfires gutter and go
 //          out (it was the Nightstar's power transmission that lit them:
 //          world-ideas.txt), and daylight comes in across the ground in
@@ -27,6 +27,7 @@
 import { VIEW_W, VIEW_H } from './view.js';
 import { O } from './overworld.js';
 import { sfx } from './sfx.js';
+import { drawSphere, SPHERE_TURN, SPHERE_TILT } from './sphere.js';
 import { drawText, wrapText } from './font.js';
 import { ENDING } from './text.js';
 
@@ -109,53 +110,23 @@ function canvas(w, h) {
 
 // ---- part one: the Nightstar ------------------------------------------------
 //
-// The shell is a texture wrapped on a ball. The texture (TEX_W by TEX_H,
-// longitude by latitude) says what each spot of the shell is: an obsidian
-// panel, a strut, a brace across a panel, or a gap the sun shows through.
-// A second texture holds the cracks: for each spot, when in the cracking
-// (0 to 1) it lights, and whether it is the crack itself or the glow round
-// it. Every pixel of the ball knows which spot of the texture it shows,
-// before turning; turning is only sliding that along.
+// The shell itself is sphere.js's. The cracks are a texture laid over it
+// (TEX_W by TEX_H, longitude by latitude): for each spot, when in the
+// cracking (0 to 1) it lights, and whether it is the crack itself or the
+// glow round it. Every pixel of the ball knows which spot of the texture it
+// shows, before turning; turning is only sliding that along, at the shell's
+// own rate, so that the cracks stay where they opened.
 
 const BALL_R = 76, BALL_X = 128, BALL_Y = 116;
 const TEX_W = 384, TEX_H = 192;
-const PANEL = 16;                 // texels to a panel, both ways
-const TURN = 0.055;               // texels a tick: a full turn takes about two minutes
-const TILT_Z = 0.35, TILT_X = -0.3;
 const STAR_REDRAW = 2;            // ticks between redrawing the ball
 
-const OBSIDIAN = 0, STRUT = 3, BRACE = 4, GAP = 5, THIN = 6; // 0 to 2 are three tones of obsidian
 const CRACK = 0, GLOW = 1, HALO = 2;
 
-const SHADE = [0.4, 0.65, 0.9, 1.2]; // from the edge of the ball to the middle
-const SURFACE = [rgb('#0a0a12'), rgb('#100f1a'), rgb('#171522'), rgb('#33334a'), rgb('#22222f')];
-const GAP_LIGHT = [rgb('#3a1408'), rgb('#6a2a0c'), rgb('#9a4a14'), rgb('#c87a2a'), rgb('#f0b050'), rgb('#fff0b0')];
 const CRACK_LIGHT = [rgb('#fff4c0'), rgb('#ff9a30'), rgb('#c84a14')];
 
-function bakeShell() {
+function bakeCracks() {
   const rand = makeRng(2008);
-  const kind = new Uint8Array(TEX_W * TEX_H);
-  const flicker = new Uint8Array(TEX_W * TEX_H); // each gap's own place in the flicker
-  for (let v = 0; v < TEX_H; v++) {
-    const row = Math.floor(v / PANEL);
-    const offset = row % 2 ? PANEL / 2 : 0; // every other row is shifted half a panel, like brickwork
-    for (let u = 0; u < TEX_W; u++) {
-      const uu = (u + offset) % TEX_W;
-      const col = Math.floor(uu / PANEL), fu = uu % PANEL, fv = v % PANEL;
-      const h = hash(col, row);
-      let k;
-      // A gap is a hole in a panel, not the whole of it: the middle, or one half.
-      const inset = h < 0.03 ? fu > 4 && fu < 13 && fv > 4 && fv < 13 : fu > 3 && fu < 14 && fv > 3 && fv < 14 && (hash(col, row + 31) < 0.5 ? fu + fv < 17 : fu > fv);
-      if (fu < 1 || fv < 1) k = STRUT;
-      else if (h < 0.1 && inset) k = GAP;
-      else if (h < 0.2 && inset) k = THIN;
-      else if (hash(col + 99, row) < 0.5 && (Math.abs(fu - fv) < 1 || Math.abs(fu - (PANEL - fv)) < 1)) k = BRACE;
-      else k = OBSIDIAN + Math.floor(hash(col, row + 99) * 3);
-      kind[v * TEX_W + u] = k;
-      flicker[v * TEX_W + u] = Math.floor(hash(col + 7, row + 7) * 255);
-    }
-  }
-
   // The cracks: each starts somewhere and wanders, forking as it goes.
   const when = new Float32Array(TEX_W * TEX_H).fill(9);
   const part = new Uint8Array(TEX_W * TEX_H);
@@ -191,37 +162,32 @@ function bakeShell() {
     const t = (i / SEEDS) * 0.7;
     // Spread round the shell, so that some are always in sight. The first is
     // placed to open on the near side.
-    const u = i === 0 ? TEX_W * 0.56 : ((i * 5) % SEEDS + rand()) / SEEDS * TEX_W, v = i === 0 ? TEX_H * 0.45 : 34 + rand() * (TEX_H - 68);
+    const u = i === 0 ? TEX_W * 0.32 : ((i * 5) % SEEDS + rand()) / SEEDS * TEX_W, v = i === 0 ? TEX_H * 0.4 : 34 + rand() * (TEX_H - 68);
     const life = 110 + Math.floor(rand() * 80);
     const arms = 2 + Math.floor(rand() * 2), first = rand() * Math.PI * 2;
     for (let a = 0; a < arms; a++) walk(u, v, first + (a / arms) * Math.PI * 2 + rand() * 0.5, t, 0.3 / life, life, 0);
     starts.push(t);
   }
 
-  // Which texel each pixel of the ball shows, and how it is lit.
+  // Which texel each pixel of the ball shows: drawSphere's sums, backwards.
   const size = BALL_R * 2 + 2;
   const pixels = [];
-  const sz = Math.sin(TILT_Z), cz = Math.cos(TILT_Z), sx = Math.sin(TILT_X), cx = Math.cos(TILT_X);
+  const st = Math.sin(SPHERE_TILT), ct = Math.cos(SPHERE_TILT);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
-      const x = (px - BALL_R - 0.5) / BALL_R, y = (py - BALL_R - 0.5) / BALL_R;
-      const rr = x * x + y * y;
+      const x = (px - BALL_R - 0.5) / BALL_R, up = -(py - BALL_R - 0.5) / BALL_R;
+      const rr = x * x + up * up;
       if (rr >= 1) continue;
-      const z = Math.sqrt(1 - rr);
-      const x1 = x * cz - y * sz, y1 = x * sz + y * cz;
-      const y2 = y1 * cx - z * sx, z2 = y1 * sx + z * cx;
-      const lon = Math.atan2(x1, z2), lat = Math.asin(clamp(y2, -1, 1));
-      // Starlight from up and to the left puts a sheen on the obsidian there.
-      const sheen = x * -0.5 + y * -0.6 + z * 0.62 > 0.9 ? 1 : 0;
+      const near = Math.sqrt(1 - rr);
+      const y = up * ct + near * st, z = near * ct - up * st;
       pixels.push({
         i: (py * size + px) * 4,
-        u: (lon / (Math.PI * 2) + 0.5) * TEX_W,
-        v: clamp(Math.floor((lat / Math.PI + 0.5) * TEX_H), 0, TEX_H - 1),
-        shade: Math.min(3, (z > 0.8 ? 3 : z > 0.55 ? 2 : z > 0.3 ? 1 : 0) + sheen),
+        u: (Math.atan2(x, z) / (Math.PI * 2) + 0.5) * TEX_W,
+        v: clamp(Math.floor((Math.asin(clamp(y, -1, 1)) / Math.PI + 0.5) * TEX_H), 0, TEX_H - 1),
       });
     }
   }
-  return { kind, flicker, when, part, starts, pixels, size };
+  return { when, part, starts, pixels, size };
 }
 
 // ---- part two: the map ------------------------------------------------------
@@ -373,7 +339,7 @@ export class Ending {
   // Everything worked out once, the first time the ending is played.
   bake() {
     if (this.baked) return;
-    const shell = bakeShell();
+    const shell = bakeCracks();
     const ball = canvas(shell.size, shell.size);
     const rand = makeRng(54);
     this.baked = {
@@ -472,7 +438,7 @@ export class Ending {
       // It shakes as it goes: a little, then more.
       const strain = clamp((t - (STAR_BLOWS - 3 * SECOND)) / (3 * SECOND), 0, 1);
       const shake = strain > 0 ? Math.round((hash(t, 1) - 0.5) * 2 * (1 + strain * 2)) : 0;
-      if (!(t - this.ballDrawn < STAR_REDRAW)) this.paintBall(shell, image, ball);
+      if (!(t - this.ballDrawn < STAR_REDRAW)) this.paintCracks(shell, image, ball);
       // Light leaking round the edge of it, once the cracks are well on.
       const leak = clamp(this.cracking() - 0.6, 0, 1);
       if (leak > 0) {
@@ -481,6 +447,7 @@ export class Ending {
         for (let ring = 3; ring >= 1; ring--) disc(ctx, BALL_X + shake, BALL_Y, BALL_R + ring * 4, `rgba(255, 140, 50, ${Math.round(leak * 4) / 4 * 0.1})`);
         ctx.restore();
       }
+      drawSphere(ctx, BALL_X + shake, BALL_Y, BALL_R, t);
       ctx.drawImage(ball, BALL_X - BALL_R - 1 + shake, BALL_Y - BALL_R - 1);
       return;
     }
@@ -510,11 +477,11 @@ export class Ending {
       if (x < -10 || x > VIEW_W + 10 || y < -10 || y > VIEW_H + 10) continue;
       const flat = Math.floor(blown / s.spin) % 2 === 0; // tumbling: wide, then tall
       const w = flat ? s.w : s.h, h = flat ? s.h : s.w;
-      ctx.fillStyle = '#2a2438';
+      ctx.fillStyle = '#24223a'; // the shell's own colours (sphere.js)
       ctx.fillRect(x - (w >> 1), y - (h >> 1), w, h);
       if (w > 4) {
         // A bigger piece keeps its obsidian face.
-        ctx.fillStyle = '#12101c';
+        ctx.fillStyle = '#0c0b14';
         ctx.fillRect(x - (w >> 1) + 1, y - (h >> 1) + 1, w - 2, h - 2);
       }
       // Lit on the side that faces the sun.
@@ -526,33 +493,20 @@ export class Ending {
     white(ctx, Math.max(1 - blown / 16, (blown - STAR_WHITE) / (STAR_LENGTH - STAR_BLOWS - STAR_WHITE - 10)));
   }
 
-  paintBall(shell, image, ball) {
-    const { kind, flicker, when, part, pixels } = shell;
-    const data = image.data, t = this.t;
-    const turn = t * TURN, p = this.cracking();
-    // The gaps brighten as the shell cracks.
-    const lift = clamp(p, 0, 1.2) * 2.5;
+  // The cracks as they are now, and nothing where there are none.
+  paintCracks({ when, part, pixels }, image, ball) {
+    const data = image.data, p = this.cracking();
+    const turn = TEX_W - (this.t * SPHERE_TURN / (Math.PI * 2) * TEX_W) % TEX_W;
     for (const px of pixels) {
-      const u = Math.floor(px.u + turn) % TEX_W;
-      const at = px.v * TEX_W + u;
-      let c;
-      if (p >= when[at]) c = CRACK_LIGHT[part[at]];
-      else {
-        const k = kind[at];
-        if (k === GAP || k === THIN) {
-          const wave = Math.sin(t / 45 + flicker[at] / 20) * 0.5 + 0.5; // each gap comes and goes on its own
-          const level = (k === GAP ? 0.8 : 0) + wave * 1.5 + lift + (px.shade - 2) * 0.5;
-          c = GAP_LIGHT[clamp(Math.floor(level), 0, GAP_LIGHT.length - 1)];
-        } else {
-          const base = SURFACE[k], shade = SHADE[px.shade];
-          data[px.i] = base[0] * shade; data[px.i + 1] = base[1] * shade; data[px.i + 2] = base[2] * shade; data[px.i + 3] = 255;
-          continue;
-        }
-      }
-      data[px.i] = c[0]; data[px.i + 1] = c[1]; data[px.i + 2] = c[2]; data[px.i + 3] = 255;
+      const at = px.v * TEX_W + Math.floor(px.u + turn) % TEX_W;
+      const lit = p >= when[at];
+      data[px.i + 3] = lit ? 255 : 0;
+      if (!lit) continue;
+      const c = CRACK_LIGHT[part[at]];
+      data[px.i] = c[0]; data[px.i + 1] = c[1]; data[px.i + 2] = c[2];
     }
     ball.getContext('2d').putImageData(image, 0, 0);
-    this.ballDrawn = t; // the tick it was last painted on
+    this.ballDrawn = this.t; // the tick it was last painted on
   }
 
   // ---- the map ----
