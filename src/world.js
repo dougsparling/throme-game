@@ -177,7 +177,8 @@ const SUBJECTS = {
 // is in front of it with HOP_SPARE pixels to spare, so that it has a moment
 // over the top to get onto it. Nothing climbs more than CLIMB_MOST, and
 // nothing that walks steps off a drop of more than MAX_DROP (see atEdge),
-// so whatever gets up onto something can get down the far side.
+// so whatever gets up onto something can get down the far side. Protomac
+// blades also climb, hand over hand, and get down the same way (SCALE).
 const HOP_SPARE = 5;
 const CLIMB_MOST = 2;
 const MAX_DROP = CLIMB_MOST;
@@ -253,7 +254,8 @@ const REFLECT_THROW_X = 4.5, REFLECT_THROW_Y = -3.2;
 //            getting faster all the way. It cannot turn or stop short. If it
 //            hits someone it throws them; if it misses and runs into a wall
 //            or anything in its way, it is stunned for a moment, with its
-//            armour off. Running out of floor or of breath, it skids to a
+//            armour off. It carries on down a step of one tile (Doug,
+//            2026-12-23). At a longer drop, or out of breath, it skids to a
 //            stop and stands a moment. Doug's brief (2026-11-22); invented.
 //   crazed   The same robot after the time skip, its armour gone and
 //            something in it burnt out. It runs straight at the party, and
@@ -287,7 +289,7 @@ const MACHINES = {
     reach: 20, windup: 36,         // in reach it raises its arm for this long, then
     damage: 5, recover: 55,        // brings it down, and takes this long to straighten up
     // The charge.
-    chargeFrom: 40, chargeTo: 128, chargeDy: 20, // it charges at someone this far off, on its own level
+    chargeFrom: 40, chargeTo: 128, chargeDy: 20, // it charges at someone this far off, on its own level or a tile up or down
     brace: 42,                     // ticks it braces, shaking, first
     run0: 0.6, runAccel: 0.075, runMax: 3.6, // pixels a tick it starts at, gains each tick, and tops out at
     runFar: 14 * TILE,             // the farthest it runs before it gives out
@@ -603,9 +605,20 @@ const PROTOMAC = {
   blade: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: HUNTER_HP, armour: HUNTER_ARMOUR,
     notice: 170, speed: 1.45, accel: 0.14, hop: -5.2, climb: 2,
-    reach: 18, windup: 16, recover: 40, damage: 3, swingSfx: 'whoosh',
+    reach: 18, windup: 16, recover: 40, damage: 3, swingSfx: 'whoosh', scales: true,
   },
 };
+
+// How a blade climbs (`scales`; planClimb and followClimb). Walking and
+// hopping come first; once those have got him no nearer for `wait` ticks (a
+// wall too high to hop, an edge too high to step off, or someone well above
+// or below him within `near` pixels across) he finds the shortest way there
+// over the sides of anything solid and the fronts of the buildings behind
+// (level.js, climbableAt), up to `range` tiles off to either side. He climbs
+// at `speed` pixels a tick, jumps up to `leap` tiles for a hold, and lets
+// go and drops where the ground is no more than `drop` tiles down. He cuts
+// from where he hangs. Doug's brief (2026-12-23); the numbers are invented.
+const SCALE = { wait: 20, near: 72, range: 14, speed: 1.1, leap: 2, drop: 6 };
 const BLADE_SWING = 7;          // ticks the cut is drawn sweeping through
 const BLADE_LENGTH = 10;        // pixels of steel, drawn in code (drawBladeOf)
 
@@ -1881,6 +1894,7 @@ export class World {
   // it was sent, and comes to when it lands, having lost some of its way:
   // on the ground, or in the air if it is something that flies.
   updateThrown(b) {
+    b.climb = null; // knocked off whatever he was climbing
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const hard = Math.hypot(b.vx, b.vy) > DEBRIS_HURT_SPEED;
     if (b.thrown === 'flying' && this.plateAt(cx, cy)) { this.ring(cx, cy); b.vx *= -0.3; b.vy = -2; b.thrown = 'tumbling'; }
@@ -2361,7 +2375,8 @@ export class World {
       if (Math.abs(dx) < m.reach && Math.abs(dy) < 40 && !player.dead) {
         b.state = 'windup';
         b.timer = m.windup;
-      } else if (!player.dead && b.onGround && !b.chargeRest && Math.abs(dx) >= m.chargeFrom && Math.abs(dx) <= m.chargeTo && Math.abs(dy) < m.chargeDy) {
+      } else if (!player.dead && b.onGround && !b.chargeRest && Math.abs(dx) >= m.chargeFrom && Math.abs(dx) <= m.chargeTo
+        && Math.abs(player.y + player.h - (b.y + b.h)) < m.chargeDy) { // by their feet, so crouching a step down is no way out of it
         b.state = 'brace';
         b.timer = m.brace;
       } else want = Math.sign(dx);
@@ -2403,7 +2418,7 @@ export class World {
 
   // The robot's charge, and the skid at the end of it. It goes straight on
   // the way it set out, faster every tick, until it hits someone, hits
-  // something, runs out of floor, or has gone as far as it can.
+  // something, comes to a drop of more than a tile, or has gone as far as it can.
   robotRun(b, player, m) {
     const dir = Math.sign(b.vx) || b.facing;
     const speed = Math.abs(b.vx);
@@ -2417,7 +2432,9 @@ export class World {
       } else {
         // Out of floor ahead, or out of breath: it skids.
         const ahead = dir > 0 ? b.x + b.w + 2 : b.x - 2;
-        const floorAhead = this.level.solidAt(Math.floor(ahead / TILE), Math.floor((b.y + b.h + 2) / TILE));
+        const col = Math.floor(ahead / TILE), row = Math.floor((b.y + b.h + 2) / TILE);
+        // A step down of one tile is still floor, and on the way down one it just keeps going.
+        const floorAhead = !b.onGround || this.level.solidAt(col, row) || this.level.solidAt(col, row + 1);
         if (!floorAhead || b.run >= m.runFar) b.state = 'skid';
       }
     } else {
@@ -3301,6 +3318,8 @@ export class World {
   // carrier's staff and the Protomac blade. `m` is the kind's entry.
   updateMelee(b, player, m) {
     if (b.swing > 0) b.swing--;
+    const step = b.climb && b.climb.step;
+    if (step && (step.how === 'leap' || step.how === 'drop')) { this.followClimb(b, player, m); return; } // in the air
     const { dx, dy } = this.offset(b, player);
     let want = 0;
     if (b.state === 'idle') {
@@ -3326,8 +3345,131 @@ export class World {
     } else if (b.state === 'recover') {
       if (--b.timer <= 0) b.state = 'chase';
     }
-    if (this.atEdge(b, want)) want = 0;
+    if (b.climb) {
+      // Striking and recovering, he hangs where he is.
+      if (b.state === 'chase') this.followClimb(b, player, m); else b.vx = b.vy = 0;
+      return;
+    }
+    const edge = this.atEdge(b, want);
+    if (m.scales) {
+      const stuck = b.state === 'chase' && b.onGround && !player.dead
+        && (edge || (want && b.blocked && this.hopFor(b, want, m.hop, m.climb) === 0) || (Math.abs(dy) > 30 && Math.abs(dx) < SCALE.near));
+      b.stalled = stuck ? (b.stalled || 0) + 1 : 0;
+      if (b.stalled >= SCALE.wait) {
+        b.stalled = 0;
+        const path = this.planClimb(b, player, m);
+        if (path && path.some((s) => s.how !== 'walk')) { b.climb = { step: null }; this.followClimb(b, player, m); return; }
+      }
+    }
+    if (edge) want = 0;
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  // What holds a climber up with his feet in tile `x`, `y` (he is two tiles
+  // tall): 'stand' on something, 'back' on a building front behind him,
+  // 'side' on the side or the corner of something solid beside him; null if
+  // nothing does, or there is no room.
+  holdAt(x, y) {
+    const l = this.level;
+    if (y < 1 || y >= l.height || l.solidAt(x, y) || l.solidAt(x, y - 1)) return null;
+    if (l.solidAt(x, y + 1)) return 'stand';
+    if (l.climbableAt(x, y) || l.climbableAt(x, y - 1)) return 'back';
+    return this.sideOf(x, y) ? 'side' : null;
+  }
+
+  // Which side the solid thing he is hanging on is: -1, 1, or 0 for neither.
+  // The edge of the map is not one.
+  sideOf(x, y) {
+    for (const d of [-1, 1]) {
+      if (x + d < 0 || x + d >= this.level.width) continue;
+      for (let k = -1; k <= 1; k++) if (this.level.solidAt(x + d, y + k)) return d;
+    }
+    return 0;
+  }
+
+  // The shortest way for a climber to where he can strike `player`, or
+  // failing that to the nearest place he can stay: a list of steps,
+  // { x, y, hold, how }, with `how` 'walk', 'climb', 'leap' or 'drop'. Empty
+  // if he is there already; null if there is nowhere better.
+  planClimb(b, player, m) {
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    const x0 = Math.floor((b.x + b.w / 2) / TILE), y0 = Math.floor((b.y + b.h - 1) / TILE);
+    const start = { x: x0, y: y0, hold: this.holdAt(x0, y0), from: null };
+    if (!start.hold) return null;
+    const off = (c) => ({ dx: Math.abs(c.x * TILE + TILE / 2 - px), dy: Math.abs((c.y + 1) * TILE - b.h / 2 - py) });
+    const key = (x, y) => y * this.level.width + x;
+    const seen = new Set([key(x0, y0)]), queue = [start];
+    let best = null, least = Infinity;
+    if (start.hold !== 'side') { const o = off(start); best = start; least = o.dx + o.dy - TILE / 2; } // worth moving for only if it is a good deal nearer
+    for (let i = 0; i < queue.length; i++) {
+      const c = queue[i], { dx, dy } = off(c);
+      if (dx < m.reach - 4 && dy < 24) { best = c; break; }
+      if (c.hold !== 'side' && dx + dy < least) { best = c; least = dx + dy; }
+      const add = (x, y, how) => {
+        if (Math.abs(x - x0) > SCALE.range || seen.has(key(x, y))) return;
+        const hold = this.holdAt(x, y);
+        // From one bare side to another there is only air (a pit two wide).
+        if (!hold || (y === c.y && c.hold === 'side' && hold === 'side')) return;
+        seen.add(key(x, y));
+        queue.push({ x, y, hold, from: c, how: how || (c.hold === 'stand' && hold === 'stand' ? 'walk' : 'climb') });
+      };
+      add(c.x - 1, c.y);
+      add(c.x + 1, c.y);
+      add(c.x, c.y - 1, 'climb');
+      add(c.x, c.y + 1, 'climb');
+      if (c.hold === 'stand') {
+        // Up through open air, to the first hold there is.
+        for (let d = 1; d <= SCALE.leap && !this.level.solidAt(c.x, c.y - d - 1); d++) add(c.x, c.y - d, 'leap');
+      } else {
+        for (let d = 1; d <= SCALE.drop && !this.level.solidAt(c.x, c.y + d); d++) {
+          if (this.level.solidAt(c.x, c.y + d + 1)) { add(c.x, c.y + d, 'drop'); break; }
+        }
+      }
+    }
+    if (!best) return null;
+    const path = [];
+    for (let c = best; c.from; c = c.from) path.unshift(c);
+    return path;
+  }
+
+  // Take the next step of the way there, working it out afresh at each. He
+  // goes back to walking once what is left of it can be walked.
+  followClimb(b, player, m) {
+    const c = b.climb;
+    if (!c.step) {
+      const path = player.dead ? null : this.planClimb(b, player, m);
+      const x = Math.floor((b.x + b.w / 2) / TILE), y = Math.floor((b.y + b.h - 1) / TILE);
+      if (!path || !path.some((s) => s.how !== 'walk')) {
+        if (this.holdAt(x, y) === 'stand' || !this.holdAt(x, y)) { b.climb = null; b.vx = b.vy = 0; return; }
+        if (!path || !path.length) { b.vx = b.vy = 0; return; } // hanging there, as near as he can get
+      }
+      const s = c.step = path[0];
+      const side = s.hold === 'side' ? this.sideOf(s.x, s.y) : 0;
+      c.side = side;
+      c.tx = s.x * TILE + (side ? (side > 0 ? TILE - b.w : 0) : (TILE - b.w) / 2);
+      c.ty = (s.y + 1) * TILE - b.h;
+      if (s.how === 'leap') { b.vy = -Math.sqrt(2 * BEAST_GRAVITY * (b.y - c.ty + HOP_SPARE)) - BEAST_GRAVITY; b.onGround = false; }
+      else b.vy = 0;
+      b.vx = 0;
+    }
+    const s = c.step;
+    if (s.how === 'leap' || s.how === 'drop') {
+      b.vx = 0;
+      this.moveBeast(b);
+      if (s.how === 'drop' ? b.onGround : b.y <= c.ty) { if (s.how === 'leap') { b.y = c.ty; b.vy = 0; } c.step = null; }
+      else if (s.how === 'leap' && b.vy >= 0) b.climb = null; // missed it
+      return;
+    }
+    const speed = s.how === 'walk' ? m.speed : SCALE.speed;
+    const toward = (from, to) => from + Math.max(-speed, Math.min(speed, to - from));
+    b.vx = s.how === 'walk' ? Math.sign(c.tx - b.x) * speed : 0; // for the walk it is drawn with
+    b.vy = 0;
+    b.x = toward(b.x, c.tx);
+    b.y = toward(b.y, c.ty);
+    b.onGround = s.how === 'walk';
+    b.stride += speed;
+    if (c.side) b.facing = c.side;
+    if (b.x === c.tx && b.y === c.ty) { b.onGround = s.hold === 'stand'; c.step = null; }
   }
 
   updateScout(b, player) {
@@ -5171,6 +5313,7 @@ export class World {
     let hx = 12, hy = 19, a = -0.35;
     const smear = [];
     if (b.state === 'windup') { hx = 9; hy = 2; a = -1.95; }
+    else if (b.climb && !b.onGround && !b.swing) { hx = 8; hy = 19; a = -2.1; } // slung on his back
     else if (b.swing > 0) {
       const t = 1 - b.swing / BLADE_SWING; // 0 to 1 through the cut
       hx = 13; hy = 12; a = -1.75 + t * 2.4;
@@ -5409,6 +5552,7 @@ export class World {
         : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
         : b.kind === 'soldier' && firing && b.onGround && !b.jet ? 12 // kneeling to fire
         : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
+        : PROTOMAC[b.kind] && b.climb && !b.onGround && b.state === 'chase' ? (Math.floor(b.stride / 9) % 2 ? 11 : 5) // hand over hand
         : PROTOMAC[b.kind] ? (!b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (b.state === 'windup' ? 6 : 0)
         : b.kind === 'turret' || b.kind === 'buggy' ? (firing ? 1 : 0)
         : drone && b.seeker ? (b.state !== 'idle' && Math.floor(this.tick / (b.armed ? 4 : 2)) % 2 ? 1 : 0) // the red drone, flashing once roused

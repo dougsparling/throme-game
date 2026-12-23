@@ -18,15 +18,16 @@
 //             by then: the hall is on Molunis)
 //   recruits  characters (by id) who join when the pages end: into the party
 //             if it has room, otherwise to wait at the Village.
-//   assigns   characters (by id) who join the roster when the pages end but
-//             wait at the hub, whatever room the party has (Thomas)
+//   assigns   the same, for someone Ryman sends rather than someone met: a
+//             save from before there was such a beat gets them on loading (Thomas)
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
-//   forge     after the pages, Thomas's scene at the Forge (he is alive
-//             again for it, with one health, if he had fallen) and the choice of
+//   forge     after the pages, Thomas's scene at the Forge and the choice of
 //             what it makes (main.js, "the Forge"), before the map
 //   reopens   places that were cleared and can be gone into again once the
 //             pages are read (Cisguard, which is a different place by then:
 //             level.js, cisguardAfter)
+//   thomasWaits  after the pages, Thomas leaves the party to wait at the
+//             concourse (main.js, "Thomas")
 //   thomasStays  after the pages, Thomas (if he is alive) says he is staying
 //             at this hub, and leaves the party (main.js, "Thomas")
 //   gives     kinds of story crystal (crystal.js, STORY_CRYSTAL) the party
@@ -130,12 +131,13 @@ const TRACK = [
   { id: 'toCisguard', speaker: 'ryman', reveals: ['cisguard', 'ruin3', 'ruin4', 'ruin6'], at: 'cisguard' },
   { id: 'cisguard', reveals: [], village: [45, 48], at: 'village' },
   // Ryman lets the party go through the gate; taking it is the objective.
-  // He sends Thomas with them, to wait at the concourse (see main.js).
+  // He sends Thomas with them, who goes along as far as the Forge (see main.js).
   { id: 'toMolunis', speaker: 'ryman', reveals: [], assigns: ['thomas'], opensGate: true, at: 'gate' },
   // The far side: straight into the concourse's hall, and through it to the Forge.
   { id: 'molunis', reveals: [], startsIn: 'hall', at: 'hall' },
   // The man in red makes for the spaceport, and the party goes after him.
-  { id: 'forge', reveals: ['spaceport'], at: 'spaceport' },
+  // Thomas stays at the concourse from here until the raid.
+  { id: 'forge', reveals: ['spaceport'], thomasWaits: true, at: 'spaceport' },
   // He lights the beacon there, and ships answer it. The party is back at
   // the hauler, and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },

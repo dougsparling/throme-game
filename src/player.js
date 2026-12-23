@@ -19,8 +19,8 @@ import { difficulty } from './difficulty.js';
 //           MAGNETIC).
 //   Thomas  auto shotgun. Short-range spread with recoil; fired at the
 //           ground it lifts him. Eight shells, then a long reload.
-//   Malloc  toxic needles. A long, fast stream that ignores armour, fifteen
-//           to a magazine, and then a longer reload. He comes
+//   Malloc  toxic needles. A long, fast stream that ignores armour. Twenty,
+//           growing back half as fast as he fires them. He comes
 //           wearing the sapping crystal, so his kills heal him a point (the
 //           draining is in world.js); so do anyone's who wears it.
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
@@ -123,12 +123,16 @@ const SHOTGUN_LIFT = 4.2;
 const SHOTGUN_LIFT_MAX = 2.6;
 
 // The attacks that run out: how many shots to a magazine, and the ticks it
-// takes to reload, which starts when it is empty or on the reload key.
+// takes to reload, which starts when it is empty or on the reload key. One
+// with `regrow` never reloads: a shot comes back every that many ticks, all
+// the time, so once it is empty it sputters at that rate. `who` has it.
+// The quiver crystal makes a magazine bigger (capacity).
 // Doug, 2026-12-22: Malloc's needles had no end to them, and the shotgun
-// had twelve shells.
+// had twelve shells. 2026-12-23: the needles, fifteen and a three second
+// reload until then, are twenty that grow back at half the rate he fires.
 export const MAGAZINES = {
-  shotgun: { size: 8, reload: 150 },
-  needles: { size: 15, reload: 180 },
+  shotgun: { who: 'thomas', size: 8, reload: 150 },
+  needles: { who: 'malloc', size: 20, regrow: 2 * NEEDLE_INTERVAL },
 };
 
 // Sword: ticks spent winding up, cutting, and recovering
@@ -200,6 +204,7 @@ export class Player {
     this.invulnerable = 0;
     this.dead = null;         // 'health' or 'pit' once whoever is on screen has died
     this.ammo = {};           // by attack (MAGAZINES): shots left in the magazine
+    this.regrown = {};        // ticks toward the next shot of one that grows back
     this.reload = {};         // and ticks of reloading left; there is no firing meanwhile
     this.loadGuns();
     this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
@@ -228,7 +233,15 @@ export class Player {
 
   // Every magazine full.
   loadGuns() {
-    for (const [attack, m] of Object.entries(MAGAZINES)) { this.ammo[attack] = m.size; this.reload[attack] = 0; }
+    for (const attack of Object.keys(MAGAZINES)) { this.ammo[attack] = this.capacity(attack); this.reload[attack] = this.regrown[attack] = 0; }
+  }
+
+  // What a full magazine holds, with the quiver crystal if whoever has the
+  // gun wears it, on screen or not, and it is not switched off (nullify).
+  capacity(attack) {
+    const { who, size } = MAGAZINES[attack];
+    const quiver = (this.equipped[who] || []).includes('quiver') && !(this.nulledFor[who] > 0);
+    return quiver ? Math.round(size * POWERS.quiver.ammo) : size;
   }
 
   respawn() {
@@ -616,12 +629,17 @@ export class Player {
     if (this.flash > 0) this.flash--;
     if (this.lifted > 0) this.lifted--;
 
-    // A gun reloads whoever is on screen, so swapping away does not skip it.
+    // A gun reloads (or its shots grow back) whoever is on screen, so swapping away does not skip it.
     for (const [attack, m] of Object.entries(MAGAZINES)) {
-      if (this.reload[attack] === 0 && this.ammo[attack] < m.size && (this.ammo[attack] === 0 || (input.reload && this.character.attack === attack))) {
+      const full = this.capacity(attack);
+      if (this.ammo[attack] > full) this.ammo[attack] = full; // Walter's ring has switched the quiver off
+      if (m.regrow) {
+        if (this.ammo[attack] >= full) this.regrown[attack] = 0;
+        else if (++this.regrown[attack] >= m.regrow) { this.regrown[attack] = 0; this.ammo[attack]++; }
+      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || (input.reload && this.character.attack === attack))) {
         this.reload[attack] = m.reload;
       } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
-        this.ammo[attack] = m.size;
+        this.ammo[attack] = full;
       }
     }
     const loaded = this.reload[this.character.attack] === 0 && this.ammo[this.character.attack] > 0;

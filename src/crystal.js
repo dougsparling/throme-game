@@ -3,7 +3,7 @@
 // (SLOTS, below), changed freely there. What the party has not handed out it holds in common.
 // Someone who falls keeps theirs; it has to be taken off them at a hub.
 //
-// Five kinds are boons that are always on (passive crystal powers, in the
+// Six kinds are boons that are always on (passive crystal powers, in the
 // campaign's terms: crystal.txt). Three give an ability, used with the
 // ability button (active powers; there is no fatigue here, each has a wait
 // of its own instead). A character has one ability at most: the one their
@@ -14,6 +14,10 @@
 //   ward      "Crystal Damage Resistance (force field, ablative)" on the Scout
 //   armour    "Crystal Armor (DR 10)" in the stat blocks
 //   evasion   "Crystal Enhanced Defenses (Dodge +3)" in the stat blocks
+//   quiver    half as many shots again to a gun that runs out: Thomas's
+//             shotgun and Malloc's needles (player.js, MAGAZINES), and
+//             nothing for anyone else (`only`). Doug's brief (2026-12-23),
+//             from nothing in the notes.
 //   punch     "Force Punch" on Thomas's sheet (his ring)
 //   barrier   "Create Barrier" on the Epsilon Carrier; Thomas's bracers
 //   timesense "Enhanced Time Sense" on Thomas's sheet
@@ -51,6 +55,7 @@ export const POWERS = {
   ward: { recharge: 900 },     // stops one hit outright, then is down this many ticks
   armour: { off: 1 },          // taken off every hit, which still does at least 1
   evasion: { chance: 0.25 },   // of a hit missing altogether
+  quiver: { only: ['thomas', 'malloc'], ammo: 1.5 }, // times what a magazine holds
   // A blast from the hand: it hurts what is just in front and throws it,
   // and what it throws hurts what it lands on. `cool` is ticks between punches.
   punch: { ability: true, damage: 6, hits: 6, reach: 30, cool: 50 },
@@ -85,7 +90,7 @@ export const POWERS = {
   // wearer, shots included, and they move at `speed` times their pace and
   // cannot attack; `cool` is ticks from the end of it to using it again.
   // Walls still stop them. Held, ten seconds and five are Doug's (2026-12-21).
-  phase: { ability: true, found: true, only: 'malloc', max: 600, speed: 0.6, cool: 300 },
+  phase: { ability: true, found: true, only: ['malloc'], max: 600, speed: 0.6, cool: 300 },
 };
 export const POWER_IDS = Object.keys(POWERS);
 
@@ -112,8 +117,8 @@ export const HONED = { damage: 1.5 };
 // there is only ever one on the ability button, and never two of a kind.
 // Doug's brief (2026-12-19); it was one vial each.
 export const SLOTS = 2;
-// Whether a kind does anything for this character (by id): some are for one person only.
-export const worksOn = (k, id) => !POWERS[k].only || POWERS[k].only === id;
+// Whether a kind does anything for this character (by id): some are only for the ones named.
+export const worksOn = (k, id) => !POWERS[k].only || POWERS[k].only.includes(id);
 export const isActive = (k) => !!POWERS[k].ability;
 export function canWear(kinds) {
   return kinds.length <= SLOTS && kinds.filter(isActive).length <= 1 && new Set(kinds).size === kinds.length;

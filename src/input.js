@@ -35,7 +35,7 @@ const KEYS = {
 // The rest are extras the keyboard has and a pad does not: Escape goes back
 // as jump does, Enter and Tab (start) also choose in a menu, H is the help
 // from anywhere, M mutes music and sound, P changes party, and R reloads Thomas's shotgun
-// or Malloc's needles early (they reload by themselves when they are empty).
+// early (it reloads by itself when it is empty).
 //
 // Held state per action, plus `pressed`: actions that went down since the
 // last update tick. `jumpPressed` is the same idea for jumping (jump or up).

@@ -202,6 +202,13 @@ const SOLID = new Set([
 // down on one from above lands on it, and down and jump drops through.
 const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM]);
 
+// What stands behind an area that somebody could climb: the fronts of ruined
+// buildings and the camp's pavilions. Protomac blades do (world.js, SCALE).
+const CLIMBABLE = new Set([
+  T.WALL, T.WINDOW, T.BROKEN_A, T.BROKEN_B, T.CRACKED, T.GIRDER,
+  T.TENT, T.TENT_DOOR, T.TENT_DARK,
+]);
+
 // Small deterministic generator, so a level looks the same on every load.
 export function makeRng(seed) {
   return () => {
@@ -300,6 +307,9 @@ class Level {
     }
     return false;
   }
+
+  // Whether there is something behind this tile to climb.
+  climbableAt(tx, ty) { return CLIMBABLE.has(this.get(this.bg, tx, ty)); }
 
   // A wall from `walls` as a rectangle in pixels.
   wallRect(w) {

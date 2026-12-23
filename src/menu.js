@@ -5,7 +5,8 @@ import { SWAP } from './text.js';
 // member of the party (up to four; a smaller party leaves empty squares).
 // Whoever dies leaves the party, so only the living are shown. When someone
 // dies the same menu comes up `forced`: it cannot be dismissed without
-// picking a survivor.
+// picking a survivor. The same goes for Thomas while the story keeps him
+// alive (main.js, thomasGuarded): he is only `down`: still in the party, but not to be picked until it is out of the area.
 // Portraits are each character's face (main.js, `faces`), or, for anyone
 // without one, the head-and-shoulders of their idle frame drawn at 3x. Under each, their health, in pips
 // as on the HUD: two rows for anyone with more than PIP_ROW.
@@ -17,10 +18,11 @@ const PORTRAIT_SRC_W = 16, PORTRAIT_SRC_H = 14, PORTRAIT_SCALE = 3;
 const PIP_W = 2, PIP_H = 2, PIP_ROW = 16; // a pip and the gap after it is PIP_W + 1
 
 export class SwapMenu {
-  // `party` returns the party as it stands: an array of up to four characters.
+  // `party` returns those of the party who can be on screen: an array of up to four characters.
   constructor(party) {
     this.party = party;
     this.forced = false;
+    this.down = null; // who has just been put out of it without dying (Thomas)
     this.open = false;
     this.cursor = 0;
     this.tick = 0;
@@ -29,7 +31,8 @@ export class SwapMenu {
   get characters() { return this.party(); }
 
   // `current` is who is on screen; the cursor starts on them if they are in the party.
-  show(current, forced = false) {
+  show(current, forced = false, down = false) {
+    this.down = down ? current : null;
     this.open = true;
     this.forced = forced;
     this.cursor = Math.max(0, this.characters.indexOf(current));
@@ -61,7 +64,7 @@ export class SwapMenu {
     ctx.fillRect(px - 1, py - 1, PANEL_W + 2, PANEL_H + 2);
     ctx.fillStyle = '#07100d';
     ctx.fillRect(px, py, PANEL_W, PANEL_H);
-    const title = this.forced ? SWAP.fallen(current.name) : SWAP.title;
+    const title = this.down ? SWAP.down(current.name) : this.forced ? SWAP.fallen(current.name) : SWAP.title;
     drawText(ctx, title, px + Math.floor((PANEL_W - textWidth(title)) / 2), py + PAD, this.forced ? '#ff8a6a' : '#7ab890');
 
     for (let i = 0; i < 4; i++) {
