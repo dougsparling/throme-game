@@ -39,35 +39,35 @@ export const NAMES = {
 // Places, by area id: the label on the map, and the banner when an area is cleared.
 export const PLACES = {
   village: 'THE VILLAGE',
-  regan: 'THE REGAN CAMP',
+  regan: 'REGAN CAMP',
   saigon: 'SAIGON',
-  subway: 'SAIGON SUBWAY',
+  subway: 'SAIGON METRO',
   ruins: 'RUINS',
   road: 'THE ROAD NORTH',
   cisguard: 'CISGUARD',
   ambush: 'AMBUSH',
-  concourse: 'THE CONCOURSE', // on Molunis, the far side of the gate
+  concourse: 'MOLUNIS CONCOURSE', // on Molunis, the far side of the gate
   lab: 'LABORATORY',          // on Molunis: optional, with Burke in it
   barracks: 'BARRACKS',       // on Molunis, north of the concourse: optional, crystal at the end
   greenhouse: 'GREENHOUSE',   // on Molunis, the one dome still whole: optional, Atlas's sword
-  spaceport: 'THE SPACEPORT', // on Molunis, in the south-east corner
+  spaceport: 'MOLUNIS SPACEPORT', // on Molunis, in the south-east corner
   raid: 'RAIDING PARTY',      // a buggy caught on the Molunis map
   standoff: 'THE RED ROBES',  // the street where the Epsilon catch the party, after the time skip
   burningRuins: 'BURNING RUINS', // on the passage to the encampment
   camp: 'ENCAMPMENT',         // the Epsilon's, at the end of the passage
   // Inside the encampment (its own map: camp.js).
   campWayOut: 'THE WAY OUT',  // the gap in the field the party came in by
-  markedTent: 'MARKED TENT',  // the armoury, the infirmary and the jail, on the map: what is inside is not said until the party goes in
+  markedTent: 'BANNERED TENT',  // the armoury, the infirmary and the jail, on the map: what is inside is not said until the party goes in
   armoury: 'ARMOURY',
   infirmary: 'INFIRMARY',
   jail: 'JAIL',
   command: 'COMMAND POST',
   mlab: 'BURIED HATCH',       // in the deep Sodam: the lab Malloc woke in; optional, and only he can open it
-  port: 'THE ANCIENT PORT',   // in the Sodam, south of the city, after Gan
-  tower: 'THE TOWER',         // the communications tower at the port: climbed inside
-  roof: 'THE ROOF',           // the top of the tower, where Walter waits
-  worm: 'THE SANDWORM',       // swallowed in the deep Sodam
-  portRaid: 'GRAV BIKE',      // a Returner grav bike caught the Orion at the port
+  port: 'PORT OF SODAM',   // in the Sodam, south of the city, after Gan
+  tower: 'TRAFFIC CONTROL TOWER',         // the communications tower at the port: climbed inside
+  roof: 'TOWER ROOF',           // the top of the tower, where Walter waits
+  worm: 'SANDWORM',       // swallowed in the deep Sodam
+  portRaid: 'INTERCEPTORS',      // a Returner grav bike caught the Orion at the port
   launch: 'LAUNCH TOWER',     // the fight across the pad to the foot of a launch tower
   approach: 'THE LAST SHIP',  // the fight across the pad to the foot of the last ship
   shipInside: 'THE SHIP',     // inside it, to the bridge
@@ -105,17 +105,17 @@ export const BEATS = {
     title: "THE BOOK OF TOLOWAY",
     pages: [
       "THROME. A THOUSAND YEARS AGO A CALAMITY CAST THE WORLD INTO PERPETUAL DARKNESS, WITH ONLY THE NIGHTSTAR IN THE SKY AS A DIM REMINDER OF WHAT WAS.\n\nSCATTERED TRIBES SCAVAGE AND LIVE BY STARLIGHT, AND THE FEW REMAINING GIFTS FROM ANTIQUITY ARE CHERISHED AND CALLED MAGIC.",
-      "THE TOLOWAY TRIBE WANDERS IN A CONVOY OF MAGIC VEHICLES CALLED THE VILLAGE.\n\nTHEIR ELDERS CONSULT A TORN AND TATTERED TEXT, THE BOOK OF TOLOWAY, FOR WORD OF THE FORGE. IT IS SAID THE FORGE WILL PROVIDE A LIFE OF PLENTY FOR ALL, AND THE TOLOWAYS SEARCH FOR CLUES AS TO ITS WHEREABOUTS.",
-      "IN THE SODAM DESERT THE VILLAGE HAS FOUND A TRIBE WILLING TO TRADE: THE REGANS. THE PARTY, LED BY JASPER TOLOWAY, RIDES OUT TO THEIR CAMP IN AN OLD TRANSPORT.",
+      "THE TOLOWAY TRIBE WANDERS IN A CONVOY OF MAGIC VEHICLES CALLED THE VILLAGE.\n\nTHEIR ELDERS CONSULT A TORN AND TATTERED TEXT, THE BOOK OF TOLOWAY, TO GUIDE THEIR JOURNEY THROUGH THIS UNPREDICTABLE WORLD. THE BOOK ALSO WRITES ABOUT THE FORGE, WHICH WILL PROVIDE A LIFE OF PLENTY FOR ALL, AND THE TOLOWAYS SEARCH FOR CLUES AS TO ITS WHEREABOUTS.",
+      "IN THE SODAM DESERT THE VILLAGE HAS FOUND A TRIBE WILLING TO TRADE: THE REGANS. A TRADING PARTY, LED BY JASPER TOLOWAY, RIDES OUT TO THEIR CAMP IN A SMALL, OLD TRANSPORT.",
       "DURING THE TRADE, RIDERS FROM A NOTORIOUSLY SAVAGE TRIBE KNOWN AS THE PROTOMAC SUDDENLY SKIM THE CAMP.\n\nSOMEHOW, THEY KNOW JASPER'S FACE. IT SEEMS THEY HAVE BEEN HUNTING THE TOLOWAYS, AND NOW THEY HAVE FOUND THEM.",
     ],
     goal: "DRIVE THE PROTOMAC FROM THE CAMP",
-    reminder: "THE REGANS ARE UNDER ATTACK, AND WE BROUGHT IT ON THEM.\n\nGO BACK AND HELP THEM.",
+    reminder: "THE REGANS ARE UNDER ATTACK AND NEED OUR HELP.",
   },
   pages: {
     title: "AN OLD REGAN WOMAN",
     pages: [
-      "YOU. TOLOWAY. TAKE THESE BEFORE THE RIDERS COME BACK.\n\nPAGES OF A BOOK, FROM A MAN IN RED. HE SAID THE TOLOWAYS WOULD PAY HANDSOMELY FOR THEM. ODD MAN, ALWAYS SMILING...",
+      "YOU. TOLOWAY. TAKE THESE BEFORE THE RIDERS COME BACK.\n\nPAGES OF A BOOK, TRADED FROM A MAN IN RED. HE SAID THE TOLOWAYS WOULD PAY HANDSOMELY FOR THEM. ODD MAN, ALWAYS SMILING...",
       "TAKE THEM TO YOUR TRIBE. IF THEY HELP YOU AGAINST THE PROTOMAC, THAT IS PAYMENT ENOUGH FOR US.",
     ],
     goal: "TAKE THE PAGES TO RYMAN",
@@ -124,8 +124,8 @@ export const BEATS = {
     title: "ELDER RYMAN",
     pages: [
       "RYMAN LISTENS TO YOUR RECOUNTING OF THE EVENTS IN THE CAMP, HIS EXPRESSION DROPPING AT EACH TURN.\n\n'A SHAME ABOUT THE REGAN, ANOTHER TRIBE LOST TO PROTOMAC FOOLISHNESS...'\n\n",
-      "HOWEVER, THESE PAGES THESE ARE FROM THE BOOK OF TOLOWAY, WE THOUGHT THEM LOST.\n\nTHEY MAKE FREQUENT MENTION OF A CITY TO THE EAST: SAIGON, BUT SAY LITTLE OF WHAT IS THERE.",
-      "THE PROTOMAC HAVE CHASED US ACROSS THE SODAM. BUT IT MAY BE THAT SAIGON IS WHAT THEY ARE REALLY AFTER.\n\nGO AND SEE. YOU MAY WANT TO EXPLORE THIS AREA FURTHER, I'VE MARKED SOME PROMISING AREAS ON YOUR MAP. THIS DISTANT PART OF THE WORLD STILL HAS THE POTENTIAL FOR VALUABLE FINDS.",
+      "HOWEVER, THESE PAGES ARE FROM THE BOOK OF TOLOWAY, WE THOUGHT THEM LOST.\n\nTHEY MAKE FREQUENT MENTION OF A CITY TO THE EAST: SAIGON, BUT SAY LITTLE OF WHAT IS THERE.",
+      "THE PROTOMAC HAVE CHASED US ACROSS THE SODAM. BUT IT MAY BE THAT SAIGON IS WHAT THEY ARE REALLY AFTER.\n\nGO AND SEE. YOU MAY WANT TO EXPLORE THIS RUINED CITY FURTHER, I'VE MARKED SOME PROMISING AREAS ON YOUR MAP. THIS DISTANT PART OF THE WORLD STILL HAS THE POTENTIAL FOR VALUABLE FINDS.",
       "OH, AND KEEP THE OLD TRANSPORT, YOU'LL NEED IT. ALAN TELLS ME IT HAS STARTED... TALKING.\n\nIT CALLS ITSELF THE ORION. I HOPE IT, OR PERHAPS HE, PROVES A HELPFUL ALLY.",
     ],
     goal: "EXPLORE SAIGON",
@@ -169,8 +169,8 @@ export const BEATS = {
       "LATER, RYMAN RETURNS. 'THE ELDERS HAVE ARGUED IT THROUGH. JENKINS SAYS IT IS NOT WORTH THE RISK. FARRADAY DOES NOT TRUST THE GATES. YEOMAN WOULD SETTLE THE FAR SIDE.\n\nBUT IT IS NONETHELESS DECIDED...",
       "THE PROTOMAC WILL HAVE THEIR TICKET, SO THE KLEIN MAY GO FREE.\n\nBUT YOU WILL SEE THE FAR SIDE OF THAT GATE BEFORE THEY DO.",
       "I DO NOT WISH TO SAY MORE, FOR FEAR IT MAY NOT COME TO PASS, BUT FOR NOW...\n\nTAKE THIS WITH YOU: A VIAL OF SCHEMATIC CRYSTAL, AS OLD AS THE BOOK. KEEP IT SAFE.",
-      "TAKE THOMAS ZACKARY WITH YOU, HIS EXPERTISE MAY COME IN HANDY, AND HE CAN OPERATE THE GATE ON THE FAR SIDE.'",
-      "BEHIND RYMAN, THOMAS CLEARS HIS THROAT.\n\n'MAY BE ABLE TO OPERATE IT. MOSTLY I JUST WANT TO BE FIRST TO SEE WHAT'S OVER THERE.'",
+      "THOMAS ZACKARY WILL ACCOMPANY YOU, HIS EXPERTISE MAY COME IN HANDY, AND HE CAN OPERATE THE GATE ON THE FAR SIDE.'",
+      "BEHIND RYMAN, THOMAS CLEARS HIS THROAT.\n\n'MAY BE ABLE TO OPERATE IT. MAINLY I WANT TO BE FIRST TO SEE WHAT'S OVER THERE.'",
     ],
     goal: "TAKE THE GATE IN SAIGON",
     reminder: "THE GATE IS WAITING IN SAIGON. TAKE THE TICKET AND GO THROUGH IT.",

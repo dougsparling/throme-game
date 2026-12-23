@@ -2315,7 +2315,7 @@ test('the ancient port leads into the tower, climbed flight by flight up through
   }, CLIMB);
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.tower, { mode: 'level', area: 'THE TOWER', vertical: true, glow: true, clank: true, cameraY: r.tower.floorsUp, floorsUp: r.tower.floorsUp, restAbove: true, cameraTop: true });
+  assert.deepEqual(r.tower, { mode: 'level', area: 'TRAFFIC CONTROL TOWER', vertical: true, glow: true, clank: true, cameraY: r.tower.floorsUp, floorsUp: r.tower.floorsUp, restAbove: true, cameraTop: true });
   assert.deepEqual(r.flights, [true, true, true, true, true, true, true], 'Atlas could not climb every flight');
   assert.deepEqual(r.walter, { beat: 'walter', speaker: 'red', omniscient: true, roof: { mode: 'level', kind: 'walter', boss: 'walter' }, again: { mode: 'level', kind: 'walter', port: false } });
 });
