@@ -35,7 +35,7 @@ const KEYS = {
 // The rest are extras the keyboard has and a pad does not: Escape goes back
 // as jump does, Enter and Tab (start) also choose in a menu, H is the help
 // from anywhere, M mutes music and sound, P changes party, and R reloads Thomas's shotgun
-// early (it reloads by itself when it is empty).
+// or Malloc's needles early (they reload by themselves when they are empty).
 //
 // Held state per action, plus `pressed`: actions that went down since the
 // last update tick. `jumpPressed` is the same idea for jumping (jump or up).
@@ -168,7 +168,7 @@ export function initInput(canvas, size, on) {
 
   window.addEventListener('keydown', (e) => {
     // Leave the browser's own shortcuts alone. Cmd+R is "reload the page", not
-    // "reload the shotgun": taking it both blocks the page reload and, because
+    // "reload the gun": taking it both blocks the page reload and, because
     // macOS sends no key-up for a key released while Cmd is held, leaves the
     // game thinking the key is still down.
     if (e.metaKey || e.ctrlKey || e.altKey) return;

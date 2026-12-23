@@ -113,6 +113,63 @@ test('Malloc has 6 health', async () => {
   assert.equal(health, 6); // Doug's call (2026-11-22)
 });
 
+test("Malloc's needles and Thomas's shotgun run out, reload by themselves, also with someone else on screen, and fire again", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { MAGAZINES } = await import('/src/player.js');
+    const t = window.throme, p = t.player, out = {};
+    t.input.pressed.attack = true; t.step(5);
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1')); t.step(40);
+    t.world.beasts = [];
+    const as = (id) => p.setCharacter(t.characters.find((c) => c.id === id), t.world);
+    for (const [id, attack] of [['malloc', 'needles'], ['thomas', 'shotgun']]) {
+      const m = MAGAZINES[attack], ticks = (n) => { for (let i = 0; i < n; i++) { p.invulnerable = 60; t.step(1); } };
+      as(id);
+      let fired = 0, was = p.ammo[attack];
+      t.input.attack = true;
+      for (let i = 0; i < 600 && !p.reload[attack]; i++) { ticks(1); fired += was - p.ammo[attack]; was = p.ammo[attack]; }
+      ticks(Math.floor(m.reload / 2));
+      const held = p.ammo[attack];
+      t.input.attack = false;
+      as('michael');
+      ticks(m.reload);
+      const full = p.ammo[attack] === m.size;
+      as(id);
+      t.input.attack = true; ticks(12); t.input.attack = false;
+      out[id] = [fired === m.size, held, full, p.ammo[attack] < m.size];
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { malloc: [true, 0, true, true], thomas: [true, 0, true, true] });
+});
+
+test('a shot at a bear hits it as high as it is drawn, standing and rearing up, and not over that', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; t.step(5);
+    t.enterCity(t.overworld.cityFor('ruin1')); t.step(40);
+    const w = t.world;
+    w.beasts = [];
+    w.addBeast('bear', 300, 208);
+    const [b] = w.beasts, at = (up) => w.hits(b, b.x + b.w / 2, b.y + b.h - up, 0, 0);
+    const standing = (b.onGround = true, b.vy = 0, [19, 22].map(at));
+    const rising = (b.onGround = false, b.vy = -3, [22, 25].map(at));
+    b.onGround = true; b.vy = 0; b.state = 'idle';
+    w.debris = [];
+    w.addShot({ kind: 'arrow', x: b.x + 5, y: b.y - 2, vx: 1.9, vy: 0, life: 60, color: '#fff', damage: 13 });
+    const hp = b.hp;
+    t.step(1);
+    return { standing, rising, shot: b.hp < hp };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { standing: [true, false], rising: [true, false], shot: true });
+});
+
 test("Atlas's blade knocks a bear back, and it comes again", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

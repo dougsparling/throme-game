@@ -1,7 +1,7 @@
 import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildSpotted, buildOverride, buildCore } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './backdrop.js';
-import { Player, SHOTGUN_MAG, SHOTGUN_RELOAD, SUPPRESSED_TICKS } from './player.js';
+import { Player, MAGAZINES, SUPPRESSED_TICKS } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE, CORE } from './world.js';
@@ -107,16 +107,18 @@ function drawHud(player) {
     ctx.fillStyle = i < player.hp ? '#ff5a3c' : '#2a2030';
     ctx.fillRect(8 + i * 4, 16, 3, 4);
   }
-  if (c.attack === 'shotgun') {
-    // Shells left, or a bar filling while he reloads.
-    if (player.reload > 0) {
+  const mag = MAGAZINES[c.attack];
+  if (mag) {
+    // Shots left, or a bar filling while they reload.
+    const reload = player.reload[c.attack];
+    if (reload > 0) {
       ctx.fillStyle = '#2a2030';
-      ctx.fillRect(8, 23, SHOTGUN_MAG * 3 - 1, 3);
+      ctx.fillRect(8, 23, mag.size * 3 - 1, 3);
       ctx.fillStyle = '#c8a040';
-      ctx.fillRect(8, 23, Math.round((SHOTGUN_MAG * 3 - 1) * (1 - player.reload / SHOTGUN_RELOAD)), 3);
+      ctx.fillRect(8, 23, Math.round((mag.size * 3 - 1) * (1 - reload / mag.reload)), 3);
     } else {
-      for (let i = 0; i < SHOTGUN_MAG; i++) {
-        ctx.fillStyle = i < player.ammo ? '#ffd866' : '#2a2030';
+      for (let i = 0; i < mag.size; i++) {
+        ctx.fillStyle = i < player.ammo[c.attack] ? '#ffd866' : '#2a2030';
         ctx.fillRect(8 + i * 3, 23, 2, 3);
       }
     }
@@ -570,7 +572,6 @@ async function start() {
       party: party.map((c) => c.id),
       health: player.health,
       character: player.character.id,
-      ammo: player.ammo,
       crystal,
       orionUpgraded: upgraded,
       visitForfeited,
@@ -663,7 +664,7 @@ async function start() {
     player.health = { ...data.health };
     // A game saved when Thomas could still fall after the Forge: he is back, as the story now has it.
     if (timeSkipped()) reviveForStory(THOMAS);
-    player.ammo = data.ammo;
+    player.loadGuns();
     upgraded = !!data.orionUpgraded; // a save from before there was a grav unit to fit has none
     visitForfeited = !!data.visitForfeited;
     overworld.boost = upgraded ? ORION_BOOST : 1;
@@ -1752,7 +1753,7 @@ async function start() {
     fallen.clear();
     applyCrystal();
     for (const c of recruited) player.health[c.id] = c.maxHealth;
-    player.ammo = SHOTGUN_MAG;
+    player.loadGuns();
     fellOnTheWay = [];
   }
 
@@ -4064,7 +4065,7 @@ async function start() {
   function devHealAll() {
     fallen.clear();
     for (const c of CHARACTERS) player.health[c.id] = c.maxHealth;
-    player.ammo = SHOTGUN_MAG;
+    player.loadGuns();
     for (const c of benched()) if (party.length < PARTY_SIZE && !refuses(c)) party.push(c);
     devStandUp();
     save();

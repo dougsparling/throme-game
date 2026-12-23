@@ -18,8 +18,9 @@ import { difficulty } from './difficulty.js';
 //           and thrown, a big one is only dragged toward him (world.js,
 //           MAGNETIC).
 //   Thomas  auto shotgun. Short-range spread with recoil; fired at the
-//           ground it lifts him. Twelve shells, then a long reload.
-//   Malloc  toxic needles. A long, fast stream that ignores armour. He comes
+//           ground it lifts him. Eight shells, then a long reload.
+//   Malloc  toxic needles. A long, fast stream that ignores armour, fifteen
+//           to a magazine, and then a longer reload. He comes
 //           wearing the sapping crystal, so his kills heal him a point (the
 //           draining is in world.js); so do anyone's who wears it.
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
@@ -120,8 +121,15 @@ const SHOTGUN_RECOIL = 1.5;   // sideways shove per blast
 // at the ground carries him up a few tiles and no further.
 const SHOTGUN_LIFT = 4.2;
 const SHOTGUN_LIFT_MAX = 2.6;
-export const SHOTGUN_MAG = 12;
-export const SHOTGUN_RELOAD = 150; // ticks; it starts when the magazine is empty, or on the reload key
+
+// The attacks that run out: how many shots to a magazine, and the ticks it
+// takes to reload, which starts when it is empty or on the reload key.
+// Doug, 2026-12-22: Malloc's needles had no end to them, and the shotgun
+// had twelve shells.
+export const MAGAZINES = {
+  shotgun: { size: 8, reload: 150 },
+  needles: { size: 15, reload: 180 },
+};
 
 // Sword: ticks spent winding up, cutting, and recovering
 const SWING_WINDUP = 9, SWING_ACTIVE = 8, SWING_RECOVER = 16;
@@ -191,8 +199,9 @@ export class Player {
     this.spent = 0;           // ticks left of resting after it, crouched and helpless
     this.invulnerable = 0;
     this.dead = null;         // 'health' or 'pit' once whoever is on screen has died
-    this.ammo = SHOTGUN_MAG;  // shells in Thomas's shotgun
-    this.reload = 0;          // ticks of reloading left; he cannot fire meanwhile
+    this.ammo = {};           // by attack (MAGAZINES): shots left in the magazine
+    this.reload = {};         // and ticks of reloading left; there is no firing meanwhile
+    this.loadGuns();
     this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
     this.throb = 0;           // ticks left of the red pulse when Malloc absorbs a kill
     this.respawn();
@@ -200,7 +209,7 @@ export class Player {
 
   // Start an area: stand at its spawn point. Whatever was winding down in
   // the last one is over: abilities ready, the barrier back in hand, crystal
-  // working again, the shotgun loaded.
+  // working again, everything loaded.
   enterLevel(spawn) {
     this.spawn = spawn;
     this.dead = null;
@@ -213,9 +222,13 @@ export class Player {
     this.abilityCool = 0;
     this.nulledFor = {};
     this.suppressedFor = 0;
-    this.ammo = SHOTGUN_MAG;
-    this.reload = 0;
+    this.loadGuns();
     this.respawn();
+  }
+
+  // Every magazine full.
+  loadGuns() {
+    for (const [attack, m] of Object.entries(MAGAZINES)) { this.ammo[attack] = m.size; this.reload[attack] = 0; }
   }
 
   respawn() {
@@ -603,12 +616,15 @@ export class Player {
     if (this.flash > 0) this.flash--;
     if (this.lifted > 0) this.lifted--;
 
-    // The shotgun reloads whoever is on screen, so swapping away does not skip it.
-    if (this.reload === 0 && this.ammo < SHOTGUN_MAG && (this.ammo === 0 || (input.reload && this.character.attack === 'shotgun'))) {
-      this.reload = SHOTGUN_RELOAD;
-    } else if (this.reload > 0 && --this.reload === 0) {
-      this.ammo = SHOTGUN_MAG;
+    // A gun reloads whoever is on screen, so swapping away does not skip it.
+    for (const [attack, m] of Object.entries(MAGAZINES)) {
+      if (this.reload[attack] === 0 && this.ammo[attack] < m.size && (this.ammo[attack] === 0 || (input.reload && this.character.attack === attack))) {
+        this.reload[attack] = m.reload;
+      } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
+        this.ammo[attack] = m.size;
+      }
     }
+    const loaded = this.reload[this.character.attack] === 0 && this.ammo[this.character.attack] > 0;
 
     // Michael's arrowhead hit something: he waits before the next.
     if (world.arrowLanded) {
@@ -618,8 +634,8 @@ export class Player {
 
     switch (this.character.attack) {
       case 'telekinesis': this.updateTelekinesis(input, world); break;
-      case 'needles': if (input.attack && this.cooldown === 0) this.fireNeedle(input, world); break;
-      case 'shotgun': if (input.attack && this.cooldown === 0 && this.reload === 0 && this.ammo > 0) this.fireShotgun(input, world); break;
+      case 'needles': if (input.attack && this.cooldown === 0 && loaded) this.fireNeedle(input, world); break;
+      case 'shotgun': if (input.attack && this.cooldown === 0 && loaded) this.fireShotgun(input, world); break;
       case 'sword': this.updateSwing(input, world); break;
       case 'arrow':
         if (!input.attack) this.dropArrow(world);
@@ -791,6 +807,7 @@ export class Player {
       damage: NEEDLE_DAMAGE,
       ignoresArmour: true,
     });
+    this.ammo.needles--;
     this.cooldown = NEEDLE_INTERVAL;
     this.aimTimer = 14;
     sfx.play('needle');
@@ -817,7 +834,7 @@ export class Player {
       this.vy = Math.max(this.vy - lift, -SHOTGUN_LIFT_MAX);
       this.lifted = SHOTGUN_INTERVAL;
     }
-    this.ammo--;
+    this.ammo.shotgun--;
     sfx.play('shotgun');
     this.cooldown = SHOTGUN_INTERVAL;
     this.aimTimer = 16;

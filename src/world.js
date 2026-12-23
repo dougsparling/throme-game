@@ -54,9 +54,10 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 const RUNNERS = {
   bear: {
     w: 26, h: 16, spriteW: 30, spriteH: 26, hp: 28, // the frame is taller than the bear standing, for its leap
-    speed: 2.5,      // a little faster than anyone walks, or than Jasper flies (Doug, 2026-12-20: it was 3.1)
+    back: 4, rear: 7, // how far it stands over that box, and rising in a leap: only what is aimed at it goes by these (hits)
+    speed: 2.45,     // just faster than anyone walks (2.4), or than Jasper flies (Doug: it was 3.1, then 2.5 until 2026-12-22)
     spread: 0,       // how much one animal's speed varies from the next, as a fraction
-    accel: 0.22,
+    accel: 0.14,     // slow to get going and to turn round (it was 0.22 until the same day)
     notice: 150,     // pixels, sideways
     damage: 4,
     recover: 50,     // ticks it backs off after a hit
@@ -239,7 +240,9 @@ const REFLECT_THROW_X = 4.5, REFLECT_THROW_Y = -3.2;
 //            target in one wild bound and slams down, as often past them as
 //            short of them. After that it has to cool, and sits there: that
 //            is the time to hit it. It starts priming as soon as it is on
-//            screen, and again as soon as it has cooled.
+//            screen, and again as soon as it has cooled, with one bounce
+//            and not three: three quarters of a second from coming down to
+//            the next bound, near enough (Doug, 2026-12-22).
 //   roller   Small, wheeled, with a crackling probe. It comes on at a steady
 //            clip and rolls straight up the side of anything in its way. It
 //            does not need to touch: the probe arcs across a short gap.
@@ -261,13 +264,14 @@ const MACHINES = {
   toaster: {
     w: 14, h: 14, spriteW: 16, spriteH: 16, hp: 10, armour: 1,
     // It starts priming the moment it is on screen: no creeping up on it.
-    bounces: 3, bounce: -3.2,      // how it primes
+    bounces: 3, bounce: -3.2,      // how it primes the first time
+    again: 1,                      // and how many bounces after that
     jitter: 0.7,                   // it skitters this fast to one side or the other on each bounce
     leap: -7.2, leapSpread: 0.25,  // the bound: up, and how much higher or lower one bound is than the next
     maxLeap: 5.5,                  // the most it can go sideways a tick
     wild: 46,                      // it comes down within this many pixels of its target, short or long: either side of them
     slamReach: 20, damage: 4,      // the slam catches anyone on the ground this close to where it lands
-    cool: 110,                     // ticks it sits cooling afterward
+    cool: 26,                      // ticks it sits cooling afterward (it was 110, and three bounces each time)
   },
   roller: {
     w: 10, h: 10, spriteW: 12, spriteH: 14, hp: 4, armour: 0,
@@ -1149,8 +1153,9 @@ export class World {
   // its `pad` if it has one (insects do).
   hits(t, x, y, w, h) {
     if (t.phased === true) return false; // FREE, not all there: it goes through him
-    const p = t.pad || 0;
-    return t.x - p < x + w && t.x + t.w + p > x && t.y - p < y + h && t.y + t.h + p > y;
+    const p = t.pad || 0, r = RUNNERS[t.kind];
+    const up = r && r.back ? (!t.onGround && t.vy < 0 ? r.rear : r.back) : p; // the bear is drawn taller than its box
+    return t.x - p < x + w && t.x + t.w + p > x && t.y - up < y + h && t.y + t.h + p > y;
   }
 
   // ---- queries and effects used by the player's attacks --------------------
@@ -1946,7 +1951,7 @@ export class World {
   // Set an animal or a drone that was waiting onto the party.
   rouse(b) {
     if (RUNNERS[b.kind]) b.state = 'charge';
-    else if (b.kind === 'toaster') { b.state = 'prime'; b.bounced = 0; }
+    else if (b.kind === 'toaster') { b.state = 'prime'; b.bounced = b.leapt ? MACHINES.toaster.bounces - MACHINES.toaster.again : 0; }
     else {
       b.state = 'chase';
       if (b.kind === 'insect') b.timer = Math.floor(Math.random() * INSECT_DART_EVERY);
@@ -2276,6 +2281,7 @@ export class World {
         b.leapVx = Math.max(-m.maxLeap, Math.min(m.maxLeap, aim / ticks));
         b.state = 'leap';
         b.flown = false;
+        b.leapt = true;
         sfx.play('charge');
       }
     } else if (b.state === 'cool') {
