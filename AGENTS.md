@@ -179,6 +179,10 @@ Left for later on purpose. Don't fill these in unasked.
 
 ## Working conventions
 
+- **Work in a worktree of your own, on a branch of its own.** Doug edits the text in the main checkout, often while you work, so leave that checkout alone. Before changing any file, run `git worktree list`: the first entry is the main checkout. If that is where you are, make a worktree and work there: `git worktree add .claude/worktrees/NAME -b NAME main`. If you are already in another one, stay in it. Reading and answering questions needs none.
+  - Tests run there as they are: a worktree inside the project finds the main checkout's `node_modules`. The game and the text editor may already be running on their usual ports for Doug, so give yours another (`npm start -- 8766`), and leave his running.
+  - A branch only has what was committed when it was made, so your copy of the text and of its marks may be behind. Before changing a line that was already there, look at it in the main checkout as well (`node MAIN/tools/text/text.mjs get PATH`): if it is marked as Doug's there, it is his.
+  - Commit on your branch, and merge into `main` when Doug asks. If the main checkout has changes of his that are not committed, ask him before doing anything with them; never stash, discard or overwrite them. Where the text conflicts, his wording stays.
 - The design goes in this file. `docs/` holds the campaign's story ([plot](docs/plot.md)) and the characters ([roster](docs/roster.md)); keep them current when what they describe changes, and add a pointer near the top of this file for any new doc.
 - Text the player sees goes in `src/text.json`, never inline in code. Read and change it with `node tools/text/text.mjs` (`get`, `find`, `set`, `note`, `check`; README.md, "The text"), and put what a new line is for in its note. Crystal comes in vials, never pieces, in the game's text and in these docs. A line with something filled in has a slot for it (`{name}`, `{count}`), listed in `SLOTS` in `src/textfill.js`.
 - **All of the game's text goes through Doug.** He is rewriting it by hand, and `mine` in `tools/text/notes.json` holds every line he has written or passed.
