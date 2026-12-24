@@ -199,3 +199,55 @@ From `allies/Alan Zackary.txt`: son of Elder Lyman Zackary, a young crystal engi
 - Nobody on the roster has a sleep or poison attack: Burke's darts are set aside.
 - Squishy cannot be hurt and Burke barely fights, so Burke's whole risk is Burke. Enemies only ever target whoever is on screen, never Squishy.
 - Jasper's free flight skips every jump and pit. Levels need reasons for him to land (things to grab, low ceilings, enemies that punish hovering), or the other three never get used for traversal.
+
+# Personalities
+
+Jasper, Thomas, Malloc, Judas and Burke have character sheets, and Malloc also has a backstory. Atlas has only a backstory, and Michael has almost nothing. On the sheets, **(n)** is the GURPS self-control number: the roll needed to resist the trait, so lower is worse.
+
+## Jasper Toloway
+- **Sheet:** Megalomania, Overconfidence (12), Sense of Duty to the tribe. His religion is listed as "Hans Taloway". His social skills are Diplomacy, Fast-Talk, Leadership and Savoir-Faire.
+- **Notes:** He "bears the Toloway name proudly and seeks The Forge" (session 1-7 summary). Much is expected of him as a Toloway, and he argues the Toloway viewpoint at meetings (log, session 0). His listed desire is more crystal power (`todo.txt`).
+- **At the table:** He negotiated the Klein's freedom with the Protomac (chapter 2.5), and stole a metal bench (session 4).
+
+## Atlas Jenkins
+- **Backstory:** "Wasn't terribly bright", and tried every task in the tribe without taking to any. He was curious about the guardian and mesmerized by his skill. Enraged by the guardian's death, he charged the man in red. He then took the guardian's oath and swore to protect Michael.
+- **Notes:** "A romantic, clinging to the dying ideal of knighthood" (summary). He wants to "protect those around him" (`todo.txt`).
+- **At the table:** He forced Genesis into a "cutthroat negotiation" (3.1).
+- **Missing:** The backstory mentions a copy of the guardian's code of honor, but I didn't find it in the notes.
+
+## Thomas Zackary
+- **Sheet, kindness:** Charitable (12), Selfless (12), Guilt Complex, Cannot Harm Innocents, Sense of Duty to friends and companions, and always a "gentleman" with women.
+- **Sheet, temperament:** Curious (12), Impulsive (12), Workaholic, Broad-Minded, Honest Face. He also has the quirk Careful, alongside Impulsiveness.
+- **Notes:** He wants high-tech weaponry and to "help others" (`todo.txt`). His own sheet notes are lists of research and things to get.
+- **At the table:**
+  - He gave parts and equipment to the village.
+  - He botched a speech and annoyed the elders (2.5A), and "doesn't teach very well" (2.3A).
+  - He tipped off his cousin Alan about the search for the missing equipment (2.4A).
+
+## Malloc
+- **Backstory, manner:** Taciturn and usually expressionless. He watches discussions, "noting their true intentions", rather than joining in. When he does speak, it's in an educated bass voice that draws respect.
+- **Backstory, inner life:** Depressed about his missing past, and secretive for fear of exile. He believes he was "awakened" for a divine purpose. He is selfless to the point of trouble, but flew into a rage and gouged out raiders' eyes when they attacked children.
+- **Sheet:** Chronic Depression (12), Obsession, Lecherousness (6, though the backstory says 9), Chauvinistic, loves rhyming, collects battle souvenirs. The souvenirs include a Protomac eyeball, a lock of Penny's hair and a pebble from Saigon.
+- **At the table:** He "rhymes his way through Burke's customers" (2.1A), told the group his secret (2.5A), and "leaves a sad Xanfir woman in his wake" (2.5A).
+
+## Judas Jenkins
+- **Sheet:** Extreme Fanaticism, Cowardice (15), Bloodlust (15), Greed (12), Lecherousness (12), Stuttering, Proud, Nosy.
+- **Unexplained:** The sheet doesn't say what he is fanatical about. It also gives him a secret identity, "Norfolk – Possible Death", with no detail.
+- **At the table:** Everybody knows him for his stutter (2.1A). His attack on two Protomac scouts was "a slaughter" (2.2A). He asked a Xanfir hunter "friend or foe" (2.4A).
+
+## Burke Saterlee
+- **Sheet, cruelty:** Sadism (15), Callous, Selfish (9). He is unfazeable, but only about gruesome things.
+- **Sheet, the rest:** Obsessed with discovering "what makes the living tick". Curious (15), Impulsive (15), Absent-Minded, mildly fearful, phobic of sex (15), and smells of death. He has a severe delusion that Squishy is a work of art.
+- **Notes:** "Bioengineering, experimentation, comic relief?" (`todo.txt`).
+- **At the table:** He salvaged organs from dead Klein (2.3A), and replaced Squishy's missing parts with a staffer's (4.2). He showed Genesis how Squishy works and "manages to disturb him" (4.2). His assistant looked forward to him leaving (2.1A).
+
+## Michael Farraday
+- **No sheet or backstory, and no direct description of his temperament.** He is "a failed mage who dabbles in many techniques" with "notoriously unreliable eyesight" (summary).
+- **At the table:** He attended monthly meetings about the Book of Toloway (session 0). He got a reputation as a "burning crazyman" after shooting a man who ran off in flames, then "rains death" from a rooftop (1.2). Told by the Scapers to turn back, the party pressed on (2.1).
+
+## Others
+- **Alan** (an ally in the campaign, playable in the game): His early life was "dedicated to studying the flow of magic through crystal". He stole grav parts to build an intelligent system. No personality traits are listed.
+- **Herald** (travelled with the first party): Berserk and Overconfident on his stat block.
+- **Bem** (appears in the later sessions): No sheet. `todo.txt` has "Defend his religion and way of life?", with the question mark.
+
+The sheets show how the players built these characters, while the log is terse and mostly records events. Where the two pull apart, the notes don't reconcile them.
