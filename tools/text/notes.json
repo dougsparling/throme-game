@@ -198,7 +198,10 @@
     "ROSTER.nobodyToRaise": "at the concourse without Thomas",
     "ROSTER.withOther": "someone out with the second party during a raid",
     "SOLTARIS_WORDS.officeDone": "on the door of an office whose cabinet has been knocked over",
-    "SOLTARIS_WORDS.sealed": "on a door that never opens"
+    "SOLTARIS_WORDS.sealed": "on a door that never opens",
+    "SOLTARIS_WORDS.holdFirst": "the question at an override, for the first party to get to one",
+    "SOLTARIS_WORDS.holdLast": "the same, with the other party already holding theirs",
+    "SOLTARIS_WORDS.shutIn": "the same, when it cannot be held yet: the only answer is SOLTARIS_WORDS.fetch"
   },
   "mine": {
     "BEATS.intro.title": "THE BOOK OF TOLOWAY",

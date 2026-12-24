@@ -340,7 +340,8 @@ function buildSoltaris(map) {
     for (let k = 0; k < WALL; k++) map.set(d.door.x, d.door.y + (d === DOCKS.a ? k : -k), S.AIRLOCK);
   }
   map.thrown = [];
-  map.overrides = []; // the halves whose override has been thrown
+  map.overrides = []; // the halves whose override is being held
+  map.reached = []; // the halves whose override has been fought through to, held or not: no fight the next time
   map.lit = new Set();
   map.lights = makeLights();
   map.feint = null; // Genesis's lie about the other party: 'told' until they are seen again, then 'seen' (main.js)

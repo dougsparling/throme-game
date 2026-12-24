@@ -566,7 +566,7 @@ async function start() {
       kit: kitHolder ? kitHolder.id : null, // who carries the field crystal kit (see "splitting the party")
       // The releases pulled there, the offices finished, and whether Genesis's lie is still believed.
       soltaris: {
-        ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir, thrown: soltaris.thrown, overrides: soltaris.overrides, feint: soltaris.feint,
+        ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir, thrown: soltaris.thrown, overrides: soltaris.overrides, reached: soltaris.reached, feint: soltaris.feint,
         offices: soltaris.cities.filter((c) => c.office && c.cleared).map((c) => c.area),
       },
       // The encampment: how alerted it is, which patrols are broken, which
@@ -659,6 +659,7 @@ async function start() {
       soltaris.vehicle.dir = data.soltaris.dir;
       if (data.squad) data.squad.tile = old ? DOCKS.a.step : footing(soltaris, data.squad.tile);
       for (const half of data.soltaris.overrides || []) overrideOver(half);
+      soltaris.reached = [...new Set([...(data.soltaris.reached || []), ...soltaris.overrides])];
       if (story.index >= REGROUP_BEAT) regroup();
     }
     if (data.squad) {
@@ -700,6 +701,13 @@ async function start() {
     // A save made at the moment of a death names the one who died.
     const who = party.find((c) => c.id === data.character) || party[0];
     player.setCharacter(who, world);
+    // A save from when a party could wander off from its override: it is
+    // back there, for good, with every release on its side pulled.
+    const held = map === soltaris && otherSquad && soltaris.overrides.length === 1 && soltaris.overrides[0];
+    if (held) {
+      for (const id of Object.keys(DOORS)) if (id[0] === held) pullRelease(soltaris, id, true);
+      if ((soltaris.vehicle.y < soltaris.height * TILE / 2 ? 'b' : 'a') === held) { soltaris.parkAt(entryFor(held)); switchSquad(); }
+    }
   }
 
   // Pick up the story where it stands. A game saved part-way through a
@@ -1988,6 +1996,9 @@ async function start() {
       });
     } else if (target.entry && story.index >= REGROUP_BEAT) {
       enterVillage();
+    } else if (target.entry && soltaris.reached.includes(target.entry)) {
+      city = target;
+      atOverride();
     } else if (target.entry) {
       fadeThrough(() => {
         city = target;
@@ -2009,7 +2020,7 @@ async function start() {
   // ---- the chamber ----
   // The two overrides are either side of the crystal chamber, and the way
   // to each is a fight with no let-up to a console (level.js,
-  // buildOverride). The first party to reach one stays at it, and the other
+  // buildOverride). The first party to hold one stays at it, and the other
   // has its own to reach, with Genesis pleading over the fight. With both
   // thrown the chamber opens, the parties are one again, and it is the hub
   // from then on: a last chance to identify, assign and heal, and to choose
@@ -2022,13 +2033,32 @@ async function start() {
     if (!soltaris.overrides.includes(half)) soltaris.overrides.push(half);
     soltaris.markCleared(entryFor(half));
   }
-  function overrideThrown() {
+  // At the console: hold it, or not yet. Both have to be held at once, so
+  // holding one is for good: that party stays there, and the player goes on
+  // with the other. Not yet is back out to the map, with the way to the
+  // console clear from then on. While a release on this side is not pulled
+  // the others could never get to theirs, so it cannot be held until it is.
+  // Doug's brief (2026-12-24), so that no party is free to be lost after its
+  // override is thrown; the way staying clear and the check are invented.
+  function atOverride() {
+    const half = city.entry, W = SOLTARIS_WORDS, last = soltaris.overrides.length === 1;
+    if (!soltaris.reached.includes(half)) soltaris.reached.push(half);
+    soltaris.parkAt(city);
+    const shutIn = !last && Object.keys(DOORS).some((id) => id[0] === half && !soltaris.thrown.includes(id));
+    const wait = { label: shutIn ? W.fetch : W.wait, run: () => { soltaris.vehicle.invulnerable = LIGHT_GRACE; setMode('overworld'); } };
+    choice = {
+      title: city.name, text: shutIn ? W.shutIn : last ? W.holdLast : W.holdFirst, at: 0,
+      items: shutIn ? [wait] : [{ label: W.hold, run: holdOverride }, wait],
+    };
+    setMode('choice');
+  }
+  function holdOverride() {
     sfx.play('rack');
     overrideOver(city.entry);
-    soltaris.parkAt(city);
     const next = soltaris.overrides.length === 2 && story.reached('chamber');
     if (next) { beginBeat(next); return; }
     showPages({ title: player.character.name, speaker: player.character.id }, GENESIS.held(player.character.name), () => {
+      switchSquad();
       notice = { text: SOLTARIS_WORDS.oneLeft, ticks: NOTICE_TICKS };
       setMode('overworld');
     });
@@ -2279,7 +2309,7 @@ async function start() {
   // (see "splitting the party"): P goes back and forth between them there
   // too, and the other one is saved.
   const canDispatch = () => (defending() && map === molunis && !!molunis.raid && (!!otherSquad || benched().length > 0))
-    || (map === soltaris && !!otherSquad);
+    || (map === soltaris && !!otherSquad && !soltaris.overrides.length); // a party holding its override stays at it
 
   function switchSquad() {
     const m = map, o = m.vehicle;
@@ -2985,7 +3015,7 @@ async function start() {
       input.jumpPressed = false;
       world.terminalUsed = false;
       level.terminal = null;
-      overrideThrown();
+      atOverride();
       return;
     }
     if (world.terminalUsed && mode === 'level' && !player.dead) {

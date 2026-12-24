@@ -3788,13 +3788,30 @@ test('inside Soltaris each release opens a blast door for the other party and li
       for (let i = 0; i < 500; i++) { t.player.invulnerable = 60; t.step(1); }
       seen.push(t.world.beasts.some((b) => b.kind === 'builder'));
       t.player.x = t.level.terminal.x; t.player.y = 170; t.step(2);
+      seen.push(t.mode, t.choice.length);
       return seen.join();
     };
-    out.fightB = fight('entry_b');
+    // Not while a release on its own side is not pulled: the others could not get to theirs.
+    so.thrown.splice(so.thrown.indexOf('b2'), 1);
+    out.short = fight('entry_b');
+    t.choose(0); t.step(2);
+    out.sent = [t.mode, so.overrides.length];
+    so.thrown.push('b2');
+    // Then it can be, or not yet; the fight is not there again.
+    use('entry_b');
+    out.fightB = [t.mode, t.choice.length].join();
+    t.choose(1); t.step(2);
+    out.free = [t.mode, so.overrides.length];
+    press('squad'); press('squad');
+    use('entry_b'); t.choose(0); t.step(1);
     out.held = [t.mode, t.pageWords[0].includes('LEANS ON IT'), t.story.beat.id];
     settle();
-    press('squad');
+    const theirs = () => so.vehicleTile().y > 36;
+    out.on = [t.mode, theirs()]; // on with the other party, and no going back
+    press('squad'); t.step(5);
+    out.on.push(theirs(), t.otherSquad.length);
     out.fightA = fight('entry_a');
+    t.choose(0); t.step(1);
     out.together = [t.story.beat.id, t.pageWords[0].includes('SECOND OVERRIDE')];
     settle();
     out.hub = [t.mode, t.hubMenu[0].label, t.otherSquad];
@@ -3822,7 +3839,7 @@ test('inside Soltaris each release opens a blast door for the other party and li
     mode: 'overworld', beat: 'arrival', lit: 'a0,b0', dark: true, shut: true, scene: 'door',
     first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
     hint: null, lie: true, told: 'told', alive: 'seen', office: ['overworld', true],
-    fightB: 'level,override,true', held: ['story', true, 'arrival'], fightA: 'level,override,true',
+    short: 'level,override,true,choice,1', sent: ['overworld', 0], fightB: 'choice,2', free: ['overworld', 0], on: ['overworld', true, true, 4], held: ['story', true, 'arrival'], fightA: 'level,override,true,choice,2',
     together: ['regroup', true], hub: ['village', 'THE INNER CHAMBER', null],
     places: 'THE INNER CHAMBER,PARTY ROSTER,IDENTIFY CRYSTAL,ASSIGN CRYSTAL,HEAL,LEAVE',
   });
@@ -4155,6 +4172,46 @@ test('Soltaris: neither leader can be killed while the party is in two, the kit 
     north: [true, true, '#8ac4ff'], south: [true, true, '#ff8a7a'], shown: true, trims: ['1', '0'],
     a: [true, false, true, 1, true, 'overworld'],
   });
+});
+
+test('Soltaris: an override held is held in a saved game; one from when its party could wander off puts them back at it, for good, and the other party is not shut in', async () => {
+  const { page, errors, close } = await open();
+  const load = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+    return page.evaluate(() => {
+      const t = window.throme, so = t.soltaris;
+      t.input.pressed.attack = true; t.step(5);
+      const south = () => so.vehicleTile().y > 36, out = [t.mode, south(), so.overrides.join(), so.thrown.length];
+      so.vehicle.invulnerable = 9999;
+      t.input.pressed.squad = true; t.step(5);
+      return [...out, south(), so.idle.x === so.cityFor('entry_b').x && so.idle.y === so.cityFor('entry_b').y];
+    });
+  };
+  await page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    for (const id of ['b0', 'a0', 'a1', 'b1', 'a2', 'b2']) { use('release_' + id); settle(); }
+    use('entry_b'); t.step(60);
+    t.player.x = t.level.terminal.x; t.player.y = 170; t.step(2);
+    t.choose(0); settle(); t.step(5);
+    t.save();
+    sessionStorage.setItem('keepSave', '1');
+  })()`);
+  const held = await load();
+  // The same, as it was saved before: the party that threw it out on the map, and its last release never pulled.
+  await page.evaluate(() => {
+    const key = 'throme-save', d = JSON.parse(localStorage.getItem(key));
+    const mine = { party: d.party, character: d.character, tile: { x: d.soltaris.x, y: d.soltaris.y }, dir: d.soltaris.dir };
+    Object.assign(d.soltaris, { ...d.squad.tile, y: d.squad.tile.y - 1, dir: d.squad.dir, thrown: d.soltaris.thrown.filter((id) => id !== 'b2') });
+    delete d.soltaris.reached;
+    d.party = d.squad.party; d.character = d.squad.character; d.squad = mine;
+    localStorage.setItem(key, JSON.stringify(d));
+  });
+  const old = await load();
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(held, ['overworld', true, 'b', 6, true, true]);
+  assert.deepEqual(old, ['overworld', true, 'b', 6, true, true]);
 });
 
 test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, nothing stops a panel, a conduit blows and hurts them too', async () => {
