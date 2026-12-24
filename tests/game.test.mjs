@@ -4126,6 +4126,9 @@ test('the assemblers: one that falls lies there with its health over again, a me
     f.state = 'chase';
     safe(400);
     out.fabricator = [f.x - p.x > from, w.beasts.some((o) => o.kind === 'drone')];
+    let swarm = 0;
+    for (let i = 0; i < 1200; i++) { p.invulnerable = 60; t.step(1); swarm = Math.max(swarm, w.beasts.filter((o) => o.kind === 'drone').length); }
+    out.swarm = swarm; // a full one, though there are more of them than CROWD lets a panel add to
     const [panel] = only(['panel', p.x + 40]);
     Object.assign(panel, { phased: true, brood: ['builder', 'builder'], delay: null });
     out.wall = w.damageHunter(panel, 5, false, 'melee');
@@ -4213,7 +4216,7 @@ test('the assemblers: one that falls lies there with its health over again, a me
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true],
+    falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true], swarm: 5,
     wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], led: '3,3,3', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
   });
 });

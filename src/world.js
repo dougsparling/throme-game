@@ -738,7 +738,7 @@ const ASSEMBLERS = {
   },
   fabricator: {
     w: 28, h: 26, spriteW: 34, spriteH: 32, hp: 40, armour: 2, falls: true, fallenH: 18,
-    notice: 190, speed: 0.55, accel: 0.04, shy: 120, every: 260, tell: 45, most: 3,
+    notice: 190, speed: 0.55, accel: 0.04, shy: 120, every: 108, tell: 45, most: 5, // a drone every 153 ticks, `every` and `tell` together: twice as fast, and five and not three (Doug, 2026-12-24)
     zap: { near: 30, range: 34, charge: 28, every: 100, damage: 3, throwX: 5, throwY: -2.5 },
   },
   rigger: {
@@ -3115,9 +3115,10 @@ export class World {
   }
 
   // Whether there are as many machines round whoever is on screen as there should be (CROWD).
-  crowded(player) {
+  // For a fabricator (`maker`) neither it nor the drones count: they have their own limit (`most`).
+  crowded(player, maker = null) {
     const px = player.x + player.w / 2;
-    return this.beasts.filter((o) => (ASSEMBLERS[o.kind] || o.kind === 'drone') && o.kind !== 'panel' && o.state !== 'wreck' && o.state !== 'idle'
+    return this.beasts.filter((o) => (ASSEMBLERS[o.kind] || (o.kind === 'drone' && !maker)) && o !== maker && o.kind !== 'panel' && o.state !== 'wreck' && o.state !== 'idle'
       && Math.abs(o.x + o.w / 2 - px) < CROWD.reach).length >= CROWD.most;
   }
 
@@ -3171,7 +3172,7 @@ export class World {
     } else if (b.state === 'chase') {
       b.facing = Math.sign(dx) || b.facing;
       if (Math.abs(dx) < m.shy) want = -Math.sign(dx) || 1;
-      if (++b.timer >= m.every && !player.dead && this.beasts.filter((o) => o.kind === 'drone').length < m.most && !this.crowded(player)) {
+      if (++b.timer >= m.every && !player.dead && this.beasts.filter((o) => o.kind === 'drone').length < m.most && !this.crowded(player, b)) {
         b.state = 'tell';
         b.timer = m.tell;
         sfx.play('charge');
