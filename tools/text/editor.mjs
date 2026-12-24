@@ -55,6 +55,8 @@ const found = (path, text) => !search || text.replace(/\s+/g, ' ').toLowerCase()
 function drawNav() {
   let mine = 0, all = 0;
   for (const [p, t] of strings(data.words)) { all++; if (state(p, t) === 'mine') mine++; }
+  const heading = document.querySelector('main > h2');
+  if (heading && at(data.words, scene) !== undefined) heading.textContent = sceneName(scene);
   $('progress').textContent = `${mine} of ${all} are yours`;
   $('nav').replaceChildren(...groups().flatMap(([name, scenes]) => {
     const items = scenes.map((path) => {
@@ -85,7 +87,8 @@ function preview(canvas, path, text) {
     canvas.height = 204;
     const list = path.replace(/\.[^.]+$/, ''), siblings = at(data.words, list);
     drawStoryPage(ctx, {
-      title: how.title, lines, index: Array.isArray(siblings) ? Number(path.split('.').pop()) : 0, count: Array.isArray(siblings) ? siblings.length : 1,
+      title: rows.has(how.titlePath) ? sample(rows.get(how.titlePath).text()) : how.title, lines, // as it is being typed, if it is on the page
+      index: Array.isArray(siblings) ? Number(path.split('.').pop()) : 0, count: Array.isArray(siblings) ? siblings.length : 1,
       portrait: how.speaker && ((x, y) => {
         ctx.fillStyle = '#2a4a3c'; ctx.fillRect(x - 2, y - 2, 52, 46);
         ctx.fillStyle = '#0b1814'; ctx.fillRect(x - 1, y - 1, 50, 44);
@@ -168,6 +171,7 @@ function makeRow(path) {
         el('button', { textContent: 'Put mine back', onclick: () => { box.value = data.mine[path]; save(); } })));
     } else was.replaceChildren();
     preview(canvas, path, text);
+    for (const other of rows.values()) if (other.titlePath() === path) other.preview();
     fit();
   }
 
@@ -216,6 +220,8 @@ function makeRow(path) {
   );
   return {
     node: row, show, preview: () => preview(canvas, path, tidy(path, box.value)),
+    text: () => tidy(path, box.value),
+    titlePath: () => shown(path, data.words, data.beats).titlePath,
     dirty: () => busy || dirty(), save,
     // The file has changed: take what it says, unless this is being changed here.
     take() {

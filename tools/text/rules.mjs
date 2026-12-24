@@ -76,7 +76,8 @@ export function shown(path, words, beats = {}) {
     if (!stars) continue;
     let speaker = who === '*' ? stars[0] : who === 'beat' ? (beats[stars[0]] || {}).speaker : who;
     if (pattern === 'BEATS.*.thomas.*' && !speaker) speaker = undefined;
-    return { kind: 'page', title: fillKeys(at(words, title.replace('*', stars[0])) || ''), speaker };
+    const titlePath = title.replace('*', stars[0]);
+    return { kind: 'page', title: fillKeys(at(words, titlePath) || ''), titlePath, speaker };
   }
   for (const [pattern, width] of WRAPPED) if (match(pattern, path)) return { kind: 'wrapped', width };
   for (const [pattern, width] of SHORT) if (match(pattern, path)) return { kind: 'line', width };
