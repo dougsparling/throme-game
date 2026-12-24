@@ -292,14 +292,6 @@ export function pullRelease(map, section, quiet = false) {
   map.markCleared(map.cityFor(`release_${section}`));
   if (quiet) openDoor(map, opens(section));
 }
-// Where a party saved on `tile` is put: there, or if the walls have moved
-// since and it is inside one, the nearest hallway of the same section.
-export function footing(map, tile) {
-  if (!map.solidAt(tile.x, tile.y)) return tile;
-  const section = sectionAt(tile.x, tile.y);
-  return { ...tile, ...map.nearestOpen(tile, (x, y) => sectionAt(x, y) === section && !map.cities.some((c) => c.nook && c.x === x && c.y === y)) };
-}
-
 // The chamber itself, across the middle between the two overrides: a great
 // block of machinery with its ends rounded off, veins through it in a net
 // (every third row and fourth column, and straight to each override), and

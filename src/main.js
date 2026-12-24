@@ -7,7 +7,7 @@ import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE, CORE } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
-import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, footing, bearing } from './soltaris.js';
+import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, bearing } from './soltaris.js';
 import { Voyage } from './voyage.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
@@ -334,7 +334,7 @@ async function start() {
   const guarded = (c) => (c === THOMAS && thomasGuarded()) || (map === soltaris && !!otherSquad && (c === THOMAS || c === kitHolder));
   const downed = new Set(); // until the party is back on a map or at a hub (setMode)
   const standing = () => party.filter((c) => !downed.has(c)); // who in the party can be on screen
-  // A game saved (or a dev jump made) with him fallen, from before that: he is up again, with one health.
+  // A dev jump made with him fallen: he is up again, with one health.
   function mendThomas() {
     if (!fallen.has(THOMAS) || !thomasGuarded()) return;
     fallen.delete(THOMAS);
@@ -357,7 +357,7 @@ async function start() {
   let thomasLine = 0; // which of his lines comes next, so they take turns
   const nextLine = (lines) => lines[thomasLine++ % lines.length];
   // Someone a beat assigns to the party, on the roster. As its pages end
-  // they join the party too, if it has room; a jump or an old save only does this.
+  // they join the party too, if it has room; a dev jump only does this.
   const assign = (c) => { recruited.add(c); };
 
   // Who in the party has fallen since it last set out from a hub, last to
@@ -593,10 +593,9 @@ async function start() {
   function restore(data) {
     story.index = data.beat;
     pagesRead = data.pagesRead;
-    setDifficulty(data.difficulty || 'normal'); // a save from before there was a choice is normal
+    setDifficulty(data.difficulty);
     for (const saved of data.cities) {
       const c = overworld.cityFor(saved.area);
-      if (!c) continue;
       if (c.hub) overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves; nothing else does
       if (saved.cleared) overworld.markCleared(c);
       if (saved.revealed) overworld.reveal(saved.area);
@@ -606,10 +605,7 @@ async function start() {
       if (i > data.beat || (i === data.beat && !data.pagesRead)) break;
       for (const area of beat.reveals) if (molunis.cityFor(area)) molunis.reveal(area);
     }
-    for (const area of data.molunisCleared) {
-      const c = molunis.cityFor(area);
-      if (c) molunis.markCleared(c);
-    }
+    for (const area of data.molunisCleared) molunis.markCleared(molunis.cityFor(area));
     for (const id of data.dronesGone) {
       const b = molunis.bikes.find((group) => group.id === id);
       if (b) molunis.removeBike(b);
@@ -618,7 +614,6 @@ async function start() {
     if (timeSkipped()) overworld.burn();
     if (beatRead(DESERT_BEAT)) overworld.openDesert();
     if (beatRead(LANDING_BEAT)) { overworld.landNow(); overworld.restorePort(data.port); }
-    keepPortOpen();
     for (const id of data.bikesGone) {
       const b = overworld.bikes.find((bike) => bike.id === id);
       if (b) overworld.removeBike(b);
@@ -626,21 +621,12 @@ async function start() {
     }
     overworld.parkAt(data.orion);
     overworld.vehicle.dir = data.orion.dir;
-    molunis.parkAt(molunis.nearestOpen(data.hauler)); // (a wall may have gone up there since it was saved)
+    molunis.parkAt(data.hauler);
     molunis.vehicle.dir = data.hauler.dir;
-    // A save from before there was an encampment to go into has none of this.
-    const camp = data.camp || { alert: 0, gone: [], cleared: [], at: { ...CAMP_MAP.start, dir: 0 } };
+    const { camp } = data;
     campAlert = camp.alert;
     campGone.push(...camp.gone);
     for (const area of camp.cleared) campMap.markCleared(campMap.cityFor(area));
-    // A game saved when going into the encampment cleared it, before it had a map to raid.
-    if (!camp.cleared.includes('command') && overworld.cityFor('camp').cleared) overworld.reopen('camp');
-    // Gan still to be beaten: the command post is open, and the encampment
-    // with it (a game saved when reaching the command post was the end).
-    if (story.beat.at === 'tent') {
-      campMap.reopen('command');
-      if (overworld.cityFor('camp').cleared) overworld.reopen('camp');
-    }
     campMap.parkAt(camp.at);
     campMap.vehicle.dir = camp.at.dir;
     putOutPatrols();
@@ -649,19 +635,14 @@ async function start() {
     // past its cutscene: a save made then is past that, or replays it all.
     if (beatRead(DOCK_BEAT)) moor(data.squad ? 'b' : 'a');
     kitHolder = data.kit ? byId(data.kit) : null;
-    if (data.soltaris) {
-      // A save from when it was an empty hall: each party is back where it came in, as the walls are not where they were.
-      const old = !data.soltaris.thrown;
-      for (const id of data.soltaris.thrown || []) pullRelease(soltaris, id, true);
-      for (const area of data.soltaris.offices || []) soltaris.markCleared(soltaris.cityFor(area));
-      soltaris.feint = data.soltaris.feint || null;
-      soltaris.parkAt(old ? DOCKS[data.squad ? 'b' : 'a'].step : footing(soltaris, { x: data.soltaris.x, y: data.soltaris.y }));
-      soltaris.vehicle.dir = data.soltaris.dir;
-      if (data.squad) data.squad.tile = old ? DOCKS.a.step : footing(soltaris, data.squad.tile);
-      for (const half of data.soltaris.overrides || []) overrideOver(half);
-      soltaris.reached = [...new Set([...(data.soltaris.reached || []), ...soltaris.overrides])];
-      if (story.index >= REGROUP_BEAT) regroup();
-    }
+    for (const id of data.soltaris.thrown) pullRelease(soltaris, id, true);
+    for (const area of data.soltaris.offices) soltaris.markCleared(soltaris.cityFor(area));
+    soltaris.feint = data.soltaris.feint;
+    soltaris.reached = data.soltaris.reached;
+    soltaris.parkAt(data.soltaris);
+    soltaris.vehicle.dir = data.soltaris.dir;
+    for (const half of data.soltaris.overrides) overrideOver(half);
+    if (story.index >= REGROUP_BEAT) regroup();
     if (data.squad) {
       otherSquad = { party: data.squad.party.map(byId), character: data.squad.character ? byId(data.squad.character) : null, tile: data.squad.tile, dir: data.squad.dir };
       soltaris.idle = { ...data.squad.tile, dir: data.squad.dir, who: (otherSquad.character || otherSquad.party[0]).id };
@@ -669,54 +650,25 @@ async function start() {
     for (const c of CHARACTERS) if (data.fallen.includes(c.id)) fallen.add(c);
     recruited.clear();
     for (const id of data.recruited) recruited.add(byId(id));
-    // A game saved before Thomas was assigned, but past the beat that assigns him.
-    for (const beat of BEATS.slice(0, story.index + (pagesRead ? 1 : 0))) for (const id of beat.assigns || []) assign(byId(id));
     party = data.party.map(byId);
     player.health = { ...data.health };
-    mendThomas();
     player.loadGuns();
-    upgraded = !!data.orionUpgraded; // a save from before there was a grav unit to fit has none
-    visitForfeited = !!data.visitForfeited;
+    upgraded = data.orionUpgraded;
+    visitForfeited = data.visitForfeited;
     overworld.boost = upgraded ? ORION_BOOST : 1;
     Object.assign(crystal, data.crystal);
-    // A save from before there was crystal to wear has none of this.
-    // The spring crystal was high jump, `leap`, until 2026-12-23.
-    const renamed = (k) => (k === 'leap' ? 'spring' : k);
-    const { leap = 0, ...powers } = data.crystal.powers || {};
-    crystal.powers = { ...noPowers(), ...powers };
-    crystal.powers.spring += leap;
-    crystal.sorted = { ...noSorted(), ...data.crystal.sorted };
-    // A save from when each wore one vial has a kind where there is now a list.
-    crystal.equipped = Object.fromEntries(Object.entries(data.crystal.equipped).map(([id, k]) => [id, (Array.isArray(k) ? k : [k]).map(renamed)]));
     player.equipped = crystal.equipped;
-    crystal.honed = !!data.crystal.honed; // a save from before the greenhouse has it not
     player.honed = crystal.honed;
-    // A save from when Malloc's file taught him to phase, before there was
-    // FREE to take it from: the buried lab is there to be done again.
-    crystal.freed = !!data.crystal.freed;
-    if (crystal.phasing) overworld.reopen('mlab');
-    delete crystal.phasing;
-    for (const c of recruited) bringCrystal(c); // Malloc, in a save from before he came with his crystal
     applyCrystal();
     // A save made at the moment of a death names the one who died.
     const who = party.find((c) => c.id === data.character) || party[0];
     player.setCharacter(who, world);
-    // A save from when a party could wander off from its override: it is
-    // back there, for good, with every release on its side pulled.
-    const held = map === soltaris && otherSquad && soltaris.overrides.length === 1 && soltaris.overrides[0];
-    if (held) {
-      for (const id of Object.keys(DOORS)) if (id[0] === held) pullRelease(soltaris, id, true);
-      if ((soltaris.vehicle.y < soltaris.height * TILE / 2 ? 'b' : 'a') === held) { soltaris.parkAt(entryFor(held)); switchSquad(); }
-    }
   }
 
   // Pick up the story where it stands. A game saved part-way through a
   // beat's pages shows them again from the start.
   function resume() {
-    // A game saved on Molunis after the Forge, from before the party was
-    // sent straight on through the gate.
-    if (pagesRead && story.beat.at === 'home' && map === molunis) takeGate();
-    else if (pagesRead && story.beat.at === 'flight') flyToVillage(); // saved on the bridge, before the ship was down at the Village
+    if (pagesRead && story.beat.at === 'flight') flyToVillage(); // saved on the bridge, before the ship was down at the Village
     else if (pagesRead && story.beat.at === 'ascent') ascend();       // saved with everyone aboard, before it was gone
     else if (pagesRead && story.beat.at === 'deck') enterCity(soltaris.cityFor('deck')); // on the way, on the bridge
     else if (pagesRead && story.beat.splits && !otherSquad) openSplit(); // docked, and not yet split
@@ -1185,7 +1137,7 @@ async function start() {
   // finds, and then the next beat is his, which gives the beacon as story
   // crystal and puts the Epsilon's encampment on the map. While that is
   // pending he can be asked to identify even if the party holds no
-  // unidentified crystal at all (a game saved before this was so).
+  // unidentified crystal at all.
   const beaconPending = () => story.beat.at === 'identify' && pagesRead && abandoned();
 
   // Handing out the crystal that is worn: a list of everyone who has joined,
@@ -1239,8 +1191,6 @@ async function start() {
   // characters.js: Malloc and the sapping crystal) is wearing it when they
   // join, unless they have no room for it, when it goes to the spares.
   // There is only ever one: if the party has it anywhere, nothing happens.
-  // Not saved, and no save; a save loaded with them on the roster and the
-  // crystal nowhere (from before it existed) gets it here too.
   function bringCrystal(c) {
     const k = c.crystal;
     if (!k || crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k))) return;
@@ -1600,7 +1550,7 @@ async function start() {
   const ASCENT_BEAT = BEATS.findIndex((b) => b.ascends);  // the ship leaves Throme
   const DOCK_BEAT = BEATS.findIndex((b) => b.docks);      // and docks at Soltaris
   // The port stays open from the beat that reaches it until the ships have
-  // landed (a game saved, or jumped to, may have it marked done).
+  // landed (a dev jump marks it done).
   function keepPortOpen() {
     const port = overworld.cityFor('port');
     if (towerGoal() && port.cleared) overworld.reopen('port');

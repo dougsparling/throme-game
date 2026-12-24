@@ -18,8 +18,7 @@
 //             by then: the hall is on Molunis)
 //   recruits  characters (by id) who join when the pages end: into the party
 //             if it has room, otherwise to wait at the Village.
-//   assigns   the same, for someone Ryman sends rather than someone met: a
-//             save from before there was such a beat gets them on loading (Thomas)
+//   assigns   the same, for someone Ryman sends rather than someone met (Thomas)
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
 //   forge     after the pages, Thomas's scene at the Forge and the choice of
 //             what it makes (main.js, "the Forge"), before the map

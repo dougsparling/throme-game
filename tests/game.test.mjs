@@ -1618,30 +1618,6 @@ test('walkers get over a wall two tiles high and down the far side, or stand at 
   assert.ok(r.robot.hops <= 1, `a robot bounced off the wall: ${JSON.stringify(r.robot)}`);
 });
 
-test('a game saved after the time skip with Thomas fallen (as older games could be) loads with him back', async () => {
-  const { page, errors, close } = await open();
-  await page.evaluate(() => {
-    const t = window.throme;
-    t.dev.hooks.jumpTo(15); // the last of the Epsilon has had his say
-    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
-    t.fallen.add(t.characters.find((c) => c.id === 'thomas'));
-    t.save();
-  });
-  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
-  await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
-  const r = await page.evaluate(() => {
-    const t = window.throme;
-    t.input.pressed.attack = true;
-    t.step(2);
-    const thomas = t.characters.find((c) => c.id === 'thomas');
-    return { fallen: t.fallen.has(thomas), health: t.player.health.thomas };
-  });
-  await close();
-  assert.deepEqual(errors, []);
-  assert.deepEqual(r, { fallen: false, health: 1 });
-});
-
 test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
@@ -2147,20 +2123,7 @@ test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal
     t.assign('jasper', 'sapping');
     const mallocWithout = killHeals('malloc', 'needle');
     const jasperWith = killHeals('jasper', 'debris');
-    // A save from before the crystal: Malloc on the roster and it nowhere.
-    t.assign('jasper', null);
-    c.powers.sapping = 0;
-    t.save();
     return { joined, again, mallocHeals, mallocWithout, jasperWith, random: t.characters.length };
-  });
-  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
-  await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 }); // on a timer: with requestAnimationFrame off the page may draw no frames to poll on
-  const loaded = await page.evaluate(() => {
-    const t = window.throme;
-    t.input.pressed.attack = true;
-    t.step(2);
-    return t.crystal.equipped.malloc;
   });
   await close();
   assert.deepEqual(errors, []);
@@ -2169,7 +2132,6 @@ test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal
   assert.equal(r.mallocHeals, true, 'Malloc\'s kill did not heal him');
   assert.equal(r.mallocWithout, false, 'Malloc healed without the crystal');
   assert.equal(r.jasperWith, true, 'the crystal did not heal its new wearer');
-  assert.deepEqual(loaded, ['sapping'], 'an old save did not give Malloc his crystal');
 });
 
 test('a bear leaps a pit two tiles across to get at the party, and stops at a wider one', async () => {
@@ -2950,7 +2912,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   assert.deepEqual(loaded, { mode: 'overworld', soltaris: true, docked: true, party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], kit: 'malloc' });
 });
 
-test('a new game asks how hard: easy halves the damage taken and fills caches fuller, and it is saved; a jetting soldier fires a few bursts, not a stream; an old save with one vial each still loads', async () => {
+test('a new game asks how hard: easy halves the damage taken and fills caches fuller, and it is saved; a jetting soldier fires a few bursts, not a stream', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme;
@@ -2996,13 +2958,8 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
       t.step(1);
       for (const shot of w.shots) if (shot.hostile && !seen.has(shot)) { seen.add(shot); if (s.onGround && !s.jet) kneeling = Math.round(shot.y - shot.vy - s.y); }
     }
-    // An old save, from when each wore one vial.
     t.overworld.parkAt({ x: 10, y: 60 });
     t.save();
-    const data = JSON.parse(localStorage.getItem('throme-save'));
-    data.crystal.equipped = { jasper: 'haste' };
-    data.crystal.powers.haste = 0;
-    localStorage.setItem('throme-save', JSON.stringify(data));
     sessionStorage.setItem('keepSave', '1');
     return { asked, half, cache, jet: { aloft: aloft > 0, shots, drift: Math.round(drift) }, kneeling };
   });
@@ -3011,7 +2968,7 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
   const loaded = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; t.step(2); // CONTINUE
-    return { difficulty: t.difficulty, worn: t.crystal.equipped.jasper, haste: t.player.character.id !== 'jasper' || t.player.wears('haste') };
+    return { difficulty: t.difficulty };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -3021,7 +2978,7 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
   assert.ok(r.jet.aloft && r.jet.shots > 0 && r.jet.shots <= 3, JSON.stringify(r.jet)); // one burst
   assert.ok(r.jet.drift <= 1, `he drifted ${r.jet.drift} across on his jet`); // straight up and down
   assert.equal(r.kneeling, 17, 'not kneeling to fire');
-  assert.deepEqual(loaded, { difficulty: 'easy', worn: ['haste'], haste: true });
+  assert.deepEqual(loaded, { difficulty: 'easy' });
 });
 
 test('after a game over the title comes back in place, with its music', async () => {
@@ -4092,8 +4049,6 @@ test('Soltaris: doors are set into walls and look alike, sealed ones never open,
     out.out = t.mode;
     use('office_b0'); t.step(60);
     out.again = t.mode;
-    // A save from before the walls moved: put down in a hallway of the same section.
-    so.parkAt({ x: 11, y: 8 }); // inside a room
     t.save();
     sessionStorage.setItem('keepSave', '1');
     return out;
@@ -4103,8 +4058,7 @@ test('Soltaris: doors are set into walls and look alike, sealed ones never open,
   const loaded = await page.evaluate(() => {
     const t = window.throme, so = t.soltaris;
     t.input.pressed.attack = true; t.step(5);
-    const v = so.vehicleTile();
-    return { stuck: so.solidAt(v.x, v.y), near: Math.abs(v.x - 11) + Math.abs(v.y - 8) < 8, office: so.cityFor('office_b0').cleared };
+    return { office: so.cityFor('office_b0').cleared };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -4113,7 +4067,7 @@ test('Soltaris: doors are set into walls and look alike, sealed ones never open,
     inside: ['level', 'OFFICE', true], shut: 'level', left: ['overworld', false, true],
     done: true, spilt: [3, true], crystal: [3, 3], out: 'overworld', again: 'overworld',
   });
-  assert.deepEqual(loaded, { stuck: false, near: true, office: true });
+  assert.deepEqual(loaded, { office: true });
 });
 
 test('Soltaris: neither leader can be killed while the party is in two, the kit bearer or Thomas; an arrow keeps to the override of the half the party is in, and each half has its colour', async () => {
@@ -4174,7 +4128,7 @@ test('Soltaris: neither leader can be killed while the party is in two, the kit 
   });
 });
 
-test('Soltaris: an override held is held in a saved game; one from when its party could wander off puts them back at it, for good, and the other party is not shut in', async () => {
+test('Soltaris: an override held is held in a saved game', async () => {
   const { page, errors, close } = await open();
   const load = async () => {
     await page.reload();
@@ -4198,20 +4152,9 @@ test('Soltaris: an override held is held in a saved game; one from when its part
     sessionStorage.setItem('keepSave', '1');
   })()`);
   const held = await load();
-  // The same, as it was saved before: the party that threw it out on the map, and its last release never pulled.
-  await page.evaluate(() => {
-    const key = 'throme-save', d = JSON.parse(localStorage.getItem(key));
-    const mine = { party: d.party, character: d.character, tile: { x: d.soltaris.x, y: d.soltaris.y }, dir: d.soltaris.dir };
-    Object.assign(d.soltaris, { ...d.squad.tile, y: d.squad.tile.y - 1, dir: d.squad.dir, thrown: d.soltaris.thrown.filter((id) => id !== 'b2') });
-    delete d.soltaris.reached;
-    d.party = d.squad.party; d.character = d.squad.character; d.squad = mine;
-    localStorage.setItem(key, JSON.stringify(d));
-  });
-  const old = await load();
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(held, ['overworld', true, 'b', 6, true, true]);
-  assert.deepEqual(old, ['overworld', true, 'b', 6, true, true]);
 });
 
 test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, nothing stops a panel, a conduit blows and hurts them too', async () => {
@@ -4604,33 +4547,6 @@ test('walking up to Burke in the laboratory, or the man in red at the spaceport,
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, { lab: ['story', true, false], after: ['overworld', true, true], port: ['clear', true], beat: 'beacon' });
-});
-
-test('a save from when the spring crystal was high jump loads with it, worn and spare', async () => {
-  const { page, errors, close } = await open();
-  await page.evaluate(() => {
-    const t = window.throme;
-    t.dev.hooks.jumpTo(1);
-    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
-    t.enterVillage();
-    t.save();
-    const data = JSON.parse(localStorage.getItem('throme-save'));
-    delete data.crystal.powers.spring;
-    data.crystal.powers.leap = 1;
-    data.crystal.equipped = { jasper: ['leap', 'ward'] };
-    localStorage.setItem('throme-save', JSON.stringify(data));
-    sessionStorage.setItem('keepSave', '1');
-  });
-  await page.reload();
-  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
-  const r = await page.evaluate(() => {
-    const t = window.throme;
-    t.input.pressed.attack = true; t.step(60);
-    return { worn: t.crystal.equipped.jasper, spare: t.crystal.powers.spring, old: 'leap' in t.crystal.powers };
-  });
-  await close();
-  assert.deepEqual(errors, []);
-  assert.deepEqual(r, { worn: ['spring', 'ward'], spare: 1, old: false });
 });
 
 test('the last of the Epsilon in the street drops no crystal when he kneels, and the party has what he carried', async () => {
