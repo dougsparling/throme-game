@@ -195,8 +195,7 @@ const BIKE_SHOVE = 2.6;
 // pixels in front of its middle, this many pixels to each side at each end.
 // Only for show: what a bike notices is CHASE_TRIGGER.
 const LIGHT_NEAR = 8, LIGHT_FAR = 30, LIGHT_NEAR_HALF = 1, LIGHT_FAR_HALF = 9;
-const ROOF_CLEAR = 0.15;      // how solid a roof is while the vehicle is under it (Molunis's airlock)
-const ROOF_FADE = 0.06;       // how much of the way it goes in a tick
+const ROOF_CLEAR = 0.35;      // how solid a roof is while the vehicle is under it (Molunis's airlock)
 const inRect = ([x, y, w, h], tx, ty) => tx >= x && tx < x + w && ty >= y && ty < y + h;
 const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an ambush
 // The raid on Molunis (see startRaid). The buggies are slow: the hauler does
@@ -932,7 +931,6 @@ export class Overworld {
     this.worm = null; // the sandworm, under the sand or out of it: see updateWorm
     this.wormRest = WORM_FIRST; // ticks until the next one, while the vehicle is out in the desert
     this.boost = 1; // times the vehicle's speed (the Orion's salvaged grav unit: main.js, "back at the Village")
-    this.roof = 1; // how solid the roof the map's spec has is drawn (see underRoof)
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
     this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir, who } in tiles (main.js, the second party)
@@ -1045,7 +1043,6 @@ export class Overworld {
     o.x = city.x * TILE + (TILE - o.w) / 2;
     o.y = city.y * TILE + (TILE - o.h) / 2;
     o.moving = false;
-    this.roof = this.underRoof() ? ROOF_CLEAR : 1;
     // If it is put down inside the belt (a saved game), a flashfire throws
     // it out to the south; on a patch of flashfire, to the nearest tile off it.
     this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows }
@@ -1983,7 +1980,6 @@ export class Overworld {
     }
 
     const vehicleTile = this.vehicleTile(), sheltered = this.underRoof();
-    this.roof = sheltered ? Math.max(ROOF_CLEAR, this.roof - ROOF_FADE) : Math.min(1, this.roof + ROOF_FADE);
     for (const b of this.bikes) {
       this.updateBike(b, vehicleTile, o.invulnerable === 0 && !sheltered);
       if (o.invulnerable > 0 || sheltered) continue;
@@ -2517,7 +2513,11 @@ export class Overworld {
     ctx.restore();
   }
 
-  // The map's roof, over whatever is under it, and nearly clear while the
+  // How solid the map's roof is drawn. It changes at once, with no fade, as
+  // an NES game would do it (Doug, 2026-12-24).
+  get roof() { return this.underRoof() ? ROOF_CLEAR : 1; }
+
+  // The map's roof, over whatever is under it, and see-through while the
   // vehicle is one of those things.
   drawRoof(ctx, cam, viewW, viewH) {
     if (!this.spec.roof) return;

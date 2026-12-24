@@ -79,7 +79,7 @@ const CONCOURSE = [2, 16, 6, 6];
 // door to the concourse, and an outer door standing open on the east side,
 // three tiles high. The whole of it is the concourse's place on the map:
 // anywhere in it goes back in, and a raider's buggy that gets into it is the
-// end. The roof is drawn over it, and goes nearly clear while the party is
+// end. The roof is drawn over it, and turns see-through while the party is
 // under it (overworld.js, drawRoof). Drones do not follow the hauler in.
 // Doug's brief (2026-12-24); the layout is invented, and so is the drones keeping out.
 const AIRLOCK = [2, 22, 10, 8];

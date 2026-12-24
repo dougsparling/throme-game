@@ -4791,7 +4791,7 @@ test("the concourse's airlock: the hall ends at the hub menu, there is no gate h
   assert.deepEqual(r.off, ['']);
   assert.deepEqual(r.stays, ['village', true]);
   assert.equal(r.map, 'overworld');
-  assert.ok(r.under < 0.3, 'the roof is solid over the party');
+  assert.ok(r.under < 1, 'the roof is solid over the party');
   assert.deepEqual(r.shut, []);
   assert.equal(r.drones[0], 'overworld');
   assert.notEqual(r.drones[1], 'chase');

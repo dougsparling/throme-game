@@ -3764,8 +3764,8 @@ MO_TILES += [mo_wall, mo_gate_broken]
 
 # The airlock on the concourse's south side, where the haulers stand on their
 # tracks (Doug's brief, 2026-12-24): paved, walled, open to the sand on the
-# east, and roofed. The game draws the roof over everything else, and lets it
-# go nearly clear while the party is under it. Its look is invented. After
+# east, and roofed. The game draws the roof over everything else, and makes it
+# see-through while the party is under it. Its look is invented. After
 # the compound's wall so that no ids move.
 def mo_bay_floor(rng):
     """Paving: big pale slabs, scuffed, with a little sand blown in."""
