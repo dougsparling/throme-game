@@ -3306,11 +3306,11 @@ def mo_rail(rng):
     return t
 
 
-def mo_track(rng, mask=5):
+def mo_track(rng, mask=5, ground=mo_sand):
     """A piece of hauler track: a pale slab with a guide channel down the
     middle. `mask` says which sides it runs out to: 1 north, 2 east, 4 south,
     8 west, added together (5 is a straight north-south run)."""
-    t = mo_sand(rng)
+    t = ground(rng)
     arms = {1: (0, -1), 2: (1, 0), 4: (0, 1), 8: (-1, 0)}
 
     def cells(lo, hi):
@@ -3453,9 +3453,9 @@ def mo_wreck_a(rng): return mo_wreck(rng, False)
 def mo_wreck_b(rng): return mo_wreck(rng, True)
 
 
-def mo_hauler_dead(rng):
+def mo_hauler_dead(rng, ground=mo_sand):
     """A hauler still on its parking track, dark: its mind has gone."""
-    t = mo_track(rng)
+    t = mo_track(rng, ground=ground)
     t.blit(hauler_sprite(dead=True), 0, 0)
     return t
 
@@ -3760,6 +3760,95 @@ def mo_gate_broken(rng):
 
 
 MO_TILES += [mo_wall, mo_gate_broken]
+
+
+# The airlock on the concourse's south side, where the haulers stand on their
+# tracks (Doug's brief, 2026-12-24): paved, walled, open to the sand on the
+# east, and roofed. The game draws the roof over everything else, and lets it
+# go nearly clear while the party is under it. Its look is invented. After
+# the compound's wall so that no ids move.
+def mo_bay_floor(rng):
+    """Paving: big pale slabs, scuffed, with a little sand blown in."""
+    t = Image(16, 16, rgb("6c6e78"))
+    t.rect(0, 0, 16, 1, rgb("7e808a"))
+    t.rect(0, 0, 1, 16, rgb("7e808a"))
+    t.rect(0, 15, 16, 1, rgb("565862"))
+    t.rect(15, 0, 1, 16, rgb("565862"))
+    for _ in range(5):
+        t.set(rng.randrange(1, 15), rng.randrange(1, 15), rgb("5e606a"))
+    for _ in range(3):
+        t.set(rng.randrange(1, 15), rng.randrange(1, 15), rgb("7a4a3e"))
+    return t
+
+
+def mo_bay_wall(rng):
+    """The airlock's wall from above: the concourse's white stone, thick."""
+    t = Image(16, 16, rgb("d8d4c8"))
+    t.rect(0, 0, 16, 1, rgb("f0ece0"))
+    t.rect(0, 0, 1, 16, rgb("f0ece0"))
+    t.rect(0, 15, 16, 1, rgb("a8a498"))
+    t.rect(15, 0, 1, 16, rgb("a8a498"))
+    t.rect(4, 4, 8, 8, rgb("c8c4b8"))
+    return t
+
+
+def mo_bay_inner(rng):
+    """The inner door, shut, between the airlock and the concourse."""
+    t = mo_bay_wall(rng)
+    t.rect(0, 3, 16, 13, rgb("16121f"))
+    t.rect(0, 5, 16, 9, rgb("4a4e5c"))
+    t.rect(0, 5, 16, 1, rgb("7a8092"))
+    t.rect(0, 9, 16, 1, rgb("2a2c36"))
+    t.rect(6, 11, 4, 2, rgb("8ab8c8"))
+    return t
+
+
+def hazard(t, x0, y0, w, h):
+    for y in range(y0, y0 + h):
+        for x in range(x0, x0 + w):
+            t.set(x, y, rgb("d8a020") if (x + y) // 3 % 2 else rgb("1c1a20"))
+
+
+def mo_bay_sill(rng):
+    """The outer door's sill: paving with a striped edge."""
+    t = mo_bay_floor(rng)
+    hazard(t, 11, 0, 4, 16)
+    return t
+
+
+def mo_bay_hauler(rng): return mo_hauler_dead(rng, mo_bay_floor)
+
+
+def mo_bay_track_piece(mask):
+    return lambda rng: mo_track(rng, mask, mo_bay_floor)
+
+
+def mo_bay_roof(col, row, mouth=False):
+    """The roof, by where the tile is in it: `col` and `row` are 0 at the
+    west or north edge, 2 at the east or south, 1 between. `mouth` is over
+    the way in, with a striped lip."""
+    def draw(rng):
+        t = Image(16, 16, rgb("a4a8b2"))
+        t.rect(0, 0, 16, 1, rgb("c4c8d0"))                     # panel seams
+        t.rect(0, 15, 16, 1, rgb("7c808c"))
+        for x in (0, 8):
+            t.rect(x, 0, 1, 16, rgb("8a8e9a"))
+            t.rect(x + 1, 0, 1, 16, rgb("b8bcc6"))
+        for _ in range(4):
+            t.set(rng.randrange(16), rng.randrange(16), rgb("9a7468"))  # dust
+        if row == 0: t.rect(0, 0, 16, 3, rgb("e4e6ea"))
+        if col == 0: t.rect(0, 0, 3, 16, rgb("e4e6ea"))
+        if col == 2: t.rect(12, 0, 4, 16, rgb("6a6e7a"))
+        if row == 2: t.rect(0, 12, 16, 4, rgb("6a6e7a"))
+        if mouth: hazard(t, 10, 0, 6, 16)
+        return t
+    return draw
+
+
+MO_TILES += [mo_bay_floor, mo_bay_wall, mo_bay_inner, mo_bay_sill, mo_bay_hauler]
+MO_TILES += [mo_bay_track_piece(mask) for mask in range(1, 16)]
+MO_TILES += [mo_bay_roof(col, row) for row in range(3) for col in range(3)]
+MO_TILES += [mo_bay_roof(2, 1, mouth=True)]
 
 
 # A raiding party's buggy from above, nose up, for the Molunis map. 16x16.

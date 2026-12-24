@@ -137,7 +137,8 @@ const TRACK = [
   { id: 'molunis', reveals: [], startsIn: 'hall', at: 'hall' },
   // The man in red makes for the spaceport, and the party goes after him.
   // Thomas stays at the concourse from here until the raid.
-  { id: 'forge', reveals: ['spaceport'], thomasWaits: true, at: 'spaceport' },
+  // They start from the concourse's menu, to see to their wounds or go straight out.
+  { id: 'forge', reveals: ['spaceport'], thomasWaits: true, toHub: true, at: 'spaceport' },
   // He lights the beacon there, and ships answer it. The party is back at
   // the hauler, and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },

@@ -195,6 +195,9 @@ const BIKE_SHOVE = 2.6;
 // pixels in front of its middle, this many pixels to each side at each end.
 // Only for show: what a bike notices is CHASE_TRIGGER.
 const LIGHT_NEAR = 8, LIGHT_FAR = 30, LIGHT_NEAR_HALF = 1, LIGHT_FAR_HALF = 9;
+const ROOF_CLEAR = 0.15;      // how solid a roof is while the vehicle is under it (Molunis's airlock)
+const ROOF_FADE = 0.06;       // how much of the way it goes in a tick
+const inRect = ([x, y, w, h], tx, ty) => tx >= x && tx < x + w && ty >= y && ty < y + h;
 const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an ambush
 // The raid on Molunis (see startRaid). The buggies are slow: the hauler does
 // 1 pixel a tick, so it can run them all down, but not at its leisure.
@@ -929,6 +932,7 @@ export class Overworld {
     this.worm = null; // the sandworm, under the sand or out of it: see updateWorm
     this.wormRest = WORM_FIRST; // ticks until the next one, while the vehicle is out in the desert
     this.boost = 1; // times the vehicle's speed (the Orion's salvaged grav unit: main.js, "back at the Village")
+    this.roof = 1; // how solid the roof the map's spec has is drawn (see underRoof)
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
     this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir, who } in tiles (main.js, the second party)
@@ -1041,6 +1045,7 @@ export class Overworld {
     o.x = city.x * TILE + (TILE - o.w) / 2;
     o.y = city.y * TILE + (TILE - o.h) / 2;
     o.moving = false;
+    this.roof = this.underRoof() ? ROOF_CLEAR : 1;
     // If it is put down inside the belt (a saved game), a flashfire throws
     // it out to the south; on a patch of flashfire, to the nearest tile off it.
     this.safe = this.inBelt(city.y) ? { x: city.x, y: this.spec.belt.top + this.spec.belt.rows }
@@ -1309,7 +1314,8 @@ export class Overworld {
           left -= step;
         } else b.route.shift();
       }
-      if (b.route.length === 0) return { type: 'fallen' };
+      const { within } = this.spec.raid;
+      if (b.route.length === 0 || (within && inRect(within, Math.floor(b.x / TILE), Math.floor(b.y / TILE)))) return { type: 'fallen' };
       const half = BIKE_SIZE / 2;
       if (b.cool === 0 && b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
         return { type: 'raid', buggy: b };
@@ -1903,7 +1909,16 @@ export class Overworld {
   // The city the Orion is sitting on, if any.
   cityUnderVehicle() {
     const tile = this.vehicleTile();
-    return this.cities.find((c) => c.revealed && c.x === tile.x && c.y === tile.y) || null;
+    // Most places are one tile. One with a `rect` is anywhere in it (Molunis's airlock).
+    return this.cities.find((c) => c.revealed && (c.rect ? inRect(c.rect, tile.x, tile.y) : c.x === tile.x && c.y === tile.y)) || null;
+  }
+
+  // Whether the vehicle is under the map's roof, if it has one (`roof` in
+  // its spec: `rect`, and `tileAt(x, y)`). Nothing that patrols the map
+  // chases it in there.
+  underRoof() {
+    const tile = this.vehicleTile();
+    return !!this.spec.roof && inRect(this.spec.roof.rect, tile.x, tile.y);
   }
 
   // ---- simulation ---------------------------------------------------------
@@ -1967,10 +1982,11 @@ export class Overworld {
       return { type: 'burned' };
     }
 
-    const vehicleTile = this.vehicleTile();
+    const vehicleTile = this.vehicleTile(), sheltered = this.underRoof();
+    this.roof = sheltered ? Math.max(ROOF_CLEAR, this.roof - ROOF_FADE) : Math.min(1, this.roof + ROOF_FADE);
     for (const b of this.bikes) {
-      this.updateBike(b, vehicleTile, o.invulnerable === 0);
-      if (o.invulnerable > 0) continue;
+      this.updateBike(b, vehicleTile, o.invulnerable === 0 && !sheltered);
+      if (o.invulnerable > 0 || sheltered) continue;
       const half = BIKE_SIZE / 2;
       if (b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
         // The knock it gives the vehicle waits for the ambush to be over
@@ -2501,6 +2517,20 @@ export class Overworld {
     ctx.restore();
   }
 
+  // The map's roof, over whatever is under it, and nearly clear while the
+  // vehicle is one of those things.
+  drawRoof(ctx, cam, viewW, viewH) {
+    if (!this.spec.roof) return;
+    const { rect: [x0, y0, w, h], tileAt } = this.spec.roof;
+    ctx.globalAlpha = this.roof;
+    for (let ty = y0; ty < y0 + h; ty++) for (let tx = x0; tx < x0 + w; tx++) {
+      const x = tx * TILE - cam.x, y = ty * TILE - cam.y;
+      if (x <= -TILE || y <= -TILE || x >= viewW || y >= viewH) continue;
+      ctx.drawImage(this.sprites.tiles, (tileAt(tx, ty) - 1) * TILE, 0, TILE, TILE, x, y, TILE, TILE);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // `goal` is the city the story is sending the party to, if any. When it is
   // off screen an arrow at the edge points the way.
   draw(ctx, goal = null) {
@@ -2541,19 +2571,25 @@ export class Overworld {
 
     // A slow pulse round a tile: somewhere still to be explored, or to drive into.
     // Two pixels thick and bright, to stand out among the city's buildings.
-    const pulse = (tx, ty) => {
-      const x = tx * TILE - cam.x, y = ty * TILE - cam.y;
+    const pulse = (tx, ty, tw = 1, th = 1) => {
+      const x = tx * TILE - cam.x, y = ty * TILE - cam.y, w = tw * TILE, h = th * TILE;
       ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
-      ctx.fillRect(x - 3, y - 3, TILE + 6, 2);
-      ctx.fillRect(x - 3, y + TILE + 1, TILE + 6, 2);
-      ctx.fillRect(x - 3, y - 1, 2, TILE + 2);
-      ctx.fillRect(x + TILE + 1, y - 1, 2, TILE + 2);
+      ctx.fillRect(x - 3, y - 3, w + 6, 2);
+      ctx.fillRect(x - 3, y + h + 1, w + 6, 2);
+      ctx.fillRect(x - 3, y - 1, 2, h + 2);
+      ctx.fillRect(x + w + 1, y - 1, 2, h + 2);
     };
     for (const c of this.cities) {
       if (!c.revealed) continue;
-      const x = c.x * TILE - cam.x, y = c.y * TILE - cam.y;
-      if ((!c.cleared || (c.gate && this.gateOpen)) && !c.exit) pulse(c.x, c.y);
-      drawText(ctx, c.name, Math.floor(x + TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared && !(c.gate && this.gateOpen) ? '#5a8a70' : '#a6e8b8');
+      const [cx, cy, cw, ch] = c.rect || [c.x, c.y, 1, 1];
+      const x = cx * TILE - cam.x, y = cy * TILE - cam.y;
+      if ((!c.cleared || (c.gate && this.gateOpen)) && !c.exit) pulse(cx, cy, cw, ch);
+      if (c.rect) {
+        // It is over the concourse's white roof, where the letters would be lost.
+        ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
+        ctx.fillRect(Math.floor(x + cw * TILE / 2 - textWidth(c.name) / 2) - 3, y - 12, textWidth(c.name) + 6, 9);
+      }
+      drawText(ctx, c.name, Math.floor(x + cw * TILE / 2 - textWidth(c.name) / 2), y - 9, c.cleared && !(c.gate && this.gateOpen) ? '#5a8a70' : '#a6e8b8');
     }
 
     this.drawLights(ctx, cam, viewW, viewH);
@@ -2638,6 +2674,7 @@ export class Overworld {
     if (!hidden) this.drawWalker(ctx, this.lead && this.lead(), o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir, o.walked !== undefined && this.tick - o.walked <= 1);
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
     if (this.scene) this.drawSceneOver(ctx, cam);
+    this.drawRoof(ctx, cam, viewW, viewH);
 
     if (firelit) {
       // Red ash, falling like rain and drifting a little. It falls on the

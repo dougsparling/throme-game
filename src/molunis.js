@@ -21,9 +21,9 @@ import { PLACES } from './text.js';
 // (domes, scaffolds, scattered wrecks, the tracks beyond the parking tracks)
 // and where everything sits.
 //
-// The concourse is Molunis's hub
-// (as the Village is Throme's): its menu has the roster and the gate back
-// to Saigon. Inside it is the first area on Molunis, the hall that runs from
+// The concourse is Molunis's hub (as the Village is Throme's). It is gone
+// into by the airlock on its south side, where the haulers stand (AIRLOCK).
+// Inside it is the first area on Molunis, the hall that runs from
 // the gate to the Forge (level.js, buildConcourseHall).
 //
 // Tile ids match the column order of tiles_molunis.png in
@@ -47,6 +47,12 @@ export const M = {
   GREEN_TL: 50, GREEN_TR: 51, GREEN_BL: 52, GREEN_BR: 53,
   // The wall round the barracks' compound, and its gate, broken in.
   WALL: 54, GATE_BROKEN: 55,
+  // The airlock: its paving, wall, inner door, the sill of its outer door,
+  // a dead hauler, the fifteen pieces of track again on paving (BAY_TRACK +
+  // mask), and its roof: nine tiles by row and column (the edges and the
+  // middle), then the one over the way in.
+  BAY_FLOOR: 56, BAY_WALL: 57, BAY_INNER: 58, BAY_SILL: 59, BAY_HAULER: 60,
+  BAY_TRACK: 60, BAY_ROOF: 76, BAY_ROOF_MOUTH: 85,
 };
 const NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8;
 const TRACK_DIRS = [[0, -1, NORTH, SOUTH], [1, 0, EAST, WEST], [0, 1, SOUTH, NORTH], [-1, 0, WEST, EAST]]; // dx, dy, the side, the side opposite
@@ -59,14 +65,36 @@ const SOLID = new Set([
   M.GANTRY, M.SHIP,
   M.BARRACKS_N, M.BARRACKS_S,
   M.GREEN_TL, M.GREEN_TR, M.GREEN_BR, M.WALL, // not GREEN_BL: the way in
+  M.BAY_WALL, M.BAY_INNER, M.BAY_HAULER,
 ]);
 
 const W = 40, H = 40;
 const HAULER_SPEED = 1;        // sixteen ticks a tile; the Orion takes ten
 
-// The concourse: its roof as [x, y, w, h], and its door on the east face.
+// The concourse: its roof as [x, y, w, h].
 const CONCOURSE = [2, 16, 6, 6];
-const DOOR = { x: 8, y: 19 };
+
+// The airlock against its south side, as [x, y, w, h], walls included: a
+// covered, paved hall with the haulers on their tracks in it, a shut inner
+// door to the concourse, and an outer door standing open on the east side,
+// three tiles high. The whole of it is the concourse's place on the map:
+// anywhere in it goes back in, and a raider's buggy that gets into it is the
+// end. The roof is drawn over it, and goes nearly clear while the party is
+// under it (overworld.js, drawRoof). Drones do not follow the hauler in.
+// Doug's brief (2026-12-24); the layout is invented, and so is the drones keeping out.
+const AIRLOCK = [2, 22, 10, 8];
+const INNER_DOOR = [{ x: 5, y: 22 }, { x: 6, y: 22 }];
+const OUTER_DOOR = { x: 11, y: 27 }; // the middle of its three tiles
+const inAirlock = (x, y) => x >= AIRLOCK[0] && x < AIRLOCK[0] + AIRLOCK[2] && y >= AIRLOCK[1] && y < AIRLOCK[1] + AIRLOCK[3];
+const atOuterDoor = (x, y) => x === OUTER_DOOR.x && Math.abs(y - OUTER_DOOR.y) <= 1;
+
+// The parking tracks in it, as x positions, and their first and last rows;
+// the haulers still parked there, which have stopped answering; and where
+// the party's own waits. 5 is the empty track from the notes.
+const TRACKS = [3, 5, 7, 9];
+const DEAD_HAULERS = [3, 7];
+const TRACK_ROWS = [23, 26];
+const START = { x: 9, y: 24 };
 
 const LAB_DOOR = { x: 33, y: 6 }; // under the dome at [33, 4]
 
@@ -97,18 +125,19 @@ const SPACEPORT = { x: 33, y: 36 };
 
 // When the beacon is lit, ships come down at these places, one after
 // another, and a raiding party's buggy drives out of each and makes for the
-// concourse door (overworld.js, startRaid). Each is moved to the nearest
+// airlock (overworld.js, startRaid). Each is moved to the nearest
 // open tile, in case a rock is there. Spread round the map, so that they
 // come at the concourse from every side. Invented.
 const RAID_SITES = [{ x: 26, y: 26 }, { x: 16, y: 36 }, { x: 19, y: 4 }, { x: 37, y: 16 }];
 
 const CITIES = [
-  // The hub of Molunis: the gate home is taken from its menu.
-  { area: 'concourse', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, hub: true, gate: true, alwaysShown: true },
+  // The hub of Molunis: anywhere in the airlock (`rect`). A hauler put down
+  // there is on its track.
+  { area: 'concourse', name: PLACES.concourse, x: START.x, y: START.y, rect: AIRLOCK, hub: true, alwaysShown: true },
   // The hall inside the concourse, from the gate to the Forge: an area, but
   // not a place on the map. It is never shown; the party is dropped into it
   // on arriving, and goes back in from the concourse's menu.
-  { area: 'hall', name: PLACES.concourse, x: DOOR.x, y: DOOR.y, inside: true },
+  { area: 'hall', name: PLACES.concourse, x: START.x, y: START.y, inside: true },
   // The laboratory: the airlock of the dome in the north-east. Optional;
   // Burke is inside (level.js, buildBurkeLab). Invented.
   { area: 'lab', name: PLACES.lab, x: LAB_DOOR.x, y: LAB_DOOR.y, alwaysShown: true },
@@ -122,20 +151,13 @@ const CITIES = [
   { area: 'spaceport', name: PLACES.spaceport, x: SPACEPORT.x, y: SPACEPORT.y },
 ];
 
-// The parking tracks south of the concourse, as x positions; the haulers
-// still parked there, which have stopped answering; and the track the
-// party's hauler waits on.
-const TRACKS = [3, 5, 7, 9];
-const DEAD_HAULERS = [3, 7];   // 5 is the empty track from the notes
-const TRACK_ROWS = [24, 28];   // first and last row
-// Past the parking tracks, track runs out to every dome, scaffold and
+// Past the airlock, track runs out to every dome, scaffold and
 // building on the map (invented). What steers a new stretch: a tile of sand
 // costs 10, a tile of track already laid costs TRACK_REUSE (so stretches
 // share a trunk and branch off it), a corner costs TRACK_TURN (so they run
 // straight where they can), and a tile beside other track costs
 // TRACK_BESIDE more (so two stretches do not run side by side).
 const TRACK_REUSE = 3, TRACK_TURN = 40, TRACK_BESIDE = 30;
-const START = { x: 9, y: 24 };
 
 // The derelict parking lot north of the concourse, between it and the
 // barracks: [x, y, w, h], and its wrecks. Columns 9 and 10 are kept clear,
@@ -165,7 +187,7 @@ const ROCK_COUNT = 55;
 // that catches it starts a fight on foot. The loops are kept clear of
 // everything solid. Invented for the game; the drones are from the notes.
 const PATROLS = [
-  { loop: [12, 21, 16, 27], start: 150 },
+  { loop: [15, 21, 19, 27], start: 150 }, // clear of the airlock's door
   { loop: [14, 9, 21, 13], start: 0, reverse: true },
   { loop: [20, 7, 31, 12], start: 200 },
   { loop: [21, 16, 34, 23], start: 90, reverse: true },
@@ -207,7 +229,17 @@ function buildMolunis(map) {
   map.set(cx + 2, cy + 2, M.PILLBOX);
   keep(cx, cy, cw + 1, ch);
 
-  // The parking tracks and the haulers on them.
+  // The airlock: walls, floor, the inner door and the outer one.
+  const [ax, ay, aw, ah] = AIRLOCK;
+  for (let y = ay; y < ay + ah; y++) for (let x = ax; x < ax + aw; x++) {
+    const edge = x === ax || x === ax + aw - 1 || y === ay || y === ay + ah - 1;
+    map.set(x, y, atOuterDoor(x, y) ? M.BAY_SILL : edge ? M.BAY_WALL : M.BAY_FLOOR);
+  }
+  for (const { x, y } of INNER_DOOR) map.set(x, y, M.BAY_INNER);
+  keep(ax, ay, aw, ah);
+  keep(OUTER_DOOR.x + 1, OUTER_DOOR.y - 1, 2, 3);
+
+  // The parking tracks in it.
   // `links` is which sides each tile of track runs out to; the tiles are
   // set from it once all of the track is laid.
   const links = new Map();
@@ -217,13 +249,12 @@ function buildMolunis(map) {
       if (y > TRACK_ROWS[0]) link(x, y, NORTH);
       link(x, y, SOUTH);
     }
-    keep(x, TRACK_ROWS[0], 1, TRACK_ROWS[1] - TRACK_ROWS[0] + 1);
   }
-  // A cross track joins their south ends.
-  const crossY = TRACK_ROWS[1] + 1;
-  for (let x = TRACKS[0]; x <= TRACKS[TRACKS.length - 1]; x++) {
+  // A cross track joins their south ends, and runs out of the door.
+  const crossY = OUTER_DOOR.y;
+  for (let x = TRACKS[0]; x <= OUTER_DOOR.x; x++) {
     if (x > TRACKS[0]) link(x, crossY, WEST);
-    if (x < TRACKS[TRACKS.length - 1]) link(x, crossY, EAST);
+    link(x, crossY, EAST);
     if (TRACKS.includes(x)) link(x, crossY, NORTH);
   }
 
@@ -270,9 +301,7 @@ function buildMolunis(map) {
   }
   for (const [i, [x, y]] of WRECKS.entries()) { map.set(x, y, i % 2 ? M.WRECK_B : M.WRECK_A); keep(x, y); }
 
-  // The hauler's start and the concourse door stay clear.
-  keep(START.x, START.y);
-  keep(DOOR.x, DOOR.y);
+  // The ways in stay clear.
   keep(LAB_DOOR.x, LAB_DOOR.y);
   keep(BARRACKS_DOOR.x, BARRACKS_DOOR.y);
   for (const site of RAID_SITES) keep(site.x, site.y);
@@ -286,8 +315,11 @@ function buildMolunis(map) {
   const far = ([x, y]) => Math.abs(x - START.x) + Math.abs(y - crossY);
   ends.sort((a, b) => far(a) - far(b));
   for (const end of ends) layTrack(map, links, end);
-  for (const [k, mask] of links) map.set(k % W, Math.floor(k / W), M.TRACK + mask);
-  for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.HAULER_DEAD);
+  for (const [k, mask] of links) {
+    const x = k % W, y = Math.floor(k / W);
+    map.set(x, y, (inAirlock(x, y) ? M.BAY_TRACK : M.TRACK) + mask);
+  }
+  for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.BAY_HAULER);
 
   // The drone patrols. Their loops stay clear of rocks.
   for (const { loop: [x0, y0, x1, y1], start, reverse } of PATROLS) {
@@ -315,13 +347,13 @@ function buildMolunis(map) {
 // Lay the cheapest stretch of track from the track already laid to the
 // structure at `end` ([x, y, w, h]), and run its last tile into the
 // structure. It goes over open ground only, never along the rails (it may
-// cross them, and the rails stay on top), and not through the lot or the
-// concourse door.
+// cross them, and the rails stay on top), and not through the lot, and it
+// leaves the airlock only by the track through its door.
 function layTrack(map, links, [ex, ey, ew, eh]) {
   const key = (x, y) => y * W + x;
   const blocked = (x, y) => {
     const id = map.get(x, y);
-    return id === 0 || SOLID.has(id) || id === M.GREEN_BL || id === M.LOT || id === M.PAD || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
+    return id === 0 || SOLID.has(id) || id === M.GREEN_BL || id === M.LOT || id === M.PAD || inAirlock(x, y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
   };
   // The side of the structure a tile is against, or 0.
   const against = (x, y) => {
@@ -387,10 +419,20 @@ export const MOLUNIS = {
   build: buildMolunis,
   // The greenhouse's place is a corner of its dome, and still looks it.
   tileFor: (city) => city.area === 'spaceport' ? M.BEACON : city.area === 'barracks' ? M.BARRACKS_DOOR
-    : city.area === 'greenhouse' ? M.GREEN_BL : M.DOOR,
+    : city.area === 'greenhouse' ? M.GREEN_BL : city.area === 'concourse' ? M.BAY_TRACK + NORTH + SOUTH : M.DOOR,
+  // The airlock's roof, over everything in it.
+  roof: {
+    rect: AIRLOCK,
+    tileAt(x, y) {
+      if (atOuterDoor(x, y)) return M.BAY_ROOF_MOUTH;
+      const [x0, y0, w, h] = AIRLOCK;
+      const place = (v, n) => (v === 0 ? 0 : v === n - 1 ? 2 : 1);
+      return M.BAY_ROOF + place(y - y0, h) * 3 + place(x - x0, w);
+    },
+  },
   // What comes when the beacon is lit: where the ships land, the tile a
-  // landed ship is, and where their buggies are going.
-  raid: { sites: RAID_SITES, shipTile: M.SHIP, target: DOOR },
+  // landed ship is, where their buggies are going, and where one has only to get into.
+  raid: { sites: RAID_SITES, shipTile: M.SHIP, target: OUTER_DOOR, within: AIRLOCK },
   // The fire on the horizon flickers, and the storm churns.
   animate(map, tx, ty, id) {
     if (id === M.FIRE_A) return Math.floor(map.tick / 8 + tx * 3) % 2 ? M.FIRE_B : M.FIRE_A;

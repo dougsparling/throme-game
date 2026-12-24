@@ -256,7 +256,6 @@ async function start() {
   // `map` is whichever the party is on.
   const overworld = new Overworld(THROME, { tiles: owTiles, vehicle: orion, bike, skiff, ship, raider: gravbikeMap }); // the ship: the Returners landing at the ancient port, and their grav bikes
   const molunis = new Overworld(MOLUNIS, { tiles: moTiles, vehicle: hauler, bike: dronePatrol, raider: buggyMap, ship });
-  molunis.gateOpen = true; // from that side the gate always leads home
   // The Epsilon encampment is a map of its own as well, crossed on foot
   // (camp.js; see "the encampment"). It is not a world: the party goes
   // into it from Throme's map and comes out onto Throme's map.
@@ -622,7 +621,7 @@ async function start() {
     }
     overworld.parkAt(data.orion);
     overworld.vehicle.dir = data.orion.dir;
-    molunis.parkAt(data.hauler);
+    molunis.parkAt(molunis.nearestOpen(data.hauler)); // (a wall may have gone up there since it was saved)
     molunis.vehicle.dir = data.hauler.dir;
     // A save from before there was an encampment to go into has none of this.
     const camp = data.camp || { alert: 0, gone: [], cleared: [], at: { ...CAMP_MAP.start, dir: 0 } };
@@ -787,6 +786,7 @@ async function start() {
       else if (beat.flies) flyToVillage();
       else if (beat.ascends) ascend();
       else if (beat.splits) openSplit();
+      else if (beat.toHub) { save(); enterVillage(); } // the hall fought through: the concourse's menu, to heal or go out (Doug, 2026-12-24)
       else if (beat.regroups) { regroup(); save(); enterVillage(); }
       else if (beat.ends) whoStays();
       else setMode('overworld');
@@ -892,7 +892,7 @@ async function start() {
 
   // Each world has a hub: the place on its map marked `hub`. On Throme it is
   // the Village, with Elder Ryman. On Molunis it is the concourse, where
-  // there is no Ryman: only the roster, and the gate home. A lost party
+  // there is no Ryman, but Thomas sees to crystal. A lost party
   // starts again from the hub of the world it was lost on.
   let hub = null; // the hub the party is at, or was last at
   // The encampment has none: Throme's Village is the hub there.
@@ -937,7 +937,6 @@ async function start() {
           label: VILLAGE.heal, run: openHeal,
           off: away || healOff(),
         },
-        { label: VILLAGE.takeGate, run: takeGate, off: defending() ? VILLAGE.takeGateOff : '' },
         { label: VILLAGE.roster, run: openRoster, off: recruited.size > 1 ? '' : VILLAGE.rosterOff },
         // Nobody gets out onto the sand until the hall has been fought through.
         { label: VILLAGE.leave, run: () => setMode('overworld'), off: forgePending() ? VILLAGE.leaveOff : '' },
@@ -2460,21 +2459,22 @@ async function start() {
     else showPages({ title: road.name }, LINE_PAGES, () => enterCity(road));
   }
 
-  // Through the gate, either way. The vehicle left behind stays where it is:
-  // the Orion in Saigon, the hauler at the concourse door. The first trip
-  // to Molunis is a beat of the story; after that, a page each way.
+  // Through the gate, either way: to Molunis once, and back once, after the
+  // Forge has made the anti-crystal (Doug, 2026-12-24; the party could go to
+  // and fro before). Both are beats of the story. A game saved in Throme
+  // from when it could still gets to Molunis with a page.
   function takeGate() {
     if (map === overworld) {
       map = molunis;
       const next = story.reached('gate');
       if (next) beginBeat(next);
       else showPages({ title: PLACES.concourse }, GATE.toMolunis, () => setMode('overworld'));
-    } else {
+    } else if (map === molunis) {
+      const next = story.reached('home'); // the trip that is the time skip
+      if (!next) return;
       map = overworld;
       overworld.parkAt(overworld.cityFor('saigon'));
-      const next = story.reached('home'); // the trip that is the time skip
-      if (next) beginBeat(next);
-      else showPages({ title: PLACES.saigon }, GATE.toThrome, () => setMode('overworld'));
+      beginBeat(next);
     }
   }
 
@@ -4064,7 +4064,6 @@ async function start() {
     kitHolder = null;
     split = null;
     voyageDone = dockThen = null;
-    molunis.gateOpen = true;
     bikesGone.length = 0;
     dronesGone.length = 0;
     campGone.length = 0;

@@ -466,8 +466,8 @@ test('Thomas joins the party when Ryman sends him, goes out as far as the Forge,
   const r = await play(true), alone = await play(false);
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r, { joined: true, left: true, back: true, hall: ['level', true], beat: 'forge', after: ['overworld', false, true], asked: false });
-  assert.deepEqual(alone.after, ['overworld', true, true], 'the last one alive left an empty party');
+  assert.deepEqual(r, { joined: true, left: true, back: true, hall: ['level', true], beat: 'forge', after: ['village', false, true], asked: false });
+  assert.deepEqual(alone.after, ['village', true, true], 'the last one alive left an empty party');
 });
 
 test('Thomas cannot be killed until he comes aboard the ship: someone else takes over, and alone he loses the party or the game', async () => {
@@ -4727,4 +4727,75 @@ test('a conduit catches whoever runs straight at it, at any speed they run, and 
 test('the text: nothing the font or the game cannot show, no slot it cannot fill, and no note without its line', async () => {
   const { check } = await import('../tools/text/store.mjs');
   assert.deepEqual(check()[0], []);
+});
+
+test("the concourse's airlock: the hall ends at the hub menu, there is no gate home on it, anywhere in the airlock goes back in, its roof clears, and a buggy in it is the end", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, m = t.molunis, out = {};
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(8); // the Forge, with the hall behind them
+    skip();
+    out.after = t.mode;
+    out.menu = t.hubMenu.map((i) => i.label);
+    out.off = t.hubMenu.filter((i) => i.label === 'LEAVE').map((i) => i.off || '');
+    t.takeGate(); // and nothing else takes it, either
+    out.stays = [t.mode, t.map === m];
+    t.input.pressed.cancel = true; t.step(30);
+    out.map = t.mode;
+    out.under = m.roof;
+    const [x0, y0, w, h] = m.cityFor('concourse').rect;
+    out.shut = [];
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      if (m.solidAt(x, y)) continue;
+      m.parkAt({ x, y });
+      t.input.pressed.attack = true; t.step(1);
+      if (t.mode !== 'village') out.shut.push([x, y]);
+      t.input.pressed.cancel = true; t.step(30);
+    }
+    // Drones at the door do not come in, or catch anyone inside.
+    m.parkAt({ x: 11, y: 27 });
+    const b = m.bikes[0];
+    Object.assign(b, { x: 11 * 16 + 8, y: 27 * 16 + 8, cool: 0 });
+    m.vehicle.invulnerable = 0;
+    t.step(5);
+    out.drones = [t.mode, b.state];
+    m.bikes.length = 0;
+    t.input.right = true; t.step(80); t.input.right = false; t.step(20);
+    out.outside = [m.vehicleTile().x > 11, m.roof];
+    // Every place on the map can be driven to from the airlock.
+    out.cutOff = m.cities.filter((c) => c.area !== 'concourse' && !c.inside && !m.route({ x: 9, y: 24 }, c).length).map((c) => c.area);
+    // The raid: the buggies make for the airlock, and one inside it is the end.
+    t.dev.hooks.jumpTo(9);
+    skip();
+    if (t.mode === 'village') { t.input.pressed.cancel = true; t.step(30); }
+    m.bikes.length = 0;
+    m.startRaid(); m.landNow();
+    m.parkAt({ x: 30, y: 36 });
+    t.step(70);
+    out.buggies = m.raid.buggies.length;
+    out.bound = m.raid.buggies.every((g) => { const e = g.route[g.route.length - 1]; return e.x === 11 && e.y === 27; });
+    t.step(3);
+    out.still = t.mode;
+    const near = m.raid.buggies[0];
+    Object.assign(near, { x: 13 * 16 + 8, y: 27 * 16 + 8, route: [{ x: 12, y: 27 }, { x: 11, y: 27 }] });
+    t.step(400);
+    out.end = t.mode;
+    out.at = [near.x / 16, near.y / 16];
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.after, 'village', 'the hall did not end at the hub menu');
+  assert.ok(r.menu.includes('HEAL') && !r.menu.some((l) => /GATE/.test(l)), JSON.stringify(r.menu));
+  assert.deepEqual(r.off, ['']);
+  assert.deepEqual(r.stays, ['village', true]);
+  assert.equal(r.map, 'overworld');
+  assert.ok(r.under < 0.3, 'the roof is solid over the party');
+  assert.deepEqual(r.shut, []);
+  assert.equal(r.drones[0], 'overworld');
+  assert.notEqual(r.drones[1], 'chase');
+  assert.deepEqual(r.outside, [true, 1]);
+  assert.deepEqual(r.cutOff, []);
+  assert.deepEqual([r.buggies, r.bound, r.still, r.end], [4, true, 'overworld', 'gameover'], JSON.stringify(r));
 });

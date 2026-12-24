@@ -19,7 +19,7 @@ const PAGE_PATHS = [ // [path, title (a path, or quoted words), who speaks]
   ['DECK.consoles.*.*', 'DECK.title'], ['DECK.panels.*.*', 'DECK.title'],
   ['DECK.kit.*', 'DECK.kitTitle'], ['DECK.kitAgain.*', 'DECK.kitTitle'],
   ['DECK.crew.*.*', 'NAMES.*', '*'],
-  ['LINE_PAGES.*', 'PLACES.road'], ['GATE.toMolunis.*', 'PLACES.concourse'], ['GATE.toThrome.*', 'PLACES.saigon'],
+  ['LINE_PAGES.*', 'PLACES.road'], ['GATE.toMolunis.*', 'PLACES.concourse'],
   ['RESCUES.*.pages.*', 'RESCUES.*.title', '*'], ['TERMINALS.*.pages.*', 'TERMINALS.*.title'],
   ['VILLAGE.joinsAfterRescue', 'RESCUES.malloc.title', 'malloc'], ['VILLAGE.waitsAfterRescue', 'RESCUES.malloc.title', 'malloc'],
   ['VILLAGE.replacesAfterRescue', 'RESCUES.malloc.title', 'malloc'],
@@ -43,7 +43,7 @@ const WRAPPED = [ // text that breaks into lines by itself: [path, letters to a 
 ];
 
 const SHORT = [ // lines with less room than the width of the screen: [path, letters]
-  ['CRYSTAL_KINDS.*.name', 12], ['VILLAGE.takeGate', 18],
+  ['CRYSTAL_KINDS.*.name', 12],
 ];
 const SCREEN = 63; // letters across the screen
 
