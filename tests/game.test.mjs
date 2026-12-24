@@ -4723,3 +4723,8 @@ test('a conduit catches whoever runs straight at it, at any speed they run, and 
   assert.deepEqual(errors, []);
   assert.deepEqual(r, { straight: { hit: 4, early: true }, atlas: { hit: 4, early: true }, fast: { hit: 4, early: true }, stops: { hit: 0, early: true }, back: { hit: 0, early: true } });
 });
+
+test('the text: nothing the font or the game cannot show, no slot it cannot fill, and no note without its line', async () => {
+  const { check } = await import('../tools/text/store.mjs');
+  assert.deepEqual(check()[0], []);
+});

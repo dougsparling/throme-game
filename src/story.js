@@ -3,7 +3,7 @@
 // reaching its objective starts the next beat. See AGENTS.md, "Flow".
 //
 // This file holds the structure. The words (each beat's title, pages, the
-// objective shown on the map and Ryman's reminder) are in text.js, under the
+// objective shown on the map and Ryman's reminder) are in text.json, under the
 // beat's id.
 //
 // A beat:

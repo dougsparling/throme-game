@@ -20,6 +20,7 @@ import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
 import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
+import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
 import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS } from './text.js';
 
@@ -136,7 +137,6 @@ const LOW_HEALTH_PART = 4;         // the warning sounds at a quarter of full he
 const LOW_HEALTH_EVERY = 90;      // ticks between its beeps
 const NOTICE_TICKS = 150;         // how long a line like "patrol broken" stays up on the map
 const SAVE_EVERY_TICKS = 60;      // on the map, while the Orion is at rest
-const STORY_WRAP = 52;            // letters to a line of story text
 const STORY_LETTERS_PER_TICK = 2;
 const HELP_WRAP = 58;
 const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
@@ -725,7 +725,7 @@ async function start() {
   let pages = [], pageHeads = [], pageIndex = 0, pageTicks = 0, pagesDone = null;
   function showPages(head, texts, done) {
     pageHeads = texts.map((page) => (page.text ? page : head));
-    pages = texts.map((page) => wrapText(page.text || page, STORY_WRAP));
+    pages = texts.map((page) => storyWrap(page.text || page));
     pageIndex = 0;
     pageTicks = 0;
     pagesDone = done;
@@ -3818,29 +3818,12 @@ async function start() {
   }
 
   function renderStory() {
-    ctx.fillStyle = '#020504';
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    // Someone speaking has their portrait over their name; otherwise a title.
-    const pageHead = pageHeads[pageIndex], speaking = !!pageHead.speaker;
-    if (speaking) drawPortrait(pageHead.speaker, VIEW_W / 2 - 24, 12);
-    const top = speaking ? 62 : 40;
-    drawCentred(ctx, pageHead.title, VIEW_W / 2, top, '#7ab890');
-    ctx.fillStyle = '#2a4a3c';
-    ctx.fillRect(VIEW_W / 2 - 40, top + 10, 80, 1);
-
-    let budget = pageTicks * STORY_LETTERS_PER_TICK;
-    const left = Math.floor((VIEW_W - STORY_WRAP * 4) / 2);
-    for (const [i, line] of pages[pageIndex].entries()) {
-      if (budget <= 0) break;
-      drawText(ctx, line.slice(0, budget), left, top + 26 + i * 9, '#d8ffe0');
-      budget -= line.length;
-    }
-
-    // Which page this is, and how to go on.
-    for (let i = 0; i < pages.length; i++) {
-      ctx.fillStyle = i === pageIndex ? '#d8ffe0' : '#2a4a3c';
-      ctx.fillRect(VIEW_W / 2 - pages.length * 3 + i * 6, 196, 3, 3);
-    }
+    const { title, speaker } = pageHeads[pageIndex];
+    const budget = drawStoryPage(ctx, {
+      title, portrait: speaker && ((x, y) => drawPortrait(speaker, x, y)), lines: pages[pageIndex],
+      letters: pageTicks * STORY_LETTERS_PER_TICK, index: pageIndex, count: pages.length,
+    });
+    // How to go on.
     if (budget > 0 && Math.floor(modeTicks / 30) % 2 === 0) drawCentred(ctx, STORY_PROMPT, VIEW_W / 2, 208, '#5a8a70');
   }
 
