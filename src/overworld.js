@@ -2450,16 +2450,16 @@ export class Overworld {
 
   // A blinking arrowhead at the edge of the view, on the line from the middle
   // of the view to the goal. Nothing if the goal is in view.
-  drawGoalArrow(ctx, goal, cam, viewW, viewH, colour = '#a6e8b8') {
+  drawGoalArrow(ctx, goal, cam, viewW, viewH, colour = '#a6e8b8', steady = false) {
     const gx = goal.x * TILE + TILE / 2 - cam.x, gy = goal.y * TILE + TILE / 2 - cam.y;
     if (gx >= 0 && gx < viewW && gy >= 0 && gy < viewH) return;
-    if (Math.floor(this.tick / 20) % 2) return;
+    if (!steady && Math.floor(this.tick / 20) % 2) return;
     // The arrow rides a box inset from the view, lower at the top to stay
     // clear of the name, health and objective.
     const cx = viewW / 2, cy = viewH / 2 + 10, halfW = viewW / 2 - 12, halfH = viewH / 2 - 24;
     const dx = gx - cx, dy = gy - cy;
     const scale = Math.min(halfW / Math.abs(dx || 1), halfH / Math.abs(dy || 1));
-    const ax = Math.round(cx + dx * scale), ay = Math.round(cy + dy * scale);
+    const ax = Math.round(cx + dx * scale), ay = Math.min(Math.round(cy + dy * scale), viewH - (steady ? 36 : 0)); // one that is always there keeps above the prompt at the bottom
     // Point along whichever axis the goal is further off in.
     const horizontal = Math.abs(dx) * viewH > Math.abs(dy) * viewW;
     const sx = horizontal ? Math.sign(dx) : 0, sy = horizontal ? 0 : Math.sign(dy);
@@ -2535,7 +2535,8 @@ export class Overworld {
 
   // `goal` is the city the story is sending the party to, if any. When it is
   // off screen an arrow at the edge points the way.
-  draw(ctx, goal = null) {
+  // `bearing`, { x, y, colour }, is somewhere with an arrow to it that never blinks (Soltaris's overrides).
+  draw(ctx, goal = null, bearing = null) {
     const viewW = VIEW_W, viewH = VIEW_H;
     this.viewW = viewW;
     this.viewH = viewH;
@@ -2698,6 +2699,7 @@ export class Overworld {
     }
 
     if (goal && goal.revealed) this.drawGoalArrow(ctx, goal, cam, viewW, viewH);
+    if (bearing && !this.scene) this.drawGoalArrow(ctx, bearing, cam, viewW, viewH, bearing.colour, true);
     // A red one to the skiff, while it is out of sight.
     if (this.chaser) this.drawGoalArrow(ctx, { x: Math.floor(this.chaser.x / TILE), y: Math.floor(this.chaser.y / TILE) }, cam, viewW, viewH, '#ff8a6a');
     // And a red one to every buggy that is out of sight.

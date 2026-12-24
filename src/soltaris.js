@@ -56,6 +56,7 @@ export const S = {
   CHAMBER: 11, CHAMBER_LIT: 12, VEIN: 13, BOB: 14, BOB_LIT: 15, ENTRY: 16, ROOM: 17, ROOM_B: 18,
   BLAST: 19, BLAST_OPEN: 21, // two tiles each, the left half and the right
   DOORWAY: 23, SEALED: 27, SPENT: 31, RELEASE: 35, RELEASE_ON: 39,
+  TRIM: 43, // which half it is, on the hallway floors: A's six, then B's; of each, along a hallway across the map and then one up it: a stripe, and a pair of lights, off and on
 };
 
 const SOLID = new Set([S.VOID, S.VOID_B, S.WALL, S.WALL_B, S.CLAMP, S.CHAMBER, S.CHAMBER_LIT, S.VEIN, S.BOB, S.BOB_LIT, S.ROOM, S.ROOM_B, S.BLAST, S.BLAST + 1]);
@@ -162,6 +163,22 @@ function opensOn(x, y) {
     const p = planOf(x + dx, y + dy);
     return !!p && /[.o]/.test(HALVES[p.half].rows[p.r][p.c]);
   });
+}
+
+// The colour of each half, so that it is plain which party this is (Doug,
+// 2026-12-24): on the floor of its hallways, every so often, a stripe or a
+// pair of lights that blink, red in A's and blue in B's (TRIM); and the arrow
+// to its override. The trim for a tile of a plan, or 0 for none: only where
+// the hallway runs straight.
+export const COLOURS = { a: '#ff8a7a', b: '#8ac4ff' };
+const TRIM_EVERY = 5;
+function trimAt({ half, r, c }) {
+  const { rows } = HALVES[half], open = (y, x) => /[.o]/.test((rows[y] || '')[x] || '#');
+  const across = open(r, c - 1) && open(r, c + 1), up = open(r - 1, c) && open(r + 1, c);
+  if (rows[r][c] !== '.' || across === up) return 0;
+  const n = (across ? c : r) % TRIM_EVERY;
+  if (n !== 1 && n !== 3) return 0;
+  return S.TRIM + (half === 'b' ? 6 : 0) + (up ? 3 : 0) + (n === 3 ? 1 : 0);
 }
 
 const ENDS = { p: 'q', q: 'p', r: 's', s: 'r' }; // the far end of each passage
@@ -311,6 +328,7 @@ function buildSoltaris(map) {
       else if (mark === '#') id = r < 0.2 ? S.WALL_B : S.WALL;
       else if (mark === ':') id = r < 0.12 ? S.ROOM_B : S.ROOM;
       else if (mark === 'o') id = S.GAP;
+      else if (mark === '.') id = trimAt(p) || id;
       map.tiles[y * W + x] = id;
     }
   }
@@ -330,6 +348,16 @@ function buildSoltaris(map) {
   light(map, 'b0');
 }
 
+// Where the arrow to an override points, for the party in that half, and in
+// what colour: to it, or while its section is dark on past it, so that the
+// arrow stays at the edge of the screen and gives nothing away. Null once
+// it is thrown.
+export function bearing(map, half) {
+  const c = map.cityFor(`entry_${half}`);
+  if (c.cleared) return null;
+  return { x: c.x, y: c.revealed ? c.y : c.y + (half === 'a' ? -10 : 10), colour: COLOURS[half] };
+}
+
 export const SOLTARIS = {
   width: W, height: H,
   cities: CITIES,
@@ -347,6 +375,7 @@ export const SOLTARIS = {
   animate(map, tx, ty, id) {
     if (id === S.VOID || id === S.VOID_B) return (Math.floor(map.tick / 40) + tx * 7 + ty * 3) % 5 === 0 ? S.VOID_B : S.VOID;
     if (id === S.GAP) return Math.floor(map.tick / 50 + tx) % 3 === 0 ? S.GLASS : id;
+    if (id >= S.TRIM && (id - S.TRIM) % 3 === 1) return Math.floor(map.tick / 24 + (tx + ty) / 5) % 4 === 0 ? id + 1 : id;
     const quick = map.overrides.length ? 2 : 1;
     if (id === S.VEIN) return (Math.floor(map.tick * quick / 7) - Math.abs(tx - 20) - Math.abs(ty - 36) + 400) % 11 < 2 ? S.CHAMBER_LIT : id;
     if (id === S.BOB) return Math.floor(map.tick * quick / 23 + tx * 5 + ty * 3) % 5 < 2 ? S.BOB_LIT : id;

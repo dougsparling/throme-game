@@ -7,7 +7,7 @@ import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE, CORE } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
-import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, footing } from './soltaris.js';
+import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, footing, bearing } from './soltaris.js';
 import { Voyage } from './voyage.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
@@ -319,7 +319,7 @@ async function start() {
   // abandoned Village. So from when Ryman sends him until he comes aboard
   // the ship he cannot be killed. What would have killed him leaves him
   // with one health and out of it until the party is out of the area
-  // (`thomasDown`), and someone else takes over. With nobody else in the
+  // (`downed`), and someone else takes over. With nobody else in the
   // party still up it is lost, as any is, with him back at the hub, and if
   // nobody else is left alive at all the game is over (characterDied,
   // partyLost). He hardly goes out between the Village and the ship; but he
@@ -327,8 +327,13 @@ async function start() {
   // no time to lose him. So nothing before the ship allows for his having
   // fallen. Doug's brief (2026-12-23), in place of raising him at the Forge.
   const thomasGuarded = () => recruited.has(THOMAS) && !(story.index > ABOARD_BEAT || (story.index === ABOARD_BEAT && pagesRead));
-  let thomasDown = false; // until the party is back on a map or at a hub (setMode)
-  const standing = () => party.filter((c) => !(c === THOMAS && thomasDown)); // who in the party can be on screen
+  // The same goes for whoever leads each of the two parties at Soltaris,
+  // Thomas and whoever carries the field crystal kit, until the parties are
+  // together again: they are the only ones who can heal it, and without them
+  // nobody in it could be mended (Doug, 2026-12-24).
+  const guarded = (c) => (c === THOMAS && thomasGuarded()) || (map === soltaris && !!otherSquad && (c === THOMAS || c === kitHolder));
+  const downed = new Set(); // until the party is back on a map or at a hub (setMode)
+  const standing = () => party.filter((c) => !downed.has(c)); // who in the party can be on screen
   // A game saved (or a dev jump made) with him fallen, from before that: he is up again, with one health.
   function mendThomas() {
     if (!fallen.has(THOMAS) || !thomasGuarded()) return;
@@ -416,7 +421,7 @@ async function start() {
   };
   const setMode = (next) => {
     mode = next;
-    if (next === 'overworld' || next === 'village' || next === 'title') thomasDown = false;
+    if (next === 'overworld' || next === 'village' || next === 'title') downed.clear();
     modeTicks = 0;
     // The crystal theme comes in slowly as Throme falls away behind the ship (see "the voyage").
     music.play(themeFor(next), next === 'voyage' && voyage.kind === 'surface' ? { fadeIn: TITLE_FADE_IN } : undefined);
@@ -2491,9 +2496,9 @@ async function start() {
   // or the game ends if nobody is left.
   function characterDied() {
     const dead = player.character;
-    if (dead === THOMAS && thomasGuarded()) {
+    if (guarded(dead)) {
       player.health[dead.id] = 1;
-      thomasDown = true;
+      downed.add(dead);
     } else {
       fallen.add(dead);
       party = party.filter((c) => c !== dead);
@@ -2512,13 +2517,13 @@ async function start() {
     } else partyLost();
   }
 
-  // Everyone in the party has fallen, or is Thomas and down. Who can go out
+  // Everyone in the party has fallen, or is down (`guarded`). Who can go out
   // as a new party: whoever is waiting, but not Thomas if he is down, or once he
   // has stayed behind at the Village (he goes on running the hub). If he is
   // the only one left, nobody goes.
   function partyLost() {
-    const down = thomasDown;
-    const replacements = () => living().filter((c) => !(c === THOMAS && down) && !(otherSquad && otherSquad.party.includes(c)) && !(c === THOMAS && thomasSalvaging()));
+    const down = new Set(downed);
+    const replacements = () => living().filter((c) => !down.has(c) && !(otherSquad && otherSquad.party.includes(c)) && !(c === THOMAS && thomasSalvaging()));
     if (level && level.kind === 'core' && mode === 'level' && replacements().length) {
       // The next group goes straight in, and Genesis has back half of what it had lost ("the chamber").
       party = replacements().slice(0, PARTY_SIZE);
@@ -3360,8 +3365,8 @@ async function start() {
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#ff8a6a');
     }
     // And how many of the Epsilon: in the fight that cannot be left, and where they keep the way shut (the jail).
-    const guarded = level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done);
-    if ((level.lastKneels || guarded) && mode === 'level' && !world.boss() && world.epsilonLeft() > 0) {
+    const heldShut = level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done);
+    if ((level.lastKneels || heldShut) && mode === 'level' && !world.boss() && world.epsilonLeft() > 0) {
       const text = AREA.epsilonLeft(world.epsilonLeft());
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 26, '#ff8a6a');
     }
@@ -3949,7 +3954,8 @@ async function start() {
         : towerGoal() || story.beat.at === 'ship' ? 'port' : story.beat.at; // and the tower and the ships are at the port
       // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
       const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
-      map.draw(ctx, goal || null);
+      // At Soltaris, an arrow to the override in the half the party is in, all the time (Doug, 2026-12-24).
+      map.draw(ctx, goal || null, map === soltaris && otherSquad ? bearing(soltaris, soltaris.vehicle.y < soltaris.height * TILE / 2 ? 'b' : 'a') : null);
       // The current objective, top right.
       const text = story.beat.goal;
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#a6e8b8');

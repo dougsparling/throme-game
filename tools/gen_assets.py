@@ -5281,10 +5281,34 @@ def so_entry(rng):
     return t
 
 
+# Which half this is, for the party in it: a stripe along the hallway's
+# floor now and then, and a pair of small lights set into it at its edges
+# that blink. Red in the first party's half, blue in the second's (Doug,
+# 2026-12-24). One of each along a hallway, and one across the map.
+SO_HALVES = {"a": (rgb("5a2630"), rgb("44242e"), rgb("ff6a5a")), "b": (rgb("28487a"), rgb("243250"), rgb("6ab4ff"))}
+
+
+def so_trim(rng, half, upright, light=None):
+    """`light` None for the stripe, or whether the pair of lights is lit."""
+    t = so_obsidian(rng)
+    stripe, dim, bright = SO_HALVES[half]
+    if light is None:
+        spots = [(1, 6, 14, 1), (1, 9, 14, 1)]
+        c = stripe
+    else:
+        spots = [(7, 2, 2, 2), (7, 12, 2, 2)]
+        c = bright if light else dim
+    for x, y, w, h in spots:
+        t.rect(*((y, x, h, w) if upright else (x, y, w, h)), c)
+    return t
+
+
+SO_TRIM = [(lambda rng, h=h, u=u, l=l: so_trim(rng, h, u, l)) for h in "ab" for u in (False, True) for l in (None, False, True)]
+
 SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_void, so_void_b, so_wall, so_wall_b, so_gap, so_airlock, so_clamp,
             so_chamber, so_chamber_lit, so_vein_dim, so_bob, so_bob_lit, so_entry, so_room, so_room_b,
             lambda rng: so_blast(rng, 0), lambda rng: so_blast(rng, 1), lambda rng: so_blast(rng, 0, True), lambda rng: so_blast(rng, 1, True),
-            *turned(so_doorway), *turned(so_sealed), *turned(so_spent), *turned(so_release), *turned(so_release_on)]
+            *turned(so_doorway), *turned(so_sealed), *turned(so_spent), *turned(so_release), *turned(so_release_on), *SO_TRIM]
 
 
 # Inside Soltaris, side on (level.js, buildPassage): the shell's black glass

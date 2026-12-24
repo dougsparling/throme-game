@@ -4099,6 +4099,64 @@ test('Soltaris: doors are set into walls and look alike, sealed ones never open,
   assert.deepEqual(loaded, { stuck: false, near: true, office: true });
 });
 
+test('Soltaris: neither leader can be killed while the party is in two, the kit bearer or Thomas; an arrow keeps to the override of the half the party is in, and each half has its colour', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    const out = {};
+    const die = () => { t.player.invulnerable = 0; t.player.hurt(999, 1); for (let i = 0; i < 200 && !t.menu.open && t.mode === 'level'; i++) t.step(1); };
+    const pick = () => { t.input.pressed.attack = true; t.step(150); };
+    const lead = (id) => {
+      const area = id === 'thomas' ? 'pass_a_r' : 'pass_b_p';
+      t.enterPassage(area); t.step(30);
+      const c = t.characters.find((k) => k.id === id);
+      t.player.revive(c, t.world);
+      die();
+      const got = [t.menu.open, [...t.fallen].some((k) => k.id === id), t.party.some((k) => k.id === id), t.player.health[id]];
+      pick();
+      got.push(t.player.character.id !== id && !t.player.dead);
+      t.player.x = 30; t.input.left = true; for (let i = 0; i < 100; i++) { t.player.invulnerable = 60; t.step(1); if (i > 60) t.input.left = false; }
+      const other = t.party.find((k) => k.id !== id && k.id !== t.player.character.id);
+      return [...got, t.mode, other.id];
+    };
+    out.kit = t.kitHolder;
+    const b = lead(t.kitHolder);
+    out.b = b.slice(0, 6);
+    // Anyone else can be.
+    t.enterPassage('pass_b_p'); t.step(30);
+    t.player.revive(t.characters.find((k) => k.id === b[6]), t.world);
+    die(); 
+    out.other = [...t.fallen].map((k) => k.id).join() === b[6];
+    pick();
+    t.player.x = 30; t.input.left = true; for (let i = 0; i < 100; i++) { t.player.invulnerable = 60; t.step(1); if (i > 60) t.input.left = false; }
+    // What the map is told to point to.
+    const points = [], draw = so.draw;
+    so.draw = function (ctx, goal, to) { points.push(to && { ...to }); return draw.call(this, ctx, goal, to); };
+    const pointing = () => { points.length = 0; so.vehicle.invulnerable = 9999; t.step(1); return points.at(-1); };
+    so.parkAt({ x: 20, y: 6 });
+    const north = pointing();
+    out.north = [north.x === city('entry_b').x, north.y > city('entry_b').y, north.colour];
+    so.parkAt({ x: 20, y: 65 });
+    const south = pointing();
+    out.south = [south.x === city('entry_a').x, south.y < city('entry_a').y, south.colour];
+    out.shown = (() => { so.reveal('entry_a'); return pointing().y === city('entry_a').y; })();
+    so.draw = draw;
+    const trims = (y0, y1) => { const s = new Set(); for (let y = y0; y < y1; y++) for (let x = 0; x < 40; x++) { const id = so.get(x, y); if (id >= 43) s.add(Math.floor((id - 43) / 6)); } return [...s].join(); };
+    out.trims = [trims(0, 36), trims(36, 72)];
+    so.vehicle.invulnerable = 9999;
+    press('squad'); t.step(20);
+    out.a = lead('thomas').slice(0, 6);
+    return out;
+  })()`);
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    kit: 'malloc', b: [true, false, true, 1, true, 'overworld'], other: true,
+    north: [true, true, '#8ac4ff'], south: [true, true, '#ff8a7a'], shown: true, trims: ['1', '0'],
+    a: [true, false, true, 1, true, 'overworld'],
+  });
+});
+
 test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, nothing stops a panel, a conduit blows and hurts them too', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(`(() => {
