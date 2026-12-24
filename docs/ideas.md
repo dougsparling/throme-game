@@ -6,6 +6,7 @@
 - fix walter's sprite + portrait wtf
 - walter's concourse introduction overhaul
 - explanation for why special techniques are needed to move crystal (secretly, an immune response to the nanobots)
+- why can't the kit be exchanged after?
 - bridging soltaris to the ending sequence: somebody has to stay behind... the 
 - final chamber: all party members available for an assault on the chamber
 - phase control was perfected after malloc's accident
@@ -14,3 +15,6 @@
 
 - talking to the scapers should involve putting on a headset, a crude version of the shunt they wear
 - why let the party go through the gate first? risk management lol
+
+- when gan drops, he hints at the worms ability and that's why they don't go there, their field doesn't work
+- what is thomas doing the whole time the party is off in the sodam lol

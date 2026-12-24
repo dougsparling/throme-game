@@ -1013,6 +1013,47 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
   assert.deepEqual(r.end, { mode: 'overworld', cleared: true, goal: 'caught' });
 });
 
+test('crazed robots leap every dead machine up to two tiles high in Cisguard, from either side, hardly breaking stride; three high stops them', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, TILE = 16;
+    t.dev.hooks.jumpTo(12);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(20);
+    const w = t.world, lv = t.level, p = t.player, floor = 13 * TILE, bad = [];
+    lv.hazards = [];
+    const bot = w.beasts.find((b) => b.kind === 'crazed');
+    w.beasts = [bot];
+    // From tile `from`, at someone at tile `to`: how long to get over there, and the longest it stood still.
+    const run = (from, to) => {
+      Object.assign(bot, { x: from * TILE, y: floor - bot.h, vx: 0, vy: 0, state: 'chase', hp: 8 });
+      let stood = 0, longest = 0;
+      for (let i = 1; i <= 300; i++) {
+        p.x = to * TILE; p.y = floor - p.h; p.vx = p.vy = 0; p.invulnerable = 1e6;
+        const x = bot.x;
+        t.step(1);
+        stood = i > 20 && bot.state === 'chase' && Math.abs(bot.x - x) < 0.3 ? stood + 1 : 0;
+        longest = Math.max(longest, stood);
+        if (bot.state !== 'chase') return { over: Math.abs(bot.x - p.x) < 2 * TILE, longest };
+      }
+      return { over: false, longest };
+    };
+    for (const [a, b] of [[12, 13], [22, 23], [27, 29], [33, 35], [47, 48], [58, 59], [71, 72], [82, 83], [96, 98], [105, 109], [114, 115]]) {
+      for (const [from, to] of [[a - 4, b + 4], [b + 4, a - 4]]) {
+        const got = run(from, to);
+        if (!got.over || got.longest > 15) bad.push([from, to, got.over, got.longest]);
+      }
+    }
+    for (let up = 1; up <= 3; up++) lv.fg[(13 - up) * lv.width + 6] = T.FAC_BLOCK;
+    return { bad, three: run(2, 10).over };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { bad: [], three: false });
+});
+
 test('the Epsilon run the Orion down: a fight with no way out, the last of them kneels, and a beacon leads to their encampment', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

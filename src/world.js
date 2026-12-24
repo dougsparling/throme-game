@@ -272,7 +272,8 @@ const REFLECT_THROW_X = 4.5, REFLECT_THROW_Y = -3.2;
 //            something in it burnt out. It runs straight at the party, and
 //            when it gets there it lights up for a moment and blows itself
 //            apart: that hurts anyone near. Destroyed first, it only falls
-//            to bits. It can be knocked back, and Jasper can throw it.
+//            to bits. It can be knocked back, and Jasper can throw it. It
+//            leaps barriers up to two tiles high without breaking stride.
 const MACHINES = {
   toaster: {
     w: 14, h: 14, spriteW: 16, spriteH: 16, hp: 10, armour: 1,
@@ -313,7 +314,7 @@ const MACHINES = {
     w: 14, h: 28, spriteW: 20, spriteH: 30, hp: 8, armour: 0, sprite: 'robot',
     notice: 170,
     speed: 1.7, accel: 0.12,       // faster than anyone but Jasper in the air
-    hop: -4.6,
+    hop: -4.6, climb: 2,           // it leaps what is in its way at a run, up to this many tiles high (Doug, 2026-12-23; it was one)
     near: 20, fuse: 18,            // this close it lights up, and this many ticks later it goes off
     radius: 34, damage: 5,         // the blast, from its middle to the middle of whoever it catches
   },
@@ -1922,6 +1923,28 @@ export class World {
     return Math.min(hop, -need);
   }
 
+  // For something that takes what is in its way at a run: if there is a wall
+  // no more than `climb` tiles high in front of `b`, near enough that a leap
+  // now is over the top by the time it gets there, how hard to leap. 0 if not.
+  leapFor(b, hop, climb) {
+    const dir = Math.sign(b.vx), l = this.level;
+    if (!dir || !b.onGround) return 0;
+    const front = dir > 0 ? b.x + b.w : b.x - 1, feet = Math.floor((b.y + b.h - 1) / TILE);
+    for (let i = 0; i <= 2; i++) {
+      const tx = Math.floor(front / TILE) + dir * i;
+      let high = 0;
+      while (high <= climb && l.solidAt(tx, feet - high)) high++;
+      if (!high) continue;
+      if (high > climb) return 0;
+      const vy = Math.min(hop, -(Math.sqrt(2 * BEAST_GRAVITY * (high * TILE + HOP_SPARE)) + BEAST_GRAVITY));
+      let ticks = 0, up = 0;
+      for (let v = vy; up < high * TILE && ticks < 40; ticks++) { v += BEAST_GRAVITY; up -= v; }
+      const gap = dir > 0 ? tx * TILE - (b.x + b.w) : b.x - (tx + 1) * TILE;
+      return gap <= Math.abs(b.vx) * (ticks + 1) ? vy : 0;
+    }
+    return 0;
+  }
+
   // Walk `b` toward `want` (-1, 0 or 1, or a fraction): speed up or slow
   // down by `accel` a tick toward `want * speed`, hop by `hop` over whatever
   // it walks into, then move it. With `brake` it slows faster when it wants
@@ -2675,6 +2698,7 @@ export class World {
         return;
       }
     }
+    if (want && want === Math.sign(b.vx)) b.vy = this.leapFor(b, m.hop, m.climb) || b.vy;
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }
 
