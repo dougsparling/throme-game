@@ -507,15 +507,15 @@ async function start() {
   // `sorted` is how many of the unidentified vials (they are counted in
   // `raw` too) are known to be of one sort, by where they were found: `worn`
   // from the Epsilon's armoury turn out to be kinds that are worn, and
-  // `medical` from their infirmary biomedical or reanimation (see "the
-  // encampment"). `barracks` from the rack in the barracks on Molunis
+  // `medical` from their infirmary, and from the lockers on Soltaris,
+  // biomedical or reanimation (see "the encampment"). `barracks` from the rack in the barracks on Molunis
   // are the kinds in BARRACKS_VIALS, in that order. `greenhouse` from the
   // greenhouse's rack is the vial for Atlas's sword (see "Atlas's sword").
   const noSorted = () => ({ worn: 0, medical: 0, barracks: 0, greenhouse: 0 });
   // What fell from the barracks' rack, always (Doug's brief, 2026-12-21). The
   // reflect crystal is found nowhere else (crystal.js). First in the list,
   // so that it is never the one left out if fewer are counted.
-  const BARRACKS_VIALS = ['reflect', 'rage', 'reanimation', 'reanimation', 'biomedical', 'biomedical'];
+  const BARRACKS_VIALS = ['reflect', 'reanimation', 'reanimation', 'biomedical', 'biomedical'];
   // `freed` is whether FREE has been beaten in the buried lab.
   // `honed` is whether Atlas's sword has the greenhouse's crystal in it.
   const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {}, honed: false, freed: false };
@@ -675,10 +675,14 @@ async function start() {
     overworld.boost = upgraded ? ORION_BOOST : 1;
     Object.assign(crystal, data.crystal);
     // A save from before there was crystal to wear has none of this.
-    crystal.powers = { ...noPowers(), ...data.crystal.powers };
+    // The spring crystal was high jump, `leap`, until 2026-12-23.
+    const renamed = (k) => (k === 'leap' ? 'spring' : k);
+    const { leap = 0, ...powers } = data.crystal.powers || {};
+    crystal.powers = { ...noPowers(), ...powers };
+    crystal.powers.spring += leap;
     crystal.sorted = { ...noSorted(), ...data.crystal.sorted };
     // A save from when each wore one vial has a kind where there is now a list.
-    crystal.equipped = Object.fromEntries(Object.entries(data.crystal.equipped).map(([id, k]) => [id, Array.isArray(k) ? k : [k]]));
+    crystal.equipped = Object.fromEntries(Object.entries(data.crystal.equipped).map(([id, k]) => [id, (Array.isArray(k) ? k : [k]).map(renamed)]));
     player.equipped = crystal.equipped;
     crystal.honed = !!data.crystal.honed; // a save from before the greenhouse has it not
     player.honed = crystal.honed;
@@ -821,37 +825,61 @@ async function start() {
 
   // ---- the Forge ----
   // After the raid Thomas (always alive: thomasGuarded) has the Forge make the
-  // anti-crystal from one vial of the schematic crystal, and then offers
-  // the three vials left: a screen listing every kind of crystal, where
-  // each press of attack spends a vial on the kind under the cursor. What
-  // Thomas says of that kind when he identifies it is under the list. There
-  // is no way out until all three are spent, and it comes once: it is part
+  // anti-crystal, and then offers what is left of its material: a screen
+  // with four charges, one of them already the anti-crystal's and not to be
+  // changed. The other three are shared out among the kinds of crystal the
+  // party has had identified (all but the ones found in only one place), as
+  // the player likes, and nothing is made until they commit to the mix with
+  // every charge used. There is no other way out. It comes once: it is part
   // of the beat's pages, so a game left part-way sees the pages and the
-  // whole choice again, with nothing kept from the first time.
-  const FORGE_PIECES = 3;
+  // whole choice again. Doug, 2026-12-23: only identified kinds, four
+  // charges, and the mix before the making; it was any kind, one at a time.
+  const FORGE_CHARGES = 4; // the anti-crystal's included
   const FORGE_KINDS = ['biomedical', 'reanimation', ...RANDOM_POWER_IDS];
-  let forgeLeft = 0, forgeChoice = 0, forgeNote = '', forgeDone = null;
+  let forgeRows = [];      // 'anti', the kinds on offer, 'commit'
+  let forgeMix = {};       // charges put into each kind
+  let forgeChoice = 0, forgeNote = '', forgeDone = null;
   const forgeName = (k) => k === 'biomedical' ? VILLAGE.biomedical : k === 'reanimation' ? VILLAGE.reanimation : CRYSTAL_KINDS[k].name;
   const forgeHeld = (k) => POWERS[k] ? crystal.powers[k] : crystal[k];
-  const forgeSays = (k) => k === 'biomedical' ? THOMAS_LINES.onBiomedical : k === 'reanimation' ? THOMAS_LINES.onReanimation : CRYSTAL_KINDS[k].thomas;
+  const forgeSays = (k) => k === 'commit' ? FORGE.commitSays : k === 'anti' ? FORGE.antiSays
+    : k === 'biomedical' ? THOMAS_LINES.onBiomedical : k === 'reanimation' ? THOMAS_LINES.onReanimation : CRYSTAL_KINDS[k].thomas;
+  // Identified: explained at a hub, or in hand or worn (nothing is until it
+  // has been). Biomedical always counts, so that there is always something to make.
+  const forgeKnows = (k) => k === 'biomedical' || !!crystal.explained[k] || forgeHeld(k) > 0
+    || Object.values(crystal.equipped).some((worn) => worn.includes(k));
+  const forgeLeft = () => FORGE_CHARGES - 1 - Object.values(forgeMix).reduce((n, m) => n + m, 0);
 
   function thomasAtForge(done) {
     showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, FORGE.pages, () => {
-      forgeLeft = FORGE_PIECES;
-      forgeChoice = 0;
+      forgeRows = ['anti', ...FORGE_KINDS.filter(forgeKnows), 'commit'];
+      forgeMix = {};
+      forgeChoice = 1;
       forgeNote = '';
       forgeDone = done;
       setMode('forge');
     });
   }
 
-  // Spend a vial of schematic crystal on `kind`. The last one closes the screen.
-  function forgeMake(kind) {
-    if (mode !== 'forge' || !FORGE_KINDS.includes(kind)) return;
-    if (POWERS[kind]) crystal.powers[kind]++; else crystal[kind]++;
-    crystal.explained[kind] = true; // Thomas has just said what it is
-    forgeNote = FORGE.made(forgeName(kind));
-    if (--forgeLeft === 0) forgeDone();
+  // Put one more charge into `kind`, or with `by` -1 take one back out.
+  function forgeAdd(kind, by = 1) {
+    if (mode !== 'forge' || !FORGE_KINDS.includes(kind) || !forgeRows.includes(kind)) return;
+    const n = (forgeMix[kind] || 0) + by;
+    if (n < 0) return;
+    if (by > 0 && forgeLeft() === 0) { forgeNote = FORGE.noneLeft; return; }
+    forgeMix[kind] = n;
+    forgeNote = '';
+  }
+
+  // Have the Forge make the mix, if every charge is in it, and close the screen.
+  function forgeCommit() {
+    if (mode !== 'forge') return;
+    if (forgeLeft() > 0) { forgeNote = FORGE.unspent(forgeLeft()); return; }
+    for (const [k, n] of Object.entries(forgeMix)) {
+      if (!n) continue;
+      if (POWERS[k]) crystal.powers[k] += n; else crystal[k] += n;
+      crystal.explained[k] = true; // Thomas has just said what it is
+    }
+    forgeDone();
   }
 
   // ---- the Village ----
@@ -1014,7 +1042,7 @@ async function start() {
   // Going back to the abandoned Village while the ancient port is the
   // objective is a scene, once, and only if the party does. Thomas fits a
   // grav unit he salvaged to the Orion, which is faster from then on. Then, if Alan is on
-  // the roster and alive, he finds a bauble in his old room with high jump
+  // the roster and alive, he finds a bauble in his old room with spring
   // crystal in it (crystal.js), which is found nowhere else: he wears it if
   // he wears nothing, and otherwise it goes to the spares. Whether it has
   // happened is saved. Doug's brief (2026-11-22).
@@ -1031,10 +1059,10 @@ async function start() {
     overworld.boost = ORION_BOOST;
     const alan = byId('alan'), alanHere = recruited.has(alan) && !fallen.has(alan);
     // He wears it if he has room for it: it does not push anything else off.
-    const wears = alanHere && wornBy(alan).length < SLOTS && canWear([...wornBy(alan), 'leap']);
+    const wears = alanHere && wornBy(alan).length < SLOTS && canWear([...wornBy(alan), 'spring']);
     if (alanHere) {
-      crystal.powers.leap++;
-      if (wears) dress(alan, [...wornBy(alan), 'leap']);
+      crystal.powers.spring++;
+      if (wears) dress(alan, [...wornBy(alan), 'spring']);
     }
     save();
     const done = () => { villageNote = VILLAGE_VISIT.faster; setMode('village'); };
@@ -1081,7 +1109,7 @@ async function start() {
     let biomedical = 0, reanimation = 0;
     const powers = noPowers(); // the kinds that are worn
     // What came from the Epsilon's armoury is all of the kinds that are
-    // worn, and what came from their infirmary all of the healing kinds, in
+    // worn, one of them always rage, which is found nowhere else (Doug, 2026-12-23), and what came from their infirmary all of the healing kinds, in
     // the usual proportion. Anything else is anything.
     const armoury = Math.min(crystal.sorted.worn, crystal.raw);
     const infirmary = Math.min(crystal.sorted.medical, crystal.raw - armoury);
@@ -1096,6 +1124,7 @@ async function start() {
       if (fixed === 'biomedical') biomedical++;
       else if (fixed === 'reanimation') reanimation++;
       else if (fixed) powers[fixed]++;
+      else if (armoury && i === 0) powers.rage++;
       else if (i < armoury) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
       else if (roll < REANIMATION_CHANCE) reanimation++;
       else if (i >= sortedCount && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
@@ -1945,7 +1974,10 @@ async function start() {
     } else if (target.passage) {
       fadeThrough(() => enterPassage(target));
     } else if (target.vials) {
+      // Only the healing kinds: nothing new to wear, so that nobody has to stop
+      // and hand crystal round eight people out here (Doug, 2026-12-23).
       crystal.raw += target.vials;
+      crystal.sorted.medical += target.vials;
       soltaris.markCleared(target);
       notice = { text: SOLTARIS_WORDS.locker(target.vials), ticks: NOTICE_TICKS };
       sfx.play('heal');
@@ -2714,10 +2746,14 @@ async function start() {
     }
 
     if (mode === 'forge') {
-      const n = FORGE_KINDS.length;
-      if (pressed.up) forgeChoice = (forgeChoice + n - 1) % n;
-      if (pressed.down) forgeChoice = (forgeChoice + 1) % n;
-      if (ok) forgeMake(FORGE_KINDS[forgeChoice]);
+      const n = forgeRows.length;
+      if (pressed.up) { forgeChoice = (forgeChoice + n - 1) % n; forgeNote = ''; }
+      if (pressed.down) { forgeChoice = (forgeChoice + 1) % n; forgeNote = ''; }
+      const row = forgeRows[forgeChoice];
+      if (row === 'commit') { if (ok) forgeCommit(); }
+      else if (row === 'anti') { if (ok || pressed.left || pressed.right) forgeNote = FORGE.antiFixed; }
+      else if (pressed.left) forgeAdd(row, -1);
+      else if (pressed.right || ok) forgeAdd(row);
       input.jumpPressed = false;
       return;
     }
@@ -2905,8 +2941,10 @@ async function start() {
     }
     const before = player.x;
     updateAim(player, world, Math.round(cameraX), Math.round(cameraY));
-    // And there is no attacking, and no ability.
-    player.update(level.peaceful ? { ...input, attack: false, ability: false } : input, world);
+    // `jumpButton`: the press was the jump button's, and not up's, which counts as a jump too.
+    const held = { ...input, jumpButton: !!pressed.jump };
+    // On the bridge there is no attacking, and no ability.
+    player.update(level.peaceful ? { ...held, attack: false, ability: false } : held, world);
     // Time sense: while it lasts, everything in the level but whoever is
     // on screen moves on one tick in three.
     if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, view());
@@ -2977,7 +3015,10 @@ async function start() {
       const last = joined && lost ? VILLAGE.replacesAfterRescue(c.name, lost.name, hubName)
         : joined ? VILLAGE.joinsAfterRescue(c.name) : VILLAGE.waitsAfterRescue(c.name, hubName);
       input.jumpPressed = false;
-      showPages({ title: rescue.title }, [...rescue.pages, last], () => setMode('level'));
+      showPages({ title: rescue.title }, [...rescue.pages, last], () => {
+        setMode('level');
+        if (world.rescue.ends) fadeThrough(leaveRuin); // out with them at once
+      });
       return;
     }
     input.jumpPressed = false;
@@ -3029,7 +3070,6 @@ async function start() {
   // always open, so they can still turn back. (Being knocked out of the far
   // end just short of the cache is no fun.)
   function farExitOpen() {
-    if (level.kind === 'approach') return world.left('barrier') === 0; // the foot of the last ship, past every barricade
     if (level.kind !== 'ruin') return true;
     if (world.rescue) return world.rescue.done;
     return !world.cache || world.cache.open;
@@ -3198,7 +3238,7 @@ async function start() {
     ctx.translate(0, -camY);
     const exitOpen = !level.mustKillAll || world.foesLeft() === 0;
     if (exitOpen && Math.floor(tick / 30) % 2 === 0) {
-      if (level.exitX < level.pixelWidth && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
+      if (level.exitX < level.pixelWidth && !level.exitUnmarked && farExitOpen()) drawText(ctx, AREA.exit, level.exitX - 4 - camX, 8 * TILE, '#d8ffe0');
       const termLabel = level.terminalLabel || AREA.terminal;
       if (level.terminal) {
         // Outlined in dark, so that it reads on a pale wall (the barracks').
@@ -3439,6 +3479,18 @@ async function start() {
     return greys.get(img);
   }
 
+  // Who is beside a hub's menu, and the name under them: whoever sees to
+  // crystal there, or what the party came in. [portrait, name]
+  function hubFace() {
+    if (withKit()) return [kitHolder.id, kitHolder.name]; // out in the field with the crystal kit
+    if (thomasHub() && thomasHere()) return ['thomas', VILLAGE.thomas];
+    if (abandoned()) return [orion, VILLAGE.orion];
+    if (atConcourse()) return [hauler, VILLAGE.hauler];
+    if (atOuter()) return [player.character.id, player.character.name];
+    if (atShip()) return [ship, VILLAGE.ship];
+    return ['ryman', VILLAGE.ryman];
+  }
+
   function renderVillage() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -3458,25 +3510,9 @@ async function start() {
     if (assignOpen) { renderAssign(); return; }
     if (healOpen) { renderHeal(); return; }
 
-    if (thomasHub() && thomasHere()) {
-      drawPortrait('thomas', 20, 104);
-      drawCentred(ctx, VILLAGE.thomas, 44, 152, '#7ab890');
-    } else if (abandoned()) {
-      drawPortrait(orion, 20, 104);
-      drawCentred(ctx, VILLAGE.orion, 44, 152, '#7ab890');
-    } else if (atConcourse()) {
-      drawPortrait(hauler, 20, 104);
-      drawCentred(ctx, VILLAGE.hauler, 44, 152, '#7ab890');
-    } else if (atOuter()) {
-      drawPortrait(player.character.id, 20, 104);
-      drawCentred(ctx, player.character.name, 44, 152, '#7ab890');
-    } else if (atShip()) {
-      drawPortrait(ship, 20, 104);
-      drawCentred(ctx, VILLAGE.ship, 44, 152, '#7ab890');
-    } else {
-      drawPortrait('ryman', 20, 104);
-      drawCentred(ctx, VILLAGE.ryman, 44, 152, '#7ab890');
-    }
+    const [face, name] = hubFace();
+    drawPortrait(face, 20, 104);
+    drawCentred(ctx, name, 44, 152, '#7ab890');
     drawHubMenu();
   }
 
@@ -3808,32 +3844,57 @@ async function start() {
     if (budget > 0 && Math.floor(modeTicks / 30) % 2 === 0) drawCentred(ctx, STORY_PROMPT, VIEW_W / 2, 208, '#5a8a70');
   }
 
-  // What the Forge can make: every kind with how many the party holds, the
-  // vials left to spend, and Thomas on the kind under the cursor.
+  // What the Forge is to make: the anti-crystal's charge, which is fixed,
+  // the kinds on offer with the charges put into each and how many the
+  // party holds already, the charges left, and Thomas on the row under the cursor.
   function renderForge() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    drawCentred(ctx, FORGE.title, VIEW_W / 2, 10, '#7ab890');
-    drawCentred(ctx, FORGE.left(forgeLeft), VIEW_W / 2, 22, '#d8ffe0');
+    drawCentred(ctx, FORGE.title, VIEW_W / 2, 8, '#7ab890');
+    drawCentred(ctx, FORGE.left(forgeLeft(), FORGE_CHARGES), VIEW_W / 2, 18, '#d8ffe0');
+    // Every charge as a light: the anti-crystal's, those in the mix, and those left.
+    for (let i = 0; i < FORGE_CHARGES; i++) {
+      ctx.fillStyle = i === 0 ? '#ffd040' : i < FORGE_CHARGES - forgeLeft() ? '#7ae8ff' : '#2a4a3c';
+      ctx.fillRect(VIEW_W / 2 - FORGE_CHARGES * 5 + i * 10 + 2, 28, 6, 4);
+    }
     // Rows of 8px, and the note and Thomas below wherever the list ends, so
     // a new kind of crystal pushes them down instead of running into them.
-    const ROW = 8, top = 34, end = top + FORGE_KINDS.length * ROW;
-    for (const [i, k] of FORGE_KINDS.entries()) {
-      const y = top + i * ROW, chosen = i === forgeChoice;
-      drawText(ctx, forgeName(k), 92, y, chosen ? '#ffffff' : '#7ae8ff');
-      drawText(ctx, FORGE.held(forgeHeld(k)), 152, y, forgeHeld(k) ? '#b8d8c8' : '#3a5a4c');
-      if (chosen && Math.floor(modeTicks / 20) % 2 === 0) {
-        ctx.fillStyle = '#d8ffe0';
-        ctx.fillRect(84, y + 2, 3, 1);
+    const ROW = 8, top = 48, NAME = 48, COUNT = 137, HELD = 178;
+    drawText(ctx, FORGE.make, Math.round(COUNT + 2 - textWidth(FORGE.make) / 2), top - 10, '#5a8a70');
+    drawText(ctx, FORGE.have, Math.round(HELD + 2 - textWidth(FORGE.have) / 2), top - 10, '#5a8a70');
+    let y = top;
+    for (const [i, k] of forgeRows.entries()) {
+      const chosen = i === forgeChoice, blink = Math.floor(modeTicks / 20) % 2 === 0;
+      if (k === 'commit') {
+        y += 4;
+        drawText(ctx, FORGE.commit, NAME, y, forgeLeft() > 0 ? (chosen ? '#7ab890' : '#3a5a4c') : chosen ? '#ffffff' : '#d8ffe0');
+      } else {
+        const anti = k === 'anti', n = anti ? 1 : forgeMix[k] || 0;
+        drawText(ctx, forgeName(k), NAME, y, anti ? '#ffd040' : chosen ? '#ffffff' : '#7ae8ff');
+        drawText(ctx, `${n}`, COUNT, y, anti ? '#ffd040' : n ? '#ffffff' : '#3a5a4c');
+        if (!anti) drawText(ctx, FORGE.held(forgeHeld(k)), HELD, y, forgeHeld(k) ? '#b8d8c8' : '#3a5a4c');
+        if (chosen && !anti) {
+          // Arrows either side of the count, for as far as it goes each way.
+          ctx.fillStyle = '#d8ffe0';
+          for (let c = 0; c < 3; c++) {
+            if (n > 0) ctx.fillRect(COUNT - 8 + c, y + 2 - c, 1, 1 + c * 2);
+            if (forgeLeft() > 0) ctx.fillRect(COUNT + 11 - c, y + 2 - c, 1, 1 + c * 2);
+          }
+        }
       }
+      if (chosen && blink) {
+        ctx.fillStyle = '#d8ffe0';
+        ctx.fillRect(NAME - 8, y + 2, 3, 1);
+      }
+      y += ROW;
     }
-    drawCentred(ctx, forgeNote, VIEW_W / 2, end + 4, '#d8ffe0');
-    let y = end + 16;
-    for (const line of wrapText(forgeSays(FORGE_KINDS[forgeChoice]), HELP_WRAP)) {
+    drawCentred(ctx, forgeNote, VIEW_W / 2, y + 4, '#d8ffe0');
+    y += 16;
+    for (const line of wrapText(forgeSays(forgeRows[forgeChoice]), HELP_WRAP)) {
       if (line) drawText(ctx, line, 12, y, '#7ab890');
       y += line ? 8 : 4;
     }
-    drawCentred(ctx, FORGE.hint, VIEW_W / 2, 226, '#5a8a70');
+    drawCentred(ctx, forgeRows[forgeChoice] === 'commit' ? FORGE.hintCommit : FORGE.hint, VIEW_W / 2, 226, '#5a8a70');
   }
 
   function render() {
@@ -4100,7 +4161,7 @@ async function start() {
   // Everyone living on the roster is dressed in a random mix of worn
   // crystal: one or two kinds each, as many as they can wear. What they wore
   // goes back to the spares first; a kind with a spare uses it, and one
-  // without is made. The kinds there is only one of (sapping, high jump, reflect) go
+  // without is made. The kinds there is only one of (`found`) go
   // to one person each at most.
   function devDressAll() {
     const alive = rosterList().filter((c) => !fallen.has(c));
@@ -4270,8 +4331,11 @@ async function start() {
     assign: (id, kind = null) => setCrystal(byId(id), kind), // give someone a kind of crystal the party has spare, or none
     // The screen where the Forge makes crystal: how many vials are left
     // to spend (0 when it is not up), and spending one on a kind.
-    get forgeLeft() { return mode === 'forge' ? forgeLeft : 0; },
-    forgeMake,
+    get forgeLeft() { return mode === 'forge' ? forgeLeft() : 0; },
+    get forgeRows() { return mode === 'forge' ? [...forgeRows] : []; },
+    get forgeMix() { return { ...forgeMix }; },
+    forgeAdd,
+    forgeCommit,
     get timeSkipped() { return timeSkipped(); },
     get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
     get kneeling() { return !!kneel; },
@@ -4305,6 +4369,7 @@ async function start() {
     splitToggle: (id) => splitToggle(byId(id)),
     get splitLeaders() { return split ? splitList().filter(splitLeads).map((c) => c.id) : null; },
     get splitLeader() { return split && split.leader ? split.leader.id : null; },
+    get hubFace() { return hubFace()[1]; }, // the name under the portrait beside the hub's menu
     get kitHolder() { return kitHolder ? kitHolder.id : null; },
     get pauseItems() { return pauseMenu().map((m) => m.label); },
     splitGo: () => splitGo(),

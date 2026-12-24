@@ -324,6 +324,11 @@ EXTRA_POSES = {
     "cling": dict(legs={"r": (85, -120), "l": (75, -115)}, arms={"r": (40, 70), "l": (30, 70)}, lift=0.1),
     # the same, the rifle levelled (the attack's arms, with the gun shown)
     "cling_aim": dict(legs={"r": (85, -120), "l": (75, -115)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True, lift=0.1),
+    # shimmying along the wall (Doug, 2026-12-23): the near leg pushing down it
+    # and the near arm reaching up, then the far ones, the others drawn up. The
+    # game draws him facing the wall in these, and with his back to it in "cling"
+    "climb1": dict(legs={"r": (15, -35), "l": (95, -125)}, arms={"r": (125, 30), "l": (-10, 60)}, lift=0.1),
+    "climb2": dict(legs={"r": (95, -125), "l": (15, -35)}, arms={"r": (-25, 50), "l": (125, 30)}, lift=0.1),
     # down on one knee behind cover, the classic way (Doug, 2026-12-20): the near
     # leg an L with the knee out in front, the far knee down by the ground with
     # the shin folded behind, and the body above the hips as it stands (the

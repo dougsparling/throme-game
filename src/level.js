@@ -176,6 +176,8 @@ export const T = {
   SOL_PLATFORM: 150,      // a platform round Genesis: jumped up through and stood on
   SOL_VEIN: 151,
   SOL_CONSOLE: 152,       // an override
+  LADDER: 153,            // up to the roof of the tower at the port, on its wall
+  LADDER_TOP: 154,        // and the end of it, out of the hatch on the roof
 };
 
 const SOLID = new Set([
@@ -235,6 +237,7 @@ class Level {
     this.beastSpots = [];     // animals and drones: { kind, x, y, pack, swarm }; y is a bear's feet or where an insect or a drone hovers
     this.cacheSpot = null;    // a crystal cache: { x, y, vials }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
+    this.exitUnmarked = false;       // no EXIT over it: it is somebody to walk up to
     this.exitLeftX = null;           // if set, walking back past this is a way out too. From a ruin or an ambush it is the same as the far end; from an area it is only leaving, with nothing cleared (Saigon)
     // A way down into the next stage of the same area: dropping into this
     // stretch, { x0, x1 } in pixels, goes on to `next` (an id in AREAS)
@@ -256,7 +259,9 @@ class Level {
     // with x the left of their sprite and y their feet. `needsClear`: every
     // Protomac here has to be dead first. `phased`: they are half inside the
     // wall to their right.
-    // `companion: 'squishy'` stands Squishy beside them.
+    // `companion: 'squishy'` stands Squishy beside them. `near`: how many
+    // pixels short of them is close enough (touching them, without it).
+    // `ends`: the party leaves with them there and then, with no walking out.
     this.rescue = null;
     // A terminal, { x, y } with x its left and y the floor under it. Touching
     // it shows its pages (text.js, TERMINALS, by area) and clears the area.
@@ -307,6 +312,9 @@ class Level {
     }
     return false;
   }
+
+  // Whether this tile is stood on from above and nothing else (a grating, a trellis).
+  oneWayAt(tx, ty) { return ONE_WAY.has(this.get(this.fg, tx, ty)); }
 
   // Whether there is something behind this tile to climb.
   climbableAt(tx, ty) { return CLIMBABLE.has(this.get(this.bg, tx, ty)); }
@@ -1592,7 +1600,7 @@ export function buildWorm(rand = Math.random) {
   }
   // Nodules on the walls, six to nine tiles apart, none by a knot. Most
   // hang a jump up; about one in three hangs up by the roof, out of reach
-  // of any jump but a high one, for whoever can shoot or throw.
+  // of any jump but the spring crystal's second, for whoever can shoot or throw.
   const last = WORM_KNOTS[WORM_KNOTS.length - 1];
   for (let x = 6; x < last - 3; x += 6 + Math.floor(rand() * 4)) {
     if (WORM_KNOTS.some((knot) => x > knot - 3 && x < knot + 4)) continue;
@@ -1780,6 +1788,9 @@ function buildSpaceport() {
   lv.set(lv.bg, mast, FLOOR - 7, T.BEACON_LAMP);
   lv.lights.push({ x: mast * TILE + 8, y: (FLOOR - 7) * TILE + 5 });
   k.npc('red', mast - 3);
+  // Coming up to him is the end of it, not walking on past him (Doug, 2026-12-23).
+  lv.exitX = (mast - 3) * TILE - 2 * TILE;
+  lv.exitUnmarked = true;
 
   k.debris([4, 7, 18, 33, 48, 58, 66, 89, 93, 108, 120, 133]);
 
@@ -1927,7 +1938,7 @@ function buildBurkeLab() {
   k.shamblers(56, 3);
   k.shamblers(61, 3);
 
-  lv.rescue = { who: 'burke', x: 73 * TILE, y: k.FLOOR * TILE, companion: 'squishy' };
+  lv.rescue = { who: 'burke', x: 73 * TILE, y: k.FLOOR * TILE, companion: 'squishy', near: 24, ends: true }; // Doug, 2026-12-23: walk up to him and that is it
   lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
   lv.exitLeftX = 2 * TILE;
   return lv;
@@ -2031,7 +2042,7 @@ function buildMallocLab() {
 // cables. Bunks tipped over are the cover, one high (crouch behind it) or
 // two (stand behind it), and they stop the drones' bolts as well as the
 // guns'. At the far end is the crystal rack somebody emptied: touching it
-// shows its pages, gives the six vials that fell from it (main.js,
+// shows its pages, gives the five vials that fell from it (main.js,
 // BARRACKS_VIALS) and clears the area. The way in is a way out, and clears
 // nothing.
 //
@@ -2112,7 +2123,7 @@ function buildBarracks() {
   lv.set(lv.bg, RACK, k.FLOOR - 1, T.VIAL_RACK_BOTTOM);
   lv.terminal = { x: RACK * TILE, y: k.FLOOR * TILE };
   lv.terminalLabel = AREA.rack;
-  lv.rackVials = 6;
+  lv.rackVials = 5;
   lv.rackSort = 'barracks';         // what the vials are (main.js, BARRACKS_VIALS)
   lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end: the rack is the way
   lv.spawn = { x: 1 * TILE + 3, y: (k.FLOOR - 3) * TILE };
@@ -2333,7 +2344,7 @@ function buildTower() {
     }
     if (plan.hatch) {
       // The hatch onto the roof: a ladder up the wall at the far end, and the way out at its top.
-      for (let y = feet - STOREY + 1; y < feet; y++) lv.set(lv.bg, 2, y, T.STAIRS);
+      for (let y = feet - STOREY + 1; y < feet; y++) lv.set(lv.bg, 2, y, T.LADDER);
       lv.exitRect = { x0: 1 * TILE, x1: 3 * TILE, y0: (feet - 3) * TILE, y1: feet * TILE };
     }
   }
@@ -2397,7 +2408,7 @@ function buildTowerRoof() {
   k.solid(T.FAC_BLOCK, 9, 1);
   k.solid(T.FAC_BLOCK, W - 10, 1);
   // The hatch the party came up through.
-  lv.set(lv.bg, 3, k.FLOOR - 1, T.STAIRS);
+  lv.set(lv.bg, 3, k.FLOOR - 1, T.LADDER_TOP);
   k.debris([4, 10, 16, 21]);
   lv.beastSpots.push({ kind: 'walter', x: (W - 6) * TILE, y: k.FLOOR * TILE });
   lv.roofY = k.FLOOR * TILE;           // where the fire he calls burns, and his ring rolls
@@ -2413,8 +2424,8 @@ function buildTowerRoof() {
 // a tower is a fight on foot across the pad to its foot (buildLaunch),
 // where two support beams hold it up; bringing both down topples it, and
 // the dust and the noise bring a sandworm up under the ship beside it. The
-// last ship is taken instead: the party clears a way to the foot of it
-// through the barricades round it (buildApproach), the Orion rams the hull,
+// last ship is taken instead: the party fights its way across the pad to
+// the foot of it (buildApproach), the Orion rams the hull,
 // and the party fights through the inside to the bridge (buildShip).
 // Returner soldiers keep coming in from the left (`stream`) until it is
 // over. Doug's brief (2026-12-19); the layouts and numbers are invented.
@@ -2463,8 +2474,10 @@ function buildLaunch() {
   return lv;
 }
 
-// Where the barricades stand round the last ship, in tiles, and the soldiers behind each.
-const BARRICADES = [[18, [21, 23]], [32, [35, 37]], [45, [48, 50]]];
+// The last ship: open pad all the way to the foot of it, with crates for
+// cover, soldiers in three pairs behind them, and the guns on its hull. It
+// had three barricades to break through until Doug (2026-12-23) thought
+// them odd.
 function buildApproach() {
   const W = 62;
   const k = padKit(PLACES.approach, W, 2713);
@@ -2474,11 +2487,8 @@ function buildApproach() {
   k.solid(T.CRATE, 27, 1);
   k.solid(T.SLAB, 40, 1, 2, 1);
   for (const tx of [11, 14]) lv.beastSpots.push({ kind: 'soldier', x: tx * TILE + 3, y: FLOOR * TILE });
-  // Each barricade is a wall four tiles high, too high for any jump, that
-  // goes when it is destroyed.
-  for (const [tx, guards] of BARRICADES) {
-    lv.walls.push({ x0: tx, x1: tx, y0: FLOOR - 4, y1: FLOOR - 1, on: true });
-    lv.beastSpots.push({ kind: 'barrier', x: tx * TILE - 4, y: FLOOR * TILE, wall: lv.walls.length - 1 });
+  for (const [tx, guards] of [[18, [21, 23]], [32, [35, 37]], [45, [48, 50]]]) {
+    k.solid(T.CRATE, tx, 2, 1, 2);
     for (const g of guards) lv.beastSpots.push({ kind: 'soldier', x: g * TILE + 3, y: FLOOR * TILE });
   }
   k.debris([6, 12, 16, 25, 30, 38, 43, 52]);
@@ -2491,7 +2501,7 @@ function buildApproach() {
     lv.beastSpots.push({ kind: 'turret', x: (HULL - 1) * TILE + 2, y: (FLOOR - up) * TILE });
   }
   lv.hull = { x: HULL * TILE };
-  lv.exitX = (HULL - 2) * TILE; // the foot of the ship, once every barricade is down
+  lv.exitX = (HULL - 2) * TILE; // the foot of the ship
   return lv;
 }
 

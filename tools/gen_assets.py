@@ -3220,6 +3220,40 @@ OW_TILES = [ow_sand, ow_sand_b, ow_road, ow_ruin_a, ow_ruin_b, ow_rubble, ow_cit
             ow_pad, ow_pad_crack, ow_launch, ow_hatch]
 
 
+def ow_old_road(rng, kind):
+    """What is left of the road through the deep Sodam: a square of flat
+    paving in four slabs, straight-edged so that it reads as something laid
+    and not as rock, with a piece out of a corner where the sand has come in.
+    Three kinds, by what has gone: a corner, a whole slab, two corners."""
+    t = ow_sand(rng)
+    gone = {"slab": [(11, 12, 5, 4), (13, 10, 3, 2)], "split": [(8, 0, 8, 7), (0, 13, 3, 3)], "corner": [(0, 0, 4, 3), (0, 3, 2, 2), (12, 13, 4, 3)]}[kind]
+    lit, base, shade, joint = rgb("7c8e86"), rgb("56665f"), rgb("1a2422"), rgb("33413c")
+    paved = {(x, y) for y in range(1, 15) for x in range(1, 15)
+             if not any(gx <= x < gx + w and gy <= y < gy + h for gx, gy, w, h in gone)}
+    for x, y in paved:
+        t.set(x, y, joint if x == 8 or y == 7 else base)
+        if (x, y - 1) not in paved:
+            t.set(x, y, lit)
+    for x, y in paved:                                        # a shadow on the sand under it
+        if (x, y + 1) not in paved and y + 1 < 16:
+            t.set(x, y + 1, shade)
+    cx, cy = {"slab": (3, 2), "split": (2, 8), "corner": (10, 2)}[kind]
+    for _ in range(6):                                        # a crack
+        if (cx, cy) in paved:
+            t.set(cx, cy, shade)
+        cx, cy = cx + rng.choice((0, 1)), cy + 1
+    return t
+
+
+def ow_old_road_a(rng): return ow_old_road(rng, "slab")
+def ow_old_road_b(rng): return ow_old_road(rng, "split")
+def ow_old_road_c(rng): return ow_old_road(rng, "corner")
+
+
+# After the rest so that no ids move.
+OW_TILES += [ow_old_road_a, ow_old_road_b, ow_old_road_c]
+
+
 def overworld_sheet():
     rng = random.Random(4410)
     sheet = Image(16 * len(OW_TILES), 16)
@@ -4809,6 +4843,35 @@ CP_TILES = [cp_ground, cp_ground_b, cp_tent_a, cp_tent_b, cp_tent_lit, cp_field_
             cp_jail, cp_door, cp_gap]
 
 
+def cp_flap(rng, tent):
+    """The tile of a tent that is gone into: the same roof, and in its south
+    side the flap, its two halves tied back from the dark inside, with a
+    little light from in there on the ground (Doug, 2026-12-23)."""
+    t = tent(rng)
+    t.rect(4, 6, 8, 9, rgb("1a0a0a"))              # the edge of the opening
+    t.rect(5, 7, 6, 8, rgb("080303"))              # inside
+    for y in range(7, 15):                         # the flaps, wider toward the top
+        w = max(1, 3 - (y - 7) // 3)
+        t.rect(5, y, w, 1, rgb("c8483a"))
+        t.rect(11 - w, y, w, 1, rgb("c8483a"))
+    t.rect(4, 6, 8, 1, rgb("e88a6a"))              # the pole across the top
+    t.set(5, 10, rgb("c8a040"))                    # the ties
+    t.set(10, 10, rgb("c8a040"))
+    t.rect(6, 14, 4, 1, rgb("ffb0a0"))
+    t.rect(5, 15, 6, 1, rgb("7a3a30"))
+    return t
+
+
+def cp_armoury_flap(rng): return cp_flap(rng, cp_armoury)
+def cp_infirmary_flap(rng): return cp_flap(rng, cp_infirmary)
+def cp_jail_flap(rng): return cp_flap(rng, cp_jail)
+def cp_post_flap(rng): return cp_flap(rng, cp_post)
+
+
+# After the rest so that no ids move.
+CP_TILES += [cp_armoury_flap, cp_infirmary_flap, cp_jail_flap, cp_post_flap]
+
+
 def camp_sheet():
     rng = random.Random(6611)
     sheet = Image(16 * len(CP_TILES), 16)
@@ -5219,6 +5282,44 @@ def tile_sol_console(rng):
 
 
 TILES += [tile_sol_platform, tile_sol_vein, tile_sol_console]
+
+
+# The ladder up to the roof of the tower at the ancient port (Doug,
+# 2026-12-23: it was drawn with the subway's stairs), and the end of it
+# standing up out of the hatch on the roof. After the rest so no ids move.
+def ladder_rails(t, top):
+    for x in (3, 11):
+        t.rect(x, top, 2, 16 - top, FAC_METAL_LIT)
+        t.rect(x + 1, top, 1, 16 - top, FAC_METAL_DARK)
+
+
+def ladder_rungs(t, rows):
+    for y in rows:                                            # four pixels apart, across tiles as well
+        t.rect(5, y, 6, 1, rgb("8a94a0"))
+        t.rect(5, y + 1, 6, 1, rgb("0a0c10"))
+
+
+def tile_ladder(rng):
+    t = tile_fac_wall(rng)
+    ladder_rails(t, 0)
+    ladder_rungs(t, (1, 5, 9, 13))
+    return t
+
+
+def tile_ladder_top(rng):
+    """On the roof: the open hatch, and the rails bent over above it."""
+    t = Image(16, 16)
+    ladder_rails(t, 5)
+    for x in (3, 11):
+        t.rect(x, 4, 3, 1, FAC_METAL_LIT)
+    ladder_rungs(t, (9,))
+    t.rect(1, 13, 14, 3, FAC_METAL_DARK)                      # the rim of the hatch
+    t.rect(1, 13, 14, 1, FAC_METAL_LIT)
+    t.rect(4, 14, 8, 2, rgb("050608"))
+    return t
+
+
+TILES += [tile_ladder, tile_ladder_top]
 
 
 # The assemblers that built Soltaris and never stopped (world.js,

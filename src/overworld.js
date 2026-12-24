@@ -34,7 +34,7 @@ import { PLACES, MAP, CAMP } from './text.js';
 // Units are pixels and 60 Hz ticks. Tile ids match the column order of
 // tiles_overworld.png in tools/gen_assets.py (id = column + 1).
 
-export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19, SHIP: 20, SHIP_LIT: 21, PAD: 22, PAD_CRACK: 23, LAUNCH: 24, HATCH: 25 };
+export const O = { SAND: 1, SAND_B: 2, ROAD: 3, RUIN: 4, RUIN_B: 5, RUBBLE: 6, CITY: 7, CITY_CLEAR: 8, VILLAGE: 9, CAMP: 10, RUINS: 11, BURN: 12, EMBER: 13, FLARE_A: 14, FLARE_B: 15, RUIN_C: 16, DUNE_A: 17, DUNE_B: 18, PORT: 19, SHIP: 20, SHIP_LIT: 21, PAD: 22, PAD_CRACK: 23, LAUNCH: 24, HATCH: 25, OLD_ROAD_A: 26, OLD_ROAD_B: 27, OLD_ROAD_C: 28 };
 const SOLID = new Set([O.RUIN, O.RUIN_B, O.RUIN_C, O.RUBBLE, O.SHIP, O.SHIP_LIT, O.LAUNCH]);
 // What the sandworm cannot come up through, besides what is solid: the port's concrete.
 const HARD = new Set([O.PAD, O.PAD_CRACK, O.HATCH]);
@@ -510,6 +510,13 @@ function buildThrome(map) {
 const FIRE_PATCHES = 54;      // how many patches of flashfire
 const FIRE_NEAR = 26;         // tiles from Saigon within which they are thickest
 const FIRE_FAR_CHANCE = 0.3;  // of a patch far from Saigon being kept
+// And lines of it across every way through, so that no direction is a clear
+// run (Doug, 2026-12-23): the open ground south of the belt is shared out
+// into pockets round points no more than POCKET tiles' drive from one, and
+// every way from one pocket into the next has fire across it, in patches of
+// LINE_PATCH tiles at most, each keeping its own time. The two rows under
+// the belt are left clear, for whoever it throws back. Invented.
+const POCKET = 9, LINE_PATCH = 4;
 
 // The passage: a district of ruin in the north-east, past the belt and
 // east of Cisguard, with one narrow way wound through it. It is only there
@@ -531,6 +538,70 @@ const PASSAGE = [
 ];
 // Its flashfire, as [x, y, length, dx, dy, phase]: each a patch like any other.
 const PASSAGE_FIRES = [[34, 3, 3, 1, 0, 0], [36, 5, 2, 1, 0, 140], [41, 4, 2, 0, 1, 70], [46, 5, 2, 0, 1, 30]];
+
+// The lines of flashfire between pockets of open ground (POCKET).
+function fireLines(map, places) {
+  const rand = makeRng(7331), W = map.width, H = map.spec.height, TOP = BELT_TOP + BELT_ROWS + 2;
+  const key = (x, y) => y * W + x;
+  const open = (x, y) => x >= 0 && x < W && y >= TOP && y < H && !map.solidAt(x, y);
+  const clear = (x, y) => !places.some(([px, py]) => Math.abs(px - x) <= 1 && Math.abs(py - y) <= 1);
+  // Which pocket each tile is in, and how far it is from that pocket's middle.
+  const pocket = new Int16Array(W * H).fill(-1), far = new Int16Array(W * H).fill(32767);
+  const spread = (seeds) => {
+    const queue = [];
+    for (const [x, y, p] of seeds) if (open(x, y) && far[key(x, y)] > 0) { far[key(x, y)] = 0; pocket[key(x, y)] = p; queue.push([x, y]); }
+    for (let i = 0; i < queue.length; i++) {
+      const [x, y] = queue[i], k = key(x, y);
+      for (const [dx, dy] of DIRS) {
+        const n = key(x + dx, y + dy);
+        if (!open(x + dx, y + dy) || far[n] <= far[k] + 1) continue;
+        far[n] = far[k] + 1;
+        pocket[n] = pocket[k];
+        queue.push([x + dx, y + dy]);
+      }
+    }
+  };
+  // Every place is the middle of one, with the clear ground round it, so
+  // that no line has to cross there. Then one more wherever is furthest off.
+  let count = 0;
+  for (const [px, py] of places) {
+    const seeds = [];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) seeds.push([px + i, py + j, count]);
+    spread(seeds);
+    count++;
+  }
+  for (;;) {
+    let best = -1;
+    for (let y = TOP; y < H; y++) for (let x = 0; x < W; x++) if (open(x, y) && (best < 0 || far[key(x, y)] > far[best])) best = key(x, y);
+    if (best < 0 || far[best] <= POCKET) break;
+    spread([[best % W, Math.floor(best / W), count++]]);
+  }
+  // Fire on one side of every edge between two pockets.
+  const burns = (x, y) => map.patch[key(x, y)] >= 0;
+  const line = new Set();
+  for (let y = TOP; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!open(x, y)) continue;
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!open(nx, ny) || pocket[key(nx, ny)] === pocket[key(x, y)]) continue;
+      const sides = pocket[key(x, y)] < pocket[key(nx, ny)] ? [[x, y], [nx, ny]] : [[nx, ny], [x, y]];
+      if (sides.some(([sx, sy]) => burns(sx, sy) || line.has(key(sx, sy)))) continue;
+      const at = sides.find(([sx, sy]) => clear(sx, sy));
+      if (at) line.add(key(...at));
+    }
+  }
+  // In patches, each with its own time.
+  while (line.size) {
+    const patch = [line.values().next().value], phase = Math.floor(rand() * FLARE_PERIOD);
+    line.delete(patch[0]);
+    for (let i = 0; i < patch.length; i++) {
+      const x = patch[i] % W, y = Math.floor(patch[i] / W);
+      map.set(x, y, O.BURN);
+      map.patch[patch[i]] = phase;
+      for (const [dx, dy] of DIRS) if (patch.length < LINE_PATCH && line.delete(key(x + dx, y + dy))) patch.push(key(x + dx, y + dy));
+    }
+  }
+}
 
 function burnThrome(map) {
   const rand = makeRng(2023);
@@ -569,6 +640,8 @@ function burnThrome(map) {
     }
     placed++;
   }
+
+  fireLines(map, places);
 
   // The passage, with its own run of numbers so that nothing above changes.
   const crumble = makeRng(4107);
@@ -624,6 +697,61 @@ const SODAM_ROCK = 112;               // pieces of rock, each on its own
 const SODAM_WALLS = [24, 48, 72, 96];
 const SODAM_GAP = 6, SODAM_GAP_IN = [2, 7];
 
+// What is left of a road, from the city's last street through every gap in
+// the walls to the port, winding, with a fork off it to the buried hatch:
+// something to follow, so that neither is missed. It was two tiles wide,
+// and ROAD_LEFT of it is still there, spread evenly enough that the next
+// piece is always in sight. It is only to look at: the sand is loose under
+// it, and the worm comes up through it. Doug's brief (2026-12-23): sparse,
+// about one tile in four. The way it winds is invented.
+const ROAD_LEFT = 1 / 4, ROAD_STRETCH = 4; // of its tiles, and how many tiles along each share is taken from
+
+function layOldRoad(map, gaps) {
+  const rand = makeRng(8128), top = map.spec.height, W = map.width;
+  const port = map.cities.find((c) => c.port), hatch = map.cities.find((c) => c.hatch);
+  const between = (a, b, k, aside) => [a[0] + (b[0] - a[0]) * k + aside, a[1] + (b[1] - a[1]) * k];
+  // Straight through each gap, and a bend or two on the way to the next.
+  const main = [[24, top - 1], [27, top + 5], [17, top + 12]];
+  for (const [n, [x, y]] of gaps.entries()) {
+    main.push([x, y - 3], [x, y + 5]);
+    const next = gaps[n + 1] ? [gaps[n + 1][0], gaps[n + 1][1] - 3] : [port.x, port.y + PORT_PAD[1]];
+    const from = [x, y + 5];
+    // Past the first wall it keeps to its side for a while, so that the fork to the hatch leaves it.
+    if (n === 0) main.push([x + 2, hatch.y - 1], [x + 7, hatch.y + 6]);
+    else main.push(between(from, next, 0.35, 5 * (n % 2 ? 1 : -1)), between(from, next, 0.68, 4 * (n % 2 ? -1 : 1)));
+  }
+  main.push([port.x, port.y + PORT_PAD[1]]);
+  const fork = [[gaps[0][0] + 2, hatch.y - 1], [gaps[0][0] + 7, hatch.y - 3], [hatch.x - 6, hatch.y + 1], [hatch.x - 2, hatch.y]];
+  for (const points of [main, fork]) {
+    // A smooth curve through the points, as the pairs of tiles it was laid on.
+    const line = [], had = new Set();
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [p0, p1, p2, p3] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+      const steps = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 4);
+      let was = null;
+      for (let s = 0; s <= steps; s++) {
+        const k = s / steps;
+        const [x, y] = [0, 1].map((a) => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * k + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * k * k + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * k * k * k));
+        const across = was && Math.abs(x - was[0]) > Math.abs(y - was[1]);
+        was = [x, y];
+        const tx = Math.round(x), ty = Math.round(y);
+        for (const [wx, wy] of [[tx, ty], across ? [tx, ty + 1] : [tx + 1, ty]]) {
+          if (wx < 0 || wx >= W || wy < top || had.has(wy * W + wx)) continue;
+          had.add(wy * W + wx);
+          line.push([wx, wy]);
+        }
+      }
+    }
+    for (let i = 0; i < line.length; i += ROAD_STRETCH * 2) {
+      const share = line.slice(i, i + ROAD_STRETCH * 2).filter(([x, y]) => [O.SAND, O.SAND_B, O.DUNE_A, O.DUNE_B].includes(map.get(x, y)));
+      for (let n = Math.round(share.length * ROAD_LEFT); n > 0; n--) {
+        const [[x, y]] = share.splice(Math.floor(rand() * share.length), 1);
+        map.set(x, y, [O.OLD_ROAD_A, O.OLD_ROAD_B, O.OLD_ROAD_C][Math.floor(rand() * 3)]);
+      }
+    }
+  }
+}
+
 function buildSodam(map) {
   const rand = makeRng(5150);
   const W = map.width, top = map.spec.height, H = map.height;
@@ -643,9 +771,11 @@ function buildSodam(map) {
     }
   }
   // The walls, the first with its gap on the west side.
+  const gaps = []; // the middle of each, for the road
   for (const [n, row] of SODAM_WALLS.entries()) {
     const y0 = top + row, inset = SODAM_GAP_IN[0] + Math.floor(rand() * (SODAM_GAP_IN[1] - SODAM_GAP_IN[0] + 1));
     const gap = n % 2 === 0 ? inset : W - inset - SODAM_GAP;
+    gaps.push([gap + SODAM_GAP / 2 - 1, y0 + 1]);
     for (let x = 0; x < W; x++) {
       if (x >= gap && x < gap + SODAM_GAP) continue;
       // Always the middle row, so that the wall has no gaps on the diagonal.
@@ -705,6 +835,8 @@ function buildSodam(map) {
     map.set(x, y, O.RUBBLE);
     placed++;
   }
+
+  layOldRoad(map, gaps);
 }
 
 // Throme, as a spec for the Overworld class.

@@ -32,6 +32,8 @@ export const C = {
   GROUND: 1, GROUND_B: 2, TENT_A: 3, TENT_B: 4, TENT_LIT: 5, FIELD_A: 6, FIELD_B: 7,
   FIRE_A: 8, FIRE_B: 9, CRATES: 10, POST: 11, POST_FLAG: 12, ARMOURY: 13, INFIRMARY: 14,
   JAIL: 15, DOOR: 16, GAP: 17,
+  // The tile of each place that is gone into: its tent, with the flap tied back. (DOOR is not used now.)
+  ARMOURY_FLAP: 18, INFIRMARY_FLAP: 19, JAIL_FLAP: 20, POST_FLAP: 21,
 };
 
 const SOLID = new Set([
@@ -54,24 +56,25 @@ const CRATE_CHANCE = 0.12;    // of a tent's tile being stacked crates instead
 const LIT_CHANCE = 0.18;      // of one with crystal light inside
 
 // The command post fills the blocks in the middle, the passage between them
-// with it; each of the other three places is one block. Each has its way in
-// on the passage beside it.
+// with it; each of the other three places is one block. The way into each is
+// a flap in the south side of the tent itself, the one tile of it that is
+// not solid (Doug, 2026-12-23; it was a door on the passage outside).
 const POST = [11, 9, 7, 5];   // [x, y, w, h]
 const PLACE_BLOCKS = [
-  { area: 'armoury', tile: C.ARMOURY, block: [23, 3, 3, 2], door: { x: 24, y: 5 } },
-  { area: 'infirmary', tile: C.INFIRMARY, block: [3, 15, 3, 2], door: { x: 4, y: 17 } },
-  { area: 'jail', tile: C.JAIL, block: [27, 18, 4, 2], door: { x: 28, y: 20 } },
+  { area: 'armoury', tile: C.ARMOURY, block: [23, 3, 3, 2], door: { x: 24, y: 4 } },
+  { area: 'infirmary', tile: C.INFIRMARY, block: [3, 15, 3, 2], door: { x: 4, y: 16 } },
+  { area: 'jail', tile: C.JAIL, block: [27, 18, 4, 2], door: { x: 28, y: 19 } },
 ];
 const GAP = { x: 16, y: 24 };  // the way in and out, in the field on the south side
 const START = { x: 16, y: 23 };
 
 const CITIES = [
   { area: 'campOut', name: PLACES.campWayOut, x: GAP.x, y: GAP.y, exit: true, alwaysShown: true },
-  { area: 'command', name: PLACES.command, x: 14, y: 14, alwaysShown: true, storyOnly: true },
+  { area: 'command', name: PLACES.command, x: 14, y: 13, alwaysShown: true, storyOnly: true },
   // Gan's tent, behind the command post's door: the fight with him
   // (level.js, buildCommandTent). Never on the map: it is here so that the
   // story can send the party into it.
-  { area: 'tent', name: PLACES.command, x: 14, y: 14, inside: true },
+  { area: 'tent', name: PLACES.command, x: 14, y: 13, inside: true },
   // `loot`: going in is a page and some unidentified crystal, once (main.js).
   // `done` is what the map says on one that is finished with. On the map
   // all three are only a marked tent (Doug, 2026-11-17); what each is, is
@@ -150,6 +153,8 @@ export function campPatrols(alert, gone = []) {
   });
 }
 
+const FLAPS = { armoury: C.ARMOURY_FLAP, infirmary: C.INFIRMARY_FLAP, jail: C.JAIL_FLAP };
+
 export const CAMP_MAP = {
   width: W, height: H,
   cities: CITIES,
@@ -159,7 +164,7 @@ export const CAMP_MAP = {
   solid: SOLID,
   ground: C.GROUND,
   build: buildCamp,
-  tileFor: (city) => city.exit ? C.GAP : C.DOOR,
+  tileFor: (city) => city.exit ? C.GAP : FLAPS[city.area] || C.POST_FLAP,
   // Inside the field everything is lit by the fire beyond it, through the
   // shimmer: a red wash, and ash on the air, as on the burning map.
   wash: true,

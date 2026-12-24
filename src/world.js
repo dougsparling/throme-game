@@ -121,7 +121,8 @@ const RUNNERS = {
 // catches whoever is on screen it does `damage` (unless it was dodged or
 // sent back) and reels them in: they are dragged straight at the plant,
 // `reelSpeed` pixels a tick, wherever they were, until they are `reelTo`
-// from its head, a wall holds them for `stuck` ticks, or `reelMost` ticks
+// from its head and over what it stands on (they are drawn in with their
+// feet `reelLift` above its own), a wall holds them for `stuck` ticks, or `reelMost` ticks
 // have gone. The vine comes back at `back` a tick. Anything of the party's
 // that hits the vine while it is out (a shot, a blow, thrown debris) cuts
 // it: the attack is over, whoever it held is let go, and the plant takes
@@ -131,9 +132,19 @@ const RUNNERS = {
 const WHIP = {
   walk: [50, 130], range: 150, reel: 40,
   speed: 6, length: 170, back: 10,
-  damage: 2, reelSpeed: 4.5, reelTo: 18, reelMost: 120, stuck: 20,
+  damage: 2, reelSpeed: 4.5, reelTo: 18, reelLift: 4, reelMost: 120, stuck: 20,
   cut: 1,
 };
+
+// A plant thing that has got no nearer whoever is on screen for `patience`
+// ticks, with no line to whip them along either (something too high to hop
+// is in the way, or they are up out of reach), gathers itself for `tell`
+// ticks, throws its vine at a platform picked at random from those over it
+// that the vine will reach (WHIP.length), and hauls itself up at `speed`.
+// Cutting the vine drops it. Up there with nobody in reach, and them
+// lower down, it steps off the edge after them instead. Doug's brief
+// (2026-12-23); the numbers, and coming down again, are invented.
+const HOIST = { patience: 60, tell: 26, speed: 3 };
 
 // A shambler that has been walking for between `walk[0]` and `walk[1]`
 // ticks (Doug, 2026-12-20: 1 to 2.5 seconds; it was 2 to 4) stops and flashes for `tell` ticks, then either rushes
@@ -479,19 +490,14 @@ const WORM = {
 // (2026-12-19).
 //   beam     one of the two that hold up a launch tower, braced against it
 //            (`lean` is which way). With both down the tower falls (main.js).
-//   barrier  a barricade round the last ship: a wall four tiles high
-//            (level.walls, `wall`) that goes when it is destroyed.
 //   node     what powers a laser wall inside the ship (`wall`), on the far
 //            side of it: destroyed, it switches the wall off.
 // A laser wall burns whoever walks into it for `damage` (LASER).
 const PORT = {
   beam: { w: 16, h: 64, hp: 90, armour: 1 },
-  barrier: { w: 24, h: 64, hp: 45, armour: 1 },
   node: { w: 10, h: 10, hp: 5, armour: 0, pad: 3 },
 };
 const LASER = { damage: 2 };
-// Whose health is along the bottom of the screen while one is in sight.
-const PORT_BARS = new Set(['beam', 'barrier']);
 
 // Acid: drips form on the roof and fall (level.drips), over whoever has
 // stood still too long as well as anywhere on the screen, and a nodule that
@@ -551,10 +557,25 @@ const ACID = { form: 42, gravity: 0.1, maxFall: 3, hitPad: 1, splash: 9, damage:
 //           Too tall to jump: walk away from it, which anyone can, or go
 //           through it and be burnt once, for `fireDamage`. Doug's brief
 //           (2026-11-22): screen height, sweeping slowly.
-//   dive    From `diveFrom` of his health he flies as well: up `diveHeight`
+//   flight  From `diveFrom` of his health he takes to the air: after one or
+//           two things done on foot he goes up `flyHeight`, over the reach
+//           of anyone on the roof or of Squishy, and keeps `aside` to one
+//           side of whoever is on screen, following them wherever they
+//           hang back to, with his field up. Up there his hand glows for
+//           `castTell` and he throws `castShots` spheres of blood in a fan,
+//           `castDamage` each, slow enough to stand between; or, by the
+//           same rule as on foot, calls the fire. After `flyFor` ticks he
+//           dives, always: four seconds from the roof to the dive. Doug,
+//           2026-12-23: more time in the air, the flights capped at about
+//           that and ending in a dive, and harder for Burke to hang back
+//           from while Squishy does the work. No blood theft from up there:
+//           nobody but a gun could cut the thread. The rest is invented.
+//   dive    How a flight ends: up `diveHeight` at least,
 //           for `diveTell`, his knife glinting, then down at where his
 //           target stood, for `diveDamage`, taking `theft` of it for
-//           himself. Then he is on the floor, `spent`.
+//           himself. Then he is on the floor, `spent`. From `chainFrom` of
+//           his health he is up again after `again` ticks and dives once more
+//           before that.
 //   chain   From `chainFrom` of his health, after the ring comes a wave of
 //           fire rolling the length of the roof from the far side of whoever
 //           is on screen, `waveH` high: the one to be jumped and then the other.
@@ -570,7 +591,8 @@ const WALTER = {
   drainTell: 34, drainRange: 190, drainEvery: 26, drainMost: 4, sphereSpeed: 2, sphereRadius: 2, sphereShare: 0.75,
   pulseTell: 42, pulseSpeed: 2.3, pulseReach: 240, pulseH: 14, nullTicks: 480, pulsePush: 2.6, pulseLift: 2.4,
   fireTell: 44, fireWarn: 36, fireOn: 200, fireWidth: 22, fireFrom: 28, fireSpeed: 0.7, fireDamage: 3,
-  diveFrom: 2 / 3, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 60,
+  diveFrom: 2 / 3, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 80, again: 22,
+  flyFor: 194, flyHeight: 88, aside: 56, flySpeed: 2.6, airThink: [24, 40], castTell: 26, castShots: 3, castSpread: 0.38, castDamage: 1,
   chainFrom: 1 / 3, waveSpeed: 1.9, waveH: 20, waveDamage: 3, waveDelay: 50,
   laugh: 170, laughEvery: 55,
 };
@@ -578,7 +600,7 @@ const WALTER = {
 // thread runs: high enough that only the crates, two tiles high, cut it.
 const WALTER_HAND = 9;
 // The states of him in which his field is down.
-const WALTER_OPEN = new Set(['windup', 'tell', 'drain', 'pulse', 'fire', 'rise', 'dive', 'spent', 'laugh', 'beaten']);
+const WALTER_OPEN = new Set(['windup', 'tell', 'drain', 'pulse', 'fire', 'cast', 'rise', 'dive', 'spent', 'laugh', 'beaten']);
 // His hand, raised to call fire (walter_call.png), in that sheet's frame:
 // half raised for the first `half` ticks of it, then straight up.
 const WALTER_CALL = { half: 14, hand: [[13, 9], [13, 2]] };
@@ -727,12 +749,15 @@ const ASSEMBLERS = {
 const CROWD = { most: 4, reach: 190 };
 // Pipework on Soltaris, from floor to ceiling, with two bulbs in it. It is
 // harmless until someone comes within `near` pixels to either side, at any
-// height: then it glows for `fuse` ticks and both bulbs blow together, once,
+// height, or is on course to be right at it by the time it blows (up to
+// `lead` pixels off), so that running straight through is what it catches,
+// and stopping short or turning back is the way past (Doug, 2026-12-23;
+// with `near` alone a runner was long gone). Then it glows for `fuse` ticks and both bulbs blow together, once,
 // hurting anything within `radius` of either, the assemblers too, so they
 // can be led past one. Between them they reach the whole height of the
 // hall, so nobody flies over (Doug's brief, 2026-12-21 and, for the height
 // and the bulbs, 2026-12-22); the numbers are invented.
-const CONDUIT = { near: 34, fuse: 48, radius: 40, damage: 4, hits: 12 };
+const CONDUIT = { near: 34, lead: 150, fuse: 48, radius: 40, damage: 4, hits: 12 };
 
 // Genesis: the core of Soltaris, a ball of light hanging in the middle of
 // its chamber, behind four curved plates of armour that go round and round
@@ -872,7 +897,7 @@ export function letGo(o, thrown = false) {
 const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
 const GOLEM_SPEED = 1.3;       // a shamble
 const GOLEM_ACCEL = 0.15;
-const GOLEM_HOP = -5.4;        // over anything a tile high
+const GOLEM_HOP = -5.4;        // over anything a tile high, by himself
 const GOLEM_REACH = 16;        // in front of him
 const GOLEM_DAMAGE = 8;        // medium: between a thrown scrap and Atlas's sword
 const GOLEM_SWING = 14;        // ticks the swing is drawn for
@@ -935,7 +960,6 @@ const BEHAVIOUR = {
   nodule: () => {},
   membrane: () => {},
   beam: () => {},
-  barrier: () => {},
   node: () => {},
   carrier: (w, b, p) => w.updateMelee(b, p, EPSILON.carrier),
   blade: (w, b, p) => w.updateMelee(b, p, PROTOMAC.blade),
@@ -1113,11 +1137,11 @@ export class World {
   // there is one still fighting (Gan, Walter, or a membrane in the worm).
   boss() {
     // A membrane only once it is in sight: the nearest still whole. A
-    // support beam or a barricade the same, the nearest to whoever is on screen.
+    // support beam the same, the nearest to whoever is on screen.
     return this.beasts.find((b) => (b.kind === 'gan' && !b.kneeling) || (b.kind === 'walter' && !this.finale)
       || (b.kind === 'free' && b.state !== 'wait' && !b.kneeling) || (b.kind === 'core' && !b.kneeling)
       || (b.kind === 'membrane' && b === this.nextMembrane() && this.view && b.x < this.view.x + this.view.w)
-      || (PORT_BARS.has(b.kind) && b === this.nearestOf(b.kind) && this.onScreen(b))) || null;
+      || (b.kind === 'beam' && b === this.nearestOf(b.kind) && this.onScreen(b))) || null;
   }
 
   // The one of a kind nearest to whoever is on screen.
@@ -1128,7 +1152,7 @@ export class World {
     return best;
   }
 
-  // How many of a kind are left (the support beams round a launch tower, the barricades round the last ship).
+  // How many of a kind are left (the support beams round a launch tower).
   left(kind) {
     return this.beasts.filter((b) => b.kind === kind).length;
   }
@@ -1148,7 +1172,7 @@ export class World {
   // The last of the Epsilon does not die (where the level says so): he
   // falls to his knees where he is, and nothing more can be done to him
   // here. Whatever was in the air on its way to the party is gone, and if
-  // he carried crystal he has dropped it. The game takes it from there
+  // he carried crystal the party has it already, with none dropped. The game takes it from there
   // (main.js, "the last of the Epsilon").
   kneel(b) {
     b.hp = 1;
@@ -1227,14 +1251,16 @@ export class World {
   // A melee hit on everything overlapping a rectangle: debris is knocked away
   // and hunters take `damage`. `already` is a Set used to hit each thing only
   // once per swing. `source` is what damageHunter is told did it: 'honed'
-  // for Atlas's sword once the crystal is in it.
-  strike(x, y, w, h, vx, vy, damage, already, source = 'melee') {
+  // for Atlas's sword once the crystal is in it. With `from`, points it is
+  // struck from, nothing behind a solid wall from all of them is hit.
+  strike(x, y, w, h, vx, vy, damage, already, source = 'melee', from = null) {
+    const walled = (o) => from && !from.some((p) => this.bladeReaches(p, o, y, y + h));
     const overlaps = (o) => o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y;
     this.struckFrom = { x: x + w / 2, y: y + h / 2 }; // for Genesis's plates
     const vine = this.vineAt(x, y, w, h);
     if (vine) this.cutVine(vine, x + w / 2, y + h / 2);
     for (const d of this.debris) {
-      if (d.state === 'held' || already.has(d) || !overlaps(d)) continue;
+      if (d.state === 'held' || already.has(d) || !overlaps(d) || walled(d)) continue;
       already.add(d);
       const heft = d.cover ? 0.7 : 1;
       d.vx = vx * heft;
@@ -1243,10 +1269,29 @@ export class World {
       this.spark(d.x + d.w / 2, d.y + d.h / 2, '#ffffff', 4);
     }
     for (const hunter of this.targets()) {
-      if (already.has(hunter) || !this.hits(hunter, x, y, w, h)) continue;
+      if (already.has(hunter) || !this.hits(hunter, x, y, w, h) || walled(hunter)) continue;
       already.add(hunter);
       if (this.damageHunter(hunter, damage, false, source) > 0) this.knock(hunter, vx, vy);
     }
+  }
+
+  // Whether there is a way with nothing solid in it from `p` to some part of
+  // `o` between the heights `y0` and `y1`: its near side, high, middle or
+  // low. A laser wall is solid to this, and a grating is not. What is part
+  // of a wall itself (a duct in the ceiling) can always be hit.
+  bladeReaches(p, o, y0, y1) {
+    const l = this.level;
+    if (l.rectHitsSolid(o.x, o.y, o.w, o.h)) return true;
+    const x = Math.max(o.x + 1, Math.min(o.x + o.w - 1, p.x));
+    const top = Math.max(o.y + 1, y0), low = Math.min(o.y + o.h - 1, y1);
+    return [top, (top + low) / 2, low].some((y) => {
+      const n = Math.ceil(Math.hypot(x - p.x, y - p.y) / 2);
+      for (let i = 0; i <= n; i++) {
+        const k = n ? i / n : 0;
+        if (l.solidAt(Math.floor((p.x + (x - p.x) * k) / TILE), Math.floor((p.y + (y - p.y) * k) / TILE))) return false;
+      }
+      return true;
+    });
   }
 
   // The force punch (crystal.js): a blast over a box in front of whoever
@@ -1434,8 +1479,12 @@ export class World {
       else BEHAVIOUR[b.kind](this, b, player);
       if (b.hp <= 0 && b.state !== 'wreck' && specOf(b.kind) && specOf(b.kind).falls) this.breakDown(b);
       if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
-      // The dead drop whatever crystal they carried.
-      if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
+      // The dead drop whatever crystal they carried. Where the last of the
+      // Epsilon kneels, he drops none: the fade comes before anyone could get
+      // to it, so what he had is the party's at once (Doug, 2026-12-23).
+      const lastRobe = b.hp <= 0 && b.crystal && level.lastKneels && EPSILON[b.kind] && this.beasts.every((o) => !EPSILON[o.kind] || o.hp <= 0);
+      if (lastRobe) this.crystalFound++;
+      else if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
       else if (b.hp <= 0 && b.kind === 'nodule') this.acidSpray(b.x + b.w / 2, b.y + b.h / 2);
       if (b.hp <= 0 && WORM[b.kind] && !b.sank) this.burstFlesh(b);
       if (b.hp <= 0 && PORT[b.kind]) this.portThingGone(b);
@@ -1526,12 +1575,12 @@ export class World {
       this.terminalUsed = true;
     }
 
-    // Reaching someone who needs rescuing: touching them, or hopping over
-    // their head. Where Protomac have them pinned down, the Protomac have to
+    // Reaching someone who needs rescuing: touching them (or getting `near`),
+    // or hopping over their head. Where Protomac have them pinned down, the Protomac have to
     // be dealt with first.
     const r = this.rescue;
     if (r && !r.done && !player.dead && (!r.needsClear || this.foesLeft() === 0)
-      && player.x < r.x + 18 && player.x + player.w > r.x - 2 && player.y < r.y && player.y + player.h > r.y - 56) {
+      && player.x < r.x + 18 && player.x + player.w > r.x - (r.near || 2) && player.y < r.y && player.y + player.h > r.y - 56) {
       r.done = true;
       this.rescued = r.who;
       this.spark(r.x + 8, r.y - 16, '#e8f4ff', 12);
@@ -1830,6 +1879,12 @@ export class World {
     return true;
   }
 
+  // Whether there is a trellis (or a grating) to go on along in front of
+  // `b`, which atEdge does not count as ground.
+  walkwayAhead(b, want) {
+    return this.level.oneWayAt(Math.floor((want > 0 ? b.x + b.w + 4 : b.x - 4) / TILE), Math.floor((b.y + b.h) / TILE));
+  }
+
   // How many tiles across the pit in front of `b` is, going `want`, to the
   // first column with ground at its feet's level or a little below (no more
   // than MAX_DROP) and room above it to land. Infinity if there is none
@@ -2014,7 +2069,11 @@ export class World {
     else if (b.state === 'recover') want = -Math.sign(dx) * r.backOff;
     if (want) b.facing = b.state === 'recover' ? -Math.sign(want) : Math.sign(want);
 
-    if (this.atEdge(b, want)) {
+    if (b.stepOff) { // a plant thing coming down off its perch
+      if (!b.onGround || b.blocked) { b.perched = b.blocked && b.onGround; b.stepOff = 0; }
+      else want = b.facing = b.stepOff;
+    }
+    if (!b.stepOff && this.atEdge(b, want) && !(r.whips && this.walkwayAhead(b, want))) {
       // At a pit: the bear leaps it if the far side is near enough, at a run.
       if (r.gap && b.state === 'charge' && this.gapAhead(b, want) <= r.gap) {
         b.vy = r.hop;
@@ -2100,10 +2159,12 @@ export class World {
         b.state = 'reel';
         b.timer = m.reel;
         b.facing = Math.sign(dx) || b.facing;
+        b.balked = 0;
         sfx.play('grunt');
-      }
+      } else this.balk(b, player, dx, root, px, py);
       return false;
     }
+    if (b.state === 'heave' || b.state === 'hoist') { this.hoist(b); return true; }
     if (b.state === 'reel') {
       // Drawn back, following them.
       this.walk(b, 0, b.speed, 0.2, { brake: true });
@@ -2145,13 +2206,20 @@ export class World {
         const r = v.reeling;
         r.stuck = far > r.last - 0.5 ? r.stuck + 1 : 0;
         r.last = far;
-        if (player.dead || far <= m.reelTo || r.stuck >= m.stuck || ++r.t >= m.reelMost) {
+        // All the way in: beside it, and over what it is standing on, so
+        // that on a walkway they come down on it and not back through it
+        // (Doug, 2026-12-23).
+        const feet = b.y + b.h, tx = Math.floor(cx / TILE), ty = Math.round(feet / TILE);
+        const over = player.y + player.h <= feet + 0.01 && (this.level.solidAt(tx, ty) || this.level.oneWayAt(tx, ty));
+        const home = far <= m.reelTo && (over || !b.onGround);
+        if (home) player.vx = player.vy = 0; // set down, not flung on past it
+        if (player.dead || home || r.stuck >= m.stuck || ++r.t >= m.reelMost) {
           v.reeling = null;
           v.back = true;
         } else {
           v.angle = Math.atan2(cy - root.y, cx - root.x);
           v.len = far;
-          player.reeled = { x: root.x, y: root.y + 8, speed: m.reelSpeed };
+          player.reeled = { x: root.x, y: feet - m.reelLift - player.h / 2, speed: m.reelSpeed };
         }
       } else if ((v.len -= m.back) <= 0) this.endWhip(b);
       return true;
@@ -2159,11 +2227,128 @@ export class World {
     return false;
   }
 
+  // A plant thing walking: count how long it has been getting nowhere, and
+  // when that is long enough, up it goes (HOIST).
+  balk(b, player, dx, root, px, py) {
+    const reach = Math.hypot(px - root.x, py - root.y) < WHIP.range && this.lineOfSight(root.x, root.y, px, py);
+    const nearing = Math.abs(dx) > 6 && b.vx * Math.sign(dx) > 0.3;
+    if (reach || player.dead) b.balked = 0;
+    else b.balked = nearing ? Math.max(0, (b.balked || 0) - 2) : (b.balked || 0) + 1;
+    if (b.balked < HOIST.patience || !b.onGround || !this.onScreen(b)) return;
+    b.balked = 0;
+    const feet = b.y + b.h;
+    // Up on something, whether it hauled itself there or started there.
+    const up = b.perched || this.level.standsOnGrate(b.x, b.w, feet);
+    if (up && player.y + player.h > feet + TILE) { b.stepOff = Math.sign(dx) || b.facing; return; }
+    const spot = this.hoistSpot(b);
+    if (!spot) return;
+    b.perch = spot;
+    b.state = 'heave';
+    b.timer = HOIST.tell;
+    b.facing = Math.sign(spot.x - b.x) || b.facing;
+    sfx.play('grunt');
+  }
+
+  // Somewhere over a plant thing for it to haul itself up to: { x, y }, its
+  // top left once it is there, or null. Each platform (a run of tiles that
+  // can be stood on) is as likely as the next, however long it is, and only
+  // places it can really get to count.
+  hoistSpot(b) {
+    const l = this.level, platforms = [];
+    const mid = Math.floor((b.x + b.w / 2) / TILE), reach = Math.ceil(WHIP.length / TILE);
+    const last = Math.round((b.y + b.h) / TILE) - 1;
+    for (let ty = 2; ty <= last; ty++) {
+      let run = null;
+      for (let tx = mid - reach; tx <= mid + reach; tx++) {
+        if (!(l.solidAt(tx, ty) || l.oneWayAt(tx, ty)) || l.solidAt(tx, ty - 1) || l.solidAt(tx, ty - 2)) { run = null; continue; }
+        const spot = { x: tx * TILE + (TILE - b.w) / 2, y: ty * TILE - b.h };
+        if (!this.canHoist(b, spot)) continue;
+        if (!run) platforms.push(run = []);
+        run.push(spot);
+      }
+    }
+    if (!platforms.length) return null;
+    const on = platforms[Math.floor(Math.random() * platforms.length)];
+    return on[Math.floor(Math.random() * on.length)];
+  }
+
+  // Where the vine takes hold for a perch: over the near corner of the tile
+  // it will stand on, so that the top of a wall it is up against will do.
+  hoistHold(b, spot) {
+    return { x: spot.x + b.w / 2 + Math.sign(b.x - spot.x) * (TILE / 2 + 1), y: spot.y + b.h - 2 };
+  }
+
+  // Whether the vine reaches that perch with nothing solid in its way, and
+  // the plant can be drawn up to it after.
+  canHoist(b, spot) {
+    const hold = this.hoistHold(b, spot);
+    const root = this.vineRoot({ x: b.x, y: b.y, w: b.w, facing: Math.sign(spot.x - b.x) || b.facing });
+    const far = Math.hypot(hold.x - root.x, hold.y - root.y);
+    if (far > WHIP.length) return false;
+    for (let d = 0; d < far; d += 4) {
+      const x = root.x + (hold.x - root.x) * d / far, y = root.y + (hold.y - root.y) * d / far;
+      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE))) return false;
+    }
+    const at = { x: b.x, y: b.y, w: b.w, h: b.h };
+    for (let i = 0; i < 200; i++) {
+      const got = this.haul(at, spot);
+      if (got !== 'going') return got === 'there';
+    }
+    return false;
+  }
+
+  // Draw something one tick nearer `spot`: straight at it, or straight up
+  // past whatever is in the way, or across. 'there', 'going' or 'stuck'.
+  haul(o, spot) {
+    const dx = spot.x - o.x, dy = spot.y - o.y, far = Math.hypot(dx, dy), n = HOIST.speed;
+    if (far <= n) { o.x = spot.x; o.y = spot.y; return 'there'; }
+    const step = (d) => Math.sign(d) * Math.min(n, Math.abs(d));
+    for (const [mx, my] of [[dx / far * n, dy / far * n], [0, step(dy)], [step(dx), 0]]) {
+      if ((!mx && !my) || this.level.rectHitsSolid(o.x + mx, o.y + my, o.w, o.h)) continue;
+      o.x += mx;
+      o.y += my;
+      return 'going';
+    }
+    return 'stuck';
+  }
+
+  // A plant thing on its way up: gathering itself, the vine going out to
+  // the platform, then hauled up it.
+  hoist(b) {
+    if (b.state === 'heave') {
+      this.walk(b, 0, b.speed, 0.2, { brake: true });
+      if (--b.timer > 0) return;
+      // Knocked about meanwhile, it may not reach any more.
+      if (!b.onGround || !this.canHoist(b, b.perch)) { this.endWhip(b); return; }
+      b.state = 'hoist';
+      b.vine = { angle: 0, len: 0, back: false, caught: false, held: false };
+      sfx.play('whoosh');
+    }
+    const v = b.vine;
+    const root = this.vineRoot(b), hold = this.hoistHold(b, b.perch);
+    const far = Math.hypot(hold.x - root.x, hold.y - root.y);
+    if (!v || v.cut || far > WHIP.length + TILE) { this.endWhip(b); return; } // cut, or thrown clear: it drops
+    v.angle = Math.atan2(hold.y - root.y, hold.x - root.x);
+    if (!v.held) {
+      this.walk(b, 0, b.speed, 0.2, { brake: true });
+      v.len = Math.min(far, v.len + WHIP.speed);
+      if (v.len >= far) { v.held = true; this.spark(hold.x, hold.y, '#5aa04a', 4); }
+      return;
+    }
+    b.vx = b.vy = 0;
+    b.onGround = false;
+    const got = this.haul(b, b.perch);
+    v.len = far;
+    if (got === 'going') return;
+    if (got === 'there') { b.onGround = true; b.perched = true; }
+    this.endWhip(b);
+  }
+
   // The plant thing whose vine, while it is out, crosses the rectangle, or null.
   vineAt(x, y, w, h) {
     for (const b of this.beasts) {
       const v = b.vine;
-      if (!v || v.cut || b.state !== 'lash' || b.thrown || b.hp <= 0) continue;
+      if (!v || v.cut || (b.state !== 'lash' && b.state !== 'hoist') || b.thrown || b.hp <= 0) continue;
       const root = this.vineRoot(b), cos = Math.cos(v.angle), sin = Math.sin(v.angle);
       for (let d = 6; d <= v.len; d += 3) {
         const px = root.x + cos * d, py = root.y + sin * d;
@@ -3122,7 +3307,9 @@ export class World {
       if (c.state === 'spent') continue;
       const off = (o) => Math.min(...c.bulbs.map((y) => Math.hypot(o.x + o.w / 2 - c.x, o.y + o.h / 2 - y)));
       if (c.state === 'quiet') {
-        if (!player.dead && Math.abs(player.x + player.w / 2 - c.x) < CONDUIT.near) { c.state = 'fuse'; c.t = 0; sfx.play('charge'); }
+        const dx = c.x - (player.x + player.w / 2), far = Math.abs(dx);
+        const coming = far < CONDUIT.lead && dx * player.vx > 0 && far <= Math.abs(player.vx) * CONDUIT.fuse;
+        if (!player.dead && (far < CONDUIT.near || coming)) { c.state = 'fuse'; c.t = 0; sfx.play('charge'); }
         continue;
       }
       if (++c.t < CONDUIT.fuse) continue;
@@ -3240,14 +3427,13 @@ export class World {
 
   // ---- the ships at the ancient port ---------------------------------------
 
-  // A support beam, a barricade or a node destroyed. What it held up goes
-  // with it: a barricade's wall, or a node's laser wall.
+  // A support beam or a node destroyed. A node's laser wall goes with it.
   portThingGone(b) {
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     if (b.wall !== undefined) {
       const w = this.level.walls[b.wall], r = this.level.wallRect(w);
       w.on = false;
-      for (let y = r.y; y < r.y + r.h; y += 8) this.spark(r.x + r.w / 2, y, w.laser ? '#ff4a3a' : '#c8a060', w.laser ? 2 : 5);
+      for (let y = r.y; y < r.y + r.h; y += 8) this.spark(r.x + r.w / 2, y, '#ff4a3a', 2);
     }
     if (b.kind === 'node') {
       this.spark(cx, cy, '#ffffff', 6);
@@ -3622,7 +3808,7 @@ export class World {
   }
 
   // The worm's things, drawn in code: there are no sheets for them.
-  // A support beam, a barricade or a laser wall's node (PORT).
+  // A support beam or a laser wall's node (PORT).
   drawPortThing(ctx, b, camX) {
     const x = Math.round(b.x - camX), y = Math.round(b.y), flash = b.hurtFlash > 0;
     if (x < -120 || x > ctx.canvas.width + 120) return;
@@ -3650,24 +3836,6 @@ export class World {
       ctx.fillStyle = '#ffb040';
       for (let i = 0; i < Math.floor(worn * 8); i++) ctx.fillRect(x + 3 + ((i * 5) % (b.w - 6)), foot - 10 - i * 7, 3, 1);
       if (worn > 0.5 && this.tick % 20 === 0) this.spark(b.x + Math.random() * b.w, b.y + Math.random() * b.h, '#ffb040', 2);
-      return;
-    }
-    if (b.kind === 'barrier') {
-      // Stacked Returner crates, black with a yellow chevron, a red lamp on top.
-      const bx = x + 4, w = 16;
-      for (let i = 0; i < 4; i++) {
-        const cy = y + i * 16;
-        ctx.fillStyle = flash ? '#ffffff' : i % 2 ? '#24262c' : '#2c2e36';
-        ctx.fillRect(bx, cy, w, 16);
-        ctx.fillStyle = '#14151a';
-        ctx.fillRect(bx, cy + 15, w, 1);
-        ctx.fillStyle = '#c8a030';
-        for (let j = 0; j < 4; j++) ctx.fillRect(bx + 3 + j * 3, cy + 6 + (j % 2), 2, 2);
-      }
-      ctx.fillStyle = Math.floor(this.tick / 20) % 2 ? '#ff4a3a' : '#7a1a14';
-      ctx.fillRect(bx + 6, y - 3, 4, 3);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      for (let i = 0; i < Math.floor(worn * 6); i++) ctx.fillRect(bx + ((i * 7) % 12), y + 6 + i * 10, 4, 2);
       return;
     }
     // A node: a cable up to the ceiling, and a box with a core that throbs red.
@@ -4065,6 +4233,18 @@ export class World {
         }
         this.walterStalks(b);
       }
+    } else if (b.state === 'fly') {
+      if (b.flight <= 0) this.walterDives(b, player);
+      else if (--b.think <= 0 && !player.dead) {
+        const off = Math.abs(dx);
+        if (off > m.fireBeyond && b.flight > m.fireTell && !this.flames.length) { b.state = 'fire'; b.timer = m.fireTell; sfx.play('rumble'); }
+        else if (b.flight > m.castTell) { b.state = 'cast'; b.timer = m.castTell; sfx.play('charge'); }
+      }
+    } else if (b.state === 'cast') {
+      if (--b.timer <= 0) {
+        this.walterCasts(b, player);
+        this.walterStalks(b);
+      }
     } else if (b.state === 'fire') {
       // His hand up, dragging the fire in off the horizon.
       if (this.tick % 3 === 0) this.sparks.push({ x: b.x + b.w / 2 + b.facing * 3, y: b.y - 2, vx: (Math.random() - 0.5) * 0.4, vy: -1.5 - Math.random(), life: 14, color: '#ff8a3a' });
@@ -4103,25 +4283,36 @@ export class World {
         b.vx *= 0.3;
         b.vy = 0;
         b.state = 'spent';
-        b.timer = m.spent;
+        b.again = !b.again && ratio <= m.chainFrom; // low on health, once more before he stays down
+        b.timer = b.again ? m.again : m.spent;
+        b.onFoot = 1 + (Math.random() < 1 / 3 ? 1 : 0);
         this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 8);
       }
     } else if (b.state === 'spent') {
-      if (--b.timer <= 0) this.walterStalks(b);
+      if (--b.timer <= 0) { if (b.again && !player.dead) this.walterDives(b, player); else this.walterStalks(b); }
     } else if (b.state === 'laugh') {
       if (b.timer !== Infinity && --b.timer <= 0) this.walterStalks(b);
       else if (this.tick % m.laughEvery === 0 && !player.dead) sfx.play('laugh');
     }
 
     if (b.state === 'rise' || b.state === 'dive') return;
+    if (b.aloft) {
+      // Off to the side of them he is on, drifting, never past the edges of the roof.
+      b.flight--;
+      const s = this.roofSpan(), side = Math.sign(b.x + b.w / 2 - (player.x + player.w / 2)) || 1;
+      const x = player.x + player.w / 2 - b.w / 2 + side * m.aside + Math.sin(this.tick / 26) * 14;
+      this.flyTo(b, Math.max(s.x0 + 8, Math.min(s.x1 - 8 - b.w, x)), Math.max(4, this.level.roofY - m.flyHeight - b.h + Math.sin(this.tick / 17) * 4), m.flySpeed);
+      return;
+    }
     if (this.atEdge(b, want)) want = 0;
     this.walk(b, want, b.state === 'close' ? m.closeSpeed : m.speed, m.accel, { hop: m.hop });
   }
 
   // Back to stalking whoever is on screen, with a moment before the next thing he does.
+  // In the air, to flying.
   walterStalks(b) {
-    const [lo, hi] = WALTER.think;
-    b.state = 'stalk';
+    const [lo, hi] = b.aloft ? WALTER.airThink : WALTER.think;
+    b.state = b.aloft ? 'fly' : 'stalk';
     b.think = lo + Math.floor(Math.random() * (hi - lo));
     b.drain = null;
   }
@@ -4129,12 +4320,20 @@ export class World {
   // What he does next: never the same thing twice running.
   walterChooses(b, player, ratio) {
     const m = WALTER;
+    if (ratio <= m.diveFrom && !(b.onFoot > 0)) {
+      b.aloft = true;
+      b.flight = m.flyFor;
+      b.last = null;
+      this.walterStalks(b);
+      sfx.play('jet');
+      return;
+    }
+    if (b.onFoot > 0) b.onFoot--;
     const options = [];
     const off = Math.abs(this.offset(b, player).dx), near = off <= m.far;
     if (this.walterReaches(b, player)) options.push('tell', 'tell');
     options.push('pulse');
     if (off > m.fireBeyond) options.push('fire'); // flashfire only for whoever keeps their distance
-    if (ratio <= m.diveFrom) options.push('rise', 'rise');
     options.push(...(near ? Array(options.length).fill('close') : ['close'])); // half the time, up close
     const pick = options.filter((o) => o !== b.last || o === 'close');
     const choice = pick[Math.floor(Math.random() * pick.length)] || 'fire';
@@ -4144,14 +4343,31 @@ export class World {
     if (choice === 'close') b.timer = m.closeFor;
     else if (choice === 'tell') { b.timer = m.drainTell; sfx.play('charge'); }
     else if (choice === 'pulse') { b.timer = m.pulseTell; sfx.play('charge'); }
-    else if (choice === 'fire') { b.timer = m.fireTell; sfx.play('rumble'); }
-    else {
-      b.timer = m.diveTell;
-      b.feet = player.y + player.h;
-      b.riseX = Math.max(this.roofSpan().x0 + 8, Math.min(this.roofSpan().x1 - 8 - b.w, b.x - Math.sign(player.x - b.x) * 20));
-      b.riseY = Math.max(4, b.feet - m.diveHeight - b.h);
-      sfx.play('charge');
+    else { b.timer = m.fireTell; sfx.play('rumble'); }
+  }
+
+  // Up, his knife out, for the dive: from the roof, or out of a flight.
+  walterDives(b, player) {
+    const m = WALTER, s = this.roofSpan();
+    b.aloft = false;
+    b.state = 'rise';
+    b.timer = m.diveTell;
+    b.feet = player.y + player.h;
+    b.riseX = Math.max(s.x0 + 8, Math.min(s.x1 - 8 - b.w, b.x - Math.sign(player.x - b.x) * 20));
+    b.riseY = Math.max(4, Math.min(b.y, b.feet - m.diveHeight - b.h));
+    sfx.play('charge');
+  }
+
+  // From the air: spheres of blood in a fan, the middle one at whoever is on screen.
+  walterCasts(b, player) {
+    const m = WALTER, hx = b.x + b.w / 2 + b.facing * 5, hy = b.y + WALTER_HAND;
+    const at = Math.atan2(player.y + 14 - hy, player.x + player.w / 2 - hx);
+    for (let i = 0; i < m.castShots; i++) {
+      const a = at + (i - (m.castShots - 1) / 2) * m.castSpread;
+      this.addShot({ kind: 'blood', hostile: true, damage: m.castDamage, x: hx, y: hy, radius: m.sphereRadius + 1,
+        vx: Math.cos(a) * m.sphereSpeed, vy: Math.sin(a) * m.sphereSpeed, life: 220, color: '#c0102a' });
     }
+    sfx.play('lob');
   }
 
   // Whether the thread of blood can reach whoever is on screen: near
@@ -4213,6 +4429,7 @@ export class World {
     const b = this.beasts.find((o) => o.kind === 'walter');
     if (!b || this.finale) return;
     b.drain = null;
+    b.aloft = b.again = false; // down he comes to do it
     b.state = 'laugh';
     b.vx = 0;
     b.timer = forever ? Infinity : WALTER.laugh;
@@ -4278,6 +4495,12 @@ export class World {
   updateFinale() {
     const f = this.finale, b = f.walter, F = FINALE;
     f.t++;
+    // Beaten in the air, he falls to the roof once the freeze is over.
+    if (f.t > F.freeze && b.y + b.h < this.level.roofY) {
+      b.vy += BEAST_GRAVITY;
+      b.y += b.vy;
+      while (this.level.rectHitsSolid(b.x, b.y, b.w, b.h) && b.y > 0) { b.y = Math.ceil(b.y) - 1; b.vy = 0; }
+    }
     const cx = b.x + b.w / 2, feet = b.y + b.h;
     // Calling the fire: sparks rising from his hand, fewer as nothing comes.
     if (f.t > F.kneel && f.t < F.strike && this.tick % (f.t < F.raised ? 4 : 11) === 0) {
@@ -4340,7 +4563,7 @@ export class World {
     const kneeling = f && t >= F.freeze;
     const sink = kneeling ? Math.round(KNEEL_SINK * Math.min(1, (t - F.freeze) / (F.kneel - F.freeze))) : 0;
     const walking = b.onGround && Math.abs(b.vx) > 0.2 && !f;
-    const lit = !f && ['windup', 'tell', 'drain', 'fire', 'pulse'].includes(b.state);
+    const lit = !f && ['windup', 'tell', 'drain', 'cast', 'fire', 'pulse'].includes(b.state);
     const frame = f ? 0 : !b.onGround ? 5 : walking ? 1 + Math.floor(b.stride / 7) % 4 : 0;
     const bob = b.state === 'laugh' ? (Math.floor(this.tick / 6) % 2) : 0; // shaking with it
     ctx.save();
@@ -4761,7 +4984,7 @@ export class World {
   drawVines(ctx, camX) {
     for (const b of this.beasts) {
       const v = b.vine;
-      if (!v || b.state !== 'lash' || b.thrown) continue;
+      if (!v || (b.state !== 'lash' && b.state !== 'hoist') || b.thrown) continue;
       const root = this.vineRoot(b), cos = Math.cos(v.angle), sin = Math.sin(v.angle);
       for (let d = 0; d <= v.len; d += 1) {
         const x = Math.round(root.x + cos * d - camX), y = Math.round(root.y + sin * d + Math.sin(d / 6 + this.tick / 3) * (v.back ? 0.5 : 1.2));
@@ -5142,7 +5365,8 @@ export class World {
 
     // Where he cannot follow Burke up (Genesis's chamber), he falls apart and is called to him.
     if (this.level.golemFollows) {
-      g.apart = player.onGround && Math.abs(g.y + GOLEM_H - (player.y + player.h)) > TILE ? (g.apart || 0) + 1 : 0;
+      const parted = player.onGround && Math.abs(g.y + GOLEM_H - (player.y + player.h)) > TILE;
+      g.apart = parted ? (g.apart || 0) + (g.onGround ? 1 : 0) : 0; // in the air he may be on his way
       if (g.apart > 30) { g.apart = 0; this.spark(g.x + GOLEM_W / 2, g.y + GOLEM_H / 2, '#b08a84', 10); g.state = 'gone'; return; }
     }
 
@@ -5155,6 +5379,12 @@ export class World {
     if (want && !g.swing) g.facing = want;
     g.vx += Math.max(-GOLEM_ACCEL, Math.min(GOLEM_ACCEL, want * GOLEM_SPEED - g.vx));
     if (g.onGround && g.blocked && want) g.vy = GOLEM_HOP;
+    // Burke's attack button: up he goes, as high as Burke would (Doug, 2026-12-23).
+    if (player.golemJump > 0 && g.onGround) {
+      g.vy = player.jumpVelocity;
+      player.golemJump = 0;
+      sfx.play('grunt');
+    }
     this.moveBeast(g);
     if (g.onGround) g.stride += Math.abs(g.vx);
 
@@ -5539,8 +5769,8 @@ export class World {
       if (x < -40 || x > VIEW_W + 40) continue;
       const frame = bear && !b.onGround ? (b.vy < 0 ? 2 : 3) // in the air: rising, then coming down
         : r && b.state === 'retch' ? 2 // a shambler bringing up goo
-        : r && b.state === 'reel' ? 2  // a plant thing drawn back to whip
-        : r && b.state === 'lash' ? 3  // and whipping
+        : r && (b.state === 'reel' || b.state === 'heave') ? 2 // a plant thing drawn back to whip, or to haul itself up
+        : r && (b.state === 'lash' || b.state === 'hoist') ? 3 // and whipping, or on its way
         : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.state === 'wreck' ? 3 // an assembler, broken down
         : b.kind === 'mender' ? (b.state === 'mend' ? 2 : Math.floor(b.stride / 5) % 2)

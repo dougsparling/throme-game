@@ -72,7 +72,7 @@ export const CHARACTERS = [
     name: NAMES.judas,
     sheet: 'assets/judas.png',
     attack: 'rifle',       // aims like a Protomac hunter, then one heavy shot
-    clings: true,          // sticks to a wall he jumps at, and jumps off it again
+    clings: true,          // presses to a wall he moves into, climbs it, and jumps off it
     maxHealth: 9,
     ...STANDARD,
     airAccel: 0.3,         // quick in the air, so he can kick off a wall and come back to it

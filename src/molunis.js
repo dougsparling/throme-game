@@ -58,7 +58,7 @@ const SOLID = new Set([
   M.BOX, M.HUT, M.ROCK, M.FIRE_A, M.FIRE_B, M.STORM_A, M.STORM_B,
   M.GANTRY, M.SHIP,
   M.BARRACKS_N, M.BARRACKS_S,
-  M.GREEN_TL, M.GREEN_TR, M.GREEN_BL, M.GREEN_BR, M.WALL,
+  M.GREEN_TL, M.GREEN_TR, M.GREEN_BR, M.WALL, // not GREEN_BL: the way in
 ]);
 
 const W = 40, H = 40;
@@ -81,12 +81,12 @@ const COMPOUND = [2, 3, 10, 7];
 const GATE = { x: 9, y: 9 };
 
 // The greenhouse: the dome at [24, 14], the one with every panel still in
-// it. The way in is from the track, which runs into its west side: the
-// place is the track's last tile, and keeps its piece of track (see
-// tileFor). Doug's brief (2026-12-21); which dome is invented.
+// it. The way in is its lower left corner, where its airlock is and the
+// track runs up to: the hauler parks on the dome itself, and that corner is
+// the one piece of a dome that is not solid (Doug, 2026-12-23; it was the
+// tile outside). Doug's brief (2026-12-21); which dome is invented.
 const GREENHOUSE = [24, 14];
-const GREENHOUSE_DOOR = { x: 23, y: 15 };
-let greenhouseTrack = 0; // the piece of track on that tile, once it is laid
+const GREENHOUSE_DOOR = { x: GREENHOUSE[0], y: GREENHOUSE[1] + 1 };
 
 // The spaceport, in the south-east corner: its pad as [x, y, w, h], the gun
 // towers at the pad's corners, and the way in, at the foot of the beacon.
@@ -288,7 +288,6 @@ function buildMolunis(map) {
   for (const end of ends) layTrack(map, links, end);
   for (const [k, mask] of links) map.set(k % W, Math.floor(k / W), M.TRACK + mask);
   for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.HAULER_DEAD);
-  greenhouseTrack = map.get(GREENHOUSE_DOOR.x, GREENHOUSE_DOOR.y);
 
   // The drone patrols. Their loops stay clear of rocks.
   for (const { loop: [x0, y0, x1, y1], start, reverse } of PATROLS) {
@@ -322,7 +321,7 @@ function layTrack(map, links, [ex, ey, ew, eh]) {
   const key = (x, y) => y * W + x;
   const blocked = (x, y) => {
     const id = map.get(x, y);
-    return id === 0 || SOLID.has(id) || id === M.LOT || id === M.PAD || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
+    return id === 0 || SOLID.has(id) || id === M.GREEN_BL || id === M.LOT || id === M.PAD || (x === DOOR.x && y === DOOR.y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
   };
   // The side of the structure a tile is against, or 0.
   const against = (x, y) => {
@@ -386,9 +385,9 @@ export const MOLUNIS = {
   solid: SOLID,
   ground: M.SAND,
   build: buildMolunis,
-  // The greenhouse's place is on the track: it stays track.
+  // The greenhouse's place is a corner of its dome, and still looks it.
   tileFor: (city) => city.area === 'spaceport' ? M.BEACON : city.area === 'barracks' ? M.BARRACKS_DOOR
-    : city.area === 'greenhouse' ? greenhouseTrack : M.DOOR,
+    : city.area === 'greenhouse' ? M.GREEN_BL : M.DOOR,
   // What comes when the beacon is lit: where the ships land, the tile a
   // landed ship is, and where their buggies are going.
   raid: { sites: RAID_SITES, shipTile: M.SHIP, target: DOOR },

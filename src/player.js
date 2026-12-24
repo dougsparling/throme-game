@@ -29,9 +29,13 @@ import { difficulty } from './difficulty.js';
 //           attack is held: letting go burns it out. One in the air at a
 //           time, and half a second's wait after one hits.
 //   Judas   rifle. Holding attack aims, the way a Protomac hunter does: a red
-//           glow, then a sight line, then one fast, heavy shot. He also
-//           sticks to any wall he jumps at, and can jump off it again.
-//   Burke   no attack of his own. Squishy, his golem, fights for him
+//           glow, then a sight line, then one fast, heavy shot. He has to
+//           hold still for it: planted while he aims, on the floor or on
+//           a wall, and no aiming in the air (steady). He also
+//           presses to any wall two tiles high or more that he moves into,
+//           shimmies up and down it, and jumps off it (updateCling).
+//   Burke   no attack of his own: attack has Squishy jump. Squishy, his
+//           golem, fights for him
 //           (world.js).
 //   Alan    his omnitool, thrown at the aim. It spins out a few tiles and
 //           comes back to his hand, hurting whatever it passes through
@@ -72,6 +76,7 @@ const HURT_INVULNERABLE = 45; // ticks of safety after being hit
 const REFLECT_FLASH = 10;     // ticks the reflect crystal's field flares as it sends a hit back
 const REFLECT_COOL = HURT_INVULNERABLE; // ticks before it can send another back: as long as the safety after a hit
 const THROB_TICKS = 26;
+const SPRING_PUFF = 12;       // ticks the ring of light shows where the spring crystal's second jump was
 const REVIVE_INVULNERABLE = 120; // and after stepping in for someone who died
 
 // Telekinesis
@@ -110,6 +115,9 @@ const WRENCH_COOLDOWN = 45;    // ticks from one throw to the next at least, how
 // Judas on a wall
 const WALL_KICK = 2.2;        // sideways speed when he jumps off a wall
 const WALL_KICK_LOCK = 8;     // ticks after a kick before left and right steer him again
+const WALL_CLIMB = 1.1;       // shimmying up or down it: as fast as a Protomac blade climbs (invented)
+const WALL_LEAP_ANGLE = 15 * Math.PI / 180; // off the wall, jumping with up or down held (Doug, 2026-12-23)
+const WALL_TOP_PUSH = 1.2;    // sideways speed of the hop over the top
 
 // Shotgun
 const SHOTGUN_INTERVAL = 10;  // fully automatic
@@ -154,6 +162,8 @@ const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
 const CROUCH = 12;             // everyone in the party: crouched behind cover
 const RIDE = 13;               // Jasper's sheet only: riding the plate
 const CLING = 13, CLING_ATTACK = 14; // Judas's sheet only: on a wall, and the same with the rifle levelled
+const SHIMMY = [15, 16];       // and going up or down it, hand over hand
+const SHIMMY_STRIDE = 8;       // pixels climbed per shimmy frame
 const ATTACK_OFFSET = 6;      // frames 6-11 repeat 0-5 with the attack arm out
 const STRIDE = 9;             // pixels travelled per walk frame
 
@@ -164,6 +174,9 @@ function approach(value, target, step) {
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
+
+// Whether Judas can hold on to a tile: anything solid but a laser wall.
+const holds = (level, tx, ty) => level.solidAt(tx, ty) && level.solidAt(tx, ty, true);
 
 export class Player {
   // `sprites` maps character id to its sheet image; `plateSprite` is the scrap plate.
@@ -253,11 +266,14 @@ export class Player {
     this.onGround = false;
     this.coyote = 0;
     this.jumpBuffer = 0;
-    this.leapCharge = -1;   // high jump crystal: ticks jump has been held on the ground, or -1
-    this.leaping = false;   // on the way up from a high jump, which letting go does not cut short
+    this.springReady = false; // spring crystal: in the air from a jump, and the second not used yet
+    this.springing = false; // on the way up from the second, which letting go does not cut short
+    this.springPuff = null; // the ring of light where it was: { x, y, t }
     this.walkDistance = 0;
     this.lastSafe = { x: this.x, y: this.y }; // last place he stood on solid ground
     this.cling = 0;         // Judas on a wall: -1 on one to his left, 1 to his right
+    this.climbing = false;  // and going up or down it this tick
+    this.climbDistance = 0;
     this.crouched = false;  // down held on the ground: shorter, still, and no attacking
     this.kickLock = 0;
     this.resetAttack();
@@ -487,6 +503,8 @@ export class Player {
     this.flash = 0;         // ticks of muzzle flash left
     this.swing = null;      // Atlas's swing in progress: { t, hit }
     this.rifleAim = 0;      // ticks Judas has been aiming
+    this.steady = false;    // and planted where he is for it
+    this.golemJump = 0;     // ticks left of Burke having told Squishy to jump
   }
 
   // Where the top of the standing body is: the hitbox's top, or above it by
@@ -511,7 +529,7 @@ export class Player {
     const down = this.crouched || hover ? input.down : input.down && !input.left && !input.right;
     const grounded = hover || (this.mode === 'foot' && this.onGround);
     const want = down && !input.jumpPressed && !(this.mode === 'hover' && input.up) && grounded
-      && !this.cling && !this.swing && this.leapCharge < 0;
+      && !this.cling && !this.swing;
     if (want && !this.crouched) {
       this.crouched = true;
       this.y += CROUCH_DROP;
@@ -547,7 +565,7 @@ export class Player {
     this.h = BODY_H; // if he was riding, the hitbox bottom moves up to his feet
     this.walkDistance = 0;
     this.cling = 0;
-    this.leapCharge = -1;
+    this.springReady = this.springing = false;
     if (character.ridesPlate) {
       // The plate flies in from below the screen and picks him up.
       this.plate = {
@@ -562,6 +580,8 @@ export class Player {
   update(input, world) {
     const level = world.level;
     const c = this.character;
+    const pressed = input.attack && !this.attackHeld;
+    this.attackHeld = input.attack;
     this.aimPoint = input.aim; // Squishy and the arrowhead go where the mouse is
     this.level = level;
     // Wards recharge, whoever's they are and whether or not they are on screen.
@@ -589,6 +609,10 @@ export class Player {
       this.invulnerable = Math.max(this.invulnerable, 2);
       input = { ...input, attack: false };
     }
+    // Burke's attack button has Squishy jump, once a press (world.js,
+    // updateGolem). Kept for a moment, in case he is about to land.
+    if (this.golemJump > 0) this.golemJump--;
+    if (c.golem && pressed && input.attack) this.golemJump = JUMP_BUFFER_TICKS;
     const telekinetic = c.attack === 'telekinesis';
     this.focusing = telekinetic && input.attack;
 
@@ -609,7 +633,15 @@ export class Player {
 
     if (this.reeled) this.updateReeled(level);
     else if (this.mode === 'hover') this.updateHover(input, dir, level);
-    else this.updateFoot(input, dir, level);
+    else {
+      // Judas lining up a shot stays where he is: no walking, climbing or
+      // jumping until it has gone or he lets go of attack. While he works the
+      // bolt he can move. In the air he cannot aim.
+      // Doug, 2026-12-23: it is powerful, but it takes holding still.
+      this.steady = c.attack === 'rifle' && input.attack && this.cooldown <= 1 && (this.onGround || !!this.cling);
+      if (this.steady) this.updateFoot({ ...input, left: false, right: false, up: false, down: false, jump: false, jumpPressed: false }, 0, level);
+      else this.updateFoot(input, dir, level);
+    }
 
     if (c.ridesPlate && this.mode === 'foot' && !this.reeled) this.updatePlate(input, level); // off the plate while a vine has him
 
@@ -617,6 +649,7 @@ export class Player {
 
     if (this.invulnerable > 0) this.invulnerable--;
     if (this.throb > 0) this.throb--;
+    if (this.springPuff && ++this.springPuff.t > SPRING_PUFF) this.springPuff = null;
     if (this.y > level.pixelHeight + 32) this.dead = 'pit';
     this.tick++;
   }
@@ -712,7 +745,8 @@ export class Player {
   // Hold to aim; the shot goes when the aim is complete. Letting go first
   // wastes the aim. Holding on aims again once the bolt is worked.
   updateRifle(input, world) {
-    if (!input.attack || this.cooldown > 0) { this.rifleAim = 0; return; }
+    const planted = this.steady && !this.reeled && (this.onGround || this.cling); // still, after this tick's knocks and falls
+    if (!input.attack || this.cooldown > 0 || !planted) { this.rifleAim = 0; return; }
     this.rifleAim++;
     this.aimTimer = 2;
     if (this.rifleAim < RIFLE_AIM) return;
@@ -869,7 +903,12 @@ export class Player {
     if (s.t >= cutStart && s.t < cutEnd) {
       const cx = this.x + this.w / 2;
       const x = this.facing > 0 ? cx : cx - SWING_REACH;
-      world.strike(x, this.y - 14, SWING_REACH, this.h + 14, this.facing * 4.5, -3.2, SWORD_DAMAGE, s.hit, this.honed ? 'honed' : 'melee');
+      // It does not cut through walls (Doug, 2026-12-23), but it can come
+      // down over one: from his hands, or from the top of the swing if
+      // there is room over his head.
+      const from = [{ x: cx, y: this.y + 8 }];
+      if (!world.level.rectHitsSolid(cx, this.y - 10, 1, 18)) from.push({ x: cx, y: this.y - 10 });
+      world.strike(x, this.y - 14, SWING_REACH, this.h + 14, this.facing * 4.5, -3.2, SWORD_DAMAGE, s.hit, this.honed ? 'honed' : 'melee', from);
       if (s.t === cutEnd - 1) {
         // The blade bites into whatever is at the end of the arc.
         const tip = this.bladePoint(this.bladeAngle(), BLADE_LENGTH);
@@ -1025,7 +1064,7 @@ export class Player {
       const accel = !this.onGround ? (c.airAccel ?? AIR_ACCEL) : turning ? c.turnDecel : c.walkAccel;
       this.vx = approach(this.vx, dir * c.walkSpeed * this.speedUp, accel);
     } else if (this.kickLock === 0) {
-      this.vx = approach(this.vx, 0, this.onGround ? c.walkFriction : AIR_FRICTION);
+      this.vx = approach(this.vx, 0, !this.onGround ? AIR_FRICTION : this.steady ? c.turnDecel : c.walkFriction);
     }
 
     // While Jasper's telekinesis is engaged, up and down aim the throw, so
@@ -1045,31 +1084,26 @@ export class Player {
 
     this.coyote = this.onGround ? COYOTE_TICKS : Math.max(0, this.coyote - 1);
     this.jumpBuffer = wantsJump ? JUMP_BUFFER_TICKS : Math.max(0, this.jumpBuffer - 1);
-    // High jump crystal: on the ground, jump gathers for as long as it is
-    // held, and letting go springs: a tap is an ordinary jump, a full hold
-    // nearly the height of the screen. Off the ground (just over an edge)
-    // a jump is an ordinary one.
-    const leap = POWERS.leap;
-    if (this.leapCharge >= 0) {
-      if (!this.onGround || this.swing) this.leapCharge = -1; // walked off, or struck: lost
-      else if (jumpHeld) this.leapCharge = Math.min(leap.charge, this.leapCharge + 1);
-      else {
-        const least = (this.jumpVelocity * this.jumpVelocity) / (2 * GRAVITY);
-        const height = least + (leap.height - least) * (this.leapCharge / leap.charge);
-        this.vy = -Math.sqrt(2 * GRAVITY * height);
-        this.leaping = true;
-        this.leapCharge = -1;
-        this.coyote = 0;
-        if (height > least * 1.5) sfx.play('whoosh');
-      }
-    } else if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
-      if (this.wears('leap') && this.onGround) this.leapCharge = 0;
-      else this.vy = this.jumpVelocity;
+    // Spring crystal: jump again near the top of a jump and they go up once
+    // more, higher than the first time, whether or not it is held. Once to
+    // a jump.
+    const spring = POWERS.spring;
+    if (this.onGround) this.springReady = false;
+    if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
+      this.vy = this.jumpVelocity;
+      this.springReady = true;
       this.jumpBuffer = 0;
-      if (this.leapCharge < 0) this.coyote = 0;
+      this.coyote = 0;
+    } else if (this.jumpBuffer > 0 && this.springReady && !this.onGround && !this.swing && this.wears('spring') && Math.abs(this.vy) <= spring.window) {
+      this.vy = this.jumpVelocity * spring.jump;
+      this.springReady = false;
+      this.springing = true;
+      this.jumpBuffer = 0;
+      this.springPuff = { x: this.x + this.w / 2, y: this.y + this.h, t: 0 };
+      sfx.play('whoosh');
     }
-    if (this.leaping && this.vy >= 0) this.leaping = false; // at the top (or stopped by a ceiling)
-    if (!jumpHeld && this.lifted === 0 && !this.leaping && this.vy < JUMP_CUT) this.vy = JUMP_CUT;
+    if (this.springing && this.vy >= 0) this.springing = false; // at the top (or stopped by a ceiling)
+    if (!jumpHeld && this.lifted === 0 && !this.springing && this.vy < JUMP_CUT) this.vy = JUMP_CUT;
 
     this.vy = Math.min(MAX_FALL, this.vy + GRAVITY);
 
@@ -1082,35 +1116,105 @@ export class Player {
     }
   }
 
-  // Judas and walls. In the air, moving into a wall sticks him to it. On the
-  // wall he hangs still; jump kicks him off it, up and away, and down or
-  // away lets go. Kicking off and steering back sticks him higher up, so a
-  // wall can be climbed a jump at a time. Returns true while he is on the
-  // wall (and nothing else about his movement applies).
+  // Judas and walls. Moving into a wall two tiles high or more, in the air
+  // or standing at its foot, presses him to it, and he stays there without
+  // holding anything. Up and down shimmy him along it: over the top if there
+  // is room to stand there, down as far as the wall goes. Jump comes off it:
+  // with up held almost straight up, with down almost straight down, and with
+  // neither up and away. Away lets go. On the floor jump is an ordinary jump,
+  // and down lets go (and crouches). A laser wall cannot be held.
+  // Doug's brief (2026-12-23). Returns true while he is on the wall (and
+  // nothing else about his movement applies).
   updateCling(input, dir, level) {
-    const touching = (side) => level.rectHitsSolid(this.x + side, this.y + 2, this.w, this.h - 4);
+    // Up counts as a jump press too (input.js); here only the jump button is one (main.js).
+    const jump = input.jumpPressed && input.jumpButton;
     if (!this.cling) {
-      if (this.onGround || this.kickLock > 0 || !dir || this.vy < -3 || !touching(dir)) return false;
+      if (!dir || this.kickLock > 0 || this.crouched) return false;
+      if (this.onGround ? input.down || jump || this.jumpBuffer > 0 : this.vy < -3) return false;
+      if (!this.tallWall(dir, level)) return false;
       this.cling = dir;
       this.vx = this.vy = 0;
-    }
-    const wall = this.cling;
-    this.facing = -wall; // back to the wall, looking out
-    if (input.jumpPressed) {
-      this.cling = 0;
-      this.vx = -wall * WALL_KICK;
-      this.vy = this.jumpVelocity;
-      this.kickLock = WALL_KICK_LOCK;
-      this.facing = -wall;
-      return true;
-    }
-    if (input.down || dir === -wall || !touching(wall)) {
-      this.cling = 0; // let go, or the wall ran out
+      this.jumpBuffer = 0;
+      this.springing = false;
+    } else if (this.onGround && (this.vx || this.vy)) {
+      this.cling = 0; // on the floor, a knock takes him off it
       return false;
     }
+    const wall = this.cling;
+    if (dir === -wall || !this.touchesWall(wall, this.y, level) || (this.onGround && (jump || input.down))) {
+      this.cling = 0; // let go, or the wall is gone
+      return false;
+    }
+    this.facing = -wall; // back to the wall, looking out
+    const climb = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    if (jump) {
+      const speed = Math.abs(this.jumpVelocity);
+      this.cling = 0;
+      this.vx = -wall * (climb ? speed * Math.sin(WALL_LEAP_ANGLE) : WALL_KICK);
+      this.vy = climb ? climb * speed * Math.cos(WALL_LEAP_ANGLE) : this.jumpVelocity;
+      this.kickLock = WALL_KICK_LOCK;
+      this.springReady = true; // a jump like any other, to the spring crystal
+      return true;
+    }
     this.vx = this.vy = 0;
-    this.onGround = false;
+    const from = this.y;
+    if (climb) {
+      const step = climb * WALL_CLIMB * this.speedUp;
+      const y = this.y + step;
+      if (this.touchesWall(wall, y, level)) {
+        if (y >= 0 && y + this.h <= level.pixelHeight) { // the edges of the map have no top or bottom
+          this.vy = step;
+          this.moveY(level);
+          this.vy = 0;
+        }
+      } else if (climb < 0) this.overTheTop(wall, level);
+    } else if (this.onGround) {
+      this.vy = GRAVITY; // the floor may have gone from under him
+      this.moveY(level);
+      this.vy = 0;
+    }
+    if (this.onGround) this.lastSafe = { x: this.x, y: this.y };
+    this.climbing = !!climb && this.y !== from;
+    this.climbDistance += Math.abs(this.y - from);
     return true;
+  }
+
+  // The column of tiles he is against on that side (-1 left, 1 right).
+  wallColumn(side) {
+    return Math.floor((side > 0 ? Math.ceil(this.x + this.w) : Math.ceil(this.x) - 1) / TILE);
+  }
+
+  // The rows his hands and feet are on with his top at `y`: [first, last].
+  wallRows(y) {
+    return [Math.floor((y + 2) / TILE), Math.floor((Math.ceil(y + this.h - 2) - 1) / TILE)];
+  }
+
+  touchesWall(side, y, level) {
+    const tx = this.wallColumn(side), [top, bottom] = this.wallRows(y);
+    for (let ty = top; ty <= bottom; ty++) if (holds(level, tx, ty)) return true;
+    return false;
+  }
+
+  // Whether the wall he is against has a face two tiles high or more: a face
+  // is a tile with nothing solid beside it on his side, so the ground under
+  // a crate does not count toward the crate.
+  tallWall(side, level) {
+    const tx = this.wallColumn(side), [top, bottom] = this.wallRows(this.y);
+    const face = (ty) => holds(level, tx, ty) && !level.solidAt(tx - side, ty);
+    for (let ty = top; ty <= bottom; ty++) if (face(ty) && (face(ty - 1) || face(ty + 1))) return true;
+    return false;
+  }
+
+  // At the top of a wall: a short hop onto it, if there is room to stand.
+  overTheTop(wall, level) {
+    const y = this.wallRows(this.y)[1] * TILE - this.h;
+    if (level.rectHitsSolid(this.x, y, this.w, this.h) || level.rectHitsSolid(this.x + wall * this.w, y, this.w, this.h)) return;
+    this.cling = 0;
+    this.y = y;
+    this.vx = wall * WALL_TOP_PUSH;
+    this.vy = JUMP_CUT;
+    this.kickLock = WALL_KICK_LOCK;
+    this.facing = wall;
   }
 
   // ---- collision ----------------------------------------------------------
@@ -1158,9 +1262,14 @@ export class Player {
 
   // ---- drawing ------------------------------------------------------------
 
+  // Judas going hand over hand along a wall. He is drawn facing it for that,
+  // and turns his back to it again when he stops or aims.
+  shimmying() { return !!this.cling && this.climbing && !this.attacking(); }
+
   frame() {
     if (this.crouched) return CROUCH;
     if (this.mode === 'hover') return RIDE;
+    if (this.shimmying()) return SHIMMY[Math.floor(this.climbDistance / SHIMMY_STRIDE) % SHIMMY.length];
     if (this.cling) return this.attacking() ? CLING_ATTACK : CLING;
     let f = IDLE;
     if (!this.onGround) f = AIR;
@@ -1212,18 +1321,13 @@ export class Player {
       ctx.fillRect(px + 1, py + ((this.tick * 2) % pane.h), 2, 2);
     }
 
-    if (this.leapCharge > 0) {
-      // Gathering for a high jump: a bar under the feet, filling, and light
-      // rising off it once it is full.
-      const bx = Math.round(this.x - camX) - 2, by = Math.round(this.top) + BODY_H + 1, bw = this.w + 4;
-      const full = this.leapCharge >= POWERS.leap.charge;
-      ctx.fillStyle = '#16121f';
-      ctx.fillRect(bx, by, bw, 2);
-      ctx.fillStyle = full && Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#7ae8ff';
-      ctx.fillRect(bx, by, Math.round(bw * this.leapCharge / POWERS.leap.charge), 2);
-      if (full) {
-        ctx.fillStyle = 'rgba(122, 232, 255, 0.8)';
-        for (let i = 0; i < 3; i++) ctx.fillRect(bx + ((i * 5 + this.tick) % bw), by - 2 - ((this.tick + i * 4) % 10), 1, 2);
+    if (this.springPuff) {
+      // Where they sprang from in the air: a ring of light, flat, going out and thinning.
+      const { x, y, t } = this.springPuff, r = 4 + t, thin = t > SPRING_PUFF / 2;
+      ctx.fillStyle = thin ? 'rgba(122, 232, 255, 0.5)' : '#d8faff';
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2;
+        ctx.fillRect(Math.round(x + Math.cos(a) * r - camX) - 1, Math.round(y + Math.sin(a) * r * 0.3), thin ? 1 : 2, 1);
       }
     }
 
@@ -1244,7 +1348,7 @@ export class Player {
     const sx = Math.round(this.x - camX) - (FRAME_W - this.w) / 2;
     const sy = Math.round(this.top) - (FRAME_H - BODY_H) + bob;
     ctx.save();
-    if (this.facing < 0) {
+    if ((this.shimmying() ? this.cling : this.facing) < 0) {
       ctx.translate(sx + FRAME_W, sy);
       ctx.scale(-1, 1);
     } else {

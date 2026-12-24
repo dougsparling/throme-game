@@ -23,17 +23,22 @@
 //   timesense "Enhanced Time Sense" on Thomas's sheet
 //   rage      Doug's brief (2026-12-20), from nothing in the notes: a burst of
 //             fury that leaves its wearer spent. The numbers are his.
-//   leap      high jump: found once, in Alan's old room at the abandoned
+//             Found only in the Epsilon's armoury, one vial (main.js,
+//             identifyCrystal; Doug, 2026-12-23: it turned up among
+//             unidentified crystal, and in the barracks, until then).
+//   spring    a second jump: found once, in Alan's old room at the abandoned
 //             Village (main.js, "back at the Village"), and never anywhere
-//             else (`found`). Invented, to Doug's brief (2026-11-22).
+//             else (`found`). Invented, to Doug's brief (2026-11-22). It was
+//             high jump, gathered on the ground, until he found that not
+//             so interesting to play with (2026-12-23).
 //   sapping   Malloc's: he comes wearing it when he is rescued (`crystal` in
 //             characters.js), and there is no other. Whoever wears it heals
 //             for each enemy they kill: the draining that stands in for the
 //             Regeneration on his sheet (docs/roster.md). It needs no
 //             identifying. A crystal of its own is Doug's brief (2026-11-22).
 //   reflect   found only in the barracks on Molunis, among the vials fallen
-//             from its rack (main.js, BARRACKS_VIALS). Unlike the other two
-//             found kinds it is unidentified until Ryman or Thomas looks at
+//             from its rack (main.js, BARRACKS_VIALS). Unlike the other
+//             found kinds, it and rage are unidentified until Ryman or Thomas looks at
 //             it. Doug's brief (2026-12-21), from nothing in the notes.
 //   phase     phase control, lifted off FREE at the end of the buried lab in
 //             the deep Sodam (main.js, "the buried lab"), and there is no
@@ -73,11 +78,11 @@ export const POWERS = {
   // cover to speak of. `cool` is ticks from using it to using it again. The
   // screen goes red while it lasts and the red fades through the rest.
   // On Burke it is Squishy who is spent, and Burke walks on (Doug, 2026-12-20).
-  rage: { ability: true, ticks: 420, rest: 180, damage: 1.75, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
-  // On the ground, jump gathers instead of jumping, for up to `charge`
-  // ticks; letting go springs, from an ordinary jump's height for a tap to
-  // `height` pixels (nearly the height of the screen) for a full hold.
-  leap: { found: true, charge: 60, height: 165 },
+  rage: { ability: true, found: true, ticks: 420, rest: 180, damage: 1.75, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
+  // In the air from a jump, jump pressed again near the top (moving up or
+  // down at no more than `window` pixels a tick) springs once more, at
+  // `jump` times the speed of the first. The numbers are invented.
+  spring: { found: true, window: 3, jump: 1.2 },
   // Each kill the wearer makes heals them `heal` (world.js, wither).
   sapping: { found: true, heal: 1 },
   // Of a hit going back where it came from, instead of landing: a shot

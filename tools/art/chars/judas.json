@@ -198,6 +198,8 @@
  "extras": [
   "crouch",
   "cling",
-  "cling_aim"
+  "cling_aim",
+  "climb1",
+  "climb2"
  ]
 }

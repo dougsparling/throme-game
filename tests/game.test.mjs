@@ -556,7 +556,7 @@ test('Thomas keeps to the concourse from the Forge until the raid, and sees to c
     const refused = !inParty() && t.hubNote.length > 0;
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
-    for (let i = 0; i < 3; i++) t.forgeMake('biomedical'); // the Forge's three vials, to get past it
+    for (let i = 0; i < 3; i++) t.forgeAdd('biomedical'); t.forgeCommit(); // the Forge's three charges, to get past it
     skip(); // straight through the gate
     if (!inParty()) t.rosterPick('thomas'); // the jump may have put him in already
     return { recruited: [...t.recruited].some((c) => c.id === 'thomas'), menu, refused, joins: inParty() };
@@ -586,9 +586,9 @@ test('each kind of crystal is explained the first time it is identified, and not
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.equal(r.kinds, 12, 'biomedical, reanimation and the ten that are worn');
-  assert.equal(r.spare, 10, 'a kind that is worn did not turn up');
-  assert.equal(r.first, 13, 'the list, then a page for each kind');
+  assert.equal(r.kinds, 11, 'biomedical, reanimation and the nine that are worn and not one of a kind');
+  assert.equal(r.spare, 9, 'a kind that is worn did not turn up');
+  assert.equal(r.first, 12, 'the list, then a page for each kind');
   assert.equal(r.second, 1, 'a kind was explained twice');
 });
 
@@ -778,36 +778,48 @@ test('crystal that is worn: two vials at most, one ability at most, handed out a
   assert.ok(after.worn, 'the player does not see what is worn after loading');
 });
 
-test('after the raid the Forge makes three vials of crystal, once, and the gate home is the time skip', async () => {
+test('after the raid the Forge makes a mix of three vials of identified crystal, once, and the gate home is the time skip', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme;
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     const press = (key) => { t.input.pressed[key] = true; t.step(1); };
+    t.crystal.explained.reanimation = t.crystal.explained.haste = t.crystal.explained.rage = true; // rage is never made
     t.dev.hooks.jumpTo(10); // the raid is beaten
     skip();
     const opened = { mode: t.mode, left: t.forgeLeft };
+    const rows = t.forgeRows;
     press('jump'); // there is no way out of it
     press('cancel');
     const stayed = { mode: t.mode, left: t.forgeLeft };
-    const before = { biomedical: t.crystal.biomedical, reanimation: t.crystal.reanimation, vitality: t.crystal.powers.vitality };
-    press('attack');                 // biomedical, at the top
-    press('down'); press('attack');  // reanimation
-    const twoIn = { mode: t.mode, left: t.forgeLeft };
-    press('down'); press('attack');  // vitality, the first kind that is worn
-    const made = { biomedical: t.crystal.biomedical - before.biomedical, reanimation: t.crystal.reanimation - before.reanimation, vitality: t.crystal.powers.vitality - before.vitality };
+    const now = () => ({ biomedical: t.crystal.biomedical, reanimation: t.crystal.reanimation, haste: t.crystal.powers.haste });
+    const before = now();
+    press('up'); press('right'); press('attack'); press('left'); // the anti-crystal: it does not change
+    const anti = { left: t.forgeLeft, mix: t.forgeMix };
+    press('down'); press('attack'); press('right'); press('right'); press('right'); // biomedical: three, and no more
+    const full = { left: t.forgeLeft, mix: t.forgeMix };
+    press('left'); press('left');    // two back
+    press('down'); press('right');   // reanimation
+    press('down'); press('down'); press('attack'); // committing too soon
+    const twoIn = { mode: t.mode, left: t.forgeLeft, made: now().biomedical - before.biomedical };
+    press('up'); press('right');     // haste
+    press('down'); press('attack');
+    const made = Object.fromEntries(Object.entries(now()).map(([k, n]) => [k, n - before[k]]));
     // No roaming Molunis after the Forge: straight on through the gate.
     const after = { mode: t.mode, left: t.forgeLeft, world: t.map === t.overworld, skipped: t.timeSkipped, beat: t.story.beat.id };
     skip();
     const home = { mode: t.mode, world: t.map === t.overworld, skipped: t.timeSkipped, last: t.story.beat.at };
-    return { opened, stayed, twoIn, made, after, home };
+    return { opened, rows, stayed, anti, full, twoIn, made, after, home };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.opened, { mode: 'forge', left: 3 }, 'the Forge screen did not follow the pages');
   assert.deepEqual(r.stayed, { mode: 'forge', left: 3 }, 'the Forge screen can be left');
-  assert.deepEqual(r.twoIn, { mode: 'forge', left: 1 });
-  assert.deepEqual(r.made, { biomedical: 1, reanimation: 1, vitality: 1 });
+  assert.deepEqual(r.rows, ['anti', 'biomedical', 'reanimation', 'haste', 'commit'], 'only what has been identified');
+  assert.deepEqual(r.anti, { left: 3, mix: {} }, 'the anti-crystal can be changed');
+  assert.deepEqual(r.full, { left: 0, mix: { biomedical: 3 } });
+  assert.deepEqual(r.twoIn, { mode: 'forge', left: 1, made: 0 }, 'committed with a charge unused, or made before committing');
+  assert.deepEqual(r.made, { biomedical: 1, reanimation: 1, haste: 1 });
   assert.deepEqual(r.after, { mode: 'story', left: 0, world: true, skipped: true, beat: 'after' }, 'the Forge did not go straight on through the gate');
   assert.deepEqual(r.home, { mode: 'overworld', world: true, skipped: true, last: 'village' });
 });
@@ -821,7 +833,7 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
     skip();
     const ruins = () => o.cities.filter((c) => c.ruin && c.revealed).length;
     const was = { burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: ruins() };
-    for (let i = 0; i < 3; i++) t.forgeMake('biomedical');
+    for (let i = 0; i < 3; i++) t.forgeAdd('biomedical'); t.forgeCommit();
     skip(); // the Forge goes straight on through the gate
     t.step(2);
     const now = { mode: t.mode, burning: o.burning, bikes: o.bikes.length, camp: o.cityFor('regan').revealed, ruins: ruins(), gateOpen: o.gateOpen, broken: o.gateBroken };
@@ -1385,7 +1397,7 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
   assert.ok(r.hurt > 0 && r.hp > 50, `the swoop did not take health and give it to him: ${JSON.stringify(r)}`);
 });
 
-test('back at the Village before the port: the Orion is upgraded, and Alan finds the high jump crystal, which springs higher the longer jump is held', async () => {
+test('back at the Village before the port: the Orion is upgraded, and Alan finds the spring crystal, which jumps again near the top of a jump', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
@@ -1402,34 +1414,51 @@ test('back at the Village before the port: the Orion is upgraded, and Alan finds
     t.input.pressed.cancel = true; t.step(5);
     t.enterVillage();
     visit.again = t.mode;
-    // Alan, with it on, in an area: a tap is an ordinary jump, a full hold far higher.
+    // Alan, with it on, in an area: a jump, and jump again at different moments of it.
     const alan = t.characters.find((c) => c.id === 'alan');
     if (!t.party.includes(alan)) t.party[0] = alan;
     t.enterCity(o.cityFor('regan'));
     t.player.setCharacter(alan, t.world);
     t.step(40);
     const p = t.player;
-    const peak = (hold) => {
-      for (let i = 0; i < 60 && !p.onGround; i++) t.step(1);
+    // `again`: whether to press jump a second time, given how fast they are rising or falling.
+    const peak = (again) => {
+      for (let i = 0; i < 90 && !p.onGround; i++) t.step(1);
       const floor = p.y;
-      t.input.jump = true; t.input.jumpPressed = true; t.step(1); t.input.jumpPressed = false;
-      t.step(hold);
-      const charging = p.leapCharge;
+      let top = floor, presses = 0;
+      t.input.jump = t.input.jumpPressed = true; t.step(1);
+      for (let i = 0; i < 160 && !p.onGround; i++) {
+        t.world.beasts = []; t.world.hunters = []; p.invulnerable = 60;
+        t.input.jump = p.vy < 0 && !presses;
+        if (again(p.vy, presses)) { t.input.jumpPressed = true; presses++; }
+        t.step(1);
+        top = Math.min(top, p.y);
+      }
       t.input.jump = false;
-      let top = floor;
-      for (let i = 0; i < 120; i++) { t.step(1); p.invulnerable = 60; top = Math.min(top, p.y); }
-      return { rise: Math.round(floor - top), charging };
+      return Math.round(floor - top);
     };
-    const tap = peak(2), full = peak(70);
-    return { before, visit, tap, full };
+    const rises = {
+      once: peak(() => false),
+      apex: peak((vy, n) => n === 0 && vy >= 0),
+      early: peak((vy, n) => n === 0 && vy < -5.5),
+      late: peak((vy, n) => n === 0 && vy > 4.5),
+      thrice: peak((vy, n) => n < 2 && vy >= 0),
+    };
+    t.assign('alan'); // off
+    rises.without = peak((vy, n) => n === 0 && vy >= 0);
+    return { before, visit, rises };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.before, { boost: 1, onThrome: true, goal: 'port' });
-  assert.ok(r.visit.upgraded && r.visit.boost > 1 && r.visit.alan?.[0] === 'leap' && r.visit.pages === 2, `no visit: ${JSON.stringify(r.visit)}`);
+  assert.ok(r.visit.upgraded && r.visit.boost > 1 && r.visit.alan?.[0] === 'spring' && r.visit.pages === 2, `no visit: ${JSON.stringify(r.visit)}`);
   assert.equal(r.visit.again, 'village');
-  assert.ok(r.tap.rise > 30 && r.tap.rise < 70, `a tap is not an ordinary jump: ${JSON.stringify(r.tap)}`);
-  assert.ok(r.full.charging > 0 && r.full.rise > 140, `a full hold does not spring high: ${JSON.stringify(r.full)}`);
+  const { once, apex, early, late, thrice, without } = r.rises, close_ = (a, b) => Math.abs(a - b) < 3;
+  assert.ok(once > 30 && once < 70, JSON.stringify(r.rises));
+  assert.ok(apex > once * 2, `the second jump does not go further than the first: ${JSON.stringify(r.rises)}`);
+  assert.ok(early > once && early < apex - 10, `an early second jump should go up, but less: ${JSON.stringify(r.rises)}`);
+  assert.ok(close_(late, once) && close_(without, once), `it sprang when it should not have: ${JSON.stringify(r.rises)}`);
+  assert.ok(close_(thrice, apex), `it sprang twice: ${JSON.stringify(r.rises)}`);
 });
 
 test('a sandworm in the deep Sodam runs down an Orion that drives straight on, and the way out of it is through three membranes', async () => {
@@ -2623,18 +2652,13 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
       for (let k = 0; k < 2500 && (t.mode !== 'overworld' || o.scene); k++) t.step(1);
     }
     topple.after = o.standing().length;
-    // The last: the barricades, then the foot of the ship.
+    // The last: across the pad to the foot of the ship.
     const last = ships[4];
     t.enterPort(4);
     t.step(5);
-    const approach = { kind: t.level.kind, barriers: t.world.left('barrier'), walls: t.level.walls.length };
-    t.player.invulnerable = 1e6;
-    t.input.right = true; t.step(400); t.input.right = false;
-    approach.blocked = t.player.x < 18 * 16;
-    for (const b of t.world.beasts) if (b.kind === 'barrier') b.hp = 0;
-    t.step(2);
-    approach.open = t.level.walls.every((w) => !w.on);
-    for (let i = 0; i < 2000 && t.mode === 'level'; i++) { t.input.right = true; t.player.invulnerable = 99; t.step(1); }
+    const approach = { kind: t.level.kind, guns: t.world.left('turret'), walls: t.level.walls.length };
+    for (let i = 0; i < 2000 && t.mode === 'level'; i++) { t.input.right = true; t.input.up = i % 50 < 25; t.player.invulnerable = 99; t.step(1); } // up, over the crates
+    t.input.up = false;
     t.input.right = false;
     approach.clear = t.mode;
     for (let i = 0; i < 400 && t.mode !== 'overworld'; i++) t.step(1);
@@ -2692,7 +2716,7 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
   assert.deepEqual(r.tower, { mode: 'level', kind: 'launch', beams: 2, boss: 'beam', near: null, streamed: r.tower.streamed, stillUp: true, clear: 'clear' });
   assert.ok(r.tower.streamed >= 2, `no soldiers came in: ${r.tower.streamed}`);
   assert.deepEqual(r.topple, { scene: 'topple', watching: true, gone: true, tile: 2, tower: 6, standing: 4, mode: 'overworld', after: 1 });
-  assert.deepEqual(r.approach, { kind: 'approach', barriers: 3, walls: 3, blocked: true, open: true, clear: 'clear' });
+  assert.deepEqual(r.approach, { kind: 'approach', guns: 2, walls: 0, clear: 'clear' });
   assert.deepEqual(r.ram, { scene: 'ram', rammed: true, inside: 'ship' });
   assert.deepEqual(r.inside, { laser: true, on: true, ceiling: true, burnt: true, shotsPass: true, off: true });
   assert.deepEqual(r.bridge, { beat: 'bridge', scene: 'flight', next: 'aboard', atVillage: true, flown: true, goal: 'ascent', thomas: true });
@@ -2830,13 +2854,14 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     // Malloc carries the kit, and Thomas is not here: Malloc sees to crystal, but cannot identify it.
     split.pause = t.pauseItems.filter((l) => l.includes('CRYSTAL'));
     t.openField(true);
+    split.face = t.hubFace; // whose portrait is beside it
     split.kitMenu = t.hubMenu.map((m) => m.label);
     t.input.pressed.cancel = true; t.step(2);
     // Over to party A: Thomas is with them, and sees to crystal out here.
     t.input.pressed.squad = true; t.step(2);
     t.crystal.raw = 2;
     t.openField();
-    const field = { menu: t.hubMenu.map((m) => m.label), mode: t.mode };
+    const field = { menu: t.hubMenu.map((m) => m.label), mode: t.mode, face: t.hubFace };
     t.identify();
     skip();
     field.identified = t.crystal.raw === 0 && t.mode === 'village';
@@ -2876,10 +2901,10 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   assert.deepEqual(r.arrival, { cutscene: 'approach', dock: 'dock', docked: true, beat: 'arrival' });
   assert.deepEqual(r.split, {
     mode: 'split', everyone: 8, leaders: ['malloc', 'malloc', 'michael', 'malloc', 'jasper', 'malloc'], shown: [['thomas', 'malloc'], ['jasper', 'thomas']], kit: 'malloc',
-    pause: ['MALLOC: CRYSTAL KIT'], kitMenu: ['ASSIGN CRYSTAL', 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock', leaves: { kind: 'undock', from: 69, off: true },
+    pause: ['MALLOC: CRYSTAL KIT'], face: 'MALLOC', kitMenu: ['ASSIGN CRYSTAL', 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock', leaves: { kind: 'undock', from: 69, off: true },
     party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], whereB: true, idleA: true, shipAtB: true,
   });
-  assert.deepEqual(r.field, { menu: ['IDENTIFY CRYSTAL', 'ASSIGN CRYSTAL', 'HEAL', 'BACK'], mode: 'village', identified: true, back: 'overworld' });
+  assert.deepEqual(r.field, { menu: ['IDENTIFY CRYSTAL', 'ASSIGN CRYSTAL', 'HEAL', 'BACK'], mode: 'village', face: 'THOMAS', identified: true, back: 'overworld' });
   assert.deepEqual(r.squads, { party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], hub: 'village', identify: 'THOMAS IS WITH THE OTHER PARTY' });
   assert.deepEqual(loaded, { mode: 'overworld', soltaris: true, docked: true, party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], kit: 'malloc' });
 });
@@ -3009,7 +3034,7 @@ test('the dev panel dresses everyone, changes the party and sends it to the hub'
   assert.deepEqual({ smaller: r.smaller, shuffled: r.shuffled, mode: r.mode, onScreen: r.onScreen }, { smaller: 3, shuffled: 4, mode: 'village', onScreen: true });
 });
 
-test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, and a rack at the end with the same six vials every time', async () => {
+test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, and a rack at the end with the same five vials every time', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -3049,7 +3074,7 @@ test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, an
     t.step(400);
     const after = { mode: t.mode, cleared: t.molunis.cityFor('barracks').cleared };
     const before = { ...t.crystal.powers, bio: t.crystal.biomedical, rean: t.crystal.reanimation };
-    t.crystal.raw = 6; // only what the rack gave
+    t.crystal.raw = 5; // only what the rack gave
     t.enterVillage(t.molunis.cityFor('concourse'));
     t.identify();
     skip();
@@ -3064,9 +3089,9 @@ test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, an
   assert.ok(r.blast.gone, 'the red drone did not blow up');
   assert.ok(r.blast.took > 1 && r.blast.thrown > 4, `a weak blast: ${JSON.stringify(r.blast)}`);
   assert.equal(r.pages, 'story');
-  assert.equal(r.gained, 6);
+  assert.equal(r.gained, 5);
   assert.deepEqual(r.after, { mode: 'overworld', cleared: true });
-  assert.deepEqual(r.found, { reflect: 1, rage: 1, bio: 2, rean: 2 });
+  assert.deepEqual(r.found, { reflect: 1, rage: 0, bio: 2, rean: 2 });
 });
 
 test('the reflect crystal sends one hit in four back: a shot back the way it came, a blow onto whoever struck it', async () => {
@@ -3708,7 +3733,7 @@ test('inside Soltaris each switch opens a door for the other party and lights wh
     settle();
     const raw = t.crystal.raw;
     use('locker_a1'); use('locker_a1');
-    out.locker = t.crystal.raw - raw;
+    out.locker = [t.crystal.raw - raw, t.crystal.sorted.medical]; // all of it healing
     use('switch_a2'); settle();
     press('squad'); use('switch_b2'); settle();
     // An override is a fight, with more coming all the time, to the console at the end.
@@ -3751,7 +3776,7 @@ test('inside Soltaris each switch opens a door for the other party and lights wh
   assert.deepEqual(r, {
     mode: 'overworld', beat: 'arrival', lit: 'a0,b0', dark: true, shut: true, scene: 'door',
     first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
-    hint: null, lie: true, told: 'told', alive: 'seen', locker: 2,
+    hint: null, lie: true, told: 'told', alive: 'seen', locker: [2, 2],
     fightB: 'level,override,true', held: ['story', true, 'arrival'], fightA: 'level,override,true',
     together: ['regroup', true], hub: ['village', 'THE INNER CHAMBER', null],
     places: 'THE INNER CHAMBER,PARTY ROSTER,IDENTIFY CRYSTAL,ASSIGN CRYSTAL,HEAL,LEAVE',
@@ -4079,4 +4104,581 @@ test('the assemblers: one that falls lies there with its health over again, a me
     falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true],
     wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], led: '3,3,3', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
   });
+});
+
+test('Judas presses to a wall two tiles high, not one; up and down climb it, over the top; jump goes up, down or away', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player, I = t.input, TILE = 16, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world, lv = t.level, floor = 13 * TILE;
+    p.setCharacter(t.characters.find((c) => c.id === 'judas'), w);
+    // Clear floor, with a column `high` tiles high at tile 10.
+    const column = (high) => {
+      for (let y = 0; y < 13; y++) for (let x = 0; x < 20; x++) lv.fg[y * lv.width + x] = y >= 13 - high && x === 10 ? T.GROUND : T.EMPTY;
+      for (let x = 0; x < 20; x++) lv.fg[13 * lv.width + x] = T.GROUND;
+    };
+    const free = () => { I.left = I.right = I.up = I.down = I.jump = I.jumpPressed = false; I.pressed = {}; };
+    const go = (n) => { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(n); };
+    const foot = () => { free(); p.cling = p.kickLock = p.jumpBuffer = 0; p.x = 8.5 * TILE; p.y = floor - p.h; p.vx = p.vy = 0; go(2); I.right = true; go(20); I.right = false; go(2); };
+    const jump = () => { I.jump = I.jumpPressed = true; I.pressed.jump = true; go(1); };
+    const up = () => { I.up = I.jumpPressed = true; I.pressed.up = true; go(1); };
+
+    column(1); foot(); out.one = p.cling;
+    column(2); foot(); out.two = [p.cling, p.onGround];
+    up(); go(60);
+    out.top = [p.cling, p.onGround, Math.round(p.y + p.h) === floor - 2 * TILE];
+
+    column(8);
+    const hang = () => { foot(); up(); go(40); I.up = false; go(1); };
+    hang();
+    const y = p.y; go(30);
+    out.hangs = [p.cling, p.onGround, p.y === y];
+    out.still = p.frame();
+    const seen = new Set();
+    I.down = true; for (let i = 0; i < 20; i++) { go(1); seen.add(p.frame()); } out.down = [p.cling, p.y > y];
+    out.shimmy = [...seen].sort().join();
+    out.sheet = p.sprites.judas.width;
+    go(60); out.floor = [p.cling, p.onGround, p.crouched];
+    hang(); I.left = true; go(1); out.away = p.cling;
+    const angle = () => Math.round(Math.atan2(Math.abs(p.vx), Math.abs(p.vy)) * 180 / Math.PI);
+    hang(); I.up = true; jump(); out.leapUp = [p.cling, angle(), p.vx < 0, p.vy < 0];
+    hang(); I.down = true; jump(); out.leapDown = [p.cling, angle(), p.vx < 0, p.vy > 0];
+    hang(); jump(); out.spring = [p.cling, p.vx, p.vy === p.jumpVelocity];
+    foot(); jump(); out.ordinary = [p.cling, p.vx, p.vy < -5];
+    free();
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    one: 0, two: [1, true], top: [0, true, true], hangs: [1, false, true], still: 13, down: [1, true], shimmy: '15,16', sheet: 17 * 16, floor: [0, true, true], away: 0,
+    leapUp: [0, 15, true, true], leapDown: [0, 15, true, true], spring: [0, -2.2, true], ordinary: [0, 0, true],
+  });
+});
+
+test('Judas is planted while he aims, on the floor or a wall, cannot aim in the air, and can move between shots', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player, I = t.input, TILE = 16, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world, lv = t.level, floor = 13 * TILE;
+    p.setCharacter(t.characters.find((c) => c.id === 'judas'), w);
+    for (let x = 0; x < 30; x++) for (let y = 0; y < 14; y++) lv.fg[y * lv.width + x] = y === 13 || (x === 20 && y >= 4) ? T.GROUND : T.EMPTY;
+    const go = (n) => { for (let i = 0; i < n; i++) { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(1); } };
+    const shots = () => w.shots.filter((s) => s.kind === 'bullet' && !s.hostile).length;
+    const jump = () => { I.jump = I.jumpPressed = true; I.pressed.jump = true; };
+    const free = () => { I.left = I.right = I.up = I.down = I.jump = I.jumpPressed = I.attack = false; I.pressed = {}; };
+    p.x = 4 * TILE; p.y = floor - p.h; p.vx = p.vy = 0; go(5);
+
+    I.right = true; go(20); I.attack = true; go(8); // walking, then aiming
+    const x = p.x; jump(); go(8);
+    out.floor = [p.x === x, p.onGround, p.rifleAim > 0];
+    I.jump = false; go(12);
+    out.fired = [shots(), p.x > x];                 // and off again while the bolt is worked
+    free(); go(60);
+
+    jump(); go(2); I.attack = true; go(10);         // in the air
+    out.air = [p.onGround, p.rifleAim, shots()];
+    free(); go(60);
+
+    p.x = 19 * TILE; p.vx = 0; I.right = true; go(10); I.right = false;
+    I.up = I.jumpPressed = true; go(30);            // up the wall, then aiming on it
+    I.attack = true; go(1);
+    const y = p.y; I.left = true; jump(); go(10);
+    out.wall = [p.cling, p.onGround, p.y === y, p.rifleAim > 0];
+    I.attack = false; jump(); go(1);
+    out.letGo = p.cling;
+    free();
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { floor: [true, true, true], fired: [1, true], air: [false, 0, 0], wall: [1, false, true, true], letGo: 0 });
+});
+
+test('one-off crystal never turns up among ordinary unidentified vials, and rage exactly once from the armoury', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, c = t.crystal;
+    t.dev.hooks.jumpTo(1);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterVillage();
+    const was = { ...c.powers };
+    const got = () => Object.fromEntries(Object.keys(c.powers).map((k) => [k, c.powers[k] - was[k]]));
+    c.raw = 3000;
+    t.identify();
+    const ordinary = got();
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    Object.assign(was, c.powers);
+    c.raw = 3; c.sorted.worn = 3;
+    t.identify();
+    return { ordinary, armoury: got() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(Object.keys(r.ordinary).filter((k) => r.ordinary[k] === 0).sort(), ['phase', 'rage', 'reflect', 'sapping', 'spring']);
+  assert.equal(r.armoury.rage, 1);
+  assert.equal(Object.values(r.armoury).reduce((a, b) => a + b, 0), 3);
+});
+
+test('a plant thing that cannot get at the party hauls itself up to a platform by its vine, a cut drops it, and it comes down again', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player, TILE = 16, floor = 13 * TILE, out = {};
+    t.enterCity(t.molunis.cityFor('greenhouse'));
+    t.step(2);
+    const w = t.world, lv = t.level;
+    const plant = w.beasts.find((b) => b.kind === 'creeper');
+    w.beasts = [plant];
+    const put = (id, x, up, wide, high) => { for (let i = 0; i < wide; i++) for (let j = 0; j < high; j++) lv.fg[(13 - up - j) * lv.width + x + i] = id; };
+    put(T.EMPTY, 0, 1, 40, 12);
+    put(T.PLANTER, 12, 1, 1, 5);    // a wall between them, too high to hop
+    put(T.TRELLIS, 15, 4, 4, 1);    // two walkways on the plant's side
+    put(T.TRELLIS, 19, 7, 4, 1);
+    let at = 4 * TILE;
+    const go = (n, until = () => false) => {
+      for (let i = 0; i < n; i++) {
+        p.invulnerable = 1e6; p.x = at; p.y = floor - p.h; p.vx = p.vy = 0;
+        t.step(1);
+        if (until()) return i;
+      }
+      return -1;
+    };
+    const start = () => Object.assign(plant, { x: 17 * TILE, y: floor - plant.h, vx: 0, vy: 0, state: 'charge', vine: null, walked: 0, walkFor: 60, balked: 0, perched: false, stepOff: 0, hp: 16 });
+    const up = () => floor - (plant.y + plant.h);
+    at = 7 * TILE;
+    const seen = new Set();
+    for (let i = 0; i < 12; i++) {
+      start();
+      const n = go(400, () => plant.perched);
+      if (n < 0) { out.never = plant.state; break; }
+      seen.add(up() / TILE);
+      go(5);
+      if (!plant.onGround || up() / TILE < 1) out.fell = up();
+    }
+    out.heights = [...seen].sort().join();
+    // Cut on the way up, it drops.
+    start();
+    go(400, () => plant.state === 'hoist' && plant.vine.held && up() > 2);
+    const root = w.vineRoot(plant), v = plant.vine;
+    w.strike(root.x + Math.cos(v.angle) * 32 - 6, root.y + Math.sin(v.angle) * 32 - 6, 12, 12, 1, 0, 10, new Set());
+    go(30);
+    out.cut = [plant.state, plant.perched, up(), plant.hp];
+    // In the open it just walks, and never goes up.
+    put(T.EMPTY, 12, 1, 1, 5);
+    start(); plant.walkFor = 1e6;
+    out.open = go(200, () => plant.state === 'heave');
+    // Up on a walkway with them below, out of sight behind the wall: down it comes.
+    put(T.PLANTER, 12, 1, 1, 5);
+    start(); plant.x = 17 * TILE; plant.y = 9 * TILE - plant.h; // as if it started there
+    go(3);
+    const perched = up();
+    go(500, () => plant.onGround && up() === 0);
+    out.down = [perched > 0, up()];
+    // From a walkway it sets whoever it catches down on the walkway, from
+    // below it to either side, even with the plant at the very end of it.
+    put(T.EMPTY, 0, 1, 40, 12);
+    put(T.TRELLIS, 15, 4, 4, 1);
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w); // Jasper's plate would pick him up
+    out.yanked = [[15, 11], [15, 21], [18, 11], [18, 23], [16, 17]].map(([from, me]) => {
+      start(); plant.x = from * TILE + 1; plant.y = 9 * TILE - plant.h; plant.walkFor = 1; plant.speed = 0;
+      at = me * TILE;
+      if (go(200, () => plant.vine && plant.vine.reeling) < 0) return 'missed';
+      for (let i = 0; i < 60 && plant.vine; i++) { p.invulnerable = 1e6; t.step(1); }
+      for (let i = 0; i < 40; i++) { p.invulnerable = 1e6; plant.walked = 0; t.step(1); }
+      return p.onGround && Math.round(p.y + p.h) === 9 * TILE;
+    });
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { heights: '4,5,7', cut: ['charge', false, 0, 15], open: -1, down: [true, 0], yanked: [true, true, true, true, true] });
+});
+
+test("the greenhouse is gone into from its dome's lower left corner, which the hauler drives onto from the track; the rest of the dome is solid", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(8);
+    skip();
+    if (t.mode === 'village') { t.input.pressed.cancel = true; t.step(60); }
+    const m = t.molunis, c = m.cityFor('greenhouse'), out = { at: [c.x, c.y] };
+    out.dome = [[24, 14], [25, 14], [24, 15], [25, 15]].map(([x, y]) => m.solidAt(x, y));
+    out.track = m.get(23, 15) > 27 && m.get(23, 15) <= 42;
+    m.bikes.length = 0;
+    m.parkAt({ x: 23, y: 15 });
+    t.input.right = true; t.step(20); t.input.right = false; t.step(20);
+    out.parked = [m.vehicle.x, m.vehicle.y].map((v) => Math.floor(v / 16));
+    out.mode = t.mode;
+    t.input.pressed.attack = true; t.step(60);
+    out.inside = [t.mode, t.level.name];
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.at, [24, 15]);
+  assert.deepEqual(r.dome, [true, true, false, true]);
+  assert.ok(r.track, 'the track no longer runs up to it');
+  assert.deepEqual(r.inside, ['level', 'GREENHOUSE'], JSON.stringify(r));
+});
+
+test('walking up to Burke in the laboratory, or the man in red at the spaceport, ends the area, with no walking out', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, TILE = 16, out = {};
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(8);
+    skip();
+    const walkTo = (area, from, until) => {
+      t.enterCity(t.molunis.cityFor(area));
+      t.step(2);
+      p.x = from; p.y = 13 * TILE - p.h - 4; p.vx = p.vy = 0;
+      let i = 0;
+      for (t.input.right = true; i < 300 && !until(); i++) { t.world.beasts = []; p.invulnerable = 1e6; t.step(1); }
+      t.input.right = false;
+      return p.x + p.w;
+    };
+    const lab = t.molunis.cityFor('lab');
+    const burke = 73 * TILE, at = walkTo('lab', 71 * TILE + 1, () => t.mode === 'story');
+    out.lab = [t.mode, at < burke, lab.cleared];
+    skip();
+    t.step(60);
+    out.after = [t.mode, lab.cleared, [...t.recruited].some((c) => (c.id || c) === 'burke')];
+    const red = 142 * TILE, by = walkTo('spaceport', 135 * TILE, () => t.mode === 'clear');
+    out.port = [t.mode, by < red];
+    t.step(400);
+    out.beat = t.story.beat.id;
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { lab: ['story', true, false], after: ['overworld', true, true], port: ['clear', true], beat: 'beacon' });
+});
+
+test('a save from when the spring crystal was high jump loads with it, worn and spare', async () => {
+  const { page, errors, close } = await open();
+  await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(1);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterVillage();
+    t.save();
+    const data = JSON.parse(localStorage.getItem('throme-save'));
+    delete data.crystal.powers.spring;
+    data.crystal.powers.leap = 1;
+    data.crystal.equipped = { jasper: ['leap', 'ward'] };
+    localStorage.setItem('throme-save', JSON.stringify(data));
+    sessionStorage.setItem('keepSave', '1');
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.input.pressed.attack = true; t.step(60);
+    return { worn: t.crystal.equipped.jasper, spare: t.crystal.powers.spring, old: 'leap' in t.crystal.powers };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { worn: ['spring', 'ward'], spare: 1, old: false });
+});
+
+test('the last of the Epsilon in the street drops no crystal when he kneels, and the party has what he carried', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(14); // the Epsilon's offer, and the fight
+    skip();
+    t.step(5);
+    const w = t.world, robes = [...w.beasts];
+    t.player.invulnerable = 1e6;
+    for (const b of robes) b.crystal = false;
+    robes[1].crystal = robes[4].crystal = true;
+    const raw = t.crystal.raw;
+    for (const b of robes.slice(0, 4)) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+    t.step(1);
+    const others = w.crystals.length;
+    w.crystals = [];
+    w.damageHunter(robes[4], 999, true); w.damageHunter(robes[4], 999, true);
+    t.step(2);
+    return { others, kneels: w.kneeler === robes[4], dropped: w.crystals.length, gained: t.crystal.raw - raw };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { others: 1, kneels: true, dropped: 0, gained: 1 });
+});
+
+test('on the burning map no direction is a clear run, and waiting for the fires still gets everywhere unburnt', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    t.dev.hooks.jumpTo(11);
+    const W = o.width, TOP = 28, H = 72, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const open = (x, y) => x >= 0 && x < W && y >= TOP && y < H && !o.solidAt(x, y);
+    // The largest stretch of ground that can be driven about without meeting fire.
+    const seen = new Set();
+    let largest = 0;
+    for (let y = TOP; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!open(x, y) || o.patch[y * W + x] >= 0 || seen.has(y * W + x)) continue;
+      const queue = [[x, y]];
+      seen.add(y * W + x);
+      for (const [cx, cy] of queue) for (const [dx, dy] of dirs) {
+        const k = (cy + dy) * W + cx + dx;
+        if (!open(cx + dx, cy + dy) || o.patch[k] >= 0 || seen.has(k)) continue;
+        seen.add(k);
+        queue.push([cx + dx, cy + dy]);
+      }
+      largest = Math.max(largest, queue.length);
+    }
+    // Every tile and every moment of the fires' cycle, in steps of two ticks: a move takes ten.
+    const CYCLE = 102, MOVE = 5, alight = new Map();
+    const tick = o.tick;
+    for (let k = 0; k < W * H; k++) if (o.patch[k] >= 0) {
+      const on = [];
+      for (let i = 0; i < CYCLE; i++) { o.tick = i * 2; on.push(o.fireAt(k % W, Math.floor(k / W)) === 'flare'); }
+      alight.set(k, on);
+    }
+    o.tick = tick;
+    const safe = (k, i) => !(alight.has(k) && alight.get(k)[i % CYCLE]);
+    const drive = (x, y) => open(x, y) || (y >= 26 && y < TOP && x >= 0 && x < W && !o.solidAt(x, y)); // and the clear rows under the belt
+    const village = o.cityFor('village'), start = village.y * W + village.x;
+    const been = new Uint8Array(W * H * CYCLE), queue = [start * CYCLE];
+    been[queue[0]] = 1;
+    const got = new Set();
+    for (let q = 0; q < queue.length; q++) {
+      const i = queue[q] % CYCLE, k = (queue[q] - i) / CYCLE, x = k % W, y = Math.floor(k / W);
+      got.add(k);
+      const go = (n, j) => { const s = n * CYCLE + j % CYCLE; if (!been[s]) { been[s] = 1; queue.push(s); } };
+      if (safe(k, i + 1)) go(k, i + 1);
+      for (const [dx, dy] of dirs) {
+        const n = (y + dy) * W + x + dx;
+        if (!drive(x + dx, y + dy)) continue;
+        let clear = true;
+        for (let m = 1; m <= MOVE; m++) clear = clear && safe(k, i + m) && safe(n, i + m);
+        if (clear) go(n, i + MOVE);
+      }
+    }
+    const missed = [];
+    let tiles = 0;
+    for (let y = TOP; y < H; y++) for (let x = 0; x < W; x++) if (open(x, y)) { tiles++; if (!got.has(y * W + x)) missed.push([x, y].join()); }
+    // None on a place or beside one.
+    const near = o.cities.filter((c) => !c.late && c.y > TOP && c.y < H).some((c) => [-1, 0, 1].some((j) => [-1, 0, 1].some((i) => o.patch[(c.y + j) * W + c.x + i] >= 0)));
+    return { largest, tiles, missed, near };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.largest < r.tiles / 12, `a clear run of ${r.largest} tiles out of ${r.tiles}`);
+  assert.deepEqual({ missed: r.missed, near: r.near }, { missed: [], near: false });
+});
+
+test("the encampment's places are gone into by a flap in the tent itself: tent on three sides, open ground to the south", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, cm = t.campMap;
+    t.dev.hooks.jumpTo(17);
+    t.enterCampMap();
+    return ['armoury', 'infirmary', 'jail', 'command'].map((area) => {
+      const { x, y } = cm.cityFor(area);
+      return [area, cm.solidAt(x, y), cm.solidAt(x - 1, y), cm.solidAt(x + 1, y), cm.solidAt(x, y - 1), cm.solidAt(x, y + 1)].join();
+    });
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, ['armoury', 'infirmary', 'jail', 'command'].map((a) => `${a},false,true,true,true,false`));
+});
+
+test("Burke's attack button has Squishy jump, once a press, and not from the air", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world;
+    p.setCharacter(t.characters.find((c) => c.id === 'burke'), w);
+    const go = (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(1); each(); } };
+    go(80);
+    const g = w.golem, floor = g.y, x = p.y;
+    let top = floor, landings = 0, was = true;
+    const watch = () => { top = Math.min(top, g.y); if (g.onGround && !was) landings++; was = g.onGround; };
+    t.input.attack = true; go(120, watch); // held: one jump
+    const held = { rise: Math.round(floor - top), landings, burke: p.y === x };
+    t.input.attack = false; go(2);
+    top = floor;
+    t.input.attack = true; go(12, watch); t.input.attack = false; go(1, watch); t.input.attack = true; go(60, watch); // again half way up
+    const twice = Math.round(floor - top);
+    t.input.attack = false;
+    return { held, twice };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.held.rise > 40 && r.held.rise < 64, JSON.stringify(r));
+  assert.deepEqual([r.held.landings, r.held.burke, r.twice === r.held.rise], [1, true, true], JSON.stringify(r));
+});
+
+test('Walter flies from two thirds of his health: over reach, after whoever is on screen, four seconds at most, and ends in a dive; beaten up there, he falls to the roof', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, out = {};
+    t.dev.hooks.fillRoster();
+    const start = (share) => {
+      t.enterCity(t.overworld.cityFor('roof'));
+      t.step(20);
+      p.setCharacter(t.characters.find((c) => c.id === 'michael'), t.world);
+      const b = t.world.boss();
+      b.hp = Math.floor(b.maxHp * share);
+      return b;
+    };
+    const run = (share, ticks) => {
+      const b = start(share), roof = t.level.roofY, hp = b.hp;
+      const flights = [], after = [];
+      let up = 0, low = Infinity, far = 0, casts = 0, was = '', dives = 0, chain = 0;
+      for (let i = 0; i < ticks; i++) {
+        b.hp = hp; p.invulnerable = 1e6; p.health[p.character.id] = p.character.maxHealth;
+        p.x = 9 * 16; p.y = roof - p.h; p.vx = p.vy = 0;
+        t.step(1);
+        if (b.aloft) { up++; if (up > 60) { low = Math.min(low, roof - b.y - b.h); far = Math.max(far, Math.abs(b.x - p.x)); } }
+        else if (up && b.state === 'dive') { flights.push(up + 46); up = 0; }
+        else if (up && b.state !== 'rise') { after.push(b.state); up = 0; }
+        if (b.state !== was) {
+          if (b.state === 'cast') casts++;
+          if (b.state === 'dive') { dives++; if (was !== 'rise') after.push(was); }
+          if (b.state === 'rise' && was === 'spent') chain++;
+          was = b.state;
+        }
+      }
+      return { flights: flights.length, longest: Math.max(0, ...flights), after, low, far, casts, dives, chain };
+    };
+    out.first = run(0.9, 1500);
+    out.second = run(0.6, 3000);
+    out.third = run(0.3, 3000);
+    // The last blow, while he is up there.
+    const b = start(0.6);
+    for (let i = 0; i < 1500 && !(b.aloft && b.flight < 60); i++) { p.invulnerable = 1e6; t.step(1); }
+    const height = t.level.roofY - b.y - b.h;
+    t.world.damageHunter(b, 9999, true, 'pellet');
+    t.step(100);
+    out.end = { high: height > 60, finale: !!t.world.finale, down: t.level.roofY - b.y - b.h < 40 && t.level.rectHitsSolid(b.x, b.y + b.h, b.w, 2) }; // on the roof, or a vent or a crate on it
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual([r.first.flights, r.first.dives], [0, 0], 'he flies before two thirds');
+  for (const [name, s] of Object.entries({ second: r.second, third: r.third })) {
+    assert.ok(s.flights >= 3 && s.longest <= 242 && s.after.length === 0, `${name}: ${JSON.stringify(s)}`);
+    assert.ok(s.low > 78 && s.far < 100 && s.casts >= 3, `${name}: ${JSON.stringify(s)}`);
+  }
+  assert.equal(r.second.chain, 0);
+  assert.ok(r.third.chain >= 2, `no second dive: ${JSON.stringify(r.third)}`);
+  assert.deepEqual(r.end, { high: true, finale: true, down: true });
+});
+
+test('pieces of an old road lead through the deep Sodam to the port and to the buried hatch, sparse but never out of sight of the next', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { O } = await import('/src/overworld.js');
+    const t = window.throme, o = t.overworld;
+    t.dev.hooks.jumpTo(19);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    const pieces = [];
+    for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) if (o.get(x, y) >= O.OLD_ROAD_A && o.get(x, y) <= O.OLD_ROAD_C) pieces.push([x, y]);
+    // From the pieces nearest the city, on to any no more than seven tiles off.
+    const near = (a, b, n) => Math.abs(a[0] - b[0]) <= n && Math.abs(a[1] - b[1]) <= n;
+    const first = pieces.reduce((a, b) => (b[1] < a[1] ? b : a)), got = [first];
+    for (const p of got) for (const q of pieces) if (!got.includes(q) && near(p, q, 7)) got.push(q);
+    const port = o.cityFor('port'), hatch = o.cityFor('mlab');
+    return {
+      count: pieces.length, all: got.length === pieces.length, starts: first[1] < 76,
+      hatch: got.some((p) => near(p, [hatch.x, hatch.y], 4)), port: got.some((p) => near(p, [port.x, port.y - 9], 3)),
+      open: pieces.every(([x, y]) => !o.solidAt(x, y)), drives: o.route(o.vehicleTile(), port).length > 0 && o.route(o.vehicleTile(), hatch).length > 0,
+    };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.count > 60 && r.count < 160, `${r.count} pieces`);
+  assert.deepEqual({ ...r, count: 0 }, { count: 0, all: true, starts: true, hatch: true, port: true, open: true, drives: true });
+});
+
+test("Atlas's sword does not reach through a wall, but does over a low one", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player, TILE = 16, floor = 13 * TILE, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world, lv = t.level;
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    // Atlas against the left of a wall at tile 10, `high` tiles, and something the other side of it.
+    const swing = (high, kind, side = 1) => {
+      for (let y = 0; y < 14; y++) for (let x = 0; x < 20; x++) lv.fg[y * lv.width + x] = y === 13 || (x === 10 && y >= 13 - high) ? T.GROUND : T.EMPTY;
+      w.beasts = []; w.hunters = []; w.debris = [];
+      const b = w.addBeast(kind, 0, floor, 'x') || w.beasts[w.beasts.length - 1];
+      Object.assign(b, { state: 'idle', vx: 0, vy: 0, hp: 100, maxHp: 100 });
+      const bx = side > 0 ? 11 * TILE + 1 : 10 * TILE - 1 - b.w;
+      p.x = side > 0 ? 10 * TILE - p.w : 11 * TILE; p.y = floor - p.h; p.vx = p.vy = 0; p.facing = side; p.swing = null;
+      t.input.aim = null;
+      t.input.attack = true;
+      for (let i = 0; i < 30; i++) { if (b.hp === 100) { b.x = bx; b.y = floor - b.h; b.vx = b.vy = 0; } p.invulnerable = 1e6; t.step(1); t.input.attack = false; }
+      return b.hp < 100;
+    };
+    out.open = swing(0, 'blade');
+    out.walled = [swing(4, 'blade'), swing(4, 'blade', -1), swing(12, 'blade')];
+    out.over = swing(1, 'blade');
+    // A barricade is its own wall.
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { open: true, walled: [false, false, false], over: true });
+});
+
+test('a conduit catches whoever runs straight at it, at any speed they run, and misses whoever stops short or turns back', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world, lv = t.level, floor = 13 * 16;
+    for (let x = 0; x < 60; x++) for (let y = 0; y < 14; y++) lv.fg[y * lv.width + x] = y === 13 ? 1 : 0;
+    // Run right at a conduit 26 tiles along, and do `then` once it starts to glow.
+    const run = (id, then = null) => {
+      p.setCharacter(t.characters.find((c) => c.id === id), w);
+      p.mode = 'foot';
+      p.x = 6 * 16; p.y = floor - p.h; p.vx = p.vy = 0;
+      const c = { x: 26 * 16, top: 0, bottom: floor, bulbs: [60, 164], state: 'quiet', t: 0 };
+      w.conduits = [c];
+      p.health[id] = p.character.maxHealth; p.invulnerable = 0;
+      const was = p.hp;
+      let glow = null;
+      for (let i = 0; i < 400 && c.state !== 'spent'; i++) {
+        w.beasts = []; w.hunters = [];
+        const lit = c.state === 'fuse';
+        if (lit && glow === null) glow = c.x - p.x;
+        t.input.right = !lit || !then; t.input.left = lit && then === 'back';
+        t.step(1);
+      }
+      t.input.left = t.input.right = false;
+      return { hit: was - p.hp, early: glow > 60 };
+    };
+    out.straight = run('michael');
+    out.atlas = run('atlas');
+    t.crystal.powers.haste = 1; t.assign('michael', 'haste');
+    out.fast = run('michael');
+    out.stops = run('atlas', 'stop');
+    out.back = run('atlas', 'back');
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { straight: { hit: 4, early: true }, atlas: { hit: 4, early: true }, fast: { hit: 4, early: true }, stops: { hit: 0, early: true }, back: { hit: 0, early: true } });
 });
