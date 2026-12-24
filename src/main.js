@@ -770,11 +770,8 @@ async function start() {
     const name = beat.talker ? pickTalker() : player.character.name;
     const texts = beat.pages.map((page) => (typeof page === 'function' ? page(name) : page));
     // What Thomas has to say, if he is alive (text.js, the beat's `thomas`).
-    // Waiting at the Forge, only if there is anyone to go on without him.
     if (beat.thomas && recruited.has(THOMAS) && !fallen.has(THOMAS)) {
-      const along = party.includes(THOMAS) && !(beat.thomasWaits && party.length === 1 && !benched().length);
-      const says = along ? beat.thomas.along : party.includes(THOMAS) ? null : beat.thomas.waits;
-      if (says) texts.push(says);
+      texts.push(party.includes(THOMAS) ? beat.thomas.along : beat.thomas.waits);
     }
     if (beat.echoes) sfx.play('laughEcho'); // Walter's laughter, after him
     showPages(beat, texts, beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages);

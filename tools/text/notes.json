@@ -42,7 +42,6 @@
     "BEATS.molunis": "Arriving on Molunis for the first time, and dropped straight into the hall. The concourse, the window, the flashing sky and the greeting (quoted from the chapter 3 notes) are from the campaign, and so are the drones coming out of the Forge.",
     "BEATS.molunis.thomas": "One more page while Thomas is alive: `along` if he is in the party, `waits` if not.",
     "BEATS.forge": "The party reaches the Forge. Its look and the console are from the chapter 3 notes; the man in red stopping the drones with the Forge's crystal is from the session log. The haulers and the Orion are as before.",
-    "BEATS.forge.thomas": "Only if he came this far in the party, and somebody else is there to go on.",
     "BEATS.beacon": "The end of the spaceport. The man in red, the beacon and the ships are Doug's brief; what he says is invented. Nobody in the game has a name for the people in the ships yet, so the pages do not use one.",
     "BEATS.held": "The raid is beaten. Invented.",
     "BEATS.after": "Through the gate, and time has gone by: how much is not said here, or anywhere before the Scaper at Cisguard says it (months, not the campaign's fifteen years: Doug, 2026-11-16). The soldiers damaging the gate as the party goes through, the fire, the ash and the cube glowing red are from the chapter 5 notes (docs/plot.md, chapters 5 and 6). The map is in its burning state from here.",
@@ -198,7 +197,8 @@
     "SOLTARIS_WORDS.sealed": "on a door that never opens",
     "SOLTARIS_WORDS.holdFirst": "the question at an override, for the first party to get to one",
     "SOLTARIS_WORDS.holdLast": "the same, with the other party already holding theirs",
-    "SOLTARIS_WORDS.shutIn": "the same, when it cannot be held yet: the only answer is SOLTARIS_WORDS.fetch"
+    "SOLTARIS_WORDS.shutIn": "the same, when it cannot be held yet: the only answer is SOLTARIS_WORDS.fetch",
+    "BEATS.forge.pages.3": "Shown whether Thomas came through the hall with the party or waited at the gate, so it does not say which."
   },
   "mine": {
     "BEATS.intro.title": "THE BOOK OF TOLOWAY",
@@ -266,7 +266,6 @@
     "BEATS.forge.pages.0": "IT FILLS A ROOM TALLER THAN ALL THE REST: A TANGLE OF METAL SCAFFOLDS THAT RISE TWISTING INTO THE AIR, HUNG WITH INSTRUMENTS, ON SUPPORTS THAT GRIP THE FLOOR LIKE ROOTS.\n\nANY TOLOWAY KNOWS THE LEGENDS THROUGH AND THROUGH:\n\nAT LONG LAST, THIS IS THE FORGE.",
     "BEATS.forge.pages.1": "FURTHER AHEAD, A MAN IN RED ROBES IS STANDING IN A CHAMBER CONNECTED TO THE CONCOURSE, FULL OF ENCLOSED HAULERS LIKE THE ORION.\n\nHE SMILES, SLAMMING HIS FIST INTO A BUTTON THAT BRINGS DOWN A DOOR IN FRONT OF HIM, AND OPENS ANOTHER TO THE OUTSIDE.\n\nHE WALKS UNPROTECTED OUT INTO THE STORM, LOOKING BACK ONLY BRIEFLY TO MAKE A RUDE GESTURE.",
     "BEATS.forge.pages.2": "THE DRONES SCATTER AWAY FROM HIM, JOINING OTHERS IN SWARMS OUTSIDE.\n\nIT LOOKS LIKE THE HAULERS ARE THE ONLY MEANS OF CHASING HIM DOWN.",
-    "BEATS.forge.thomas.along": "MEANWHILE, THOMAS HAS NOT TAKEN HIS EYES OFF THE FORGE SINCE IT CAME INTO VIEW. HE PUTS DOWN HIS BAG AND MANAGES TO MUMBLE, 'LET ME SEE THAT SCHEMATIC CRYSTAL.'\n\nIT IS HANDED OVER, AND HE STARTS TO WORK THE FORGE, THE VOICE FROM THE EARLIER GREETING PROTESTING WITH ERROR-THIS AND INVALID-THAT.",
     "BEATS.forge.goal": "FIND THE MAN IN RED",
     "LINE_PAGES.0": "THE ORION GRUNTS, APOLOGIZES, AND LOWERS TO THE SAND. NO AMOUNT OF CAJOLING ROUSES IT.\n\nSOMETHING AHEAD HAS REACHED OUT AND SWITCHED IT OFF. THE SCAPERS KNOW THE PARTY IS COMING.",
     "LINE_PAGES.1": "CISGUARD IS STILL A LONG WAY NORTH, AND THERE IS ONLY AN OLD ROAD.\n\nEVERYBODY CLIMBS OFF, GRABS THEIR PACKS, AND SETS FORTH.",
