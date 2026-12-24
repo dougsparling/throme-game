@@ -5848,7 +5848,16 @@ export class World {
       if (SUBJECTS[b.kind]) { this.drawSibling(ctx, b, camX); continue; }
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
-      if (b.kind === 'cabinet') { this.drawCabinet(ctx, b.x - camX, b.y + b.h); continue; }
+      if (b.kind === 'cabinet') {
+        this.drawCabinet(ctx, b.x - camX, b.y + b.h);
+        // The map's slow pulse round it (overworld.js, draw), down to the floor: something to be done with it (Doug, 2026-12-24).
+        const x = Math.round(b.x - camX), y = Math.round(b.y);
+        ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
+        ctx.fillRect(x - 4, y - 4, b.w + 8, 2);
+        ctx.fillRect(x - 4, y - 2, 2, b.h + 2);
+        ctx.fillRect(x + b.w + 2, y - 2, 2, b.h + 2);
+        continue;
+      }
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
