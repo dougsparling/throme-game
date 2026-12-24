@@ -20,7 +20,7 @@ const URL_ = `http://127.0.0.1:${PORT}/`;
 let server, browser;
 
 before(async () => {
-  server = spawn('python3', ['tools/serve.py', String(PORT)], { cwd: ROOT, stdio: 'ignore' });
+  server = spawn(process.execPath, ['tools/serve.mjs', String(PORT)], { cwd: ROOT, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try { await fetch(URL_); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
