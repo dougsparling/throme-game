@@ -28,7 +28,6 @@ export const SLOTS = {
   'FAREWELL.cast.*': { slots: NAME, loose: true },
   'FAREWELL.alone.*': { slots: NAME, loose: true },
   'GENESIS.held': { slots: NAME, loose: true },
-  'SOLTARIS_WORDS.locker': { slots: ['n'] },
   'AREA.protomacLeft': { slots: ['n'] },
   'AREA.epsilonLeft': { slots: ['n'] },
   'SWAP.fallen': { slots: NAME },

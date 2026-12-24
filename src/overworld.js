@@ -226,6 +226,7 @@ const HUNT_FLANK = 3;         // and to its side, for one coming round the flank
 export const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone after a fight with one
 // The part each ship's buggy plays, by the ship (see huntGoal).
 const HUNT_PARTS = ['chase', 'ahead', 'cutoff', 'flank', 'flank'];
+const NOOK_SEEN = 2.3; // tiles from which a door or a release set into a wall is marked (Soltaris; Doug, 2026-12-24)
 // The scenes on the map after a fight at the port (see updateScene), in ticks.
 const DOOR_HOLD = 60;         // ticks the view rests on a door that has just opened (Soltaris)
 const SCENE_EASE = 0.08;      // the view's speed toward where it is going, as a part of the way there a tick
@@ -1488,7 +1489,7 @@ export class Overworld {
   //   ascent  with everyone aboard, it lifts off again beside the Village
   //           and climbs straight up the map, the view following, until the
   //           view reaches the top edge and the ship goes on off it.
-  //   door    inside Soltaris: a door the other party's switch has opened
+  //   door    inside Soltaris: a blast door the other party's release has opened
   //           (`ship` is the door).
   //   dock    at Soltaris (soltaris.js): the ship comes up from below the
   //           screen and slows into its clamp (`ship` is the clamp's tile).
@@ -2025,6 +2026,7 @@ export class Overworld {
   // One in a section still dark is not lit yet, and neither moves nor sees.
   updateLights() {
     const o = this.vehicle, ox = o.x + o.w / 2, oy = o.y + o.h / 2;
+    const under = this.cityUnderVehicle(), hidden = !!under && !!under.nook; // in a doorway, where the light does not reach
     let caught = null;
     for (const l of this.lights) {
       if (!this.lit.has(l.section)) continue;
@@ -2037,7 +2039,7 @@ export class Overworld {
           left = 0;
         }
       }
-      if (o.invulnerable === 0 && Math.hypot(l.x - ox, l.y - oy) < l.r) caught = l;
+      if (o.invulnerable === 0 && !hidden && Math.hypot(l.x - ox, l.y - oy) < l.r) caught = l;
     }
     return caught;
   }
@@ -2579,8 +2581,9 @@ export class Overworld {
       ctx.fillRect(x - 3, y - 1, 2, h + 2);
       ctx.fillRect(x + w + 1, y - 1, 2, h + 2);
     };
+    const from = this.vehicleTile();
     for (const c of this.cities) {
-      if (!c.revealed) continue;
+      if (!c.revealed || (c.nook && Math.hypot(c.x - from.x, c.y - from.y) > NOOK_SEEN)) continue; // a door set into a wall is only marked from close by (Soltaris)
       const [cx, cy, cw, ch] = c.rect || [c.x, c.y, 1, 1];
       const x = cx * TILE - cam.x, y = cy * TILE - cam.y;
       if ((!c.cleared || (c.gate && this.gateOpen)) && !c.exit) pulse(cx, cy, cw, ch);
@@ -2593,6 +2596,12 @@ export class Overworld {
     }
 
     this.drawLights(ctx, cam, viewW, viewH);
+    // The light does not reach into a doorway: they are drawn again over it.
+    if (this.lights.length) {
+      for (const c of this.cities) {
+        if (c.nook && c.revealed) ctx.drawImage(this.sprites.tiles, (this.get(c.x, c.y) - 1) * TILE, 0, TILE, TILE, c.x * TILE - cam.x, c.y * TILE - cam.y, TILE, TILE);
+      }
+    }
     for (const p of this.props) this.drawTurned(ctx, p.img, p.x * TILE + TILE / 2 - cam.x, p.y * TILE + TILE / 2 - cam.y, p.dir || 0);
 
     for (const b of this.bikes) {

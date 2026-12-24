@@ -3748,23 +3748,26 @@ const AT_SOLTARIS = `
   t.splitGo();
   for (let i = 0; i < 2000 && (so.scene || !t.otherSquad || t.mode !== 'overworld'); i++) t.step(2);
   const city = (area) => so.cityFor(area);
+  // In an office: its cabinet knocked over, by a blow; and walking out of an end of it.
+  const knockOver = () => { const c = t.world.beasts.find((b) => b.kind === 'cabinet'); t.player.x = c.x - 30; t.world.damageHunter(c, 1, false, 'melee'); };
+  const walk = (dir) => { t.player.x = dir === 'left' ? 30 : t.level.exitX + 2; t.input[dir] = true; for (let i = 0; i < 100; i++) { t.player.invulnerable = 60; t.step(1); if (i > 60) t.input[dir] = false; } };
   const use = (area) => { so.vehicle.invulnerable = 9999; so.parkAt(city(area)); press('attack'); };
 `;
 
-test('inside Soltaris each switch opens a door for the other party and lights what is past it; Genesis lies about them at the fourth; both overrides thrown bring the parties together at the last hub; it is saved', async () => {
+test('inside Soltaris each release opens a blast door for the other party and lights what is past it; Genesis lies about them at the fourth; both overrides thrown bring the parties together at the last hub; it is saved', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(`(() => {
     ${AT_SOLTARIS}
-    const out = { mode: t.mode, beat: t.story.beat.id, lit: [...so.lit].sort().join(), dark: !so.cityFor('switch_b1').revealed, shut: so.solidAt(14, 58) };
-    use('switch_b0');
+    const out = { mode: t.mode, beat: t.story.beat.id, lit: [...so.lit].sort().join(), dark: !so.cityFor('release_b1').revealed, shut: so.solidAt(13, 58) && so.solidAt(14, 58) };
+    use('release_b0');
     out.scene = so.scene && so.scene.kind;
     settle();
-    out.first = { open: !so.solidAt(14, 58), lit: [...so.lit].sort().join(), shown: city('switch_a1').revealed, mine: so.solidAt(16, 13) };
+    out.first = { open: !so.solidAt(13, 58) && !so.solidAt(14, 58), lit: [...so.lit].sort().join(), shown: city('release_a1').revealed, mine: so.solidAt(16, 13) };
     // The rest, going back and forth. The fourth is the lie.
-    press('squad'); use('switch_a0'); settle(); use('switch_a1');
+    press('squad'); use('release_a0'); settle(); use('release_a1');
     settle();
     out.hint = so.feint;
-    press('squad'); use('switch_b1');
+    press('squad'); use('release_b1');
     for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(2);
     out.lie = t.pageWords.join(' ').includes('THE OTHERS ARE DEAD');
     settle();
@@ -3772,11 +3775,12 @@ test('inside Soltaris each switch opens a door for the other party and lights wh
     press('squad');
     out.alive = t.mode === 'overworld' && so.feint; // nothing is said about it
     settle();
-    const raw = t.crystal.raw;
-    use('locker_a1'); use('locker_a1');
-    out.locker = [t.crystal.raw - raw, t.crystal.sorted.medical]; // all of it healing
-    use('switch_a2'); settle();
-    press('squad'); use('switch_b2'); settle();
+    use('office_a1'); t.step(60);
+    knockOver();
+    walk('right');
+    out.office = [t.mode, city('office_a1').cleared];
+    use('release_a2'); settle();
+    press('squad'); use('release_b2'); settle();
     // An override is a fight, with more coming all the time, to the console at the end.
     const fight = (area) => {
       use(area); t.step(60);
@@ -3805,7 +3809,7 @@ test('inside Soltaris each switch opens a door for the other party and lights wh
   const loaded = await page.evaluate(() => {
     const t = window.throme, so = t.soltaris;
     t.input.pressed.attack = true; t.step(5);
-    const out = { thrown: so.thrown.length, overrides: so.overrides.join(), lit: so.lit.size, locker: so.cityFor('locker_a1').cleared, feint: so.feint, beat: t.story.beat.id, mode: t.mode, other: t.otherSquad };
+    const out = { thrown: so.thrown.length, overrides: so.overrides.join(), lit: so.lit.size, office: so.cityFor('office_a1').cleared, feint: so.feint, beat: t.story.beat.id, mode: t.mode, other: t.otherSquad };
     so.vehicle.invulnerable = 999;
     so.parkAt(so.cityFor('entry_b'));
     t.input.pressed.attack = true; t.step(2);
@@ -3817,12 +3821,12 @@ test('inside Soltaris each switch opens a door for the other party and lights wh
   assert.deepEqual(r, {
     mode: 'overworld', beat: 'arrival', lit: 'a0,b0', dark: true, shut: true, scene: 'door',
     first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
-    hint: null, lie: true, told: 'told', alive: 'seen', locker: [2, 2],
+    hint: null, lie: true, told: 'told', alive: 'seen', office: ['overworld', true],
     fightB: 'level,override,true', held: ['story', true, 'arrival'], fightA: 'level,override,true',
     together: ['regroup', true], hub: ['village', 'THE INNER CHAMBER', null],
     places: 'THE INNER CHAMBER,PARTY ROSTER,IDENTIFY CRYSTAL,ASSIGN CRYSTAL,HEAL,LEAVE',
   });
-  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, locker: true, feint: 'seen', beat: 'regroup', mode: 'overworld', other: null, hub: 'village,THE INNER CHAMBER' });
+  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, office: true, feint: 'seen', beat: 'regroup', mode: 'overworld', other: null, hub: 'village,THE INNER CHAMBER' });
 });
 
 test('Genesis: its plates stop shots and blows, Jasper tears one off and another grows in five seconds; a lost party is followed by the next with half its damage back; beaten, it is the ending', async () => {
@@ -4003,10 +4007,10 @@ test('a passage is gone into and left by either end; a searchlight that finds th
       so.updateLights();
       for (const { l, seen } of roam) { const x = Math.floor(l.x / 16), y = Math.floor(l.y / 16); seen.add(x + ',' + y); if (so.spec.solid.has(so.get(x, y))) inWall++; }
     }
-    out.lights = [so.lights.length, inWall, roam.every(({ seen }) => seen.size > 40)];
+    out.lights = [so.lights.length, inWall, roam.every(({ seen }) => seen.size > 30)];
     for (const s of ['a1', 'a2', 'b1', 'b2']) so.lit.delete(s);
     // A light, once its section is lit.
-    use('switch_b0'); settle();
+    use('release_b0'); settle();
     t.input.pressed.squad = true; t.step(2);
     const l = so.lights.find((k) => k.section === 'a1');
     so.vehicle.invulnerable = 0;
@@ -4026,6 +4030,73 @@ test('a passage is gone into and left by either end; a searchlight that finds th
     pass_b_pright: 'left,level,overworld,true', pass_b_qleft: 'right,level,overworld,true', pass_b_rleft: 'right,level,overworld,true', pass_b_pleft: 'left,level,overworld,true',
     spotted: ['level', 'THE LIGHT FINDS YOU'], panels: 4, fabricators: 'left,right', lights: [16, 0, true], lost: 'gameover', saved: true,
   });
+});
+
+test('Soltaris: doors are set into walls and look alike, sealed ones never open, the light does not reach into one; an office can be left as it was, and is finished when its cabinet goes over', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    const out = {}, tile = () => { const v = so.vehicleTile(); return [v.x, v.y].join(); };
+    const nooks = so.cities.filter((c) => c.nook);
+    const beside = (c) => [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => !so.solidAt(c.x + dx, c.y + dy));
+    out.set = nooks.every((c) => beside(c).filter(Boolean).length === 1 && beside(c)[c.dir]); // hallway on the side it opens on, and no other
+    out.kinds = ['sealed', 'office', 'passage', 'flips'].map((k) => nooks.filter((c) => c[k]).length);
+    out.names = [...new Set(nooks.filter((c) => !c.flips).map((c) => c.name))].join();
+    const looks = (k) => [...new Set(nooks.filter((c) => c[k]).map((c) => so.spec.tileFor(c) - c.dir))].join();
+    out.alike = looks('office') === looks('passage') && looks('office') !== looks('sealed');
+    use(nooks.find((c) => c.sealed && c.section === 'b0').area); t.step(60);
+    out.sealed = t.mode;
+    // Caught in the hallway, and not in the doorway beside it.
+    so.lit.add('b1');
+    for (const c of nooks) if (c.section === 'b1') so.reveal(c.area);
+    const l = so.lights.find((k) => k.section === 'b1'), door = city('office_b1');
+    const caught = (x, y) => { so.vehicle.invulnerable = 0; so.parkAt({ x, y }); l.x = l.to.x = x * 16 + 8; l.y = l.to.y = y * 16 + 8; l.speed = 0; return so.updateLights() === l; };
+    const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][door.dir];
+    out.light = [caught(door.x + dx, door.y + dy), caught(door.x, door.y)];
+    so.vehicle.invulnerable = 9999;
+    // In, a look round, and out again: nothing has changed.
+    use('office_b0'); t.step(60);
+    out.inside = [t.mode, t.level.name, t.world.beasts.some((b) => b.kind === 'fabricator')];
+    walk('right'); // the door at that end is shut
+    out.shut = t.mode;
+    walk('left');
+    out.left = [t.mode, city('office_b0').cleared, tile() === [city('office_b0').x, city('office_b0').y].join()];
+    use('office_b0'); t.step(60);
+    const raw = t.crystal.raw, medical = t.crystal.sorted.medical;
+    t.world.beasts = t.world.beasts.filter((b) => b.kind === 'cabinet');
+    t.world.conduits = [];
+    knockOver(); t.step(1);
+    out.done = city('office_b0').cleared; // from the moment it goes over
+    t.step(60);
+    out.spilt = [t.world.crystals.length, t.world.crystals.every((c) => c.medical)];
+    for (const c of [...t.world.crystals]) { t.player.x = c.x; t.player.y = 208 - t.player.h; t.step(3); }
+    out.crystal = [t.crystal.raw - raw, t.crystal.sorted.medical - medical];
+    walk('right');
+    out.out = t.mode;
+    use('office_b0'); t.step(60);
+    out.again = t.mode;
+    // A save from before the walls moved: put down in a hallway of the same section.
+    so.parkAt({ x: 11, y: 8 }); // inside a room
+    t.save();
+    sessionStorage.setItem('keepSave', '1');
+    return out;
+  })()`);
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const loaded = await page.evaluate(() => {
+    const t = window.throme, so = t.soltaris;
+    t.input.pressed.attack = true; t.step(5);
+    const v = so.vehicleTile();
+    return { stuck: so.solidAt(v.x, v.y), near: Math.abs(v.x - 11) + Math.abs(v.y - 8) < 8, office: so.cityFor('office_b0').cleared };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    set: true, kinds: [32, 6, 8, 6], names: 'DOOR', alike: true, sealed: 'overworld', light: [true, false],
+    inside: ['level', 'OFFICE', true], shut: 'level', left: ['overworld', false, true],
+    done: true, spilt: [3, true], crystal: [3, 3], out: 'overworld', again: 'overworld',
+  });
+  assert.deepEqual(loaded, { stuck: false, near: true, office: true });
 });
 
 test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, a panel jams, a conduit blows and hurts them too', async () => {

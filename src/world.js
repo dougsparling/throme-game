@@ -1,5 +1,5 @@
 import { VIEW_W } from './view.js';
-import { TILE } from './level.js';
+import { T, TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { POWERS, HONED, combine } from './crystal.js';
 import { difficulty } from './difficulty.js';
@@ -499,6 +499,11 @@ const PORT = {
   node: { w: 10, h: 10, hp: 5, armour: 0, pad: 3 },
 };
 const LASER = { damage: 2 };
+// The cabinet at the far end of an office on Soltaris (level.js,
+// buildOffice): it stands there until something of the party's hits it, and
+// then it goes over (`fall` ticks), and spills what is in it (`vials`).
+// Doug's brief (2026-12-24); the numbers are invented.
+const CABINET = { w: 20, h: 38, hp: 1, armour: 0, fall: 22, vials: 3 };
 
 // Acid: drips form on the roof and fall (level.drips), over whoever has
 // stood still too long as well as anywhere on the screen, and a nodule that
@@ -801,7 +806,7 @@ const CORE_MOVES = [
   ['beam', 'burst', 'spiral', 'beam', 'aimed'],
 ];
 
-const specOf = (kind) => (kind === 'free' ? FREE : null) || (kind === 'core' ? CORE : null) || ASSEMBLERS[kind] || SUBJECTS[kind] || MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'walter' ? WALTER : null);
+const specOf = (kind) => (kind === 'free' ? FREE : null) || (kind === 'core' ? CORE : null) || ASSEMBLERS[kind] || SUBJECTS[kind] || MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'cabinet' ? CABINET : null) || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
 // metal (invented). The small ones he lifts and throws like scrap:
@@ -962,6 +967,7 @@ const BEHAVIOUR = {
   membrane: () => {},
   beam: () => {},
   node: () => {},
+  cabinet: () => {},
   carrier: (w, b, p) => w.updateMelee(b, p, EPSILON.carrier),
   blade: (w, b, p) => w.updateMelee(b, p, PROTOMAC.blade),
   scout: (w, b, p) => w.updateScout(b, p),
@@ -999,6 +1005,8 @@ export class World {
     this.tick = 0;
     this.beasts = [];    // every enemy: hunters, animals, machines, drones and Returners
     this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
+    this.toppled = null; // an office's cabinet, once it has been knocked over: { x, floor, way, t }
+    this.medicalFound = 0; // of the crystal picked up this tick, how much was healing crystal from a cabinet
     this.cache = null;   // a crystal cache, if the level has one: { x, y, vials, open }
     this.golem = null;   // Squishy, while Burke is on screen
     this.rescue = level.rescue ? { ...level.rescue, done: false } : null; // someone to find
@@ -1348,6 +1356,7 @@ export class World {
       return 0;
     }
     if (hunter.kind === 'plate') return 0; // nothing hurts it
+    if (hunter.kind === 'cabinet') { if (hunter.hp > 0) this.topple(hunter); return damage; }
     if (hunter.kneeling || hunter.phased) return 0; // he is beaten (see kneel, freeFalls), or not all there
     // Everything that comes here is the party's doing: in a rage it hits
     // harder (not what the reflect crystal sent back: that is the
@@ -1522,6 +1531,8 @@ export class World {
     this.updateWormGut(player, view);
     this.updateWalterThings(player);
 
+    this.updateToppled();
+
     // A cache spills its crystal when touched.
     const cache = this.cache;
     if (cache && !cache.open && !player.dead
@@ -1560,6 +1571,7 @@ export class World {
         && c.y < player.y + player.h + reach && c.y + CRYSTAL_H > player.y - reach) {
         c.taken = true;
         this.crystalFound++;
+        if (c.medical) this.medicalFound++;
         this.spark(c.x + CRYSTAL_W / 2, c.y + CRYSTAL_H / 2, '#e8f4ff', 8);
       }
     }
@@ -3447,6 +3459,58 @@ export class World {
     const s = this.beasts[this.beasts.length - 1];
     s.state = 'chase';
     s.facing = 1;
+  }
+
+  // ---- an office on Soltaris ----------------------------------------------
+
+  // Its cabinet is hit: over it goes, away from whoever is on screen, and
+  // the door at the far end opens.
+  topple(b) {
+    b.hp = 0;
+    const px = this.player ? this.player.x + this.player.w / 2 : 0;
+    this.toppled = { x: b.x, floor: b.y + b.h, way: px < b.x + b.w / 2 ? 1 : -1, t: 0 };
+    this.spark(b.x + b.w / 2, b.y + 8, '#c4cada', 8);
+    sfx.play('rack');
+    const d = this.level.farDoor;
+    if (d) {
+      this.level.set(this.level.bg, d.x, d.y, T.OF_DOOR_OPEN_TOP);
+      this.level.set(this.level.bg, d.x, d.y + 1, T.OF_DOOR_OPEN);
+    }
+  }
+
+  // It comes down, and the crystal in it goes everywhere.
+  updateToppled() {
+    const c = this.toppled;
+    if (!c || c.t > CABINET.fall || ++c.t !== CABINET.fall) return;
+    sfx.play('crash');
+    const cx = c.x + CABINET.w / 2 + c.way * CABINET.h / 2, n = CABINET.vials + difficulty.cache;
+    this.spark(cx, c.floor - 6, '#bfe0ff', 14);
+    this.spark(cx, c.floor - 4, '#8a90a4', 10);
+    for (let i = 0; i < n; i++) {
+      this.crystals.push({ x: cx - CRYSTAL_W / 2, y: c.floor - CABINET.w - 4, vx: (i - (n - 1) / 2) * 0.8, vy: -2.6 - Math.random() * 1.2, t: -i * 2, medical: true });
+    }
+  }
+
+  // Standing, or on its way over: tipped about the corner of its foot on the side it falls to.
+  drawCabinet(ctx, x, floor, way = 1, fallen = 0) {
+    const { w, h } = CABINET, box = (bx, by, bw, bh, c) => { ctx.fillStyle = c; ctx.fillRect(bx, by, bw, bh); };
+    ctx.save();
+    ctx.translate(Math.round(x) + (way > 0 ? w : 0), floor);
+    ctx.rotate(way * fallen * Math.PI / 2);
+    ctx.translate(way > 0 ? -w : 0, -h);
+    box(0, 0, w, h, '#0b0a12');
+    box(1, 1, w - 2, h - 2, '#8a90a4');
+    box(1, 1, w - 2, 1, '#c4cada');
+    box(9, 2, 2, h - 4, '#4a4a5e'); // where its doors meet
+    if (fallen >= 1) box(3, 4, w - 6, h - 9, '#16152a'); // burst open
+    else {
+      box(3, 5, 5, 7, '#c4cada');
+      box(12, 5, 5, 7, '#c4cada');
+      box(7, 18, 1, 5, '#e8fbff');
+      box(12, 18, 1, 5, '#e8fbff');
+      box(3, 29, w - 6, 2, Math.floor(this.tick / 16) % 2 ? '#a8f0ff' : '#4ac8d8'); // the light of what is in it
+    }
+    ctx.restore();
   }
 
   // ---- the ships at the ancient port ---------------------------------------
@@ -5731,6 +5795,10 @@ export class World {
   drawBeasts(ctx, camX) {
     this.drawSolThings(ctx, camX);
     this.drawCoreThings(ctx, camX);
+    if (this.toppled) {
+      const c = this.toppled;
+      this.drawCabinet(ctx, c.x - camX, c.floor, c.way, Math.min(1, c.t / CABINET.fall) ** 2);
+    }
     const cache = this.cache;
     if (cache) {
       // A sealed canister, or what is left of it once it has been opened.
@@ -5779,6 +5847,7 @@ export class World {
       if (SUBJECTS[b.kind]) { this.drawSibling(ctx, b, camX); continue; }
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
+      if (b.kind === 'cabinet') { this.drawCabinet(ctx, b.x - camX, b.y + b.h); continue; }
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';

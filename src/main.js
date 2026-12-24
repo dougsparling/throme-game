@@ -1,4 +1,4 @@
-import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildSpotted, buildOverride, buildCore } from './level.js';
+import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildOffice, buildSpotted, buildOverride, buildCore } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './backdrop.js';
 import { Player, MAGAZINES, SUPPRESSED_TICKS } from './player.js';
@@ -7,7 +7,7 @@ import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE, CORE } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
-import { SOLTARIS, DOCKS, DOORS, opens, throwSwitch } from './soltaris.js';
+import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, footing } from './soltaris.js';
 import { Voyage } from './voyage.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
@@ -506,7 +506,7 @@ async function start() {
   // `sorted` is how many of the unidentified vials (they are counted in
   // `raw` too) are known to be of one sort, by where they were found: `worn`
   // from the Epsilon's armoury turn out to be kinds that are worn, and
-  // `medical` from their infirmary, and from the lockers on Soltaris,
+  // `medical` from their infirmary, and from the offices on Soltaris,
   // biomedical or reanimation (see "the encampment"). `barracks` from the rack in the barracks on Molunis
   // are the kinds in BARRACKS_VIALS, in that order. `greenhouse` from the
   // greenhouse's rack is the vial for Atlas's sword (see "Atlas's sword").
@@ -559,10 +559,10 @@ async function start() {
         tile: otherSquad.tile, dir: otherSquad.dir,
       } : null,
       kit: kitHolder ? kitHolder.id : null, // who carries the field crystal kit (see "splitting the party")
-      // The switches thrown there, the lockers opened, and whether Genesis's lie is still believed.
+      // The releases pulled there, the offices finished, and whether Genesis's lie is still believed.
       soltaris: {
         ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir, thrown: soltaris.thrown, overrides: soltaris.overrides, feint: soltaris.feint,
-        lockers: soltaris.cities.filter((c) => c.vials && c.cleared).map((c) => c.area),
+        offices: soltaris.cities.filter((c) => c.office && c.cleared).map((c) => c.area),
       },
       // The encampment: how alerted it is, which patrols are broken, which
       // places in it are done with, and where in it the party is.
@@ -647,12 +647,12 @@ async function start() {
     if (data.soltaris) {
       // A save from when it was an empty hall: each party is back where it came in, as the walls are not where they were.
       const old = !data.soltaris.thrown;
-      for (const id of data.soltaris.thrown || []) throwSwitch(soltaris, id, true);
-      for (const area of data.soltaris.lockers || []) soltaris.markCleared(soltaris.cityFor(area));
+      for (const id of data.soltaris.thrown || []) pullRelease(soltaris, id, true);
+      for (const area of data.soltaris.offices || []) soltaris.markCleared(soltaris.cityFor(area));
       soltaris.feint = data.soltaris.feint || null;
-      soltaris.parkAt(old ? DOCKS[data.squad ? 'b' : 'a'].step : data.soltaris);
+      soltaris.parkAt(old ? DOCKS[data.squad ? 'b' : 'a'].step : footing(soltaris, { x: data.soltaris.x, y: data.soltaris.y }));
       soltaris.vehicle.dir = data.soltaris.dir;
-      if (old && data.squad) data.squad.tile = DOCKS.a.step;
+      if (data.squad) data.squad.tile = old ? DOCKS.a.step : footing(soltaris, data.squad.tile);
       for (const half of data.soltaris.overrides || []) overrideOver(half);
       if (story.index >= REGROUP_BEAT) regroup();
     }
@@ -1948,39 +1948,39 @@ async function start() {
 
   // ---- inside Soltaris ----
   // The map is soltaris.js: two halves, a party in each, and in each a run
-  // of sections with doors between that only a switch in the other half
-  // opens. Throwing one shows the door opening (overworld.js, the scenes),
-  // and at the first, the fourth and the last of the six Genesis has
-  // something to say. At the fourth it says the other party is dead, which
-  // is a lie: they have an answer to that the next time the player goes
-  // over to them. The passages are fights that can be entered and left by
-  // either end (level.js, buildPassage), and a searchlight that finds the
-  // party is another (buildSpotted). Reaching the chamber's entryways with
-  // both parties is the objective. If either party is lost the game is
-  // over, and the saved game is kept. Doug's brief (2026-12-21).
+  // of sections with blast doors between that only a release in the other
+  // half opens. Pulling one shows the door opening (overworld.js, the
+  // scenes), and at the first, the fourth and the last of the six Genesis
+  // has something to say. At the fourth it says the other party is dead,
+  // which is a lie: they have an answer to that the next time the player
+  // goes over to them. Of the doors in the walls, the passages are fights
+  // that can be entered and left by either end (level.js, buildPassage), the
+  // offices are fights nobody has to have, with a cabinet of crystal at the
+  // end (buildOffice), and the rest never open. A searchlight that finds the
+  // party is a fight as well (buildSpotted). Reaching the chamber's
+  // entryways with both parties is the objective. If either party is lost
+  // the game is over, and the saved game is kept. Doug's brief (2026-12-21;
+  // the doors, the offices, the releases: 2026-12-24).
   const LIGHT_GRACE = 200; // ticks the searchlights leave the party alone after a fight, or a passage
   const SQUAD_GRACE = 90;  // and after the player comes over to it from the other
   const FEINT_AT = 4;
-  const switches = () => Object.keys(DOORS).length;
+  const releases = () => Object.keys(DOORS).length;
   const REGROUP_BEAT = BEATS.findIndex((b) => b.regroups);
   const entryFor = (half) => soltaris.cityFor(`entry_${half}`);
   // Attack on one of the places in there. Returns true if it was one.
   function useOnSoltaris(target) {
     if (target.flips) {
-      throwSwitch(soltaris, target.flips);
+      pullRelease(soltaris, target.flips);
       sfx.play('rack');
       soltaris.startScene('door', DOORS[opens(target.flips)]);
     } else if (target.passage) {
       fadeThrough(() => enterPassage(target));
-    } else if (target.vials) {
-      // Only the healing kinds: nothing new to wear, so that nobody has to stop
-      // and hand crystal round eight people out here (Doug, 2026-12-23).
-      crystal.raw += target.vials;
-      crystal.sorted.medical += target.vials;
-      soltaris.markCleared(target);
-      notice = { text: SOLTARIS_WORDS.locker(target.vials), ticks: NOTICE_TICKS };
-      sfx.play('heal');
-      save();
+    } else if (target.office) {
+      fadeThrough(() => {
+        city = target;
+        ambush = false;
+        startLevel(buildOffice(target.office));
+      });
     } else if (target.entry && story.index >= REGROUP_BEAT) {
       enterVillage();
     } else if (target.entry) {
@@ -1995,7 +1995,7 @@ async function start() {
   // The door has been shown opening: Genesis, if it has anything to say.
   function doorOpened() {
     const n = soltaris.thrown.length;
-    const words = n === 1 ? GENESIS.first : n === FEINT_AT ? GENESIS.feint : n === switches() ? GENESIS.last : null;
+    const words = n === 1 ? GENESIS.first : n === FEINT_AT ? GENESIS.feint : n === releases() ? GENESIS.last : null;
     notice = { text: SOLTARIS_WORDS.opened, ticks: NOTICE_TICKS };
     if (n === FEINT_AT) soltaris.feint = 'told';
     save();
@@ -2030,7 +2030,7 @@ async function start() {
   }
   // Everyone is together in the chamber: everything on the map is open, and either override is the way in to it.
   function regroup() {
-    for (const id of Object.keys(DOORS)) throwSwitch(soltaris, id, true);
+    for (const id of Object.keys(DOORS)) pullRelease(soltaris, id, true);
     for (const half of ['a', 'b']) {
       overrideOver(half);
       soltaris.reopen(entryFor(half).area).prompt = MAP.visit;
@@ -2123,6 +2123,15 @@ async function start() {
   function leavePassage(left) {
     const end = city.right === !left ? city : soltaris.cityFor(city.far);
     soltaris.parkAt(end);
+    soltaris.vehicle.invulnerable = LIGHT_GRACE;
+    setMode('overworld');
+  }
+
+  // Out of an office, by either end: back to its door. It was finished when
+  // its cabinet went over (see below), if it did; otherwise it is all there
+  // again for the next time.
+  function leaveOffice() {
+    soltaris.parkAt(city);
     soltaris.vehicle.invulnerable = LIGHT_GRACE;
     setMode('overworld');
   }
@@ -2949,6 +2958,10 @@ async function start() {
     // on screen moves on one tick in three.
     if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, view());
     crystal.raw += world.crystalFound; // whatever was picked up this tick
+    crystal.sorted.medical += world.medicalFound; // from an office's cabinet: only the healing kinds
+    world.medicalFound = 0;
+    // The office is finished the moment its cabinet goes over, so that a save made in there (someone falling) does not have it both ways.
+    if (level.kind === 'office' && world.toppled && !city.cleared) soltaris.markCleared(city);
     warnLowHealth();
     world.crystalFound = 0;
     if (level.den && mode === 'level' && !player.dead) {
@@ -3040,8 +3053,8 @@ async function start() {
     // old woman's tent in the Regan camp (`exitRect`; `unmarked`, it has no EXIT over it).
     const r = level.exitRect;
     const atHatch = r && centre >= r.x0 && centre < r.x1 && player.y + player.h > r.y0 && player.y < r.y1;
-    // A passage can be come into from either end, so its far end takes walking out on purpose too.
-    const farEnd = centre >= level.exitX && (level.kind !== 'passage' || input.right);
+    // A passage can be come into from either end, so its far end takes walking out on purpose too. So does an office's.
+    const farEnd = centre >= level.exitX && ((level.kind !== 'passage' && level.kind !== 'office') || input.right);
     const out = nearEnd || (open && (farEnd || atHatch) && farExitOpen());
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
@@ -3056,6 +3069,7 @@ async function start() {
     else if (world.finale) letGoOfEverything(); // Walter's last blow (see "Walter")
     else if (raidWon || toppled) setMode('clear');
     else if (out && level.kind === 'passage') fadeThrough(() => leavePassage(nearEnd));
+    else if (out && level.kind === 'office') fadeThrough(leaveOffice);
     else if (out && level.kind === 'raid') fadeThrough(() => leaveRaid(false));
     else if (out && level.kind === 'breakout') fadeThrough(leaveCampNow); // through the held way out, and out of the camp
     else if (out && level.kind === 'worm') fadeThrough(leaveWorm); // out through the knot, and back onto the sand
@@ -3070,6 +3084,7 @@ async function start() {
   // always open, so they can still turn back. (Being knocked out of the far
   // end just short of the cache is no fun.)
   function farExitOpen() {
+    if (level.kind === 'office') return !!world.toppled; // the door at the far end, shut until the cabinet is over
     if (level.kind !== 'ruin') return true;
     if (world.rescue) return world.rescue.done;
     return !world.cache || world.cache.open;

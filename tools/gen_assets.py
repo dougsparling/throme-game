@@ -4972,9 +4972,10 @@ def camp_sheet():
 # --------------------------------------------------------------------------
 # Soltaris, the obsidian sphere, from above (src/soltaris.js). Inside the
 # shell: a floor of grey-violet panels, lighter than anything solid, with
-# hairline seams, ridges and spires of black obsidian here and there, and a
-# rare gap with dim light deep in it; walls of black obsidian all round it,
-# with an airlock door at each end. Outside the walls, stars, and the clamps
+# hairline seams and a rare gap with dim light deep in it; walls of black
+# obsidian, with an airlock door at each end; the dark roofs of rooms, doors
+# and releases set into their walls, and blast doors across the ways through
+# (Doug, 2026-12-24). Outside the walls, stars, and the clamps
 # the ship docks in. Doug's brief (2026-12-21): "a mostly empty space of
 # obsidian"; then (the same day) the floor lighter, what cannot be walked
 # through kept dark obsidian, the party inside and the ship docking outside.
@@ -5009,27 +5010,6 @@ def so_seam(rng):
     t.rect(8, 0, 1, 16, SO_SEAM)
     t.rect(7, 7, 3, 3, SO_GLASS)
     t.set(8, 8, SO_SHEEN)
-    return t
-
-
-def so_ridge(rng):
-    """A raised spine of black obsidian: not to be walked over."""
-    t = so_obsidian(rng)
-    t.rect(2, 13, 13, 2, SO_SEAM)                             # its shadow
-    t.rect(1, 2, 14, 11, SO_GLASS)
-    t.rect(2, 3, 12, 9, rgb("12111c"))
-    t.rect(2, 3, 12, 1, SO_LIT)                               # lit along the top edge
-    return t
-
-
-def so_spire(rng):
-    """A taller spike of obsidian, a long shadow off it."""
-    t = so_obsidian(rng)
-    t.rect(9, 9, 6, 5, SO_SEAM)                               # shadow
-    for y in range(2, 14):
-        half = max(1, (y - 1) // 3)
-        t.rect(8 - half, y, half * 2, 1, SO_GLASS)
-        t.set(8 - half, y, SO_LIT)
     return t
 
 
@@ -5097,57 +5077,133 @@ def so_wall_b(rng):
     return so_wall(rng, 1)
 
 
-def so_door(rng, is_open=False):
-    """A door across a way through: two leaves of dark metal and a red light where they meet, or drawn back, with green."""
+def so_blast(rng, side, is_open=False):
+    """Half of a blast door, two tiles wide: a thick leaf banded in steel, hazard stripes along both edges and a red
+    lamp where it meets the other; or drawn back into the wall, with green. `side` 0 is the left half."""
     t = so_obsidian(rng)
-    light = rgb("5aff9a") if is_open else rgb("ff4a3a")
+    steel, lit, dark = rgb("5a5a70"), rgb("9a9ab4"), rgb("32324a")
+    amber, black = rgb("e0a020"), rgb("16141c")
+    x = (lambda x, w=1: x) if side == 0 else (lambda x, w=1: 16 - x - w)
     if is_open:
-        t.rect(0, 0, 2, 16, SO_GLASS)
-        t.rect(14, 0, 2, 16, SO_GLASS)
-        t.rect(2, 0, 1, 16, SO_LIT)
-        t.rect(13, 0, 1, 16, SO_LIT)
-        t.set(1, 7, light)
-        t.set(14, 7, light)
+        t.rect(0, 1, 16, 1, black)                            # the tracks it runs in
+        t.rect(0, 14, 16, 1, black)
+        t.rect(x(0, 4), 0, 4, 16, steel)                      # the end of the leaf, still showing
+        t.rect(x(3), 0, 1, 16, lit)
+        for y in range(0, 16, 4):
+            t.rect(x(1, 2), y, 2, 2, amber)
+        t.rect(x(4), 6, 1, 4, rgb("5aff9a"))
         return t
-    t.rect(0, 1, 16, 14, rgb("4a4a5e"))
-    t.rect(0, 1, 16, 1, rgb("7a7a94"))
-    t.rect(0, 14, 16, 1, SO_DEEP)
-    for x in (3, 12):
-        t.rect(x, 3, 1, 10, SO_SEAM)
-    t.rect(7, 1, 2, 14, SO_DEEP)
-    t.rect(6, 6, 4, 4, SO_GLASS)
-    t.rect(7, 7, 2, 2, light)
+    t.rect(0, 0, 16, 16, steel)
+    t.rect(0, 3, 16, 1, lit)
+    t.rect(0, 12, 16, 1, dark)
+    for y0 in (0, 13):                                        # the stripes
+        for xx in range(16):
+            for yy in range(3):
+                t.set(xx, y0 + yy, amber if (xx + yy) % 6 < 3 else black)
+    for xx in (3, 9):                                         # bands, bolted
+        t.rect(x(xx, 2), 3, 2, 10, dark)
+        t.set(x(xx), 5, lit)
+        t.set(x(xx), 10, lit)
+    t.rect(x(13, 3), 3, 3, 10, dark)                          # where the leaves meet
+    t.rect(x(15), 3, 1, 10, black)
+    t.rect(x(14, 2), 6, 2, 4, rgb("ff4a3a"))
+    t.rect(x(15), 7, 1, 2, rgb("ffc0a0"))
     return t
 
 
-def so_door_open(rng):
-    return so_door(rng, True)
+def turned(fn):
+    """Four tiles of one set into a wall, by the side it opens on: up, right, down and left. `fn` draws it opening down."""
+    def turn(n):
+        def tile(rng):
+            t = fn(rng)
+            for _ in range(n):                                # a quarter turn clockwise
+                r = Image(16, 16)
+                for y in range(16):
+                    for x in range(16):
+                        r.set(15 - y, x, t.get(x, y))
+                t = r
+            return t
+        return tile
+    return [turn(2), turn(3), turn(0), turn(1)]
 
 
-def so_switch(rng, on=False):
-    """A switch on a plinth, seen from above: a slot with a lever at one end or the other, and a light."""
-    t = so_obsidian(rng)
-    t.rect(2, 2, 12, 12, SO_GLASS)
-    t.rect(3, 3, 10, 10, rgb("4a4a5e"))
-    t.rect(3, 3, 10, 1, rgb("7a7a94"))
-    t.rect(7, 4, 2, 8, SO_DEEP)
-    t.rect(5, 4 if on else 9, 6, 3, rgb("5aff9a") if on else rgb("ffb040"))
-    t.rect(5, 4 if on else 9, 6, 1, rgb("ffffff"))
+def so_recess(rng):
+    """A doorway set into the wall: jambs, and a step of floor in its shadow."""
+    t = so_wall(rng)
+    t.rect(2, 5, 12, 11, rgb("211f2d"))
+    t.rect(2, 13, 12, 1, SO_SEAM)
+    for x in (1, 14):
+        t.rect(x, 4, 1, 12, rgb("6a688a"))
     return t
 
 
-def so_switch_on(rng):
-    return so_switch(rng, True)
+def so_doorway(rng):
+    """One that can be gone through: open, dark inside, a lit frame."""
+    t = so_recess(rng)
+    t.rect(1, 1, 14, 5, rgb("7a7a94"))
+    t.rect(3, 2, 10, 4, SO_DEEP)
+    t.rect(3, 6, 10, 1, rgb("4ac8d8"))
+    t.rect(4, 7, 8, 2, rgb("2a4a5a"))                         # its light on the floor
+    t.set(2, 3, rgb("a8f0ff"))
+    t.set(13, 3, rgb("a8f0ff"))
+    return t
 
 
-def so_hatch(rng):
-    """One end of a passage: a hatch in the floor, a dark way down, orange light on its rungs."""
-    t = so_obsidian(rng)
-    t.rect(1, 1, 14, 14, rgb("4a4a5e"))
-    t.rect(1, 1, 14, 1, rgb("7a7a94"))
-    t.rect(3, 3, 10, 10, SO_DEEP)
-    for y in (4, 7, 10):
-        t.rect(4, y, 8, 1, rgb("d0782a"))
+def so_shut(rng, lamp):
+    """The same with its two leaves shut."""
+    t = so_recess(rng)
+    t.rect(1, 1, 14, 5, rgb("4a4a5e"))
+    t.rect(3, 2, 10, 4, rgb("34334a"))
+    t.rect(3, 2, 10, 1, rgb("55546e"))
+    t.rect(7, 2, 2, 4, SO_DEEP)
+    t.rect(6, 1, 4, 1, lamp)
+    return t
+
+
+def so_sealed(rng):
+    """A door that never opens: a bar welded across it, and a red lamp."""
+    t = so_shut(rng, rgb("ff4a3a"))
+    t.rect(2, 3, 12, 1, rgb("8a7a5a"))
+    return t
+
+
+def so_spent(rng):
+    """An office with nothing left in it: shut, its lamp out."""
+    return so_shut(rng, rgb("16141c"))
+
+
+def so_release(rng, pulled=False):
+    """A blast door's release, in a recess in the wall: a striped plate and a big handle, up or pulled down."""
+    t = so_recess(rng)
+    t.rect(1, 0, 14, 6, rgb("4a4a5e"))
+    for x in range(2, 14):
+        t.rect(x, 1, 1, 4, rgb("e0a020") if x % 6 < 3 else rgb("16141c"))
+    t.rect(5, 1, 6, 4, SO_DEEP)
+    c = rgb("5aff9a") if pulled else rgb("ff4a3a")
+    t.rect(7, 2, 2, 7 if pulled else 3, rgb("9a9ab4"))
+    t.rect(5, 8 if pulled else 4, 6, 2, c)
+    t.rect(5, 8 if pulled else 4, 6, 1, rgb("ffffff"))
+    return t
+
+
+def so_release_on(rng):
+    return so_release(rng, True)
+
+
+def so_room(rng):
+    """A room nobody can get into, or an office, from above: what can be seen of it is its dark roof."""
+    t = Image(16, 16, rgb("191826"))
+    t.rect(0, 0, 16, 1, rgb("201f30"))
+    t.rect(0, 0, 1, 16, rgb("201f30"))
+    return t
+
+
+def so_room_b(rng):
+    """The same with a vent in it."""
+    t = so_room(rng)
+    t.rect(4, 4, 9, 8, SO_GLASS)
+    for y in (5, 7, 9):
+        t.rect(5, y, 7, 1, rgb("2e2c42"))
     return t
 
 
@@ -5212,22 +5268,6 @@ def so_bob_lit(rng):
     return so_bob(rng, True)
 
 
-def so_locker(rng, emptied=False):
-    """A supply locker: a pale case, a strip of blue on its lid; or open, with nothing in it."""
-    t = so_obsidian(rng)
-    t.rect(2, 4, 12, 9, SO_GLASS)
-    t.rect(3, 5, 10, 7, SO_DEEP if emptied else rgb("8a90a4"))
-    t.rect(3, 5, 10, 1, rgb("4a4a5e") if emptied else rgb("c4cada"))
-    if not emptied:
-        t.rect(3, 8, 10, 1, rgb("4ac8d8"))
-        t.rect(7, 7, 2, 3, rgb("e8fbff"))
-    return t
-
-
-def so_locker_open(rng):
-    return so_locker(rng, True)
-
-
 def so_entry(rng):
     """An entryway to the crystal chamber: a step lit blue from the glass behind it."""
     t = Image(16, 16, rgb("2a4a60"))
@@ -5241,9 +5281,10 @@ def so_entry(rng):
     return t
 
 
-SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_ridge, so_spire, so_void, so_void_b, so_wall, so_gap, so_airlock, so_clamp, so_wall_b,
-            so_door, so_door_open, so_switch, so_switch_on, so_hatch, so_chamber, so_chamber_lit, so_locker, so_locker_open, so_entry,
-            so_vein_dim, so_bob, so_bob_lit]
+SO_TILES = [so_obsidian, so_obsidian_b, so_seam, so_void, so_void_b, so_wall, so_wall_b, so_gap, so_airlock, so_clamp,
+            so_chamber, so_chamber_lit, so_vein_dim, so_bob, so_bob_lit, so_entry, so_room, so_room_b,
+            lambda rng: so_blast(rng, 0), lambda rng: so_blast(rng, 1), lambda rng: so_blast(rng, 0, True), lambda rng: so_blast(rng, 1, True),
+            *turned(so_doorway), *turned(so_sealed), *turned(so_spent), *turned(so_release), *turned(so_release_on)]
 
 
 # Inside Soltaris, side on (level.js, buildPassage): the shell's black glass
@@ -5409,6 +5450,123 @@ def tile_ladder_top(rng):
 
 
 TILES += [tile_ladder, tile_ladder_top]
+
+
+# The offices inside Soltaris (level.js, buildOffice), side on: desks and
+# racks for cover, banks of equipment along the walls, small computer parts
+# all over the floor, and the door at the far end. Invented.
+OF_DESK, OF_DESK_LIT, OF_DESK_DARK = rgb("5c5a70"), rgb("9a98b4"), rgb("33314a")
+OF_SCREEN, OF_SCREEN_LIT = rgb("12303a"), rgb("4ac8d8")
+
+
+def tile_of_desk(rng, side):
+    """Half of a desk, two tiles wide: a slab top, drawers at the left end and a panel across the rest. Solid."""
+    t = Image(16, 16, OF_DESK_DARK)
+    t.rect(0, 0, 16, 3, OF_DESK)
+    t.rect(0, 0, 16, 1, OF_DESK_LIT)
+    t.rect(0, 3, 16, 1, SO_DEEP)
+    t.rect(0, 15, 16, 1, SO_DEEP)
+    if side == 0:
+        t.rect(1, 4, 11, 11, OF_DESK)
+        for y in (4, 8, 12):
+            t.rect(1, y + 3, 11, 1, SO_DEEP)
+            t.rect(5, y + 1, 3, 1, OF_DESK_LIT)
+    else:
+        t.rect(12, 4, 3, 11, OF_DESK)
+        t.rect(2, 5, 8, 1, rgb("3e3c56"))
+    return t
+
+
+def tile_of_monitor(rng, lit):
+    """What stands on a desk: a screen on a foot, and a keyboard. Nothing behind it."""
+    t = Image(16, 16)
+    t.rect(3, 4, 11, 8, SO_DEEP)
+    t.rect(4, 5, 9, 6, OF_SCREEN if lit else rgb("16151f"))
+    if lit:
+        for y, w in ((6, 5), (8, 7), (9, 3)):
+            t.rect(5, y, w, 1, OF_SCREEN_LIT)
+    else:
+        for i in range(4):                                    # cracked
+            t.set(6 + i, 6 + i, rgb("4a4a5e"))
+    t.rect(7, 12, 3, 3, OF_DESK_DARK)
+    t.rect(4, 15, 9, 1, OF_DESK_LIT)
+    return t
+
+
+def tile_of_rack(rng, top):
+    """Half of an equipment rack, two tiles high: a steel case, units in it, a lamp to each. Solid."""
+    t = Image(16, 16, SOL_RIB)
+    t.rect(0, 0, 1, 16, SOL_RIB_LIT)
+    t.rect(15, 0, 1, 16, SO_DEEP)
+    if top:
+        t.rect(0, 0, 16, 2, rgb("8a88a4"))
+    else:
+        t.rect(0, 14, 16, 2, SO_DEEP)
+    for y in range(3, 14, 4):
+        t.rect(2, y, 12, 3, SO_GLASS)
+        for x in range(3, 9, 2):
+            t.set(x, y + 1, SOL_RIB_LIT)
+        t.set(11, y + 1, rng.choice((SOL_AMBER, OF_SCREEN_LIT, rgb("5aff9a"))))
+        t.set(12, y + 1, rng.choice((SOL_AMBER_DIM, OF_SCREEN)))
+    return t
+
+
+def tile_of_bank(rng, screens):
+    """Equipment built into the wall, behind everything: units and cable, or small screens."""
+    t = Image(16, 16, rgb("201f30"))
+    t.rect(0, 0, 16, 1, SO_DEEP)
+    t.rect(0, 0, 1, 16, SO_DEEP)
+    if screens:
+        for x, y in ((2, 2), (9, 2), (2, 9), (9, 9)):
+            t.rect(x, y, 5, 5, SO_DEEP)
+            t.rect(x + 1, y + 1, 3, 3, OF_SCREEN)
+            if rng.random() < 0.5:
+                t.rect(x + 1, y + 2, 2, 1, rgb("2a7a8a"))
+        return t
+    for y in (2, 6, 10, 13):
+        t.rect(2, y, 12, 2, SOL_WALL)
+        t.set(12, y, rng.choice((SOL_AMBER_DIM, rgb("2a7a8a"), rgb("2f7a4e"))))
+    t.rect(4, 2, 1, 13, SOL_RIB)                              # a cable down it
+    return t
+
+
+def tile_of_clutter(rng, variant):
+    """Bits of computer on the floor: boards, keys, a dead screen, cable. Nothing behind them."""
+    t = Image(16, 16)
+    if variant:
+        t.rect(1, 13, 7, 3, SO_DEEP)                          # a screen on its back
+        t.rect(2, 13, 5, 1, rgb("2a5a68"))
+        for x in range(9, 15):                                # cable
+            t.set(x, 14 + (x % 3 == 0), rgb("7a5a2a"))
+        t.rect(11, 12, 3, 2, rgb("2f7a4e"))
+        t.set(12, 12, SOL_AMBER)
+    else:
+        t.rect(1, 14, 8, 2, OF_DESK)                          # a keyboard
+        for x in range(2, 9, 2):
+            t.set(x, 14, OF_DESK_LIT)
+        t.rect(10, 13, 4, 3, rgb("2f7a4e"))                   # a board
+        t.set(11, 13, SOL_AMBER)
+        t.set(13, 14, rgb("a8f0ff"))
+        t.set(15, 15, OF_DESK_LIT)
+    return t
+
+
+def tile_of_door(rng, top, is_open):
+    """Half of the door at the far end, two tiles high: shut with a red lamp, or open with a green one."""
+    t = tile_sol_wall(rng)
+    t.rect(1, 0, 14, 16, SOL_RIB_LIT)
+    t.rect(3, 3 if top else 0, 10, 13 if top else 16, SO_DEEP if is_open else SOL_RIB)
+    if not is_open:
+        t.rect(7, 3 if top else 0, 2, 13 if top else 16, SO_DEEP)
+    if top:
+        t.rect(6, 1, 4, 1, rgb("5aff9a") if is_open else rgb("ff4a3a"))
+    return t
+
+
+TILES += [lambda r: tile_of_desk(r, 0), lambda r: tile_of_desk(r, 1), lambda r: tile_of_monitor(r, True), lambda r: tile_of_monitor(r, False),
+          lambda r: tile_of_rack(r, True), lambda r: tile_of_rack(r, False), lambda r: tile_of_bank(r, False), lambda r: tile_of_bank(r, True),
+          lambda r: tile_of_clutter(r, 0), lambda r: tile_of_clutter(r, 1),
+          lambda r: tile_of_door(r, True, False), lambda r: tile_of_door(r, False, False), lambda r: tile_of_door(r, True, True), lambda r: tile_of_door(r, False, True)]
 
 
 # The assemblers that built Soltaris and never stopped (world.js,

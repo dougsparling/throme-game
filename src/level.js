@@ -178,6 +178,21 @@ export const T = {
   SOL_CONSOLE: 152,       // an override
   LADDER: 153,            // up to the roof of the tower at the port, on its wall
   LADDER_TOP: 154,        // and the end of it, out of the hatch on the roof
+  // The offices inside Soltaris (buildOffice)
+  OF_DESK: 155,           // the left half of a desk, and the right: solid
+  OF_DESK_R: 156,
+  OF_MONITOR: 157,        // on a desk, lit or dead
+  OF_MONITOR_DEAD: 158,
+  OF_RACK_TOP: 159,       // an equipment rack, two high: solid
+  OF_RACK: 160,
+  OF_BANK: 161,           // equipment built into the wall, and screens
+  OF_BANK_B: 162,
+  OF_CLUTTER: 163,        // bits of computer on the floor
+  OF_CLUTTER_B: 164,
+  OF_DOOR_TOP: 165,       // the door at the far end, shut; two ids on, the same open
+  OF_DOOR: 166,
+  OF_DOOR_OPEN_TOP: 167,
+  OF_DOOR_OPEN: 168,
 };
 
 const SOLID = new Set([
@@ -194,6 +209,7 @@ const SOLID = new Set([
   T.BUNK_OVER, T.BUNK_OVER_TOP,
   T.GH_FLOOR, T.GH_SOIL, T.PLANTER,
   T.SOL_CEILING, T.SOL_FLOOR, T.SOL_BASE, T.SOL_BLOCK,
+  T.OF_DESK, T.OF_DESK_R, T.OF_RACK_TOP, T.OF_RACK,
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
@@ -270,6 +286,7 @@ class Level {
     // on screen, a little way round them, and `lamps`: { x, y, r, faulty } in pixels.
     this.dark = false;
     this.lamps = [];
+    this.farDoor = null;     // the tile of the door at the far end of an office on Soltaris, shut until its cabinet is over: see buildOffice
     this.den = null;         // FREE's room, in the buried lab: see buildMallocLab
     this.emptied = null;     // a ruin with someone in it: the line shown on the map once they are out (default: the ruin's)
     // The sides of buildings closing off each end, where a level has no way
@@ -2696,6 +2713,86 @@ export function buildPassage(id, fromRight = false) {
   for (const [kind, tx] of P.stands) k.stands(kind, tx);
   k.debris(P.debris);
   lv.spawn = { x: (fromRight ? W - 5 : 4) * TILE, y: (k.FLOOR - 3) * TILE };
+  return lv;
+}
+
+// The six offices, by section (soltaris.js, `office`): rooms off the
+// hallways that nobody has to go into, for the crystal in the cabinet at the
+// far end. What a passage has, over two thirds of the length: a fabricator,
+// a rigger, panels, conduits and menders, the later ones harder. `desks`,
+// two tiles wide and one high, to crouch behind; `racks`, two high, to stand
+// behind. The way in is a way out, whenever the party has seen enough, and
+// clears nothing: it all fills again. The door at the far end stays shut
+// until the cabinet has been knocked over (world.js, topple), which any hit
+// does, and that finishes the office for good. Doug's brief (2026-12-24):
+// in place of lockers lying about, racks and banks of equipment, desks for
+// cover, computer debris, the passages' mix of enemies, a cabinet to
+// overturn, and being able to look in and leave. The layouts and the numbers
+// are invented.
+const OFFICE_W = 64;
+const OFFICES = {
+  a0: {
+    desks: [10, 19, 33, 45], racks: [26, 51], banks: [[8, 6], [17, 5], [29, 8], [43, 7]], conduits: [14, 30, 48],
+    panels: [[22, ['builder', 'mender', 'builder']], [41, ['builder', 'builder']]], ducts: [[37, ['rigger']]], stands: [['fabricator', 38]],
+  },
+  b0: {
+    desks: [9, 22, 30, 44], racks: [17, 40], banks: [[7, 7], [20, 7], [33, 5], [46, 6]], conduits: [13, 27, 49],
+    panels: [[19, ['builder', 'builder']], [37, ['builder', 'mender', 'builder']]], ducts: [[25, ['rigger']]], stands: [['fabricator', 35]],
+  },
+  a1: {
+    desks: [11, 24, 38, 48], racks: [18, 31, 44], banks: [[9, 7], [21, 8], [34, 6], [46, 5]], conduits: [8, 21, 35, 51],
+    panels: [[15, ['builder', 'mender', 'builder']], [41, ['builder', 'builder', 'mender']]], ducts: [[28, ['rigger']]], stands: [['fabricator', 34]],
+  },
+  b1: {
+    desks: [13, 21, 35, 47], racks: [10, 29, 42], banks: [[12, 6], [24, 5], [31, 9], [45, 6]], conduits: [17, 26, 39, 51],
+    panels: [[24, ['builder', 'builder', 'mender']], [45, ['builder', 'mender', 'builder']]], ducts: [[32, ['rigger']]], stands: [['fabricator', 38]],
+  },
+  a2: {
+    desks: [9, 20, 34, 46], racks: [15, 27, 41, 51], banks: [[7, 6], [18, 8], [30, 7], [43, 7]], conduits: [12, 24, 38, 49],
+    panels: [[17, ['builder', 'mender', 'builder']], [44, ['builder', 'builder', 'mender', 'builder']]], ducts: [[31, ['rigger']]], stands: [['fabricator', 32], ['mender', 48]],
+  },
+  b2: {
+    desks: [12, 25, 32, 45], racks: [8, 20, 38, 50], banks: [[10, 7], [22, 8], [34, 6], [43, 6]], conduits: [16, 29, 41, 53],
+    panels: [[22, ['builder', 'builder', 'mender', 'builder']], [43, ['builder', 'mender', 'builder']]], ducts: [[35, ['rigger']]], stands: [['fabricator', 36], ['mender', 47]],
+  },
+};
+export function buildOffice(id) {
+  const W = OFFICE_W, P = OFFICES[id];
+  const seed = 8990 + id.charCodeAt(0) * 7 + Number(id[1]);
+  const k = solKit(PLACES.office, W, seed), lv = k.lv, FLOOR = k.FLOOR, rand = makeRng(seed + 1);
+  lv.kind = 'office';
+  lv.banner = PLACES.office;
+  // Along the walls: banks of equipment, a row of screens over them.
+  for (const [x, w] of P.banks) {
+    for (let i = 0; i < w; i++) {
+      for (let up = 1; up <= 5; up++) lv.set(lv.bg, x + i, FLOOR - up, up === 4 ? T.OF_BANK_B : T.OF_BANK);
+    }
+  }
+  // What stands on a desk, or lies on the floor, is in the layer in front, so that the banks show behind it. It is not solid.
+  for (const [i, x] of P.desks.entries()) {
+    k.solid(T.OF_DESK, x, 1);
+    k.solid(T.OF_DESK_R, x + 1, 1);
+    lv.set(lv.fg, x + (i % 2), FLOOR - 2, rand() < 0.5 ? T.OF_MONITOR : T.OF_MONITOR_DEAD);
+  }
+  for (const x of P.racks) {
+    k.solid(T.OF_RACK_TOP, x, 2);
+    k.solid(T.OF_RACK, x, 1);
+  }
+  for (const tx of P.conduits) k.conduit(tx);
+  for (const [tx, brood] of P.panels) k.panel(tx, brood);
+  for (const [tx, brood] of P.ducts) k.duct(tx, brood);
+  for (const [kind, tx] of P.stands) k.stands(kind, tx);
+  // Computer parts all over: most only lie there, and plenty can be thrown.
+  for (let x = 4; x < W - 10; x++) {
+    if (!lv.get(lv.fg, x, FLOOR - 1) && rand() < 0.4) lv.set(lv.fg, x, FLOOR - 1, rand() < 0.5 ? T.OF_CLUTTER : T.OF_CLUTTER_B);
+  }
+  k.debris([5, 7, 12, 16, 19, 23, 28, 32, 36, 40, 43, 47, 50, 53]);
+  lv.beastSpots.push({ kind: 'cabinet', x: (W - 8) * TILE, y: FLOOR * TILE });
+  lv.farDoor = { x: W - 3, y: FLOOR - 2 };
+  lv.set(lv.bg, W - 3, FLOOR - 2, T.OF_DOOR_TOP);
+  lv.set(lv.bg, W - 3, FLOOR - 1, T.OF_DOOR);
+  lv.exitX = (W - 3) * TILE;
+  lv.spawn = { x: 4 * TILE, y: (FLOOR - 3) * TILE };
   return lv;
 }
 
