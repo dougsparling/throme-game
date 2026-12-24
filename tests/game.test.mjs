@@ -4179,32 +4179,31 @@ test('the assemblers: one that falls lies there with its health over again, a me
       return was - p.hp;
     };
     out.shock = [shock(138, 0), shock(108, 40), shock(190, 0)];
-    // A rigger: over whoever is on screen, down on them, hurt by it as they are, and back up; the second time it breaks.
+    // A rigger: over whoever is standing still, down on them, and back up.
     let [r1] = only(['rigger', 160]);
     r1.y = 64; r1.state = 'chase';
     p.x = 100; p.y = 208 - p.h; p.vx = p.vy = 0; p.health[p.character.id] = p.character.maxHealth;
     const whole = p.hp, seen = new Set();
-    for (let i = 0; i < 200 && r1.state !== 'stunned'; i++) { p.invulnerable = 0; p.vx = 0; t.step(1); seen.add(r1.state); }
-    out.rigger = [[...seen].join(), whole - p.hp, r1.maxHp - r1.hp];
+    for (let i = 0; i < 200 && p.hp === whole; i++) { p.invulnerable = 0; t.step(1); seen.add(r1.state); }
+    out.rigger = [[...seen].join(), whole - p.hp];
     for (let i = 0; i < 300 && r1.state !== 'chase'; i++) safe(1);
     out.rigger.push(r1.state, r1.y);
-    for (let i = 0; i < 400 && r1.state !== 'wreck'; i++) safe(1);
-    out.rigger.push(r1.state);
-    // It gets in front of someone who keeps going, on the ground or in the air, from behind them, and comes down on them.
+    // It gets in front of someone who keeps going, on the ground or in the air, from behind them, and does not let them by; and then it goes back up.
     for (let x = 3; x < 93; x++) for (let y = 4; y < 13; y++) t.level.set(t.level.fg, x, y, 0); // nothing in the way
-    out.led = [208 - p.h, 130, 70].map((y) => {
+    out.blocks = [208 - p.h, 130, 70].map((y) => {
       const [g] = only(['rigger', 60]);
       g.y = 64; g.state = 'chase';
       p.x = 100;
-      p.health[p.character.id] = p.character.maxHealth;
-      const was = p.hp;
-      for (let i = 0; i < 500 && g.state !== 'stunned'; i++) { p.invulnerable = 0; p.y = y; p.vy = 0; p.vx = 2.2; t.step(1); p.vx = 2.2; }
-      return was - p.hp;
+      const run = (until) => { for (let i = 0; i < 500 && !until(); i++) { p.invulnerable = 60; p.y = y; p.vy = 0; p.vx = 2.2; t.step(1); } };
+      run(() => g.state === 'hang');
+      const ahead = g.x > p.x + p.w, at = g.x;
+      run(() => g.state !== 'hang');
+      return ahead && p.x + p.w <= at + 1 && p.x > at - 60 && g.state === 'climb';
     }).join();
     p.x = 100; p.y = 208 - p.h; p.vx = 0;
     // They come out of a duct in the ceiling, and stay up there.
     const [duct] = only(['panel', 160]);
-    Object.assign(duct, { roof: true, w: 24, h: 10, y: 64, phased: true, brood: ['rigger'], delay: 0 });
+    Object.assign(duct, { roof: true, w: 24, h: 10, y: 64, brood: ['rigger'], delay: 0 });
     safe(95);
     out.duct = w.beasts.filter((o) => o.kind === 'rigger').map((o) => o.y).join();
     safe(5);
@@ -4231,7 +4230,7 @@ test('the assemblers: one that falls lies there with its health over again, a me
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true], swarm: 5,
-    wall: 0, rattles: 'rattle', stops: [0, false, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], over: [2, 2, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], led: '3,3,3', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
+    wall: 0, rattles: 'rattle', stops: [0, false, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], over: [2, 2, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,hang', 3, 'chase', 64], blocks: 'true,true,true', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
   });
 });
 

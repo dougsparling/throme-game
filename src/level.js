@@ -2719,7 +2719,8 @@ export function buildPassage(id, fromRight = false) {
 // The six offices, by section (soltaris.js, `office`): rooms off the
 // hallways that nobody has to go into, for the crystal in the cabinet at the
 // far end. What a passage has, over two thirds of the length: a fabricator,
-// a rigger, panels, conduits and menders, the later ones harder. `desks`,
+// panels, conduits and menders, the later ones harder, but no rigger (Doug,
+// 2026-12-24: there would be nothing for one to hang from in an office). `desks`,
 // two tiles wide and one high, to crouch behind; `racks`, two high, to stand
 // behind. The way in is a way out, whenever the party has seen enough, and
 // clears nothing: it all fills again. The door at the far end stays shut
@@ -2733,27 +2734,27 @@ const OFFICE_W = 64;
 const OFFICES = {
   a0: {
     desks: [10, 19, 33, 45], racks: [26, 51], banks: [[8, 6], [17, 5], [29, 8], [43, 7]], conduits: [14, 30, 48],
-    panels: [[22, ['builder', 'mender', 'builder']], [41, ['builder', 'builder']]], ducts: [[37, ['rigger']]], stands: [['fabricator', 38]],
+    panels: [[22, ['builder', 'mender', 'builder']], [41, ['builder', 'builder']]], stands: [['fabricator', 38]],
   },
   b0: {
     desks: [9, 22, 30, 44], racks: [17, 40], banks: [[7, 7], [20, 7], [33, 5], [46, 6]], conduits: [13, 27, 49],
-    panels: [[19, ['builder', 'builder']], [37, ['builder', 'mender', 'builder']]], ducts: [[25, ['rigger']]], stands: [['fabricator', 35]],
+    panels: [[19, ['builder', 'builder']], [37, ['builder', 'mender', 'builder']]], stands: [['fabricator', 35]],
   },
   a1: {
     desks: [11, 24, 38, 48], racks: [18, 31, 44], banks: [[9, 7], [21, 8], [34, 6], [46, 5]], conduits: [8, 21, 35, 51],
-    panels: [[15, ['builder', 'mender', 'builder']], [41, ['builder', 'builder', 'mender']]], ducts: [[28, ['rigger']]], stands: [['fabricator', 34]],
+    panels: [[15, ['builder', 'mender', 'builder']], [41, ['builder', 'builder', 'mender']]], stands: [['fabricator', 34]],
   },
   b1: {
     desks: [13, 21, 35, 47], racks: [10, 29, 42], banks: [[12, 6], [24, 5], [31, 9], [45, 6]], conduits: [17, 26, 39, 51],
-    panels: [[24, ['builder', 'builder', 'mender']], [45, ['builder', 'mender', 'builder']]], ducts: [[32, ['rigger']]], stands: [['fabricator', 38]],
+    panels: [[24, ['builder', 'builder', 'mender']], [45, ['builder', 'mender', 'builder']]], stands: [['fabricator', 38]],
   },
   a2: {
     desks: [9, 20, 34, 46], racks: [15, 27, 41, 51], banks: [[7, 6], [18, 8], [30, 7], [43, 7]], conduits: [12, 24, 38, 49],
-    panels: [[17, ['builder', 'mender', 'builder']], [44, ['builder', 'builder', 'mender', 'builder']]], ducts: [[31, ['rigger']]], stands: [['fabricator', 32], ['mender', 48]],
+    panels: [[17, ['builder', 'mender', 'builder']], [44, ['builder', 'builder', 'mender', 'builder']]], stands: [['fabricator', 32], ['mender', 48]],
   },
   b2: {
     desks: [12, 25, 32, 45], racks: [8, 20, 38, 50], banks: [[10, 7], [22, 8], [34, 6], [43, 6]], conduits: [16, 29, 41, 53],
-    panels: [[22, ['builder', 'builder', 'mender', 'builder']], [43, ['builder', 'mender', 'builder']]], ducts: [[35, ['rigger']]], stands: [['fabricator', 36], ['mender', 47]],
+    panels: [[22, ['builder', 'builder', 'mender', 'builder']], [43, ['builder', 'mender', 'builder']]], stands: [['fabricator', 36], ['mender', 47]],
   },
 };
 export function buildOffice(id) {
@@ -2780,7 +2781,6 @@ export function buildOffice(id) {
   }
   for (const tx of P.conduits) k.conduit(tx);
   for (const [tx, brood] of P.panels) k.panel(tx, brood);
-  for (const [tx, brood] of P.ducts) k.duct(tx, brood);
   for (const [kind, tx] of P.stands) k.stands(kind, tx);
   // Computer parts all over: most only lie there, and plenty can be thrown.
   for (let x = 4; x < W - 10; x++) {

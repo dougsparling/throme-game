@@ -699,16 +699,21 @@ export const FREE = {
 //               and then all round it, as far as `range`, for more than the
 //               builder's bolt, and they are thrown back.
 //   rigger      It hung loads from the ceiling. Now it runs along there to
-//               where whoever is on screen will be if they keep on as they
-//               are, running or flying, by the time it has shaken for `tell`
-//               ticks and fallen as far as they are (never more than `lead`
-//               pixels ahead of them). It goes at `speed`, or `gain` faster
-//               than they do, or it would never get in front of anyone who
-//               keeps moving (Doug, 2026-12-22). Then it stops, shakes, and
-//               drops: `damage` to
-//               them, and `self` to it, whatever it lands on. Then it lies
-//               `stun` ticks before it hauls itself back up. It comes out of
-//               a duct in the ceiling, which is a panel (`roof`).
+//               get in front of whoever is on screen, as far ahead as they
+//               will go, running or flying, while it shakes for `tell` ticks
+//               and lets itself down its cable at `lower` a tick, and `room`
+//               more (never more than `lead` pixels ahead). It goes at
+//               `speed`, or `gain` faster than they do, or it would never
+//               get in front of anyone who keeps moving (Doug, 2026-12-22).
+//               It comes down to the height they are at and hangs there for
+//               `hang` ticks, in the way: following them up and down at
+//               `follow`, burning whoever touches it for `damage`, and
+//               letting nobody through. Then, or once they are further off
+//               than `lost`, it is back up at `climb` and after them again,
+//               no sooner than `rest`. It comes out of a duct in the
+//               ceiling, which is a panel (`roof`). Doug's brief
+//               (2026-12-24: something to force a pause, for whoever blows
+//               straight through; it used to drop on them).
 //   panel       An access panel in the wall, that they come out of. It is
 //               only wall: nothing hurts it (it could be hit and jammed
 //               until Doug, 2026-12-24). It rattles for `rattle` ticks, and
@@ -743,7 +748,7 @@ const ASSEMBLERS = {
   },
   rigger: {
     w: 16, h: 16, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
-    notice: 260, speed: 2.4, gain: 1.6, accel: 0.16, tell: 26, drop: 3, lead: 150, damage: 3, self: 5, stun: 90, climb: 2.2, rest: 60,
+notice: 260, speed: 3, gain: 2.8, accel: 0.24, tell: 12, room: 34, lead: 150, lower: 5, hang: 110, follow: 2, lost: 120, damage: 3, climb: 4, rest: 45,
   },
   panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 1, armour: 0, near: 84, roofNear: 210, rattle: 45, first: 24, gap: 95 },
 };
@@ -3208,15 +3213,8 @@ export class World {
     }
   }
 
-  // How many ticks something let go at `vy` takes to fall `dist` pixels.
-  fallTicks(dist, vy) {
-    let n = 0;
-    for (let y = 0; y < dist && n < 120; n++) { vy = Math.min(MAX_FALL, vy + BEAST_GRAVITY); y += vy; }
-    return n;
-  }
-
-  // The rigger (ASSEMBLERS): on the ceiling, over whoever is on screen, down
-  // on them, and back up.
+  // The rigger (ASSEMBLERS): along the ceiling to get ahead of whoever is
+  // on screen, down its cable into their way, and back up.
   updateRigger(b, player) {
     const m = ASSEMBLERS.rigger, level = this.level;
     const mid = b.x + b.w / 2, roofAt = (x) => level.solidAt(Math.floor(x / TILE), Math.floor((b.y - 1) / TILE));
@@ -3235,10 +3233,12 @@ export class World {
       if (!roofAt(mid)) { b.state = 'climb'; return; }
       b.vy = 0;
       b.timer = Math.max(0, b.timer - 1);
-      // To where they will be by the time it has come down to their height,
-      // which is sooner for someone in the air.
-      const fall = this.fallTicks(b.seen.y - (b.y + b.h / 2), m.drop);
-      const ahead = Math.max(-m.lead, Math.min(m.lead, b.seen.vx * (m.tell + fall)));
+      // Ahead of them, by as far as they will come while it lets itself down
+      // to their height, which is sooner for someone in the air, and a
+      // little more. Over them, if they are not going anywhere.
+      const way = Math.abs(b.seen.vx) > 0.4 ? Math.sign(b.seen.vx) : 0;
+      const down = m.tell + Math.max(0, b.seen.y - (b.y + b.h / 2)) / m.lower;
+      const ahead = Math.max(-m.lead, Math.min(m.lead, b.seen.vx * down + way * m.room));
       const dx = player.x + player.w / 2 + ahead - mid;
       const top = Math.max(m.speed, Math.abs(b.seen.vx) + m.gain);
       const want = player.dead ? 0 : Math.max(-top, Math.min(top, b.seen.vx + (Math.abs(dx) < 3 ? 0 : Math.max(-1, Math.min(1, dx / 14)) * m.speed)));
@@ -3248,28 +3248,27 @@ export class World {
       if (roofAt(front) && !level.rectHitsSolid(x, b.y, b.w, b.h)) b.x = x; else b.vx = 0;
       b.stride += Math.abs(b.vx);
       // One at a time, or there is no way out from under them.
-      const others = this.beasts.some((o) => o !== b && o.kind === 'rigger' && (o.state === 'tell' || o.state === 'drop'));
+      const others = this.beasts.some((o) => o !== b && o.kind === 'rigger' && (o.state === 'tell' || o.state === 'hang'));
       if (!player.dead && Math.abs(dx) < 7 && b.timer === 0 && !others) { b.state = 'tell'; b.timer = m.tell; b.vx = 0; sfx.play('clanks'); }
     } else if (b.state === 'tell') {
       if (this.tick % 4 === 0) this.spark(mid, b.y, '#ffd9a0', 1);
-      if (--b.timer <= 0) { b.state = 'drop'; b.vy = m.drop; b.struck = false; }
-    } else if (b.state === 'drop') {
-      b.vx = 0;
-      this.moveBeast(b);
-      if (!b.struck && this.touches(b, player) && this.hurtPlayer(player, m.damage, Math.sign(player.x + player.w / 2 - mid) || 1, b)) b.struck = true;
-      if (!b.onGround || b.state !== 'drop') return;
-      // Down, and it has not done itself any good either.
-      b.hp -= m.self;
-      b.hurtFlash = 5;
-      b.state = 'stunned';
-      b.timer = m.stun;
-      this.spark(mid, b.y + b.h, '#ffd9a0', 10);
-      this.spark(mid, b.y + b.h, '#ffffff', 4);
-      sfx.play('crash');
-    } else if (b.state === 'stunned') {
-      b.vx *= 0.8;
-      this.moveBeast(b);
-      if (--b.timer <= 0) b.state = 'climb';
+      if (--b.timer <= 0) { b.state = 'hang'; b.timer = m.hang; b.down = false; }
+    } else if (b.state === 'hang') {
+      // Down the cable to their height, quickly, and then up and down with them.
+      b.vx = b.vy = 0;
+      const off = py - (b.y + b.h / 2), most = b.down ? m.follow : m.lower;
+      const step = Math.max(-most, Math.min(most, off));
+      if (!level.rectHitsSolid(b.x, b.y + step, b.w, b.h)) b.y += step; else b.down = true;
+      if (Math.abs(off) <= most) b.down = true;
+      if (!player.phased && this.touches(b, player)) {
+        // In the way: it burns, and they are put back on the side they came from.
+        const side = Math.sign(player.x - player.vx + player.w / 2 - mid) || -b.facing;
+        this.hurtPlayer(player, m.damage, side, b);
+        if (b.thrown) return; // sent back at it
+        const x = side < 0 ? b.x - player.w : b.x + b.w;
+        if (!level.rectHitsSolid(x, player.y, player.w, player.h)) { player.x = x; if (player.vx * side < 0) player.vx = 0; }
+      }
+      if (--b.timer <= 0 || player.dead || Math.abs(player.x + player.w / 2 - mid) > m.lost) b.state = 'climb';
     } else if (b.state === 'climb') {
       // On its cable.
       b.vx = b.vy = 0;
@@ -3283,10 +3282,10 @@ export class World {
   drawRigger(ctx, b, camX) {
     const m = ASSEMBLERS.rigger, x = Math.round(b.x - camX) - 2;
     if (x < -24 || x > VIEW_W + 8) return;
-    const wreck = b.state === 'wreck', down = b.state === 'stunned' || !!b.thrown;
+    const wreck = b.state === 'wreck', down = !!b.thrown;
     const shake = b.state === 'tell' ? (Math.floor(this.tick / 2) % 2 ? 1 : -1) : 0;
     const y = wreck ? Math.round(b.y + b.h) - m.spriteH + 1 : Math.round(b.y) - 1;
-    if (b.state === 'climb') {
+    if (b.state === 'climb' || b.state === 'hang') {
       // Its cable, up to the ceiling.
       let top = Math.floor(b.y / TILE);
       while (top > 0 && !this.level.solidAt(Math.floor((b.x + b.w / 2) / TILE), top)) top--;
@@ -3300,7 +3299,7 @@ export class World {
       while (floor < this.level.height && !this.level.solidAt(Math.floor((b.x + b.w / 2) / TILE), floor)) floor++;
       ctx.fillRect(x + 2, floor * TILE - 2, 16, 2);
     }
-    const frame = wreck ? 3 : b.state === 'tell' || b.state === 'drop' ? 2 : Math.floor(b.stride / 5) % 2;
+    const frame = wreck ? 3 : b.state === 'tell' || b.state === 'hang' ? 2 : Math.floor(b.stride / 5) % 2;
     ctx.save();
     ctx.translate(x + shake, y);
     if (down) { ctx.translate(0, m.spriteH); ctx.scale(1, -1); } // on its back
