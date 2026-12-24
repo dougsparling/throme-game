@@ -19,7 +19,7 @@ const PAGE_PATHS = [ // [path, title (a path, or quoted words), who speaks]
   ['DECK.consoles.*.*', 'DECK.title'], ['DECK.panels.*.*', 'DECK.title'],
   ['DECK.kit.*', 'DECK.kitTitle'], ['DECK.kitAgain.*', 'DECK.kitTitle'],
   ['DECK.crew.*.*', 'NAMES.*', '*'],
-  ['LINE_PAGES.*', 'PLACES.road'], ['GATE.toMolunis.*', 'PLACES.concourse'],
+  ['LINE_PAGES.*', 'PLACES.road'],
   ['RESCUES.*.pages.*', 'RESCUES.*.title', '*'], ['TERMINALS.*.pages.*', 'TERMINALS.*.title'],
   ['VILLAGE.joinsAfterRescue', 'RESCUES.malloc.title', 'malloc'], ['VILLAGE.waitsAfterRescue', 'RESCUES.malloc.title', 'malloc'],
   ['VILLAGE.replacesAfterRescue', 'RESCUES.malloc.title', 'malloc'],
@@ -40,7 +40,7 @@ const WRAPPED = [ // text that breaks into lines by itself: [path, letters to a 
   ['SOLTARIS_WORDS.holdFirst', 30], ['SOLTARIS_WORDS.holdLast', 30], ['SOLTARIS_WORDS.shutIn', 30],
   ['HELP.*.*', 58], ['ENDING.epilogue.*', 30], ['GAME_OVER.caption', 44], ['GAME_OVER.concourse', 44], ['GAME_OVER.soltaris', 44],
   ['FORGE.commitSays', 58], ['FORGE.antiSays', 58], ['CAMP.question', 30],
-  ['GARDEN_VIAL.ryman', 52], ['GARDEN_VIAL.noAtlas', 52], ['FREE.makesRoom', 52],
+  ['GARDEN_VIAL.noAtlas', 52], ['FREE.makesRoom', 52],
 ];
 
 const SHORT = [ // lines with less room than the width of the screen: [path, letters]

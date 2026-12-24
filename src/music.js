@@ -486,7 +486,6 @@ function endingTheme() {
   const s = new Score();
   const LENGTH = 32;
   const DARK = [0], TURN = [1], FULL = [2], LAST = [3];
-  const LIGHT = [1, 2, 3];
 
   // The open fifth, as on the overworld. The wind is only there in the dark.
   s.add(0, LENGTH, 'D1', 'sub', 0.1);
@@ -755,7 +754,7 @@ function walterTheme() {
 function cisguardTheme() {
   const s = new Score();
   const LENGTH = 64; // 16 bars
-  const FIRST = [0], SECOND = [1];
+  const SECOND = [1];
 
   // [root, the motif's four-note cell on that chord, pad]
   const DM = ['D2', ['A5', 'F5', 'E5', 'D5'], ['D4', 'A4', 'E5']];

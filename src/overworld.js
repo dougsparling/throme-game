@@ -230,7 +230,7 @@ const NOOK_SEEN = 2.3; // tiles from which a door or a release set into a wall i
 // The scenes on the map after a fight at the port (see updateScene), in ticks.
 const DOOR_HOLD = 60;         // ticks the view rests on a door that has just opened (Soltaris)
 const SCENE_EASE = 0.08;      // the view's speed toward where it is going, as a part of the way there a tick
-const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, dust: 110, back: 40 };
+const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, dust: 110 };
 const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
 const FLIGHT = { lift: 50, speed: 3.2, land: 50, height: 20 };
 // The ship leaving Throme: lifting off beside the Village, then up the map
@@ -2369,7 +2369,7 @@ export class Overworld {
     const from = { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) };
     const corners = b.path.map((p) => ({ x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }));
     let best = 0;
-    for (const [i, c] of corners.entries()) {
+    for (const i of corners.keys()) {
       const dist = (k) => Math.abs(corners[k].x - from.x) + Math.abs(corners[k].y - from.y);
       if (dist(i) < dist(best)) best = i;
     }

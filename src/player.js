@@ -1,7 +1,7 @@
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { letGo, drawField } from './world.js';
-import { POWERS, HONED, combine, worksOn } from './crystal.js';
+import { POWERS, combine, worksOn } from './crystal.js';
 import { difficulty } from './difficulty.js';
 
 // The character on screen. One Player object persists; swapping characters

@@ -521,12 +521,6 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) lv.set(lv.fg, x + i, FLOOR - up + j, id);
     },
 
-    // The steps at the far end that every area finishes on.
-    exitSteps() {
-      this.solid(T.SLAB, W - 4, 1, 2, 1);
-      this.solid(T.SLAB, W - 3, 2, 1, 1);
-    },
-
     // Loose debris for Jasper to throw: scrap metal. Each piece sits on
     // whatever is highest in its column, so some end up on ledges.
     debris(columns) {
@@ -2418,7 +2412,6 @@ function buildTowerRoof() {
   k.solid(T.FAC_BLOCK, MAST - 1, 2, 2, 2);
   for (let y = 1; y < k.FLOOR - 2; y++) lv.set(lv.bg, MAST, y, T.BEACON_MAST);
   lv.set(lv.bg, MAST, 0, T.BEACON_LAMP);
-  lv.mast = { x: MAST * TILE, top: 0 };
   // Crates to get behind, and a vent to stand on.
   k.solid(T.CRATE, 6, 2, 1, 2);
   k.solid(T.CRATE, W - 7, 2, 1, 2);
@@ -2485,7 +2478,6 @@ function buildLaunch() {
   for (let y = 0; y < FLOOR; y++) {
     for (let x = TOWER_X; x < TOWER_X + 3; x++) lv.set(lv.bg, x, y, x === TOWER_X + 1 && y % 3 === 1 ? T.GIRDER : T.TOWER);
   }
-  lv.launchTower = { x0: TOWER_X * TILE, x1: (TOWER_X + 3) * TILE };
   lv.beastSpots.push({ kind: 'beam', x: (TOWER_X - 4) * TILE, y: FLOOR * TILE, lean: 1 });
   lv.beastSpots.push({ kind: 'beam', x: (TOWER_X + 5) * TILE, y: FLOOR * TILE, lean: -1 });
   return lv;
@@ -2517,7 +2509,6 @@ function buildApproach() {
     lv.set(lv.fg, HULL - 1, FLOOR - up, T.FAC_BLOCK); // its bracket
     lv.beastSpots.push({ kind: 'turret', x: (HULL - 1) * TILE + 2, y: (FLOOR - up) * TILE });
   }
-  lv.hull = { x: HULL * TILE };
   lv.exitX = (HULL - 2) * TILE; // the foot of the ship
   return lv;
 }
@@ -2565,7 +2556,6 @@ function buildShip() {
   lv.spawn = { x: 3 * TILE, y: (FLOOR - 3) * TILE };
   lv.exitLeftX = 2 * TILE;     // back out through the breach
   lv.exitX = (W - 3) * TILE;   // the bridge
-  lv.bridge = { x: (W - 3) * TILE };
   lv.lowCeiling = true;        // soldiers keep their jets off in here (world.js)
   return lv;
 }

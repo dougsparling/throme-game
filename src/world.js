@@ -930,7 +930,6 @@ const CACHE_W = 12, CACHE_H = 10;
 // streams back to him as red motes. He heals when they arrive.
 const WITHER_TICKS = 34;
 const DRAIN_MOTES = 9;
-const DRAIN_HEAL = 1;
 
 // A vial of crystal: a little stoppered glass vial, 6x5, the silver swarm
 // inside it catching a glint that comes and goes. Also used for the count in
@@ -1632,7 +1631,7 @@ export class World {
       m.y += m.vy;
       if (dist < 7 || m.age > 240) {
         m.done = true;
-        if (m.heals) player.absorb(DRAIN_HEAL);
+        if (m.heals) player.absorb(POWERS.sapping.heal);
       }
     }
     this.motes = this.motes.filter((m) => !m.done);
@@ -2040,11 +2039,11 @@ export class World {
 
   // Whether `b` is on the screen. In an area that is one screen high (all
   // of them but the tower), being in the stretch of it on screen is enough.
-  onScreen(b, pad = 0) {
+  onScreen(b) {
     const v = this.view;
     if (!v) return true;
-    const across = b.x + b.w > v.x - pad && b.x < v.x + v.w + pad;
-    return across && (v.h === undefined || (b.y + b.h > v.y - pad && b.y < v.y + v.h + pad));
+    const across = b.x + b.w > v.x && b.x < v.x + v.w;
+    return across && (v.h === undefined || (b.y + b.h > v.y && b.y < v.y + v.h));
   }
 
   // In the tower each floor's machines wait until the party is on that
@@ -2489,7 +2488,7 @@ export class World {
 
   updateToaster(b, player) {
     const m = MACHINES.toaster;
-    const { dx, dy } = this.offset(b, player);
+    const { dx } = this.offset(b, player);
     if (b.state !== 'leap' && b.state !== 'cool' && dx) b.facing = Math.sign(dx);
 
     if (b.state === 'idle') {
@@ -2769,18 +2768,18 @@ export class World {
   corePhase(b) { return CORE.phases.filter((p) => b.hp <= b.maxHp * p).length; }
 
   // The plate covering a direction from the core, if one does.
-  plateAcross(core, a) {
+  plateAcross(a) {
     return this.beasts.find((p) => p.kind === 'plate' && p.state === 'orbit' && p.grown >= 1
       && Math.abs(Math.atan2(Math.sin(p.angle - a), Math.cos(p.angle - a))) < CORE.arc / 2) || null;
   }
-  plateTowards(core, at) { return this.plateAcross(core, Math.atan2(at.y - (core.y + 16), at.x - (core.x + 16))); }
+  plateTowards(core, at) { return this.plateAcross(Math.atan2(at.y - (core.y + 16), at.x - (core.x + 16))); }
   // The plate at a point, if there is one.
   plateAt(x, y) {
     if (this.level.kind !== 'core') return null;
     const core = this.core();
     if (!core || core.kneeling) return null;
     const dx = x - (core.x + 16), dy = y - (core.y + 16);
-    return Math.abs(Math.hypot(dx, dy) - CORE.plateR) <= CORE.thick / 2 + 1 ? this.plateAcross(core, Math.atan2(dy, dx)) : null;
+    return Math.abs(Math.hypot(dx, dy) - CORE.plateR) <= CORE.thick / 2 + 1 ? this.plateAcross(Math.atan2(dy, dx)) : null;
   }
   // Something ringing off a plate.
   ring(x, y) {

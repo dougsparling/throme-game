@@ -4402,6 +4402,10 @@ test('one-off crystal never turns up among ordinary unidentified vials, and rage
     t.identify();
     const ordinary = got();
     for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    // The armoury's is only ever found after the time skip, when it is Thomas who identifies it.
+    t.dev.hooks.jumpTo(13);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterVillage();
     Object.assign(was, c.powers);
     c.raw = 3; c.sorted.worn = 3;
     t.identify();

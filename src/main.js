@@ -22,7 +22,7 @@ import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFu
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, GATE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen it fills the height of the page
@@ -238,8 +238,8 @@ async function start() {
     CHARACTERS.map((c) => loadImage(`assets/${c.id}_top.png`).then((img) => [c.id, img], () => [c.id, null])),
   ));
 
-  // The game is in one of eight modes:
-  //   title      continue or new game; only shown when there is a saved game
+  // The game is in one of these modes:
+  //   title      the title screen: continue, new game, options
   //   story      pages of text between beats of the story
   //   village    the hub: speak to Ryman
   //   level      side-scrolling through an area
@@ -249,6 +249,8 @@ async function start() {
   //   ending     the ending's cutscene (ending.js)
   //   voyage     a cutscene on the way up to Soltaris, or away from it (voyage.js)
   //   split      splitting the party in two at Soltaris
+  //   forge      choosing what the Forge makes
+  //   choice     a question with a few answers (raid the encampment or wait)
   let mode = 'story';
   let modeTicks = 0;
   // Two worlds, each with its map. `overworld` is Throme, crossed in the
@@ -352,8 +354,7 @@ async function start() {
   const thomasOut = () => !!otherSquad && otherSquad.party.includes(THOMAS);
   const thomasHere = () => recruited.has(THOMAS) && !fallen.has(THOMAS) && !thomasOut();
   // Why Thomas cannot see to crystal at the concourse, if he cannot.
-  const thomasAway = () => !recruited.has(THOMAS) ? VILLAGE.thomasMissing
-    : fallen.has(THOMAS) ? VILLAGE.thomasFallen : thomasOut() ? VILLAGE.thomasOut : '';
+  const thomasAway = () => fallen.has(THOMAS) ? VILLAGE.thomasFallen : thomasOut() ? VILLAGE.thomasOut : '';
   let thomasLine = 0; // which of his lines comes next, so they take turns
   const nextLine = (lines) => lines[thomasLine++ % lines.length];
   // Someone a beat assigns to the party, on the roster. As its pages end
@@ -452,10 +453,9 @@ async function start() {
   }
 
   // Fade out, do `then` (which changes what is on screen), and fade in.
-  // `wait` ticks before it starts going dark, with nothing moving.
-  function fadeThrough(then, wait = 0) {
+  function fadeThrough(then) {
     if (fade) { then(); return; } // already dark, or about to be
-    fade = { phase: wait ? 'wait' : 'out', ticks: 0, then, wait };
+    fade = { phase: 'out', ticks: 0, then };
     letGoOfEverything();
   }
 
@@ -469,7 +469,6 @@ async function start() {
   function updateFade() {
     input.pressed = {};
     input.jumpPressed = false;
-    if (fade.phase === 'wait') { if (++fade.ticks >= fade.wait) { fade.phase = 'out'; fade.ticks = 0; } return; }
     if (++fade.ticks < FADE_TICKS) return;
     if (fade.phase === 'out') {
       const then = fade.then;
@@ -481,7 +480,7 @@ async function start() {
 
   function drawFade() {
     const part = fade.ticks / FADE_TICKS;
-    const dark = fade.phase === 'wait' ? 0 : fade.phase === 'out' ? part : 1 - part;
+    const dark = fade.phase === 'out' ? part : 1 - part;
     ctx.fillStyle = `rgba(0, 0, 0, ${Math.ceil(dark * FADE_STEPS) / FADE_STEPS})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
@@ -1094,11 +1093,12 @@ async function start() {
       else if (i >= sortedCount && roll < REANIMATION_CHANCE + POWER_CHANCE) powers[RANDOM_POWER_IDS[Math.floor(Math.random() * RANDOM_POWER_IDS.length)]]++;
       else biomedical++;
     }
-    // Only Thomas can tell what the greenhouse's vial is for, and it goes
+    // Only Thomas can tell what the greenhouse's vial is for (and only he
+    // ever sees it: Ryman is gone by the time the party is back), and it goes
     // into Atlas's sword only with Atlas there, alive, to stop him throwing
     // it away. Otherwise it stays with the unidentified crystal.
     const atlas = byId('atlas');
-    const hones = garden > 0 && thomasHub() && recruited.has(atlas) && !fallen.has(atlas);
+    const hones = garden > 0 && recruited.has(atlas) && !fallen.has(atlas);
     const held = hones ? 0 : garden;
     crystal.raw = held;
     crystal.sorted = { ...noSorted(), greenhouse: held };
@@ -1117,7 +1117,7 @@ async function start() {
     for (const k of worn) found.push(VILLAGE.found(CRYSTAL_KINDS[k].name, powers[k]));
     if (beacon) found.push(VILLAGE.found(CRYSTAL_KINDS.beacon.name, 1));
     if (hones) found.push(GARDEN_VIAL.found);
-    else if (held) found.push(thomasHub() ? GARDEN_VIAL.noAtlas : GARDEN_VIAL.ryman);
+    else if (held) found.push(GARDEN_VIAL.noAtlas);
     const thomas = thomasHub();
     const says = (k) => k === 'biomedical' ? (thomas ? THOMAS_LINES.onBiomedical : VILLAGE.rymanOnBiomedical)
       : k === 'reanimation' ? (thomas ? THOMAS_LINES.onReanimation : VILLAGE.rymanOnReanimation)
@@ -2455,14 +2455,11 @@ async function start() {
 
   // Through the gate, either way: to Molunis once, and back once, after the
   // Forge has made the anti-crystal (Doug, 2026-12-24; the party could go to
-  // and fro before). Both are beats of the story. A game saved in Throme
-  // from when it could still gets to Molunis with a page.
+  // and fro before). Both are beats of the story.
   function takeGate() {
     if (map === overworld) {
       map = molunis;
-      const next = story.reached('gate');
-      if (next) beginBeat(next);
-      else showPages({ title: PLACES.concourse }, GATE.toMolunis, () => setMode('overworld'));
+      beginBeat(story.reached('gate'));
     } else if (map === molunis) {
       const next = story.reached('home'); // the trip that is the time skip
       if (!next) return;
