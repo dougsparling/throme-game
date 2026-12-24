@@ -710,9 +710,9 @@ export const FREE = {
 //               `stun` ticks before it hauls itself back up. It comes out of
 //               a duct in the ceiling, which is a panel (`roof`).
 //   panel       An access panel in the wall, that they come out of. It is
-//               only wall until it rattles (`rattle` ticks); hit hard enough
-//               then, it jams, and nothing comes. Then the first after
-//               `first` ticks and one every `gap`, for a good while.
+//               only wall: nothing hurts it (it could be hit and jammed
+//               until Doug, 2026-12-24). It rattles for `rattle` ticks, and
+//               then opens. The first is out after `first` ticks and one every `gap`, for a good while.
 // Neither a panel nor a fabricator adds to a fight that is full already
 // (CROWD).
 // A builder or a fabricator whose health runs out does not go: it breaks
@@ -729,7 +729,7 @@ const ASSEMBLERS = {
   builder: {
     w: 14, h: 13, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
     notice: 200, speed: 1.4, accel: 0.13, hop: -5.2, climb: 2,
-    reach: 18, windup: 24, recover: 50, damage: 2, swingSfx: 'zap',
+    reach: 18, down: 22, windup: 24, recover: 50, damage: 2, swingSfx: 'zap', // `down`: how far below its feet it can burn, over the edge of something (Doug, 2026-12-24)
     zap: { range: 48, charge: 54, every: 190, damage: 1, atOnce: 2, show: 10 },
   },
   mender: {
@@ -745,7 +745,7 @@ const ASSEMBLERS = {
     w: 16, h: 16, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
     notice: 260, speed: 2.4, gain: 1.6, accel: 0.16, tell: 26, drop: 3, lead: 150, damage: 3, self: 5, stun: 90, climb: 2.2, rest: 60,
   },
-  panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 8, armour: 0, near: 84, roofNear: 210, rattle: 55, first: 34, gap: 140 },
+  panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 1, armour: 0, near: 84, roofNear: 210, rattle: 45, first: 24, gap: 95 },
 };
 // How many machines, drones and all, can be up and within `reach` pixels of
 // whoever is on screen before the panels and the fabricators hold off; and a
@@ -1028,7 +1028,7 @@ export class World {
     this.finale = null;
     this.conduits = level.conduits.map((c) => ({ ...c, state: 'quiet', t: 0 })); // quiet | fuse | spent (CONDUIT)
     this.bolts = [];     // builders' bolts, for the moment they show: { x0, y0, x1, y1, t }
-    this.hatches = [];   // access panels done with: { x, y, jammed }
+    this.hatches = [];   // access panels done with, standing open: { x, y, roof }
     this.beams = [];     // Genesis's beams: { a, turn, t, warn, ticks }
     this.live = null;    // and its floor: { t }, warning and then live
     this.coreDown = 0;   // ticks since Genesis was beaten; the game takes it from there (main.js, "the chamber")
@@ -1041,7 +1041,7 @@ export class World {
       if (s.wall !== undefined) b.wall = s.wall; // what it holds up (level.walls)
       if (s.lean) b.lean = s.lean;
       if (s.kind === 'free') Object.assign(b, { state: 'wait', phased: true }); // until the game wakes him
-      if (s.brood) Object.assign(b, { brood: [...s.brood], delay: s.delay, phased: true }); // an access panel: only wall, until it rattles
+      if (s.brood) Object.assign(b, { brood: [...s.brood], delay: s.delay }); // an access panel
       if (s.roof) Object.assign(b, { roof: true, w: 24, h: 10, y: s.y }); // a duct in the ceiling
       if (s.hangs) b.hold = { x: 0, y: 1 }; // on the ceiling (the others in the lab: updateSibling)
       if (s.sprite) b.sprite = s.sprite; // drawn as something else (the grav bike at the port)
@@ -1126,7 +1126,7 @@ export class World {
 
   // Everything the party can hurt.
   targets() {
-    return this.beasts.filter((b) => (b.kind !== 'panel' || !b.phased) && b.kind !== 'plate'); // an access panel only while it rattles, and Genesis's armour never
+    return this.beasts.filter((b) => b.kind !== 'panel' && b.kind !== 'plate'); // not an access panel, nor Genesis's armour
   }
 
   // How many Protomac are left, snipers and blades: some areas cannot be
@@ -1355,7 +1355,7 @@ export class World {
       sfx.play('field');
       return 0;
     }
-    if (hunter.kind === 'plate') return 0; // nothing hurts it
+    if (hunter.kind === 'plate' || hunter.kind === 'panel') return 0; // nothing hurts them
     if (hunter.kind === 'cabinet') { if (hunter.hp > 0) this.topple(hunter); return damage; }
     if (hunter.kneeling || hunter.phased) return 0; // he is beaten (see kneel, freeFalls), or not all there
     // Everything that comes here is the party's doing: in a rage it hits
@@ -1508,7 +1508,6 @@ export class World {
         }
         sfx.play('pop');
       } else if (b.hp <= 0 && (b.kind === 'drone' || b.kind === 'turret' || MACHINES[b.kind] || ASSEMBLERS[b.kind])) {
-        if (b.kind === 'panel') this.hatches.push({ x: b.x, y: b.y, roof: b.roof, jammed: true });
         // A drone, a gun or a machine that is destroyed blows up. Only for show.
         const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
         this.spark(cx, cy, '#ffffff', 8);
@@ -3317,13 +3316,11 @@ export class World {
     if (b.state === 'idle') {
       if (b.delay != null ? b.timer < b.delay : Math.abs(this.offset(b, player).dx) > (b.roof ? m.roofNear : m.near)) return; // a duct sooner, or they would be past it
       b.state = 'rattle';
-      b.phased = false;
       b.timer = 0;
       sfx.play('clanks');
     } else if (b.state === 'rattle') {
       if (b.timer < m.rattle) return;
       b.state = 'open';
-      b.phased = true; // too late to jam it
       b.timer = m.gap - m.first;
       sfx.play('crash');
     }
@@ -3331,7 +3328,7 @@ export class World {
     if (b.brood.length && (Math.abs(this.offset(b, player).dx) > CROWD.reach || this.crowded(player))) return;
     b.timer = 0;
     const kind = b.brood.shift();
-    if (!kind) { b.emptied = true; this.hatches.push({ x: b.x, y: b.y, roof: b.roof, jammed: false }); return; }
+    if (!kind) { b.emptied = true; this.hatches.push({ x: b.x, y: b.y, roof: b.roof }); return; }
     this.addBeast(kind, b.x + b.w / 2 - specOf(kind).w / 2, b.y + b.h);
     const out = this.beasts[this.beasts.length - 1];
     out.state = 'chase';
@@ -3363,7 +3360,7 @@ export class World {
   }
 
   // The conduits, and the access panels: shut, rattling with light at their
-  // edges, open, or jammed.
+  // edges, or open.
   drawSolThings(ctx, camX) {
     const box = (x, y, w, h, colour) => { ctx.fillStyle = colour; ctx.fillRect(x, y, w, h); };
     for (const c of this.conduits) {
@@ -3411,7 +3408,6 @@ export class World {
       if (state === 'open') { box(x + 2, y + 1, 20, 8, '#1a0e0a'); box(x + 1, y + 9, 2, 9, '#4a4a5e'); return; }
       box(x + 1, y, 22, 9, '#3a3950');
       for (let i = 0; i < 6; i++) box(x + 3 + i * 3, y + 2, 1, 5, '#16152a');
-      if (state === 'jammed') box(x + 4, y + 4, 16, 2, '#16152a');
     };
     const panel = (px, py, state, t) => {
       const shake = state === 'rattle' ? (Math.floor(t / 2) % 2 ? 1 : -1) : 0;
@@ -3423,9 +3419,8 @@ export class World {
       box(x + 1, y + 1, 14, 22, '#3a3950');
       box(x + 1, y + 1, 14, 1, '#6a688a');
       for (let i = 0; i < 4; i++) box(x + 4, y + 6 + i * 3, 8, 1, '#16152a'); // its slats
-      if (state === 'jammed') { box(x + 5, y + 3, 2, 14, '#16152a'); box(x + 7, y + 12, 5, 2, '#16152a'); }
     };
-    for (const h of this.hatches) (h.roof ? duct : panel)(h.x, h.y, h.jammed ? 'jammed' : 'open', 0);
+    for (const h of this.hatches) (h.roof ? duct : panel)(h.x, h.y, 'open', 0);
     for (const b of this.beasts) if (b.kind === 'panel') (b.roof ? duct : panel)(b.x, b.y, b.state, b.timer);
   }
 
@@ -3606,10 +3601,16 @@ export class World {
         b.timer = m.windup;
       } else want = Math.abs(dx) > 6 ? Math.sign(dx) : 0;
     } else if (b.state === 'windup') {
+      // Somebody just below the edge it is on: a builder leans over and burns
+      // downward, its torch dripping sparks first.
+      const below = !!m.down && player.y >= b.y + b.h - 4, x1 = player.x + player.w / 2;
+      if (below && b.timer % 5 === 0) this.spark(b.x + b.w / 2 + b.facing * 7, b.y + b.h, '#7ae8ff', 2);
       if (--b.timer <= 0) {
         // The staff comes down, or the blade cuts, on whatever is in front of him.
         const x = b.facing > 0 ? b.x + b.w / 2 : b.x + b.w / 2 - m.reach - 4;
-        const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y < b.y + b.h && player.y + player.h > b.y - 4;
+        const hit = !player.dead && player.x < x + m.reach + 4 && player.x + player.w > x && player.y + player.h > b.y - 4
+          && (below ? player.y < b.y + b.h + m.down && this.lineOfSight(x1, b.y + 2, x1, player.y + 4) : player.y < b.y + b.h);
+        if (below) this.bolts.push({ x0: b.x + b.w / 2 + b.facing * 7, y0: b.y + b.h - 4, x1: hit ? x1 : b.x + b.w / 2 + b.facing * 12, y1: hit ? player.y + 6 : b.y + b.h + m.down, t: m.zap.show });
         if (hit && this.hurtPlayer(player, m.damage, b.facing, b)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
         if (m.swingSfx) b.swing = BLADE_SWING;
         else this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);

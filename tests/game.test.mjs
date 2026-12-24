@@ -4099,7 +4099,7 @@ test('Soltaris: doors are set into walls and look alike, sealed ones never open,
   assert.deepEqual(loaded, { stuck: false, near: true, office: true });
 });
 
-test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, a panel jams, a conduit blows and hurts them too', async () => {
+test('the assemblers: one that falls lies there with its health over again, a mender gets it up, a fabricator makes drones and keeps off, nothing stops a panel, a conduit blows and hurts them too', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(`(() => {
     ${AT_SOLTARIS}
@@ -4130,17 +4130,18 @@ test('the assemblers: one that falls lies there with its health over again, a me
     for (let i = 0; i < 1200; i++) { p.invulnerable = 60; t.step(1); swarm = Math.max(swarm, w.beasts.filter((o) => o.kind === 'drone').length); }
     out.swarm = swarm; // a full one, though there are more of them than CROWD lets a panel add to
     const [panel] = only(['panel', p.x + 40]);
-    Object.assign(panel, { phased: true, brood: ['builder', 'builder'], delay: null });
+    Object.assign(panel, { brood: ['builder', 'builder'], delay: null });
     out.wall = w.damageHunter(panel, 5, false, 'melee');
     safe(5);
     out.rattles = panel.state;
-    w.damageHunter(panel, 99, false, 'melee'); safe(200);
-    out.jammed = [w.beasts.length, w.hatches.at(-1).jammed];
+    out.stops = [w.damageHunter(panel, 99, false, 'melee'), w.targets().includes(panel)];
+    safe(100);
+    out.stops.push(w.beasts.some((o) => o.kind === 'builder'));
     const [open_] = only(['panel', p.x + 40]);
-    Object.assign(open_, { phased: true, brood: ['builder', 'mender'], delay: null });
+    Object.assign(open_, { brood: ['builder', 'mender'], delay: null });
     safe(150);
     out.poured = w.beasts.map((o) => o.kind).join(); // one, and the next a good while after
-    safe(150);
+    safe(80);
     out.poured += ' ' + w.beasts.map((o) => o.kind).join();
     // A builder's bolt: it reaches three tiles, and a block, or being further off, stops it.
     const bolt = (px, bx) => {
@@ -4152,6 +4153,19 @@ test('the assemblers: one that falls lies there with its health over again, a me
       return was - p.hp;
     };
     out.bolt = [bolt(100, 145), bolt(100, 190), bolt(205, 245)]; // in reach; too far; the block at tile 14 between
+    // Its torch, from on top of a block two high: down on whoever is standing or crouching beside it, not on somebody further off.
+    const over = (px, crouch) => {
+      const [z] = only(['builder', 226]);
+      z.y = 176 - z.h; z.facing = -1; z.state = 'windup'; z.timer = 3; z.onGround = true;
+      p.x = px; p.vx = p.vy = 0; p.health[p.character.id] = p.character.maxHealth; p.y = 208 - p.h;
+      t.input.down = crouch; p.invulnerable = 60; t.step(1);
+      const was = p.hp;
+      p.invulnerable = 0; t.step(4); t.input.down = false; t.step(2);
+      return was - p.hp;
+    };
+    for (const y of [11, 12]) t.level.set(t.level.fg, 14, y, 149); // the block at tile 14, made two high
+    out.over = [over(206, false), over(206, true), over(170, false)];
+    t.level.set(t.level.fg, 14, 11, 0);
     const [far] = only(['builder', 145]);
     p.x = 100; far.state = 'chase'; far.zapWait = 1; far.onGround = true; safe(3);
     out.charges = far.state;
@@ -4217,7 +4231,7 @@ test('the assemblers: one that falls lies there with its health over again, a me
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true], swarm: 5,
-    wall: 0, rattles: 'rattle', jammed: [0, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], led: '3,3,3', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
+    wall: 0, rattles: 'rattle', stops: [0, false, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], over: [2, 2, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,drop,stunned', 3, 5, 'chase', 64, 'wreck'], led: '3,3,3', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
   });
 });
 
