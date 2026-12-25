@@ -2837,6 +2837,7 @@ async function start() {
     // A swap in progress holds everything still until it is done.
     if (swap) {
       updateSwap();
+      numbers.update(true);
       input.jumpPressed = false;
       return;
     }

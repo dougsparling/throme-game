@@ -5015,6 +5015,12 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     p.health[id] = 9;
     p.hurt(2, 1);
     out.hit = show(p);
+    // It starts on them, and floats up over their head.
+    const n = numbers.of(p);
+    out.low = numbers.below(n) > 8;
+    n.age = 1000;
+    out.over = numbers.below(n) === 0;
+    n.age = 0;
     const blinks = new Set();
     for (let i = 0; i < 12; i++) { t.step(1); blinks.add(p.blinking); }
     out.blinks = blinks.size === 2;
@@ -5070,14 +5076,41 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     numbers.hurt(p, 1);
     p.setCharacter(t.party.find((c) => c.id !== id), w);
     out.swapped = show(p);
+    // Slain, friend or foe: it flickers where they fell, and is gone.
+    const fades = (target, step) => {
+      const n = numbers.list.find((o) => o.target === target);
+      step(1);
+      const at = [n.x, n.y], slain = n.slain;
+      step(20);
+      const there = numbers.list.includes(n) && n.x === at[0] && n.y === at[1];
+      step(30);
+      return [slain, there, numbers.list.includes(n)];
+    };
+    numbers.clear();
+    p.invulnerable = 1000;
+    w.damageHunter(gun, 100, true);
+    out.slainFoe = fades(gun, (n) => t.step(n));
+    p.damage(100);
+    const first = p.character;
+    t.step(1); // dead: the pick of who carries on
+    const last = numbers.list.find((o) => o.target === p);
+    out.pick = [t.menu.open, last.slain, numbers.text(last)];
+    t.menu.open = false;
+    p.revive(t.party[0], w);
+    p.invulnerable = 0;
+    p.hurt(1, 1);
+    out.own = [show(p), numbers.list.includes(last), last.who === first]; // whoever steps in has their own
+    t.step(50);
+    out.slainFriend = [show(p), numbers.list.includes(last)];
     return out;
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    hit: 'hurt -2', blinks: true, ignored: [false, 'hurt -2'], steady: 'hurt -2', added: 'hurt -3', lasts: 'hurt -3', gone: null,
+    hit: 'hurt -2', low: true, over: true, blinks: true, ignored: [false, 'hurt -2'], steady: 'hurt -2', added: 'hurt -3', lasts: 'hurt -3', gone: null,
     half: 'hurt -1', halves: 'hurt -1', heal: 'heal 1', healed: 'heal 2', whole: null,
     evasion: 'hurt 0', ward: 'hurt 0', reflect: 'hurt 0',
     armour: 'hurt 0', white: '#ffffff', gun: 'hurt -2', mended: 'heal 1', field: 'hurt 0', swapped: null,
+    slainFoe: [true, true, false], pick: [true, true, '-100'], own: ['hurt -1', true, true], slainFriend: ['hurt -1', false],
   });
 });

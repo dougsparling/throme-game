@@ -12,8 +12,10 @@ import { VIEW_H } from './view.js';
 import { outOfSight } from './world.js';
 
 export const NUMBER_TICKS = 180; // how long one stays after the last thing to change it
-const RISE = 5;                  // pixels it floats up as it appears
-const RISE_EVERY = 2;            // ticks to each of them
+const SLAIN_TICKS = 40;          // how long one flickers for once its target is dead, before it goes
+const FLICKER = 3;               // ticks on, and ticks off, as it does
+const FLOAT_TICKS = 24;          // how long it takes to float up from its target to over their head
+const DROP = 24;                 // how far below its place over their head it starts, at most
 const TOP = 28;                  // no nearer the top of the screen than this: the party's health is there
 const COLOURS = { hurt: '#ff4a3a', heal: '#5aff7a', stopped: '#ffffff' };
 const EDGE = '#16121f';
@@ -32,8 +34,8 @@ class Numbers {
   add(target, kind, amount) {
     let n = this.of(target);
     if (!n || n.kind !== kind) {
-      this.list = this.list.filter((o) => o.target !== target);
-      n = { target, who: target.character, kind, amount: 0, age: 0, left: 0, x: 0, y: 0 };
+      this.list = this.list.filter((o) => o.target !== target || o.slain);
+      n = { target, who: target.character, kind, slain: false, amount: 0, age: 0, left: 0, x: 0, y: 0 };
       this.list.push(n);
       this.follow(n);
     }
@@ -41,10 +43,11 @@ class Numbers {
     n.left = NUMBER_TICKS;
   }
 
-  of(target) { return this.list.find((n) => n.target === target && this.current(n)); }
+  of(target) { return this.list.find((n) => n.target === target && !n.slain && this.current(n)); }
 
   // The party's number belongs to whoever was on screen, and goes when they do.
-  current(n) { return n.who === n.target.character; }
+  // Unless they fell: then it flickers out where they were, whoever steps in.
+  current(n) { return n.slain || n.who === n.target.character; }
 
   // Over its target's head. Not after one that has gone from sight (a scout,
   // Gan, FREE): it stays where they were, or it would give them away.
@@ -54,12 +57,29 @@ class Numbers {
     n.x = t.x + t.w / 2;
     // Clear of the sprite, which is taller than the body, and of a health bar.
     n.y = n.who ? t.top - 11 : t.y - 15;
+    if (t.suppressedFor > 0) n.y -= 12; // over what Walter's ring says there
     n.foot = t.y + t.h;
   }
 
-  update() {
-    for (const n of this.list) { n.age++; n.left--; this.follow(n); }
+  // `held` is while the action is stopped for someone stepping in: only the
+  // numbers of the dead go on.
+  update(held = false) {
+    for (const n of this.list) {
+      if (held && !n.slain) continue;
+      n.age++;
+      n.left--;
+      if (n.slain) continue;
+      this.follow(n);
+      if (n.who ? n.target.dead : n.target.hp <= 0) { n.slain = true; n.left = SLAIN_TICKS; }
+    }
     this.list = this.list.filter((n) => n.left > 0 && this.current(n));
+  }
+
+  // How far below its place over its target's head it is drawn: it appears
+  // on them and floats straight up into place, slowing as it gets there.
+  below(n) {
+    const left = 1 - Math.min(1, n.age / FLOAT_TICKS);
+    return Math.min(DROP, n.foot - n.y - 8) * left ** 2; // a line of text: no lower than their feet
   }
 
   text(n) {
@@ -72,14 +92,17 @@ class Numbers {
   // `hide` is a target whose number is not to be drawn just now.
   draw(ctx, camX, camY, hide = null) {
     for (const n of this.list) {
-      if (n.target === hide || !this.current(n)) continue;
+      if (!this.current(n)) continue;
+      if (n.slain) {
+        if (Math.floor(n.left / FLICKER) % 2) continue;
+      } else if (n.target === hide) continue;
       // Damage to the party blinks with them while they are safe after it.
-      if (n.kind === 'hurt' && n.target.blinking) continue;
+      else if (n.kind === 'hurt' && n.target.blinking) continue;
       const text = this.text(n);
       const x = Math.round(n.x - textWidth(text) / 2) - camX;
-      let y = Math.round(n.y) - camY - Math.min(RISE, Math.floor(n.age / RISE_EVERY)) + RISE;
-      if (n.target.suppressedFor > 0) y -= 12; // over what Walter's ring says there
+      let y = Math.round(n.y) - camY;
       if (n.foot - camY > 0 && n.foot - camY < VIEW_H + 40) y = Math.max(TOP, y);
+      y += Math.round(this.below(n));
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) drawText(ctx, text, x + ox, y + oy, EDGE);
       drawText(ctx, text, x, y, this.colour(n));
     }
