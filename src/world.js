@@ -234,7 +234,7 @@ const ZAP_SPEED = 2.3, ZAP_DAMAGE = 1, ZAP_LIFE = 90;
 // blows up on them. One swarm in five has one in it, in place of one of its
 // drones, wherever swarms of drones are placed (`chance`); in the barracks
 // every swarm has one (`level.seekers`). Drones that keep coming one at a
-// time (the spaceport's) never are. Roused, it flashes for `tell` ticks,
+// time (planetary defence's) never are. Roused, it flashes for `tell` ticks,
 // then steers at its target, `steer` of the way a tick toward `speed`
 // straight at them, so a quick sidestep makes it overshoot and come round.
 // It blows up on touching them: `damage`, and a throw of `throwX` sideways
@@ -335,7 +335,7 @@ const HAZARDS = {
   jet: { halfWidth: 6, damage: 3, grow: 8 }, // it takes `grow` ticks to reach full length, and as long to die back
 };
 
-// The Returners, and the guns of the spaceport. All three shoot the same
+// The Returners, and the tower guns of planetary defence. All three shoot the same
 // way: a burst of `burst` shots `gap` ticks apart, each thrown off by up to
 // `spread` radians either side, so a burst is a fan and not a line. The
 // gun shows it is about to fire for `tell` ticks first, and needs a clear
@@ -344,7 +344,7 @@ const HAZARDS = {
 //            walks in if the party is further off than `far`, backs away
 //            if it is nearer than `near`, and drops to one knee to fire:
 //            kneeling is the warning (Doug, 2026-12-20).
-//   turret   A gun on top of a tower at the spaceport, or on a bracket in
+//   turret   A gun on top of a tower at planetary defence, or on a bracket in
 //            Cisguard. It does not move.
 //   buggy    A raiding party's buggy, stopped for the fight. It does not
 //            move either. Its roof gun covers both sides; destroying the
@@ -367,6 +367,11 @@ const HAZARDS = {
 // up and down only, no swooping across, one wild burst).
 // No more than JET_ALOFT of them are up at once.
 //
+// He notices the party as soon as he is on the screen with it, however far
+// off, and has his rifle ready within `firstShot` ticks. At the distance he
+// likes he paces, turning about every `pace` ticks, and never just stands
+// waiting for his rifle (Doug, 2026-12-24).
+//
 // The buggy also lobs shells (invented): one every `shellEvery` ticks
 // or so, wherever on the level its target is, in sight or not. A shell
 // takes `shellFlight` ticks to arrive, and all that time the ground where
@@ -386,6 +391,7 @@ const RETURNERS = {
     kneelMuzzle: 17,               // the rifle's height below the top of him, kneeling (11 standing)
     jetEvery: 400, jetStuck: 45, jetRange: 230, jetTicks: 80, jetTell: 40, jetHeight: 58, jetSpeed: 2.2,
     jetBursts: 1, jetBurstEvery: 45, jetSpread: 0.65,
+    firstShot: 60, pace: 40,
   },
   turret: {
     w: 12, h: 8, spriteW: 16, spriteH: 12, hp: 8, armour: 1, pad: 2,
@@ -2061,6 +2067,7 @@ export class World {
     else if (b.kind === 'toaster') { b.state = 'prime'; b.bounced = b.leapt ? MACHINES.toaster.bounces - MACHINES.toaster.again : 0; }
     else {
       b.state = 'chase';
+      if (b.kind === 'soldier') b.gunTimer = Math.min(b.gunTimer, Math.floor(Math.random() * RETURNERS.soldier.firstShot));
       if (b.kind === 'insect') b.timer = Math.floor(Math.random() * INSECT_DART_EVERY);
     }
   }
@@ -3543,7 +3550,7 @@ export class World {
     }
   }
 
-  // ---- the Returners, and the spaceport's guns ----------------------------
+  // ---- the Returners, and planetary defence's tower guns ----------------------------
 
   // Work a burst-firing gun (see RETURNERS) whose muzzle is at `mx`, `my`.
   // Returns true while it is showing that it is about to fire, or firing.
@@ -4809,7 +4816,7 @@ export class World {
   updateSoldier(b, player) {
     const m = RETURNERS.soldier, level = this.level;
     const { dx, dy } = this.offset(b, player);
-    if (b.state === 'idle' && Math.abs(dx) < m.notice && Math.abs(dy) < 100 && !player.dead) this.rouse(b);
+    if (b.state === 'idle' && !player.dead && (this.view && this.onScreen(b) || (Math.abs(dx) < m.notice && Math.abs(dy) < 100))) this.rouse(b);
 
     if (b.jet > 0) { this.updateJet(b, player); return; }
     let want = 0;
@@ -4832,7 +4839,16 @@ export class World {
       }
       const busy = this.gun(b, m, player, mx, b.y + m.kneelMuzzle);
       // Not while the rifle is up: they kneel to fire.
-      if (!busy) want = Math.abs(dx) > m.far ? Math.sign(dx) : Math.abs(dx) < m.near ? -Math.sign(dx) : 0;
+      if (!busy) {
+        want = Math.abs(dx) > m.far ? Math.sign(dx) : Math.abs(dx) < m.near ? -Math.sign(dx) : 0;
+        if (want) b.pace = 0;
+        else {
+          // Where he wants to be: up and down, until the rifle is ready.
+          if (!b.pace || b.blocked) { b.paceDir = -(b.paceDir || Math.sign(dx)); b.pace = Math.round(m.pace * (0.6 + Math.random() * 0.8)); }
+          b.pace--;
+          want = b.paceDir;
+        }
+      }
     }
     // Nor out of the stretch a level keeps them to (`level.pen`), either way:
     // backing off must not lead whoever is after them out of the fight.

@@ -149,7 +149,7 @@ let generation = 0;
 
 async function start() {
   const run = ++generation;
-  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, builder, mender, fabricator, rigger, ...sheets] = await Promise.all([
+  const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, builder, mender, fabricator, rigger, battery, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
     loadImage('assets/scrap.png'),
     loadImage('assets/debris.png'),
@@ -197,6 +197,7 @@ async function start() {
     loadImage('assets/mender.png'),
     loadImage('assets/fabricator.png'),
     loadImage('assets/rigger.png'),
+    loadImage('assets/battery.png'),
     ...CHARACTERS.map((c) => loadImage(c.sheet)),
   ]);
   const sprites = Object.fromEntries(CHARACTERS.map((c, i) => [c.id, sheets[i]]));
@@ -831,7 +832,8 @@ async function start() {
     forgeNote = '';
   }
 
-  // Have the Forge make the mix, if every charge is in it, and close the screen.
+  // Have the Forge make the mix, if every charge is in it, and go on to what
+  // Thomas says once it is made (FORGE.after).
   function forgeCommit() {
     if (mode !== 'forge') return;
     if (forgeLeft() > 0) { forgeNote = FORGE.unspent(forgeLeft()); return; }
@@ -840,7 +842,7 @@ async function start() {
       if (POWERS[k]) crystal.powers[k] += n; else crystal[k] += n;
       crystal.explained[k] = true; // Thomas has just said what it is
     }
-    forgeDone();
+    showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, FORGE.after, forgeDone);
   }
 
   // ---- the Village ----
@@ -878,7 +880,7 @@ async function start() {
   // On Molunis with the Forge still to reach: the party is kept in the
   // concourse, however it got there (driven out of the hall, a saved game).
   const forgePending = () => map === molunis && story.beat.at === 'hall';
-  // The beacon is lit: the objective is to keep the raiders out of the concourse.
+  // The guns are off, and ships are landing: the objective is to keep the raiders out of the concourse.
   const defending = () => story.beat.at === 'defend' && pagesRead;
 
   // The menu depends on the hub, what the party holds and who has fallen.
@@ -2210,11 +2212,13 @@ async function start() {
 
   // The hauler ran into a raiding party's buggy on the Molunis map (see
   // "the raid" in overworld.js). The fight is on foot; it is won by
-  // destroying the buggy, which takes it off the map. Walking out of either
-  // end leaves it on the map, still going, and it cannot be caught again for
-  // a moment. When the last one is destroyed the story moves on.
+  // destroying the buggy, which takes it off the map and brings the next out
+  // of its ship. Walking out of either end leaves it on the map, still
+  // going, and it cannot be caught again for a moment. When the last one is
+  // destroyed the story moves on. A buggy can run into the other party too:
+  // the player goes over to them for the fight, and back after it (pullIn).
   let raidBuggy = null; // the one being fought
-  const RAID_STARTS_AT = 0.7; // the ships come when the hauler is this fraction of the spaceport's distance from the concourse
+  const RAID_STARTS_AT = 0.7; // the ships come when the hauler is this fraction of planetary defence's distance from the concourse
   function enterRaid(buggy) {
     ambush = false;
     raidBuggy = buggy;
@@ -2225,6 +2229,7 @@ async function start() {
   function leaveRaid(won) {
     const buggy = raidBuggy;
     raidBuggy = null;
+    if (pulledIn) { pulledIn = false; if (otherSquad) switchSquad(); }
     if (map === overworld) {
       // At the port there is no leaving: it was won. Its ship sends another before long.
       if (buggy && overworld.raid) overworld.removeBuggy(buggy); // (none, for a fight started from the dev tools)
@@ -2243,12 +2248,16 @@ async function start() {
   }
 
   // ---- the second party ----
-  // Once the ships are landing, P on the map sends a second party out from
-  // the concourse in a hauler of its own: whoever is waiting there, up to
-  // four of them (the first four, if there are more). After that P goes
-  // back and forth between the two. Each has its own people and its own
-  // hauler; the one the player is not with waits where it was left, and
-  // nothing touches it. When the raid is over the party the player is with
+  // Once the ships are down a second party goes out from the concourse by
+  // itself, in a hauler of its own: whoever is waiting there, up to four of
+  // them (Thomas first, then the first others). It stands in the airlock's
+  // door, the tile the buggies are making for, so that they have to get
+  // through it (sendGuard; Doug, 2026-12-24: the player used to have to
+  // send it). P goes back and forth between the two, each with its own
+  // people and its own hauler; the one the player is not with waits where it
+  // was left, and only a buggy running into it touches it (pullIn). If
+  // nobody was waiting when the ships came down, but somebody is later, P
+  // sends them out. When the raid is over the party the player is with
   // carries on, and the other goes back to waiting at the concourse. Like
   // the raid, none of this is saved.
   //
@@ -2258,13 +2267,31 @@ async function start() {
   const canDispatch = () => (defending() && map === molunis && !!molunis.raid && (!!otherSquad || benched().length > 0))
     || (map === soltaris && !!otherSquad && !soltaris.overrides.length); // a party holding its override stays at it
 
+  // Whoever is waiting at the hub, as a second party. Thomas goes with the first, whoever else is waiting.
+  const waitingParty = () => benched().sort((a, b) => (b === THOMAS) - (a === THOMAS)).slice(0, PARTY_SIZE);
+
+  // The second party sets out, and stands where the raiders are going.
+  function sendGuard() {
+    const guard = waitingParty();
+    if (otherSquad || !guard.length) return;
+    const tile = { ...molunis.raid.target };
+    otherSquad = { party: guard, character: guard[0], tile, dir: 1 };
+    molunis.idle = { ...tile, dir: 1, who: guard[0].id };
+    notice = { text: MAP.secondParty, ticks: NOTICE_TICKS, then: guard.includes(THOMAS) ? MAP.thomasGoes : null };
+  }
+
+  // A buggy has run into the party the player is not with: over to them for the fight.
+  let pulledIn = false;
+  function pullIn() {
+    pulledIn = true;
+    switchSquad();
+  }
+
   function switchSquad() {
     const m = map, o = m.vehicle;
     const mine = { party, character: player.character, tile: m.vehicleTile(), dir: o.dir };
     const first = !otherSquad;
-    // Thomas goes with the first second party, whoever else is waiting.
-    const waiting = benched().sort((a, b) => (b === THOMAS) - (a === THOMAS));
-    const theirs = otherSquad || { party: waiting.slice(0, PARTY_SIZE), character: null, tile: hubOf(m), dir: 1 };
+    const theirs = otherSquad || { party: waitingParty(), character: null, tile: hubOf(m), dir: 1 };
     otherSquad = mine;
     party = theirs.party;
     player.setCharacter(theirs.character || party[0], world);
@@ -2496,6 +2523,7 @@ async function start() {
   // has stayed behind at the Village (he goes on running the hub). If he is
   // the only one left, nobody goes.
   function partyLost() {
+    pulledIn = false;
     const down = new Set(downed);
     const replacements = () => living().filter((c) => !down.has(c) && !(otherSquad && otherSquad.party.includes(c)) && !(c === THOMAS && thomasSalvaging()));
     if (level && level.kind === 'core' && mode === 'level' && replacements().length) {
@@ -2854,6 +2882,7 @@ async function start() {
     if (mode === 'overworld' && gulping) { updateGulp(); input.jumpPressed = false; tick++; return; }
     if (mode === 'overworld' && forgePending()) { enterVillage(); return; }
     if (mode === 'overworld') {
+      molunis.disarmed = story.index >= BEACON_BEAT;
       overworld.gateOpen = !timeSkipped() && (story.index > GATE_BEAT || (story.index === GATE_BEAT && pagesRead)); // the gate is damaged on the way home
       if ((pressed.jump || pressed.squad) && canDispatch() && !map.vehicle.moving && !map.watching && !map.scene) {
         switchSquad();
@@ -2864,7 +2893,7 @@ async function start() {
       overworld.hunting = takingShip();
       const event = map.update(input, pressed);
       watchThePort();
-      if (notice && --notice.ticks <= 0) notice = null;
+      if (notice && --notice.ticks <= 0) notice = notice.then ? { text: notice.then, ticks: NOTICE_TICKS } : null;
       if (defending() && map === molunis) {
         if (!molunis.raid) {
           // The ships come once the hauler has covered some of the way back.
@@ -2874,6 +2903,9 @@ async function start() {
             molunis.startRaid();
             notice = { text: MAP.shipsLanding, ticks: NOTICE_TICKS };
           }
+        } else if (!molunis.watching && !molunis.raid.guardSent) {
+          molunis.raid.guardSent = true;
+          sendGuard();
         } else if (molunis.raidOver()) {
           const next = story.reached('defend');
           if (next) { recallSquad(); beginBeat(next); return; }
@@ -2887,7 +2919,7 @@ async function start() {
       else if (event?.type === 'burned') flashfire();
       else if (event?.type === 'line') reachLine();
       else if (event?.type === 'gate') takeGate();
-      else if (event?.type === 'raid') fadeThrough(() => enterRaid(event.buggy));
+      else if (event?.type === 'raid') fadeThrough(() => { if (event.idle) pullIn(); enterRaid(event.buggy); });
       else if (event?.type === 'port') fadeThrough(() => enterPort(event.ship));
       else if (event?.type === 'fallen') concourseFallen();
       else if (event?.type === 'hunted') caughtBySkiff();
@@ -2900,6 +2932,7 @@ async function start() {
     }
 
     if (mode === 'clear') {
+      if (batteriesFall(modeTicks)) sfx.play('stow');
       if (modeTicks >= CLEAR_BANNER_TICKS) {
         fadeThrough(() => {
           if (level.kind === 'raid') { leaveRaid(true); return; }
@@ -3221,6 +3254,21 @@ async function start() {
     ctx.restore();
   }
 
+  // ---- the great guns ----
+  // Planetary defence's guns aim at the sky until the party reaches the man
+  // in red. Then, while the banner is up, they go down one after another,
+  // nearest the way in first. Doug's brief (2026-12-24); the timing is invented.
+  const BATTERY = { w: 48, h: 48, frames: 5, first: 8, apart: 16, frame: 6 }; // ticks: before the first, between them, and on each frame of it
+  // Whether one of them starts down on this tick of the banner.
+  const batteriesFall = (t) => level.batteries.some((_, i) => t === BATTERY.first + i * BATTERY.apart);
+  function drawBatteries(camX) {
+    for (const [i, b] of level.batteries.entries()) {
+      const down = mode === 'clear' ? Math.floor((modeTicks - BATTERY.first - i * BATTERY.apart) / BATTERY.frame) + 1 : 0;
+      const frame = Math.max(0, Math.min(BATTERY.frames - 1, down));
+      ctx.drawImage(battery, frame * BATTERY.w, 0, BATTERY.w, BATTERY.h, Math.round(b.x - camX), b.y - BATTERY.h, BATTERY.w, BATTERY.h);
+    }
+  }
+
   function renderLevel() {
     const camX = Math.round(cameraX), camY = Math.round(cameraY);
     drawLevelBackdrop(ctx, level, backdrop, camX, tick, camY);
@@ -3256,6 +3304,7 @@ async function start() {
         ctx.fillRect(x + TILE + 1, y - 1, 2, TILE + 2);
       }
     }
+    drawBatteries(camX);
     // People standing about, facing the way the party comes from (or the way they are put to face).
     for (const npc of level.npcs) {
       ctx.save();
@@ -3935,7 +3984,7 @@ async function start() {
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 8, '#a6e8b8');
       if (defending() && map === molunis && molunis.raid) {
         // How many raiding parties are still to be stopped: on the sand, or yet to drive out.
-        const left = MAP.raidersLeft(molunis.raid.buggies.length + molunis.raid.ships.filter((s) => !s.deployed).length);
+        const left = MAP.raidersLeft(molunis.raidersLeft());
         drawText(ctx, left, VIEW_W - 8 - textWidth(left), 26, '#ff8a6a');
         if (canDispatch()) {
           const hint = otherSquad ? MAP.switchHint : MAP.dispatchHint;

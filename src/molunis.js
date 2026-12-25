@@ -39,8 +39,9 @@ export const M = {
   // to. The tile is TRACK + mask, where the mask adds up NORTH, EAST, SOUTH
   // and WEST below.
   TRACK: 27,
-  // The spaceport, and a ship that has landed. After the track's fifteen.
-  PAD: 43, GANTRY: 44, BEACON: 45, SHIP: 46,
+  // Planetary defence's pad, the way between its guns, and its command post;
+  // and a ship that has landed. After the track's fifteen.
+  PAD: 43, PAD_LANE: 44, COMMAND: 45, SHIP: 46,
   // The barracks north of the concourse. After the spaceport's.
   BARRACKS_N: 47, BARRACKS_S: 48, BARRACKS_DOOR: 49,
   // The greenhouse: the one dome still whole, its airlock in its south-west quarter.
@@ -53,6 +54,9 @@ export const M = {
   // middle), then the one over the way in.
   BAY_FLOOR: 56, BAY_WALL: 57, BAY_INNER: 58, BAY_SILL: 59, BAY_HAULER: 60,
   BAY_TRACK: 60, BAY_ROOF: 76, BAY_ROOF_MOUTH: 85,
+  // One of planetary defence's guns, in four quarters (BATTERY + 0 to 3, by
+  // rows): aimed at the sky, and then switched off, hanging down.
+  BATTERY: 86, BATTERY_OFF: 90,
 };
 const NORTH = 1, EAST = 2, SOUTH = 4, WEST = 8;
 const TRACK_DIRS = [[0, -1, NORTH, SOUTH], [1, 0, EAST, WEST], [0, 1, SOUTH, NORTH], [-1, 0, WEST, EAST]]; // dx, dy, the side, the side opposite
@@ -62,7 +66,7 @@ const SOLID = new Set([
   M.DOME_TL, M.DOME_TR, M.DOME_BL, M.DOME_BR, M.DOME_SMALL, M.SCAFFOLD,
   M.WRECK_A, M.WRECK_B, M.HAULER_DEAD, M.ROOF_N, M.ROOF, M.ROOF_S, M.PILLBOX, M.WINDOW,
   M.BOX, M.HUT, M.ROCK, M.FIRE_A, M.FIRE_B, M.STORM_A, M.STORM_B,
-  M.GANTRY, M.SHIP,
+  M.BATTERY, M.BATTERY + 1, M.BATTERY + 2, M.BATTERY + 3, M.SHIP,
   M.BARRACKS_N, M.BARRACKS_S,
   M.GREEN_TL, M.GREEN_TR, M.GREEN_BR, M.WALL, // not GREEN_BL: the way in
   M.BAY_WALL, M.BAY_INNER, M.BAY_HAULER,
@@ -116,14 +120,17 @@ const GATE = { x: 9, y: 9 };
 const GREENHOUSE = [24, 14];
 const GREENHOUSE_DOOR = { x: GREENHOUSE[0], y: GREENHOUSE[1] + 1 };
 
-// The spaceport, in the south-east corner: its pad as [x, y, w, h], the gun
-// towers at the pad's corners, and the way in, at the foot of the beacon.
-// Invented.
+// Planetary defence (the spaceport, in the code), in the south-east corner:
+// its pad as [x, y, w, h], its four great guns by their top-left tile (2x2),
+// and the way in, the command post in the lane between them. The guns aim
+// at the sky until the man in red switches them off, and hang down after
+// (`disarmed` on the map; main.js sets it). Doug's brief (2026-12-24); the
+// layout is invented.
 const PAD = [29, 35, 9, 3];
-const GANTRIES = [[29, 35], [37, 35], [29, 37], [37, 37]];
+const BATTERIES = [[29, 35], [31, 35], [34, 35], [36, 35]];
 const SPACEPORT = { x: 33, y: 36 };
 
-// When the beacon is lit, ships come down at these places, one after
+// Once the guns are off, ships come down at these places, one after
 // another, and a raiding party's buggy drives out of each and makes for the
 // airlock (overworld.js, startRaid). Each is moved to the nearest
 // open tile, in case a rock is there. Spread round the map, so that they
@@ -147,7 +154,7 @@ const CITIES = [
   // The greenhouse, in the one dome still whole. Optional: plant things and
   // insects, food, and one vial at the far end (level.js, buildGreenhouse).
   { area: 'greenhouse', name: PLACES.greenhouse, x: GREENHOUSE_DOOR.x, y: GREENHOUSE_DOOR.y, alwaysShown: true },
-  // The spaceport: on the map once the party has reached the Forge.
+  // Planetary defence: on the map once the party has reached the Forge.
   { area: 'spaceport', name: PLACES.spaceport, x: SPACEPORT.x, y: SPACEPORT.y },
 ];
 
@@ -264,10 +271,11 @@ function buildMolunis(map) {
   for (const [i, [x, y]] of LOT_WRECKS.entries()) map.set(x, y, i % 2 ? M.WRECK_B : M.WRECK_A);
   keep(lx, ly, lw, lh);
 
-  // The spaceport's pad and its towers.
+  // Planetary defence's pad, the lane through it, and its guns.
   const [px, py, pw, ph] = PAD;
   for (let y = py; y < py + ph; y++) for (let x = px; x < px + pw; x++) map.set(x, y, M.PAD);
-  for (const [x, y] of GANTRIES) map.set(x, y, M.GANTRY);
+  for (let y = py; y < py + ph; y++) map.set(SPACEPORT.x, y, M.PAD_LANE);
+  for (const [x, y] of BATTERIES) for (let q = 0; q < 4; q++) map.set(x + q % 2, y + (q >> 1), M.BATTERY + q);
   keep(px, py, pw, ph);
 
   // The barracks, its compound's wall, and the broken gate.
@@ -310,7 +318,7 @@ function buildMolunis(map) {
   // off the near ones. Each is [x, y, w, h] of what it runs to.
   const ends = [
     ...DOMES.map(([x, y]) => [x, y, 2, 2]), ...SMALL_DOMES.map(([x, y]) => [x, y, 1, 1]),
-    ...SCAFFOLDS, [HUT.x, HUT.y, 1, 1], PAD,
+    ...SCAFFOLDS, [HUT.x, HUT.y, 1, 1], [SPACEPORT.x, PAD[1], 1, 1],
   ];
   const far = ([x, y]) => Math.abs(x - START.x) + Math.abs(y - crossY);
   ends.sort((a, b) => far(a) - far(b));
@@ -353,7 +361,7 @@ function layTrack(map, links, [ex, ey, ew, eh]) {
   const key = (x, y) => y * W + x;
   const blocked = (x, y) => {
     const id = map.get(x, y);
-    return id === 0 || SOLID.has(id) || id === M.GREEN_BL || id === M.LOT || id === M.PAD || inAirlock(x, y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
+    return id === 0 || SOLID.has(id) || id === M.GREEN_BL || id === M.LOT || id === M.PAD || id === M.PAD_LANE || inAirlock(x, y) || (x === LAB_DOOR.x && y === LAB_DOOR.y) || (x === BARRACKS_DOOR.x && y === BARRACKS_DOOR.y) || id === M.GATE_BROKEN;
   };
   // The side of the structure a tile is against, or 0.
   const against = (x, y) => {
@@ -418,7 +426,7 @@ export const MOLUNIS = {
   ground: M.SAND,
   build: buildMolunis,
   // The greenhouse's place is a corner of its dome, and still looks it.
-  tileFor: (city) => city.area === 'spaceport' ? M.BEACON : city.area === 'barracks' ? M.BARRACKS_DOOR
+  tileFor: (city) => city.area === 'spaceport' ? M.COMMAND : city.area === 'barracks' ? M.BARRACKS_DOOR
     : city.area === 'greenhouse' ? M.GREEN_BL : city.area === 'concourse' ? M.BAY_TRACK + NORTH + SOUTH : M.DOOR,
   // The airlock's roof, over everything in it.
   roof: {
@@ -430,11 +438,13 @@ export const MOLUNIS = {
       return M.BAY_ROOF + place(y - y0, h) * 3 + place(x - x0, w);
     },
   },
-  // What comes when the beacon is lit: where the ships land, the tile a
+  // What comes once the guns are off: where the ships land, the tile a
   // landed ship is, where their buggies are going, and where one has only to get into.
   raid: { sites: RAID_SITES, shipTile: M.SHIP, target: OUTER_DOOR, within: AIRLOCK },
-  // The fire on the horizon flickers, and the storm churns.
+  // The fire on the horizon flickers, and the storm churns. Planetary
+  // defence's guns hang down once they are switched off.
   animate(map, tx, ty, id) {
+    if (map.disarmed && id >= M.BATTERY && id < M.BATTERY + 4) return id - M.BATTERY + M.BATTERY_OFF;
     if (id === M.FIRE_A) return Math.floor(map.tick / 8 + tx * 3) % 2 ? M.FIRE_B : M.FIRE_A;
     if (id === M.STORM_A) return Math.floor(map.tick / 14 + tx * 2 + ty) % 2 ? M.STORM_B : M.STORM_A;
     return id;

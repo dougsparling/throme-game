@@ -53,6 +53,7 @@ const MIX = {
   crash: 1.6,
   inferno: 2,
   clanks: 1.5,
+  stow: 1.4,
   flare: 1.3,
   hum: 0.4,
 };
@@ -527,6 +528,15 @@ const SOUNDS = {
     roar.connect(band).connect(decay(ctx, t, 0.9, 2.8, 0.05)).connect(out);
     thump(ctx, out, t, 1, 140, 30, 0.9);
     for (let i = 0; i < 14; i++) burst(ctx, out, t + 0.2 + Math.random() * 2.2, 0.25, 'highpass', 2500 + Math.random() * 2500, 0.03);
+  },
+
+  // One of planetary defence's great guns going down: a motor running down, and the barrels stopping.
+  stow(ctx, out, t) {
+    const o = osc(ctx, 'sawtooth', 170, t, t + 0.45);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.42);
+    o.connect(filter(ctx, 'lowpass', 700, 2)).connect(decay(ctx, t, 0.2, 0.45, 0.04)).connect(out);
+    thump(ctx, out, t + 0.4, 0.8, 95, 36, 0.3);
+    burst(ctx, out, t + 0.4, 0.2, 'bandpass', 900, 0.12, 2);
   },
 
   // Somewhere up in the tower, as the party comes in: metal on metal, a

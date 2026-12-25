@@ -103,13 +103,13 @@ export const T = {
   POD_TOP: 86,
   POD_BOTTOM: 87,
   TERMINAL: 88,
-  // The spaceport on Molunis
+  // Planetary defence on Molunis
   SCAFFOLD_DECK: 89,
   SCAFFOLD_POLE: 90,
   TOWER: 91,
   TOWER_TOP: 92,
   PAD: 93,
-  BEACON_MAST: 94,
+  BEACON_MAST: 94,    // these two on the tower's roof at the ancient port
   BEACON_LAMP: 95,
   // The Epsilon encampment
   E_TENT: 96,
@@ -269,6 +269,7 @@ class Level {
     this.forge = null;
     this.gate = null;
     this.pen = null;         // the stretch Returner soldiers keep to, { x0, x1 } in pixels: see buildRaid
+    this.batteries = [];     // great guns standing in the background, { x, y } the ground under their left edge: see buildSpaceport
     this.stream = null;      // drones that keep coming, { every, max, until }: see buildSpaceport
     this.music = null;       // the theme to play here (music.js); null for the area theme. Molunis's areas: 'molunisArea'
     // Someone to find, who joins the party: { who, x, y, needsClear, phased }
@@ -1225,7 +1226,7 @@ function buildCisguard(after = false) {
   // Two guns that still work, each on a bracket four tiles up, hung from
   // the ceiling by its cables, over a stretch the robots hold: the first
   // robot, and the pair before the last room. The same gun as the
-  // spaceport's towers: the bracket is cover from straight underneath.
+  // planetary defence's towers: the bracket is cover from straight underneath.
   const gun = (tx) => {
     for (let y = CEILING + 1; y < k.FLOOR - 5; y++) lv.set(lv.bg, tx, y, T.CABLE_HANG);
     k.solid(T.FAC_BLOCK, tx, 4);
@@ -1694,22 +1695,25 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
   return k.lv;
 }
 
-// The spaceport, in the south-east corner of Molunis: a landing pad at the
-// far end of a field of scaffolding that was never finished and never taken
-// down, under gun towers that still work. It is meant to be hard. The
-// scaffolding has to be climbed and crossed, with pits under parts of it;
-// each tower has a gun on top that fires bursts down at whoever it can see
-// (a deck overhead, or the foot of the tower itself, is cover); and drones
-// keep coming in from both ends of the screen for as long as the party is
-// short of the pad, so that standing still is never safe for long.
+// Planetary defence, in the south-east corner of Molunis (called the
+// spaceport in the code, which is what it was until Doug, 2026-12-24): the
+// command and control centre of the great guns that kept everyone off the
+// planet, at the far end of a field of scaffolding that was never finished
+// and never taken down, under gun towers that still work. It is meant to be
+// hard. The scaffolding has to be climbed and crossed, with pits under parts
+// of it; each tower has a gun on top that fires bursts down at whoever it
+// can see (a deck overhead, or the foot of the tower itself, is cover); and
+// drones keep coming in from both ends of the screen for as long as the
+// party is short of the pad, so that standing still is never safe for long.
 //
-// The pad is the end: the beacon's mast, and the man in red at its foot.
-// Walking past him clears the area, and he lights the beacon (story.js).
+// The pad is the end: four of the great guns, and the man in red at the
+// console among them. Walking up to him clears the area, and he switches
+// the guns off (main.js, "the great guns"; story.js).
 //
 // Nothing here needs a jump higher than two tiles or a pit wider than two,
 // so Atlas can get through. All of it is invented (the brief: scaffolding
 // to negotiate, towers with gun emplacements, drones from both sides, the
-// man in red and the beacon at the end).
+// man in red, and the guns he disables at the end).
 function buildSpaceport() {
   const W = 152;
   const k = streetKit(PLACES.spaceport, W, 8841, [T.RED_SAND, T.RED_SAND_DEEP]);
@@ -1792,15 +1796,14 @@ function buildSpaceport() {
   k.gap(127, 2);
   tower(130, 7);
 
-  // The pad, the beacon and the man in red.
+  // The pad, its guns, and the man in red at the console.
   for (let x = PAD; x < W; x++) lv.set(lv.fg, x, FLOOR, T.PAD);
-  const mast = W - 7;
-  for (let up = 1; up <= 6; up++) lv.set(lv.bg, mast, FLOOR - up, T.BEACON_MAST);
-  lv.set(lv.bg, mast, FLOOR - 7, T.BEACON_LAMP);
-  lv.lights.push({ x: mast * TILE + 8, y: (FLOOR - 7) * TILE + 5 });
-  k.npc('red', mast - 3);
+  const red = W - 10;
+  for (const x of [red - 8, red - 5, red + 3, red + 6]) lv.batteries.push({ x: x * TILE, y: FLOOR * TILE });
+  lv.set(lv.bg, red + 1, FLOOR - 1, T.TERMINAL);
+  k.npc('red', red);
   // Coming up to him is the end of it, not walking on past him (Doug, 2026-12-23).
-  lv.exitX = (mast - 3) * TILE - 2 * TILE;
+  lv.exitX = red * TILE - 2 * TILE;
   lv.exitUnmarked = true;
 
   k.debris([4, 7, 18, 33, 48, 58, 66, 89, 93, 108, 120, 133]);
@@ -2241,7 +2244,7 @@ function buildGreenhouse() {
 // there are no pits, so Atlas can get through. A gun hangs from the ceiling at the far end of most
 // hallways, over the foot of the next flight, and fires down the hallway at
 // whoever is coming: the dead machines along the way are cover. The
-// machines are Cisguard's (rollers, toasters) and the spaceport's drones, a
+// machines are Cisguard's (rollers, toasters) and planetary defence's drones, a
 // different mix on each floor. At the top, the hatch onto the roof is the
 // way out. The ground floor's door, the way the party came in, is a way
 // out too, and clears nothing.
@@ -2898,7 +2901,7 @@ export const AREAS = {
   barracks: buildBarracks,  // on Molunis, north of the concourse: optional, crystal at the end
   mlab: buildMallocLab,     // under the deep Sodam: optional, and only with Malloc
   greenhouse: buildGreenhouse, // on Molunis, in the dome still whole: optional, Atlas's sword
-  spaceport: buildSpaceport, // on Molunis: where the man in red lights the beacon
+  spaceport: buildSpaceport, // on Molunis: planetary defence, where the man in red switches the guns off
   tower: buildTower,         // the communications tower at the ancient port; no place on the map of its own
   roof: buildTowerRoof,      // its roof: Walter
   launch: buildLaunch,       // a launch tower at the port, once the ships are down

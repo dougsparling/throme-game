@@ -1499,6 +1499,62 @@ def turret_sheet():
     return sheet
 
 
+BATTERY_ANGLES = (58, 36, 14, -8, -30)  # degrees above level, from on guard to switched off
+
+
+def battery_frame(i):
+    """One of planetary defence's great guns from the side, 48x48, facing
+    right: two long barrels on a turntable. Its concrete ring is two tiles
+    wide, at the bottom left, and the barrels reach out past it. Frame 0 is on
+    guard, aimed at the sky; in the last its muzzles hang to the ground and
+    its light is out. Doug's brief (2026-12-24); the look is invented."""
+    ring, img, far = Image(48, 48), Image(48, 48), Image(48, 48)
+    a = math.radians(BATTERY_ANGLES[i])
+    dx, dy = math.cos(a), -math.sin(a)
+    px, py = 15.0, 29.0                                       # what the barrels turn on
+
+    def bar(on, d0, d1, off0, off1, c):                      # from d0 to d1 along the barrels, `off` below their line
+        for n in range(int((d1 - d0) * 3) + 1):
+            for m in range(int((off1 - off0) * 3) + 1):
+                d, off = d0 + n / 3, off0 + m / 3
+                on.set(int(round(px + dx * d - dy * off)), int(round(py + dy * d + dx * off)), c)
+
+    # The ring it stands in.
+    ring.rect(1, 41, 30, 7, rgb("7c746a"))
+    ring.rect(1, 41, 30, 1, rgb("a49a8c"))
+    ring.rect(0, 44, 32, 4, rgb("5c5650"))
+    ring.rect(0, 44, 32, 1, rgb("7c746a"))
+    for x in range(1, 31):
+        if (x // 3) % 2 == 0:
+            ring.rect(x, 42, 1, 2, rgb("d8a020"))
+    ring.rect(0, 47, 32, 1, rgb("3c3834"))
+    # The far barrel, darker, above the near one.
+    bar(far, 0, 27, -4.6, -2.8, TOWER_STEEL_DARK)
+    bar(far, 25, 28, -5.2, -2.4, rgb("3c4150"))
+    # The near one: the sleeve it recoils in, the barrel, and its muzzle.
+    bar(img, -9, -2, -3.0, 3.0, TOWER_STEEL_DARK)             # the counterweight
+    bar(img, 0, 27, -0.6, 1.6, TOWER_STEEL)
+    bar(img, 0, 27, -0.6, -0.4, rgb("9aa2b6"))
+    bar(img, 3, 13, -1.8, 2.8, TOWER_STEEL)
+    bar(img, 3, 13, -1.8, -1.4, TOWER_STEEL_LIT)
+    bar(img, 25, 28, -1.4, 2.4, TOWER_STEEL_DARK)
+    # The housing it turns in.
+    for y in range(23, 41):
+        half = 5 + (y - 23) // 3
+        img.rect(14 - half, y, half * 2, 1, TOWER_STEEL)
+        img.set(14 - half, y, TOWER_STEEL_LIT)
+    img.rect(9, 23, 10, 1, TOWER_STEEL_LIT)
+    img.rect(5, 36, 18, 1, TOWER_STEEL_DARK)
+    ellipse(img, 15, 29, 3, 3, TOWER_STEEL_DARK)              # the pivot
+    img.rect(14, 28, 2, 2, TOWER_STEEL_LIT)
+    img.rect(8, 33, 3, 2, rgb("ff5a3c") if i < len(BATTERY_ANGLES) - 1 else rgb("2a2c36"))  # its light
+    out = Image(48, 48)
+    out.blit(ring, 0, 0)
+    out.blit(outlined(far, rgb("16121f")), 0, 0)
+    out.blit(outlined(img, rgb("16121f")), 0, 0)
+    return out
+
+
 def buggy_frame(lit):
     """A raiding party's buggy from the side, 64x32, facing right: a long
     low black hull on three big wheels with a cab at the front and a gun on
@@ -3596,33 +3652,33 @@ def mo_pad(rng):
     return t
 
 
-def mo_gantry(rng):
-    """A gun tower at the pad's edge, from above. Solid."""
+def mo_pad_lane(rng):
+    """The way through between the guns: plates worn by hauler skids."""
+    t = mo_pad(rng)
+    t.rect(1, 7, 15, 1, rgb("5c5650"))                        # no line here
+    for x in (4, 11):
+        t.rect(x, 1, 1, 15, rgb("46423c"))
+    return t
+
+
+def mo_command(rng):
+    """The way into planetary defence: the hatch of its command post, sunk in the pad."""
     t = mo_pad(rng)
     t.rect(2, 2, 12, 12, rgb("16121f"))
     t.rect(3, 3, 10, 10, rgb("4a4e5c"))
     t.rect(3, 3, 10, 1, rgb("7a8092"))
-    for i in range(10):
-        t.set(3 + i, 3 + i, rgb("2a2c36"))
-        t.set(12 - i, 3 + i, rgb("2a2c36"))
-    t.rect(6, 6, 4, 4, rgb("16121f"))
-    t.rect(7, 7, 2, 2, rgb("ff5a3c"))
-    return t
-
-
-def mo_beacon(rng):
-    """The way into the spaceport: the foot of the beacon's mast."""
-    t = mo_pad(rng)
-    t.rect(4, 4, 8, 8, rgb("16121f"))
-    t.rect(5, 5, 6, 6, rgb("4a4e5c"))
-    t.rect(6, 6, 4, 4, rgb("ff9a2a"))
-    t.rect(7, 7, 2, 2, rgb("ffe27a"))
+    t.rect(5, 6, 6, 7, rgb("16121f"))
+    t.rect(6, 7, 4, 6, rgb("2a2c36"))
+    t.rect(6, 9, 4, 1, rgb("4a4e5c"))
+    t.rect(6, 11, 4, 1, rgb("4a4e5c"))
+    t.rect(4, 4, 2, 1, rgb("ff5a3c"))
+    t.rect(10, 4, 2, 1, rgb("7ae8ff"))
     return t
 
 
 def ship_sprite():
     """A Returner ship from above, nose up: a black wedge with two engines.
-    16x16. The game drops it onto the map when the beacon is lit; the black
+    16x16. The game drops it onto the map once the guns are off; the black
     is from the notes on the Returners, the shape is invented."""
     img = Image(16, 16)
     for y in range(1, 14):
@@ -3648,7 +3704,7 @@ def mo_ship(rng):
     return t
 
 
-MO_TILES += [mo_pad, mo_gantry, mo_beacon, mo_ship]
+MO_TILES += [mo_pad, mo_pad_lane, mo_command, mo_ship]
 
 
 # The barracks north of the concourse (Doug's brief, 2026-12-21): a long low
@@ -3849,6 +3905,46 @@ MO_TILES += [mo_bay_floor, mo_bay_wall, mo_bay_inner, mo_bay_sill, mo_bay_hauler
 MO_TILES += [mo_bay_track_piece(mask) for mask in range(1, 16)]
 MO_TILES += [mo_bay_roof(col, row) for row in range(3) for col in range(3)]
 MO_TILES += [mo_bay_roof(2, 1, mouth=True)]
+
+
+# Planetary defence's guns on the map, two tiles by two: four quarters aimed
+# at the sky (up the screen), then the same four switched off, the barrels
+# hanging down over the ring. Doug's brief (2026-12-24).
+def mo_battery(corner, off):
+    def tile(rng):
+        t = Image(32, 32, rgb("5c5650"))
+        dust = random.Random(77 + off)
+        for _ in range(60):
+            t.set(dust.randrange(32), dust.randrange(32), rgb("7a3a2a"))
+        ellipse(t, 15.5, 19, 14.5, 11.5, rgb("16121f"))
+        ellipse(t, 15.5, 18.5, 13.5, 10.5, rgb("7c746a"))
+        ellipse(t, 15.5, 18, 13.5, 10, rgb("a49a8c"))
+        ellipse(t, 15.5, 18.5, 11, 8, rgb("3c3834"))          # the pit it turns in
+        gun = Image(32, 32)
+        def barrels(y, h, muzzle):
+            for x in (11, 17):
+                gun.rect(x, y, 4, h, TOWER_STEEL)
+                gun.rect(x, y, 1, h, rgb("9aa2b6"))
+                gun.rect(x + 3, y, 1, h, TOWER_STEEL_DARK)
+                gun.rect(x - 1 if x == 11 else x, muzzle, 5, 2, TOWER_STEEL_LIT)
+                gun.rect(x + 1, muzzle, 2, 1, rgb("16121f"))
+        if not off:
+            barrels(2, 14, 2)
+        gun.rect(8, 14, 16, 9, TOWER_STEEL)
+        gun.rect(8, 14, 16, 1, TOWER_STEEL_LIT)
+        gun.rect(8, 14, 1, 9, TOWER_STEEL_LIT)
+        gun.rect(8, 21, 16, 2, TOWER_STEEL_DARK)
+        gun.rect(14, 16, 4, 2, rgb("ff5a3c") if not off else rgb("16121f"))
+        if off:
+            barrels(18, 11, 27)
+        t.blit(outlined(gun, rgb("16121f")), 0, 0)
+        q = Image(16, 16)
+        q.blit(t, -16 * (corner % 2), -16 * (corner // 2))
+        return q
+    return tile
+
+
+MO_TILES += [mo_battery(corner, off) for off in (0, 1) for corner in range(4)]
 
 
 # A raiding party's buggy from above, nose up, for the Molunis map. 16x16.
@@ -5822,6 +5918,7 @@ def main():
     put(CARRIER.sheet(), "carrier.png")
     put(from_grid(SKIFF, SKIFF_PAL, 16), "skiff.png")
     put(turret_sheet(), "turret.png")
+    put(strip([battery_frame(i) for i in range(len(BATTERY_ANGLES))]), "battery.png")
     put(buggy_sheet(), "buggy.png")
     put(from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16), "buggy_map.png")
     put(gravbike_sheet(), "gravbike.png")

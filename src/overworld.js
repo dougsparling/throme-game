@@ -198,8 +198,10 @@ const LIGHT_NEAR = 8, LIGHT_FAR = 30, LIGHT_NEAR_HALF = 1, LIGHT_FAR_HALF = 9;
 const ROOF_CLEAR = 0.35;      // how solid a roof is while the vehicle is under it (Molunis's airlock)
 const inRect = ([x, y, w, h], tx, ty) => tx >= x && tx < x + w && ty >= y && ty < y + h;
 const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an ambush
-// The raid on Molunis (see startRaid). The buggies are slow: the hauler does
-// 1 pixel a tick, so it can run them all down, but not at its leisure.
+// The raid on Molunis (see startRaid). The hauler does 1 pixel a tick, so it
+// is a good deal faster than a buggy, but it cannot be everywhere: whatever
+// it does not run down gets to the airlock's door, and to whoever is
+// standing in it (Doug, 2026-12-24: twice as fast as they were, and two to a ship).
 // The landings are shown: the vehicle and everything else on the map stop,
 // and the view goes to each ship in turn, watches it down, waits a moment
 // and moves on, then comes back. Jump or attack cuts it short.
@@ -210,7 +212,9 @@ const RAID_SWEEP_GRIP = 0.12; // and how quickly it comes up to that speed
 const RAID_LAND = 120;        // ticks a ship takes to come down
 const RAID_DESCENT = 1;       // pixels a tick it comes down the screen
 const RAID_DEPLOY = 60;       // ticks after landing before its buggy drives out
-const RAID_SPEED = 0.13;      // a buggy: about two seconds a tile
+const RAID_SPEED = 0.26;      // a buggy: about a second a tile
+const RAID_BUGGIES = 2;       // each ship sends out this many, one after another: the next once the last is destroyed
+const RAID_AGAIN = 60;        // ticks after that before it drives out
 export const RAID_FLED_COOL = 240; // ticks a buggy cannot be caught again after the party leaves a fight with it
 
 // The ships at the ancient port on Throme, once they are down (see
@@ -914,6 +918,7 @@ export class Overworld {
     this.tick = 0;
     this.gateOpen = false; // the story has opened the gate between the worlds
     this.gateBroken = false; // and it has since been damaged: nothing goes through again
+    this.disarmed = false; // Molunis: planetary defence's guns are off (main.js; molunis.js draws them)
     this.burning = false; // the map's second state, after the time skip: see burn()
     // Flashfire outside the belt, in the second state: for each tile, where
     // its patch is in the cycle at tick 0, or -1 for none.
@@ -1116,14 +1121,17 @@ export class Overworld {
   }
 
   // ---- the raid ----------------------------------------------------------
-  // Molunis only, once the beacon at the spaceport is lit (the map's spec
+  // Molunis only, once planetary defence's guns are off (the map's spec
   // has `raid`: where the ships land, the tile a landed ship is, and the
   // tile the raiders are making for). The ships come down one after another,
   // with everything else stopped and the view on each in turn (updateShow).
   // Each takes RAID_LAND ticks to land, and RAID_DEPLOY after the last is
   // down and the view is back a buggy drives out of each and takes the shortest
-  // way to the target at RAID_SPEED. The game is told when the vehicle
-  // touches a buggy (a fight) and when a buggy gets there (the end).
+  // way to the target at RAID_SPEED, and when it is destroyed another
+  // drives out of the same ship (RAID_BUGGIES). The game is told when a
+  // buggy runs into the vehicle, or the other party's, and when one gets
+  // there (the end). It cannot get there past a party standing at the
+  // target: that is a fight with them.
   // Nothing about a raid is saved: it starts again from the landings.
 
   // Where the map's spec has `stagger` (Throme's ships at the port), the
@@ -1140,9 +1148,9 @@ export class Overworld {
         const jitter = stagger && i ? Math.round((Math.random() * 2 - 1) * stagger.jitter) : 0;
         const towers = this.spec.raid.towers;
         return {
-          ...this.nearestOpen(site), t: 0, landed: false, deployed: false, start: stagger ? i * stagger.every + jitter : 0,
+          ...this.nearestOpen(site), t: 0, landed: false, toSend: RAID_BUGGIES, wait: HUNT_FIRST, start: stagger ? i * stagger.every + jitter : 0,
           // At the port: its launch tower, and what has become of it (see updateHunt).
-          tower: towers ? towers[i] : null, gone: false, rammed: false, flown: false, buggy: null, wait: HUNT_FIRST,
+          tower: towers ? towers[i] : null, gone: false, rammed: false, flown: false, buggy: null,
         };
       }),
       buggies: [],
@@ -1262,20 +1270,32 @@ export class Overworld {
     return this.clampCamera(x, y, this.viewW, this.viewH);
   }
 
-  // The raid is over: every ship has sent its buggy out and none is left.
+  // The raid is over: every ship has sent out all it had and none is left.
   raidOver() {
-    return !!this.raid && this.raid.ships.every((s) => s.deployed) && this.raid.buggies.length === 0;
+    return !!this.raid && this.raidersLeft() === 0;
+  }
+
+  // The buggies out on the sand, and those still to drive out.
+  raidersLeft() {
+    return this.raid.buggies.length + this.raid.ships.reduce((n, s) => n + s.toSend, 0);
+  }
+
+  // Whether somebody is standing at the raiders' target: 'vehicle' the party, 'idle' the other one.
+  get guard() {
+    const { x, y } = this.raid.target, at = this.vehicleTile();
+    return at.x === x && at.y === y ? 'vehicle' : this.idle && this.idle.x === x && this.idle.y === y ? 'idle' : null;
   }
 
   removeBuggy(buggy) {
     this.raid.buggies = this.raid.buggies.filter((b) => b !== buggy);
-    // At the port its ship sends out another before long.
+    // Its ship sends out another before long: at the port always, on Molunis while it has one.
     const ship = this.raid.ships[buggy.id];
-    if (ship && ship.buggy === buggy) { ship.buggy = null; ship.wait = HUNT_AGAIN; }
+    if (ship && ship.buggy === buggy) { ship.buggy = null; ship.wait = this.spec.raid.hunt ? HUNT_AGAIN : RAID_AGAIN; }
   }
 
-  // Returns { type: 'raid', buggy } when the vehicle runs into a buggy, or
-  // { type: 'fallen' } when a buggy reaches the target.
+  // Returns { type: 'raid', buggy } when a buggy runs into the vehicle, the
+  // same with `idle` when it is the other party's, or { type: 'fallen' }
+  // when a buggy reaches the target.
   updateRaid() {
     const raid = this.raid, o = this.vehicle;
     for (const ship of raid.ships) {
@@ -1284,19 +1304,24 @@ export class Overworld {
         ship.landed = true;
         this.set(ship.x, ship.y, this.spec.raid.shipTile);
       }
-      if (ship.t >= RAID_LAND + RAID_DEPLOY && !ship.deployed && !this.spec.raid.landOnly) {
-        ship.deployed = true;
-        const from = this.nearestOpen(ship); // the ship's own tile is solid now
-        raid.buggies.push({
-          id: raid.ships.indexOf(ship), x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, dir: 0, cool: 0,
-          route: this.route(from, raid.target),
-        });
-      }
+      if (this.spec.raid.landOnly || ship.t < RAID_LAND + RAID_DEPLOY || ship.buggy || !ship.toSend) continue;
+      if (ship.toSend < RAID_BUGGIES && --ship.wait > 0) continue;
+      ship.toSend--;
+      const from = this.nearestOpen(ship); // the ship's own tile is solid now
+      ship.buggy = {
+        id: raid.ships.indexOf(ship), x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, dir: 0, cool: 0,
+        route: this.route(from, raid.target),
+      };
+      raid.buggies.push(ship.buggy);
     }
     if (this.spec.raid.hunt) return this.hunting ? this.updateHunt() : null;
+    const { within } = this.spec.raid, guard = this.guard;
+    const inside = (x, y) => (within ? inRect(within, x, y) : x === raid.target.x && y === raid.target.y);
     for (const b of raid.buggies) {
       if (b.cool > 0) b.cool--;
       let left = RAID_SPEED;
+      // Just out of a fight and with the way in still blocked, it waits outside for another.
+      if (b.cool > 0 && guard && b.route.length && inside(b.route[0].x, b.route[0].y)) left = 0;
       while (left > 0 && b.route.length) {
         const next = b.route[0];
         const dx = next.x * TILE + TILE / 2 - b.x, dy = next.y * TILE + TILE / 2 - b.y;
@@ -1312,12 +1337,13 @@ export class Overworld {
           left -= step;
         } else b.route.shift();
       }
-      const { within } = this.spec.raid;
-      if (b.route.length === 0 || (within && inRect(within, Math.floor(b.x / TILE), Math.floor(b.y / TILE)))) return { type: 'fallen' };
-      const half = BIKE_SIZE / 2;
-      if (b.cool === 0 && b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
-        return { type: 'raid', buggy: b };
+      if (b.route.length === 0 || inside(Math.floor(b.x / TILE), Math.floor(b.y / TILE))) {
+        return guard ? { type: 'raid', buggy: b, idle: guard === 'idle' } : { type: 'fallen' };
       }
+      const half = BIKE_SIZE / 2, idle = this.idle;
+      const runsInto = (x, y, w, h) => b.cool === 0 && b.x - half < x + w && b.x + half > x && b.y - half < y + h && b.y + half > y;
+      if (runsInto(o.x, o.y, o.w, o.h)) return { type: 'raid', buggy: b };
+      if (idle && runsInto(idle.x * TILE + (TILE - o.w) / 2, idle.y * TILE + (TILE - o.h) / 2, o.w, o.h)) return { type: 'raid', buggy: b, idle: true };
     }
     return null;
   }
@@ -2667,12 +2693,15 @@ export class Overworld {
     if (this.raid && this.spec.raid.towers) this.drawBreach(ctx, cam);
     if (this.scene) this.drawScene(ctx, cam);
 
-    if (this.idle) {
-      // The other party's vehicle, waiting where they left it.
-      ctx.globalAlpha = 0.6;
+    // The other party's vehicle, waiting where they left it. Standing guard
+    // in the airlock's door it is drawn over the roof, and not faded.
+    const onGuard = !!this.raid && !!this.idle && this.guard === 'idle';
+    const drawIdle = () => {
+      ctx.globalAlpha = onGuard ? 1 : 0.6;
       this.drawWalker(ctx, this.idle.who, this.idle.x * TILE + TILE / 2 - cam.x, this.idle.y * TILE + TILE / 2 - cam.y, this.idle.dir, false);
       ctx.globalAlpha = 1;
-    }
+    };
+    if (this.idle && !onGuard) drawIdle();
 
     const o = this.vehicle;
     const wormUp = this.worm && this.worm.t >= this.worm.rise;
@@ -2685,6 +2714,7 @@ export class Overworld {
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
     if (this.scene) this.drawSceneOver(ctx, cam);
     this.drawRoof(ctx, cam, viewW, viewH);
+    if (onGuard) drawIdle();
 
     if (firelit) {
       // Red ash, falling like rain and drifting a little. It falls on the

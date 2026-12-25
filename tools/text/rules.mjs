@@ -32,7 +32,7 @@ const PAGE_PATHS = [ // [path, title (a path, or quoted words), who speaks]
   ['CRYSTAL_KINDS.*.ryman', 'VILLAGE.ryman', 'ryman'], ['VILLAGE.rymanOn*', 'VILLAGE.ryman', 'ryman'], ['VILLAGE.rymanIdentifies', 'VILLAGE.ryman', 'ryman'],
   ['CRYSTAL_KINDS.*.thomas', 'THOMAS_LINES.title', 'thomas'], ['THOMAS_LINES.on*', 'THOMAS_LINES.title', 'thomas'],
   ['THOMAS_LINES.identifies.*', 'THOMAS_LINES.title', 'thomas'], ['THOMAS_LINES.stays.*', 'THOMAS_LINES.title', 'thomas'], ['THOMAS_LINES.raises.*', 'THOMAS_LINES.title', 'thomas'],
-  ['FORGE.pages.*', 'THOMAS_LINES.title', 'thomas'],
+  ['FORGE.pages.*', 'THOMAS_LINES.title', 'thomas'], ['FORGE.after.*', 'THOMAS_LINES.title', 'thomas'],
   ['CAMP.armoury.*', 'PLACES.armoury'], ['CAMP.infirmary.*', 'PLACES.infirmary'],
 ];
 

@@ -91,8 +91,8 @@
 //
 // A place in `reveals` can be on either map.
 //
-// What happens follows docs/plot.md as far as the Forge. The spaceport, the
-// beacon and the raid are invented, not the campaign's
+// What happens follows docs/plot.md as far as the Forge. Planetary defence
+// (`spaceport`), its guns and the raid are invented, not the campaign's
 // order of events: there, more Returner ships simply arrive. Parts of the plot that are not playable
 // yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
 // The Forge making an anti-crystal from the schematic crystal, and the trip
@@ -134,11 +134,11 @@ const TRACK = [
   { id: 'toMolunis', speaker: 'ryman', reveals: [], assigns: ['thomas'], opensGate: true, at: 'gate' },
   // The far side: straight into the concourse's hall, and through it to the Forge.
   { id: 'molunis', reveals: [], startsIn: 'hall', at: 'hall' },
-  // The man in red makes for the spaceport, and the party goes after him.
+  // The man in red makes for planetary defence (`spaceport`), and the party goes after him.
   // Thomas stays at the concourse from here until the raid.
   // They start from the concourse's menu, to see to their wounds or go straight out.
   { id: 'forge', reveals: ['spaceport'], thomasWaits: true, toHub: true, at: 'spaceport' },
-  // He lights the beacon there, and ships answer it. The party is back at
+  // He switches the guns off there, and ships come down (the beat was a beacon until Doug, 2026-12-24). The party is back at
   // the hauler, and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },
   // The raid is beaten. The party means to go home and warn the Village;

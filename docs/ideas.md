@@ -18,3 +18,5 @@
 
 - when gan drops, he hints at the worms ability and that's why they don't go there, their field doesn't work
 - what is thomas doing the whole time the party is off in the sodam lol
+
+- the book paraded around was a prop, the original is a tattered binder. thomas is outraged at the deception
