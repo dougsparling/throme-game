@@ -395,7 +395,7 @@ const RETURNERS = {
     firstShot: 60, pace: 40,
   },
   turret: {
-    w: 12, h: 8, spriteW: 16, spriteH: 12, hp: 8, armour: 1, pad: 2,
+    w: 12, h: 8, spriteW: 16, spriteH: 12, hp: 14, armour: 1, pad: 2,
     range: 170, every: 150, tell: 26, burst: 3, gap: 6, spread: 0.16, shotSpeed: 3.4, damage: 1,
   },
   buggy: {
