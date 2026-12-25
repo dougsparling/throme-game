@@ -3037,6 +3037,24 @@ test('the dev panel dresses everyone, changes the party and sends it to the hub'
   assert.deepEqual({ smaller: r.smaller, shuffled: r.shuffled, mode: r.mode, onScreen: r.onScreen }, { smaller: 3, shuffled: 4, mode: 'village', onScreen: true });
 });
 
+test('the dev panel switches the Orion\'s grav unit on and off', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(5);
+    t.dev.toggle(true);
+    const orion = [...document.querySelectorAll('#dev button')].find((b) => b.textContent.startsWith('Grav unit'));
+    const now = () => [t.orionUpgraded, t.overworld.boost > 1, orion.textContent.includes(': on')];
+    const out = [now()];
+    orion.click(); out.push(now());
+    orion.click(); out.push(now());
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, [[false, false, false], [true, true, true], [false, false, false]]);
+});
+
 test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, and a rack at the end with the same five vials every time', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
@@ -5088,8 +5106,11 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     };
     numbers.clear();
     p.invulnerable = 1000;
+    gun.hp = 2;
     w.damageHunter(gun, 100, true);
+    out.capped = show(gun); // only what it had left
     out.slainFoe = fades(gun, (n) => t.step(n));
+    p.health[p.character.id] = 3;
     p.damage(100);
     const first = p.character;
     t.step(1); // dead: the pick of who carries on
@@ -5111,6 +5132,6 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     half: 'hurt -1', halves: 'hurt -1', heal: 'heal 1', healed: 'heal 2', whole: null,
     evasion: 'hurt 0', ward: 'hurt 0', reflect: 'hurt 0',
     armour: 'hurt 0', white: '#ffffff', gun: 'hurt -2', mended: 'heal 1', field: 'hurt 0', swapped: null,
-    slainFoe: [true, true, false], pick: [true, true, '-100'], own: ['hurt -1', true, true], slainFriend: ['hurt -1', false],
+    capped: 'hurt -2', slainFoe: [true, true, false], pick: [true, true, '-3'], own: ['hurt -1', true, true], slainFriend: ['hurt -1', false],
   });
 });

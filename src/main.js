@@ -4327,8 +4327,16 @@ async function start() {
       setDifficulty(DIFFICULTY_IDS[(DIFFICULTY_IDS.indexOf(difficulty.id) + 1) % DIFFICULTY_IDS.length]);
       if (mode !== 'title') save();
     },
+    // The same flag that Thomas fitting it sets, so with it on his scene at
+    // the abandoned Village does not come, and with it off it can come again.
+    orionBoost: () => {
+      upgraded = !upgraded;
+      overworld.boost = upgraded ? ORION_BOOST : 1;
+      if (mode !== 'title') save();
+    },
     status: () => ({
       difficulty: difficulty.id,
+      orionBoost: upgraded,
       beat: story.index,
       world: map === molunis ? 'Molunis' : 'Throme',
       mode,

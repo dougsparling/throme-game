@@ -414,7 +414,7 @@ export class Player {
     let taken = amount;
     if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
     if (this.rage > 0) taken = Math.max(1, taken - POWERS.rage.off);
-    numbers.hurt(this, taken * difficulty.damage);
+    numbers.hurt(this, Math.min(taken * difficulty.damage, this.hp)); // no more than they had left
     if (difficulty.damage !== 1) {
       // Easier: a part of the hit, and the rest of a point carried to the next.
       const due = (this.owed[c.id] || 0) + taken * difficulty.damage;

@@ -1413,8 +1413,8 @@ export class World {
       numbers.hurt(hunter, 0);
       return 0;
     }
+    numbers.hurt(hunter, Math.min(dealt, hunter.hp)); // no more than it had left
     hunter.hp -= dealt;
-    numbers.hurt(hunter, dealt);
     hunter.hurtFlash = 5;
     if (hunter.kind === 'free' && hunter.hp <= 0) { this.freeFalls(hunter); return dealt; }
     if (hunter.kind === 'core' && hunter.hp <= 0) { this.coreFalls(hunter); return dealt; }

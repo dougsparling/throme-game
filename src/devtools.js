@@ -18,6 +18,7 @@
 //   shuffle     a random party of up to four from everyone who will go out
 //   toHub       the party is put straight back at its world's hub
 //   difficulty  switch to the next difficulty (difficulty.js), and save; status() has `difficulty`
+//   orionBoost  the Orion's salvaged grav unit in or out, and save; status() has `orionBoost`
 
 const TOGGLE_KEY = 'Backquote';
 
@@ -62,6 +63,8 @@ export class DevTools {
     this.status = el('p');
     this.difficulty = el('button');
     this.difficulty.addEventListener('click', () => { hooks.difficulty(); this.refresh(); });
+    this.orion = el('button');
+    this.orion.addEventListener('click', () => { hooks.orionBoost(); this.refresh(); });
     this.roster = el('table');
     this.beatButtons = hooks.beats.map((beat, i) => {
       const where = beat.startsIn ? `starts in ${beat.startsIn}, ` : '';
@@ -86,6 +89,8 @@ export class DevTools {
       this.status,
       el('h2', {}, 'Difficulty'),
       this.difficulty,
+      el('h2', {}, 'Orion'),
+      this.orion,
       el('h2', {}, 'Jump to a beat'),
       ...this.beatButtons,
       el('h2', {}, 'Party'),
@@ -134,6 +139,8 @@ export class DevTools {
     const s = this.hooks.status();
     this.status.textContent = `beat ${s.beat} (${this.hooks.beats[s.beat].id}), ${s.world}, mode ${s.mode}`;
     this.difficulty.textContent = `${s.difficulty} (click to switch)`;
+    this.orion.textContent = `Grav unit (faster): ${s.orionBoost ? 'on' : 'off'} (click to switch)`;
+    this.orion.classList.toggle('current', s.orionBoost);
     this.beatButtons.forEach((b, i) => b.classList.toggle('current', i === s.beat));
     this.roster.replaceChildren(...s.roster.map((c) => {
       const cls = c.state === 'fallen' ? 'fallen' : c.state === 'party' ? 'party' : c.state === 'not joined' ? 'off' : '';
