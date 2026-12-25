@@ -23,6 +23,7 @@ export const KEY = { attack: 'X', jump: 'Z', ability: 'C', menu: 'ENTER' };
 const NAME = ['name'];
 export const SLOTS = {
   'BEATS.*.pages.*': { slots: NAME, optional: true }, // whoever is on screen, or the beat's `talker` (story.js)
+  'BEATS.*.pages.*.*': { slots: NAME, optional: true }, // the same, in a beat whose pages are `before` and `after` a cutscene
   'FAREWELL.goodbyes.*': { slots: NAME, loose: true }, // `loose`: a line need not use them all
   'FAREWELL.leave': { slots: NAME },
   'FAREWELL.cast.*': { slots: NAME, loose: true },
@@ -96,7 +97,7 @@ export function build(words) {
   const at = (path) => path.split('.').reduce((v, part) => v[part], words);
   const make = (value, path) => {
     const rule = slotRule(path);
-    if (rule && !(rule.optional && !rule.slots.some((s) => slotsIn(value).includes(s)))) {
+    if (rule && !(rule.optional && (typeof value !== 'string' || !rule.slots.some((s) => slotsIn(value).includes(s))))) {
       const slots = rule.slots.map((s) => s.split('='));
       const named = fillAll(value, KEY);
       return (...args) => fillAll(named, Object.fromEntries(slots.map(([slot, other], i) => [slot, args[i] === undefined && other ? at(other) : args[i]])));

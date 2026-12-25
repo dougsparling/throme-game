@@ -772,18 +772,16 @@ async function start() {
     // A page that is a function is filled in with whoever is on screen.
     // (Or with someone else alive, for the beat's `talker`.)
     const name = beat.talker ? pickTalker() : player.character.name;
-    const texts = beat.pages.map((page) => (typeof page === 'function' ? page(name) : page));
+    const filled = (list) => list.map((page) => (typeof page === 'function' ? page(name) : page));
+    const texts = filled(beat.throughGate ? beat.pages.after : beat.pages);
     // What Thomas has to say, if he is alive (text.js, the beat's `thomas`).
     if (beat.thomas && recruited.has(THOMAS) && !fallen.has(THOMAS)) {
       texts.push(party.includes(THOMAS) ? beat.thomas.along : beat.thomas.waits);
     }
     if (beat.echoes) sfx.play('laughEcho'); // Walter's laughter, after him
     const done = beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages;
-    if (beat.throughGate) {
-      // Counted from the end of the beat's own pages, so what Thomas adds after them does not move it.
-      const split = beat.pages.length - beat.throughGate;
-      showPages(beat, texts.slice(0, split), () => playGateScene(() => showPages(beat, texts.slice(split), done)));
-    } else showPages(beat, texts, done);
+    if (beat.throughGate) showPages(beat, filled(beat.pages.before), () => playGateScene(() => showPages(beat, texts, done)));
+    else showPages(beat, texts, done);
     save();
   }
 

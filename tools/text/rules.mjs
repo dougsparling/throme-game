@@ -6,7 +6,7 @@ import { wrapText } from '../../src/font.js';
 import { storyWrap, storyLines } from '../../src/storypage.js';
 
 const PAGE_PATHS = [ // [path, title (a path, or quoted words), who speaks]
-  ['BEATS.*.pages.*', 'BEATS.*.title', 'beat'],
+  ['BEATS.*.pages.*', 'BEATS.*.title', 'beat'], ['BEATS.*.pages.*.*', 'BEATS.*.title', 'beat'],
   ['BEATS.*.reminder', 'VILLAGE.ryman', 'ryman'],
   ['BEATS.*.thomas.*', 'BEATS.*.title', 'beat'],
   ['FAREWELL.gather', 'FAREWELL.title'], ['FAREWELL.argue', 'FAREWELL.title'],

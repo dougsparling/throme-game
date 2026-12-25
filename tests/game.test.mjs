@@ -506,11 +506,11 @@ test('going through the gate is a cutscene part way through the pages: whoever i
     return out;
   });
   await close();
-  const pages = WORDS.BEATS.molunis.pages.length;
+  const { before, after } = WORDS.BEATS.molunis.pages;
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    before: ['story', pages - 4], scene: ['gate', 'atlas,jasper,michael', 'malloc,thomas'], passed: '1,1,1,1,1',
-    after: ['story', 5], hall: ['level', true], skipped: 'story',
+    before: ['story', before.length], scene: ['gate', 'atlas,jasper,michael', 'malloc,thomas'], passed: '1,1,1,1,1',
+    after: ['story', after.length + 1], hall: ['level', true], skipped: 'story',
   });
 });
 
