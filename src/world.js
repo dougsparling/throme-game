@@ -80,9 +80,9 @@ const RUNNERS = {
     stride: 5,
   },
   // The shamblers of the laboratory on Molunis: things made the way Squishy
-  // was, and not finished. Slow, hard to kill, and many. They do not come
-  // as a pack: each one notices the party for itself, and grunts when it
-  // does. They cannot get over anything two tiles high, but they lunge up
+  // was, and not finished. Slow, hard to kill, and many. They stand
+  // about in groups, and when one of a group notices the party it grunts and
+  // all of them come (Doug, 2026-12-25; each used to notice for itself). They cannot get over anything two tiles high, but they lunge up
   // at anyone hanging over them.
   shambler: {
     w: 14, h: 22, spriteW: 20, spriteH: 24, hp: 14,
@@ -148,7 +148,8 @@ const WHIP = {
 const HOIST = { patience: 60, tell: 26, speed: 3 };
 
 // A shambler that has been walking for between `walk[0]` and `walk[1]`
-// ticks (Doug, 2026-12-20: 1 to 2.5 seconds; it was 2 to 4) stops and flashes for `tell` ticks, then either rushes
+// ticks (Doug, 2026-12-20: 1 to 2.5 seconds; it was 2 to 4), or `first` before
+// its first (Doug, 2026-12-25: sooner; the numbers are invented), stops and flashes for `tell` ticks, then either rushes
 // along the floor at `rushSpeed`, if its target is on its level within
 // `runway` pixels with nothing in the way and no drop, or brings up a ball
 // of goo that arcs onto them (`goo`: under `gravity`, `flight` ticks in the
@@ -157,7 +158,7 @@ const HOIST = { patience: 60, tell: 26, speed: 3 };
 // After the goo it stands retching for `retch` ticks. Doug's brief
 // (2026-12-20); the numbers are invented.
 const SHAMBLE = {
-  walk: [60, 150], tell: 45,
+  walk: [60, 150], first: [15, 45], tell: 45,
   runway: 170, rushSpeed: 1.8, rushAccel: 0.2, rushFar: 220, rushDamage: 3,
   retch: 26,
   goo: { gravity: 0.16, damage: 2, radius: 4, flight: [28, 70], color: '#9ac040' },
@@ -2118,6 +2119,7 @@ export class World {
       if (Math.abs(dx) < r.notice && Math.abs(player.y - b.y) < 90) {
         b.state = 'charge';
         if (r.grunts) sfx.play('grunt');
+        if (b.swarm) for (const o of this.beasts) if (o.swarm === b.swarm && o.state === 'idle') this.rouse(o);
       }
     } else if (b.state === 'recover') {
       if (--b.timer <= 0) b.state = 'charge';
@@ -2159,7 +2161,7 @@ export class World {
   // when it has done its own moving for the tick.
   shamble(b, player, dx) {
     const m = SHAMBLE;
-    if (b.walkFor === undefined) b.walkFor = this.shambleWait();
+    if (b.walkFor === undefined) b.walkFor = this.shambleWait(m.first);
     if (b.state === 'charge') {
       if (b.onGround && Math.abs(b.vx) > 0.2) b.walked = (b.walked || 0) + 1;
       if (b.walked >= b.walkFor && b.onGround && !player.dead && this.onScreen(b)) {
@@ -2449,8 +2451,7 @@ export class World {
     b.walkFor = this.whipWait();
   }
 
-  shambleWait() {
-    const [least, most] = SHAMBLE.walk;
+  shambleWait([least, most] = SHAMBLE.walk) {
     return Math.round(least + Math.random() * (most - least));
   }
 

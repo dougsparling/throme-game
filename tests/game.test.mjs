@@ -1865,9 +1865,19 @@ test('shamblers: hitting one sets the others on screen on the party; after walki
     p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
     const all = w.beasts.filter((b) => b.kind === 'shambler');
     const [a, b] = all;
+    const floorY = a.y + a.h;
+    // One of a group notices the party: all of that group comes, and no other.
+    const group = { stuck: all.filter((s) => lv.rectHitsSolid(s.x, s.y, s.w, s.h)).length, swarms: new Set(all.map((s) => s.swarm)).size, all: all.length };
+    w.beasts = all;
+    for (const s of all) s.state = 'idle';
+    p.x = a.x - 110; p.vx = 0;
+    t.step(1);
+    group.came = all.filter((s) => s.state !== 'idle').every((s) => s.swarm === a.swarm) && all.filter((s) => s.swarm === a.swarm).every((s) => s.state !== 'idle');
+    let first = 0; // ticks until one of them attacks
+    while (first < 300 && !all.some((s) => s.state === 'tell')) { t.step(1); first++; }
+    group.soon = first < 60;
     // Two of them on the screen, well out of noticing range: hit one, both come.
     w.beasts = [a, b];
-    const floorY = a.y + a.h;
     a.x = p.x + 130; b.x = p.x + 165; a.y = b.y = floorY - a.h; a.state = b.state = 'idle';
     t.step(1);
     w.damageHunter(a, 1, true);
@@ -1900,10 +1910,11 @@ test('shamblers: hitting one sets the others on screen on the party; after walki
       goo = goo || w.shots.find((s) => s.kind === 'goo');
       if (p.hp < before) { hit = true; break; }
     }
-    return { aggro, runway, told, rushed, fastest: Math.round(fastest * 10) / 10, retched: !!goo, arc: goo ? goo.gravity > 0 : false, hit };
+    return { group, aggro, runway, told, rushed, fastest: Math.round(fastest * 10) / 10, retched: !!goo, arc: goo ? goo.gravity > 0 : false, hit };
   });
   await close();
   assert.deepEqual(errors, []);
+  assert.deepEqual(r.group, { stuck: 0, swarms: 6, all: 22, came: true, soon: true });
   assert.deepEqual(r.aggro, { a: 'charge', b: 'charge' });
   assert.ok(r.runway, 'no clear runway in the test spot');
   assert.ok(r.told >= 40, `flashed for ${r.told} ticks`);

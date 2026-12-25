@@ -476,11 +476,12 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       }
     },
 
-    // `count` shamblers standing about on the floor round tile `tx`. Each
-    // notices the party for itself; they are not a pack.
+    // `count` shamblers standing about on the floor round tile `tx`. They
+    // are a group: when one of them notices the party or is hurt, they all come.
     shamblers(tx, count) {
+      const swarm = `shamblers${tx}`;
       for (let i = 0; i < count; i++) {
-        lv.beastSpots.push({ kind: 'shambler', x: tx * TILE + i * 22, y: FLOOR * TILE });
+        lv.beastSpots.push({ kind: 'shambler', x: tx * TILE + i * 22, y: FLOOR * TILE, swarm });
       }
     },
 
@@ -1945,12 +1946,12 @@ function buildBurkeLab() {
 
   k.debris([6, 12, 19, 25, 32, 38, 44, 49, 57, 63, 66]);
 
-  k.shamblers(14, 2);
+  k.shamblers(17, 3);
   k.shamblers(22, 3);
-  k.shamblers(34, 2);
-  k.shamblers(43, 4);
-  k.shamblers(56, 3);
-  k.shamblers(61, 3);
+  k.shamblers(34, 3);
+  k.shamblers(43, 5);
+  k.shamblers(57, 4);
+  k.shamblers(62, 4);
 
   lv.rescue = { who: 'burke', x: 73 * TILE, y: k.FLOOR * TILE, companion: 'squishy', near: 24, ends: true }; // Doug, 2026-12-23: walk up to him and that is it
   lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
