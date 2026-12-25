@@ -171,7 +171,7 @@
       "goal": "FIND THE MAN IN RED"
     },
     "beacon": {
-      "title": "THE BEACON",
+      "title": "MOLUNIS SPACEPORT",
       "pages": [
         "AT THE END OF THE PAD STANDS A MAST, AND AT ITS FOOT THE MAN IN RED, WITH ONE HAND ON A CONSOLE.\n\nHE DOES NOT RUN. HE SMILES, AND THE LAMP AT THE TOP OF THE MAST BEGINS TO TURN.",
         "'THEY LEFT A THOUSAND YEARS AGO, AND THEY HAVE WANTED TO COME HOME EVER SINCE. IT SEEMED RUDE TO KEEP THEM WAITING.'\n\nTHEN HE IS GONE.",
@@ -183,7 +183,7 @@
     "held": {
       "title": "THE CONCOURSE",
       "pages": [
-        "THE LAST BUGGY BURNS ON THE SAND, AND THE CONCOURSE STILL STANDS.\n\nTHE SHIPS SIT WHERE THEY CAME DOWN, DARK AND SILENT. NOBODY ELSE COMES OUT OF THEM.",
+        "THE LAST BUGGY BURNS ON THE SAND, THERE IS SILENCE EXCEPT FOR THE FAINT HOWLING OF WIND AND A RINGING COMING FROM THE FORGE.\n\nTHE SHIPS SIT WHERE THEY CAME DOWN, DARK AND SILENT. NOBODY ELSE COMES OUT OF THEM.",
         "THE BEACON IS STILL LIT. THE MAN IN RED CALLED THESE SHIPS, AND THERE WILL BE MORE.",
         "THE OTHERS HAVE TO BE WARNED ABOUT THE SHIPS, AND TOLD THAT THE GATE HAS BEEN FOUND AT LAST.\n\nTHE PARTY MUST GO BACK THROUGH IT TO SAIGON, AND QUICKLY. MOLUNIS IS NO LONGER A PLACE TO STAY."
       ],
@@ -700,7 +700,7 @@
   "TITLE": {
     "continue": "CONTINUE",
     "newGame": "NEW GAME",
-    "newGameWarning": "THIS ERASES THE SAVED GAME",
+    "newGameWarning": "ERASES THE SAVED GAME",
     "difficulty": "DIFFICULTY",
     "difficulties": {
       "normal": {
@@ -709,13 +709,13 @@
       },
       "easy": {
         "name": "EASY",
-        "about": "HALF DAMAGE TAKEN, MORE CRYSTAL FOUND"
+        "about": "LESS PUNISHMENT, MORE REWARD"
       }
     },
     "options": "OPTIONS",
     "back": "BACK",
     "hint": "{attack} TO CHOOSE",
-    "optionsHint": "{attack} TO CHOOSE, {jump} TO GO BACK"
+    "optionsHint": "{attack} TO SELECT, {jump} GOES BACK"
   },
   "HELP": {
     "heading": [
@@ -991,36 +991,36 @@
     "rosterOff": "NOBODY ELSE HAS JOINED",
     "identify": "IDENTIFY CRYSTAL",
     "identifyOff": "NO UNIDENTIFIED CRYSTAL",
-    "assign": "ASSIGN CRYSTAL",
-    "assignOff": "NO CRYSTAL TO ASSIGN",
-    "toAssign": "TO ASSIGN",
+    "assign": "TRANSFER CRYSTAL",
+    "assignOff": "NO CRYSTAL TO TRANSFER",
+    "toAssign": "TRANSFERENCE",
     "noCrystal": "-",
-    "unused": "UNUSED CRYSTAL: {count}",
-    "assignHint": "{attack} TO CHANGE THEIR CRYSTAL. {jump} TO GO BACK.",
+    "unused": "UNEQUIPPED CRYSTAL: {count}",
+    "assignHint": "{attack} TO EQUIP CRYSTAL. {jump} TO GO BACK.",
     "assignFor": "CRYSTAL FOR {name}",
     "assignNothing": "NONE",
     "spareCount": "{count}",
-    "worn": "WORN",
-    "assignKindHint": "{attack} TO PUT ON OR TAKE OFF. {jump} TO GO BACK.",
+    "worn": "EQUIPPED",
+    "assignKindHint": "{attack} TO EQUIP. {jump} TO GO BACK.",
     "ability": "ABILITY",
-    "tookOff": "{name} TAKES OFF {kind}",
-    "noRoom": "{name} WEARS TWO ALREADY: TAKE ONE OFF",
-    "assignHintFallen": "{attack} TO TAKE IT BACK. {jump} TO GO BACK.",
-    "assignFallen": "{name} HAS FALLEN, AND HAS NONE TO TAKE BACK",
-    "assignNone": "THERE IS NONE TO GIVE",
-    "takenBack": "{kind} TAKEN BACK FROM {name}",
-    "wearsIdle": "{name} WEARS {kind}. NOTHING HAPPENS",
-    "nowWears": "{name} NOW WEARS {kind}",
-    "nowBare": "{name} WEARS NO CRYSTAL",
-    "notWorn": "{kind} IS NOT A CRYSTAL TO WEAR",
+    "tookOff": "{name} REMOVES {kind}",
+    "noRoom": "{name} CAN ONLY EQUIP TWO",
+    "assignHintFallen": "{attack} TO REMOVE. {jump} TO GO BACK.",
+    "assignFallen": "{name} HAS FALLEN, AND HAS NONE TO REMOVE",
+    "assignNone": "THERE IS NONE TO EQUIP",
+    "takenBack": "{kind} REMOVED FROM {name}",
+    "wearsIdle": "{name} EQUIPS {kind}. NOTHING HAPPENS.",
+    "nowWears": "{name} HAS EQUIPPED {kind}",
+    "nowBare": "{name} HAS NO CRYSTAL",
+    "notWorn": "{kind} CANNOT BE EQUIPPED",
     "heal": "HEAL",
     "healNoCrystal": "NO BIOMEDICAL CRYSTAL",
     "healNobody": "NOBODY IS WOUNDED",
-    "healHint": "CHOOSE WHO TO HEAL OR RAISE",
+    "healHint": "CHOOSE WHO TO MEND OR REANIMATE",
     "healNoReanimation": "NO REANIMATION CRYSTAL",
     "healWhole": "{name} IS NOT WOUNDED",
     "leave": "LEAVE",
-    "leaveOff": "THE DRONES HOLD THE DOORS",
+    "leaveOff": "THE DRONES GUARD THE DOORS",
     "toForge": "ON TO THE FORGE",
     "hauler": "THE HAULER",
     "ship": "THE SHIP",
@@ -1035,17 +1035,17 @@
     "unidentified": "UNIDENTIFIED",
     "biomedical": "BIOMEDICAL",
     "reanimation": "REANIMATION",
-    "rymanIdentifies": "LET ME SEE WHAT YOU HAVE BROUGHT.",
+    "rymanIdentifies": "LET ME SEE WHAT YOU HAVE FOUND.",
     "found": "{kind}: {count}",
-    "rymanOnBiomedical": "BIOMEDICAL CRYSTAL. CONSUMABLE, IT KNITS FLESH AND BONE. BRING YOUR WOUNDED TO ME AND I CAN ADMINISTER IT.",
+    "rymanOnBiomedical": "BIOMEDICAL CRYSTAL. CONSUMABLE, IT KNITS FLESH AND BONE. I CAN ADMINISTER IT TO THE WOUNDED.",
     "rymanOnReanimation": "REANIMATION CRYSTAL, RARE INDEED.\n\nIT CAN CALL THE FALLEN BACK INTO SERVICE, THOUGH THEY ARE NEVER QUITE THE SAME...",
     "mended": "{name} IS MENDED",
-    "rises": "{name} RISES WITH A SUDDEN SPASM AND GASP",
+    "rises": "{name} RISES WITH A SPASM AND GASP",
     "toCore": "THE INNER CHAMBER",
     "partyLost": "THE PARTY IS LOST. ANOTHER MUST GO.",
     "joinsAfterRescue": "{name} JOINS THE PARTY.",
-    "waitsAfterRescue": "{name} IS RECRUITED, AND YOU INSTRUCT THEM TO WAIT AT {place}.",
-    "replacesAfterRescue": "{name} TAKES {fallen}'S PLACE IN THE PARTY. {fallen} IS CARRIED BACK TO {place}."
+    "waitsAfterRescue": "THE PARTY IS FULL AND NONE ARE FALLEN, SO {name} WILL WAIT AT {place}.",
+    "replacesAfterRescue": "{name} TAKES {fallen}'S PLACE IN THE PARTY. {fallen} WILL BE CARRIED BACK TO {place}."
   },
   "CAMP": {
     "title": "THE ENCAMPMENT",
@@ -1107,8 +1107,8 @@
   "FORGE": {
     "title": "THE FORGE",
     "pages": [
-      "'BEFORE WE GO. I WANT TO TRY SOMETHING.'\n\nTHOMAS TAKES THE VIAL OF SCHEMATIC CRYSTAL TO THE FORGE, AND TIPS IT INTO A RECEPTICLE OF THE CONSOLE THAT ASKED FOR SCHEMATICS.",
-      "THE FORGE WAKES, AND WORKS, AND IS STILL AGAIN.\n\nSOMETHING SMALL AND DARK LIES IN ITS TRAY. THE CONSOLE HAS A NAME FOR IT: ANTI-CRYSTAL.",
+      "THOMAS DASHES BACK TO THE FORGE, AND DARTS BETWEEN AN ARRAY OF BUTTONS AND THE SPRAWLING ARMS OF THE FORGE, FLIPPING THROUGH PAGES OF A TATTERED NOTEBOOK.\n\n'IT'S LIKE THE BOOK DESCRIBED IT, AND ALL IN WORKING ORDER.",
+      "JUST IMAGINE, THE POWER OF ALL CREATION AT OUR DISPOSAL, USING IT FOR THIS...'\n\nHE ",
       "THOMAS LOOKS AT IT FOR A LONG TIME, AND DOES NOT MAKE A JOKE.\n\n'NOBODY TOUCH THAT. I MEAN IT. IT UNMAKES CRYSTAL, AND EVERYTHING THAT RUNS ON CRYSTAL. PRETTY SURE HALF OF US ARE ONLY STILL STANDING BY THE POWER OF THE CRYSTAL RUNNING THROUGH OUR VEINS, AND I'D LIKE US TO CONTINUE DOING SO.'",
       "HE SEALS IT AWAY WITH GREAT CARE, AND BREATHES OUT.\n\n'IT SEEMS THERE'S SOME UNSPENT MATERIAL LEFT OVER IN THE FORGE. I THINK I CAN GET IT TO MAKE OTHER CRYSTAL, AS LONG AS IT IS A KIND WE HAVE SEEN. JUST TELL ME WHAT YOU WANT.'"
     ],
@@ -1134,7 +1134,7 @@
     "aboard": "ABOARD THE SHIP",
     "inReserve": "IN RESERVE",
     "fallen": "FALLEN",
-    "hintRaise": "RAISE THEM UNDER HEAL",
+    "hintRaise": "REANIMATE THEM UNDER HEAL",
     "hintLeave": "LEAVE AT THE VILLAGE",
     "hintLeaveConcourse": "LEAVE IN THE CONCOURSE",
     "hintLeaveShip": "LEAVE ABOARD THE SHIP",
@@ -1142,9 +1142,9 @@
     "hintTake": "TAKE ALONG",
     "hintStays": "ASK HIM ALONG",
     "back": "{jump} TO GO BACK",
-    "raiseUnderHeal": "{name} CAN BE RAISED UNDER HEAL",
-    "cannotRaise": "{name} CANNOT BE RAISED BY ANY AVAILABLE MEANS.",
-    "nobodyToRaise": "THERE IS NOBODY HERE WHO CAN RAISE THEM",
+    "raiseUnderHeal": "{name} HAS FALLEN",
+    "cannotRaise": "{name} CANNOT BE REANIMATED NOW",
+    "nobodyToRaise": "THERE IS NOBODY HERE WHO CAN HELP THEM",
     "lastOne": "SOMEONE MUST VENTURE FORTH",
     "full": "THE PARTY IS FULL",
     "stays": "{name} STAYS AT THE VILLAGE",
