@@ -23,7 +23,7 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | Path | Contents |
 |---|---|
 | `index.html` | Page shell and canvas |
-| `src/main.js` | Asset loading, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover, ending, voyage, split, forge, choice) including the Village menu, story pages, what happens when a character dies, and ambushes |
+| `src/main.js` | Asset loading, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover, ending, gate, voyage, split, forge, choice) including the Village menu, story pages, what happens when a character dies, and ambushes |
 | `src/backdrop.js` | What is behind each kind of area (skies, skylines, Saigon's cube, the concourse's gate and Forge) and the light thrown over its foreground |
 | `src/view.js` | The screen size, 256 by 240 |
 | `src/input.js` | Keyboard, mouse and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
@@ -45,6 +45,7 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/camp.js` | The Epsilon encampment as a spec for the same class, crossed on foot: its tiles, the blocks of tents, its places, and the foot patrols' loops (which are out at each alert level). What happens there is in `main.js` under "the encampment". |
 | `src/soltaris.js` | Soltaris as a spec for the same class, crossed on foot: its tiles, the plans of its two halves (drawn as text), the blast doors and the releases that open them, the doors set into the walls, the searchlights, and where the ship docks. What happens there is in `main.js` under "the voyage", "splitting the party" and "inside Soltaris". |
 | `src/voyage.js` | The three cutscenes of the voyage: Throme's burning map pulling away, the sphere coming up out of the dark, and, at the very end, the ship leaving it. Their timings are at the top, in ticks. |
+| `src/gatescene.js` | The cutscene of the party going through the gate in Saigon, from the side: the Protomac's ranks, the cube, the gate and its shimmer. Its layout and timings are at the top. `throme.gateScene` is it, and `throughGate` in `story.js` says where it comes in its beat's pages. |
 | `src/sphere.js` | Soltaris from outside, as both `voyage.js` and `ending.js` draw it. |
 | `src/characters.js` | Everyone who can join: sprite sheet, movement numbers, which attack each has, and who starts in the party |
 | `src/player.js` | Physics, animation and attacks for whoever is on screen, including swapping in place. Tuning constants are at the top. |

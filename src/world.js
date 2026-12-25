@@ -1002,6 +1002,18 @@ const BEHAVIOUR = {
 // sets every other one of its kind on the screen on the party (damageHunter).
 const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
 
+// A Protomac blade's steel from the hand at (hx, hy), at angle `a`. The gate's cutscene draws it too (gatescene.js).
+export function drawSteel(ctx, hx, hy, a) {
+  const at = (i) => [Math.round(hx + Math.cos(a) * i), Math.round(hy + Math.sin(a) * i)];
+  ctx.fillStyle = '#16121f';
+  for (let i = 0; i <= BLADE_LENGTH; i++) { const [x, y] = at(i); ctx.fillRect(x - 1, y - 1, 3, 3); }
+  for (let i = 0; i <= BLADE_LENGTH; i++) {
+    const [x, y] = at(i);
+    ctx.fillStyle = i < 2 ? '#4a3a2a' : i === 2 ? '#8a8a6a' : i % 4 === 0 ? '#ffffff' : '#c8ccd6';
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+
 export class World {
   // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout.
   constructor(level, sprites) {
@@ -5676,14 +5688,7 @@ export class World {
       ctx.fillStyle = `rgba(255, 255, 255, ${0.35 / (k + 1)})`;
       for (let i = 3; i <= BLADE_LENGTH; i++) ctx.fillRect(Math.round(hx + Math.cos(sa) * i), Math.round(hy + Math.sin(sa) * i), 1, 1);
     }
-    const at = (i) => [Math.round(hx + Math.cos(a) * i), Math.round(hy + Math.sin(a) * i)];
-    ctx.fillStyle = '#16121f';
-    for (let i = 0; i <= BLADE_LENGTH; i++) { const [x, y] = at(i); ctx.fillRect(x - 1, y - 1, 3, 3); }
-    for (let i = 0; i <= BLADE_LENGTH; i++) {
-      const [x, y] = at(i);
-      ctx.fillStyle = i < 2 ? '#4a3a2a' : i === 2 ? '#8a8a6a' : i % 4 === 0 ? '#ffffff' : '#c8ccd6';
-      ctx.fillRect(x, y, 1, 1);
-    }
+    drawSteel(ctx, hx, hy, a);
   }
 
   drawHunter(ctx, hunter, camX) {

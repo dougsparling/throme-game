@@ -9,6 +9,7 @@ import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
 import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, bearing } from './soltaris.js';
 import { Voyage } from './voyage.js';
+import { GateScene } from './gatescene.js';
 import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
 import { sfx } from './sfx.js';
@@ -245,6 +246,7 @@ async function start() {
   //   overworld  driving the Orion between cities
   //   gameover   everyone is dead
   //   ending     the ending's cutscene (ending.js)
+  //   gate       the cutscene of the party going through the gate in Saigon (gatescene.js)
   //   voyage     a cutscene on the way up to Soltaris, or away from it (voyage.js)
   //   split      splitting the party in two at Soltaris
   //   forge      choosing what the Forge makes
@@ -268,6 +270,7 @@ async function start() {
   campMap.lead = soltaris.lead = () => player.character.id;
   let docked = false;
   const voyage = new Voyage({ map: overworld, tiles: owTiles, ship });
+  const gateScene = new GateScene({ sprites, blade, plate: scrap });
   let map = overworld;
   const GATE_BEAT = BEATS.findIndex((b) => b.opensGate);
   const story = new Story();
@@ -775,7 +778,12 @@ async function start() {
       texts.push(party.includes(THOMAS) ? beat.thomas.along : beat.thomas.waits);
     }
     if (beat.echoes) sfx.play('laughEcho'); // Walter's laughter, after him
-    showPages(beat, texts, beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages);
+    const done = beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages;
+    if (beat.throughGate) {
+      // Counted from the end of the beat's own pages, so what Thomas adds after them does not move it.
+      const split = beat.pages.length - beat.throughGate;
+      showPages(beat, texts.slice(0, split), () => playGateScene(() => showPages(beat, texts.slice(split), done)));
+    } else showPages(beat, texts, done);
     save();
   }
 
@@ -2498,6 +2506,19 @@ async function start() {
     }
   }
 
+  // The one trip to Molunis, seen from the side (gatescene.js), and then
+  // `then`. Whoever is on screen goes first. Thomas goes through even if
+  // the party had no room for him: he is on the far side either way.
+  let gateDone = null;
+  function playGateScene(then) {
+    const going = [player.character, ...party.filter((c) => c !== player.character)];
+    if (recruited.has(THOMAS) && !fallen.has(THOMAS) && !going.includes(THOMAS)) going.push(THOMAS);
+    gateScene.start(going);
+    gateDone = then;
+    letGoOfEverything();
+    setMode('gate');
+  }
+
   // Whoever was on screen is gone for good. The player picks who carries on,
   // or the game ends if nobody is left.
   function characterDied() {
@@ -2699,6 +2720,18 @@ async function start() {
       if (ok && ending.finished) {
         if (endingFrom === 'start') { dev.dispose(); letGoOfEverything(); start(); } // the story is over: back to the title
         else setMode(endingFrom);
+      }
+      input.jumpPressed = false;
+      return;
+    }
+
+    if (mode === 'gate') {
+      // Going back skips it, but not in its first moments.
+      gateScene.update();
+      if (gateScene.finished || (back && (modeTicks > STORY_SKIP_HOLD || pressed.cancel))) {
+        const then = gateDone;
+        gateDone = null;
+        then();
       }
       input.jumpPressed = false;
       return;
@@ -3967,6 +4000,7 @@ async function start() {
     if (helpOpen) { renderHelp(); return; }
     if (mode === 'gameover') { renderGameOver(); return; }
     if (mode === 'ending') { ending.draw(ctx); return; }
+    if (mode === 'gate') { gateScene.draw(ctx); return; }
     if (mode === 'voyage') { voyage.draw(ctx); return; }
     if (mode === 'split') { renderSplit(); return; }
     if (mode === 'title') { renderTitle(); return; }
@@ -4116,7 +4150,7 @@ async function start() {
     docked = false;
     kitHolder = null;
     split = null;
-    voyageDone = dockThen = null;
+    voyageDone = dockThen = gateDone = null;
     bikesGone.length = 0;
     dronesGone.length = 0;
     campGone.length = 0;
@@ -4350,7 +4384,7 @@ async function start() {
 
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, molunis, soltaris, voyage, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, molunis, soltaris, voyage, gateScene, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, characters: CHARACTERS,
     get party() { return party; },
     recruit: (id) => recruit(byId(id)),
     get level() { return level; },

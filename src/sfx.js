@@ -53,6 +53,9 @@ const MIX = {
   crash: 1.6,
   inferno: 2,
   clanks: 1.5,
+  gateLights: 1.4,
+  gateRipple: 1.6,
+  gatePass: 1.1,
   stow: 1.4,
   flare: 1.3,
   hum: 0.4,
@@ -552,6 +555,38 @@ const SOUNDS = {
     const whine = osc(ctx, 'sawtooth', 90, t + 2, t + 3.4);
     whine.frequency.exponentialRampToValueAtTime(700, t + 3.3);
     whine.connect(filter(ctx, 'lowpass', 1200)).connect(decay(ctx, t + 2, 0.08, 1.2, 0.6)).connect(out);
+  },
+
+  // The gate in Saigon waking: a low hum and glassy notes above it, swelling.
+  gateLights(ctx, out, t) {
+    for (const [f, level] of [[73, 0.3], [110, 0.2], [440, 0.05], [659, 0.05], [988, 0.035]]) {
+      const o = osc(ctx, 'sine', f * 0.94, t, t + 4);
+      o.frequency.linearRampToValueAtTime(f, t + 1.7);
+      o.connect(decay(ctx, t, level, 2.2, 1.7)).connect(out);
+    }
+    const air = noise(ctx, t, t + 3.4);
+    const band = filter(ctx, 'bandpass', 500, 2);
+    band.frequency.exponentialRampToValueAtTime(3200, t + 1.8);
+    air.connect(band).connect(decay(ctx, t, 0.08, 1.6, 1.7)).connect(out);
+  },
+
+  // Something going through it: a soft blow, and the glassy notes bent down and back.
+  gateRipple(ctx, out, t) {
+    thump(ctx, out, t, 0.7, 90, 34, 0.7);
+    for (const f of [440, 659, 988]) {
+      const o = osc(ctx, 'sine', f, t, t + 1.5);
+      o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.35);
+      o.frequency.exponentialRampToValueAtTime(f * 1.04, t + 1.3);
+      o.connect(decay(ctx, t, 0.09, 1.3, 0.05)).connect(out);
+    }
+  },
+
+  // One of the party going through: the same, small.
+  gatePass(ctx, out, t) {
+    thump(ctx, out, t, 0.35, 120, 50, 0.3);
+    const o = osc(ctx, 'sine', 659, t, t + 0.6);
+    o.frequency.exponentialRampToValueAtTime(988, t + 0.5);
+    o.connect(decay(ctx, t, 0.08, 0.5, 0.03)).connect(out);
   },
 
   // A stretch of the roof catching: a whump of flame.

@@ -451,6 +451,7 @@ test('Thomas joins the party when Ryman sends him, goes out as far as the Forge,
       t.player.setCharacter(t.party[0]);
     }
     t.takeGate(); t.step(60);
+    skip(); t.input.pressed.cancel = true; t.step(1); // the pages, and the gate's cutscene
     skip();
     out.hall = [t.mode, inParty()];
     t.step(40);
@@ -470,6 +471,45 @@ test('Thomas joins the party when Ryman sends him, goes out as far as the Forge,
   assert.deepEqual(errors, []);
   assert.deepEqual(r, { joined: true, left: true, back: true, hall: ['level', true], beat: 'forge', after: ['village', false, true], asked: false });
   assert.deepEqual(alone.after, ['village', true, true], 'the last one alive left an empty party');
+});
+
+test('going through the gate is a cutscene part way through the pages: whoever is on screen leads, the gate ripples, they look back, and all go through', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = {}, g = t.gateScene;
+    const skip = () => { t.input.pressed.cancel = true; t.step(1); };
+    const who = (id) => t.characters.find((c) => c.id === id);
+    t.dev.hooks.jumpTo(6);
+    skip();
+    t.party.splice(0, t.party.length, ...['jasper', 'michael', 'atlas', 'malloc'].map(who)); // no room for Thomas
+    t.player.setCharacter(who('atlas'));
+    t.takeGate();
+    out.before = [t.mode, t.pageCount];
+    skip();
+    out.scene = [t.mode, g.party.map((c) => c.id).join()];
+    const passed = [];
+    for (let i = 0, gone = 0; i < 3000 && t.mode === 'gate'; i++) {
+      t.step(1);
+      if (g.gone > gone) { passed.push(g.gone - gone); gone = g.gone; }
+    }
+    out.passed = passed.join();
+    out.after = [t.mode, t.pageCount];
+    skip(); t.step(40);
+    out.hall = [t.mode, t.map === t.molunis];
+    // Going back skips the rest of it.
+    t.dev.hooks.jumpTo(7);
+    skip(); t.step(40);
+    t.input.pressed.jump = true; t.step(1);
+    out.skipped = t.mode;
+    return out;
+  });
+  await close();
+  const pages = WORDS.BEATS.molunis.pages.length;
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    before: ['story', pages - 4], scene: ['gate', 'atlas,jasper,michael,malloc,thomas'], passed: '1,1,1,1,1',
+    after: ['story', 5], hall: ['level', true], skipped: 'story',
+  });
 });
 
 test('Thomas cannot be killed until he comes aboard the ship: someone else takes over, and alone he loses the party or the game', async () => {

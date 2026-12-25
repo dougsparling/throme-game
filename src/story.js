@@ -75,6 +75,8 @@
 //             the scenes); that is the objective 'ascent'
 //   before    a cutscene (voyage.js) played as the beat begins, before its
 //             pages: 'surface' or 'approach'
+//   throughGate  the party going through the gate in Saigon (gatescene.js) is
+//             played part way through the pages: with this many still to come
 //   talker    the pages that are functions are filled in with someone
 //             alive other than Thomas, chosen at random, instead of whoever
 //             is on screen
@@ -133,7 +135,8 @@ const TRACK = [
   // He sends Thomas with them, who goes along as far as the Forge (see main.js).
   { id: 'toMolunis', speaker: 'ryman', reveals: [], assigns: ['thomas'], opensGate: true, at: 'gate' },
   // The far side: straight into the concourse's hall, and through it to the Forge.
-  { id: 'molunis', reveals: [], startsIn: 'hall', at: 'hall' },
+  // First the gate's cutscene, before the last four of its pages, which are the ones on the far side.
+  { id: 'molunis', reveals: [], throughGate: 4, startsIn: 'hall', at: 'hall' },
   // The man in red makes for planetary defence (`spaceport`), and the party goes after him.
   // Thomas stays at the concourse from here until the raid.
   // They start from the concourse's menu, to see to their wounds or go straight out.
