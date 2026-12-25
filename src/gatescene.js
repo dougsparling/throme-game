@@ -32,7 +32,7 @@ const CAMERA_LEAD = 110, CAMERA_END = 370;
 // ---- the walk ----
 const SPEED = 0.95;
 const START = 70, STOP = 545;               // whoever is in front
-const APART = 19;
+const APART = 19, APART_LEAST = 13, LINE = 80; // between one and the next: closer when there are many, to keep the line this long
 const ESCORT_APART = 28, ESCORT_POST = 420, REAR_POST = 440; // where the one ahead steps aside, and the one behind stops
 const STRIDE = 9;                           // pixels to a walk frame, as in player.js
 
@@ -43,8 +43,8 @@ export const GATE_TIMES = {
   arrive: ARRIVE,
   lights: ARRIVE + 35, lit: ARRIVE + 135,   // the shimmer comes up
   ripple: ARRIVE + 170,                     // something goes through
-  back: ARRIVE + 235, forward: ARRIVE + 295, // whoever is in front looks back, and forward again
-  go: ARRIVE + 335, every: 26,              // the first of them walks, and how long after each the next does
+  back: ARRIVE + 320, forward: ARRIVE + 380, // whoever is in front looks back, and forward again
+  go: ARRIVE + 420, every: 26,              // the first of them walks, and how long after each the next does
 };
 const RIPPLE_TICKS = 80;
 
@@ -84,14 +84,16 @@ export class GateScene {
     this.t = 0;
   }
 
-  // `party` are the characters going through, whoever is in front first.
+  // `party` is everyone going through, whoever is in front first.
   start(party) {
     this.party = party;
     this.t = 0;
   }
 
+  get apart() { return clamp(LINE / Math.max(1, this.party.length - 1), APART_LEAST, APART); }
+
   // When the nth of them reaches the gate, and is gone.
-  passes(i) { return GATE_TIMES.go + i * GATE_TIMES.every + Math.ceil((GATE.x - STOP + i * APART) / SPEED); }
+  passes(i) { return GATE_TIMES.go + i * GATE_TIMES.every + Math.ceil((GATE.x - STOP + i * this.apart) / SPEED); }
   get gone() { return this.party.filter((_, i) => this.t >= this.passes(i) + FRAME_W / SPEED).length; }
   get length() { return this.passes(this.party.length - 1) + 85; }
   get finished() { return this.t >= this.length; }
@@ -106,7 +108,7 @@ export class GateScene {
   // Where the nth of the party is along the street.
   at(i) {
     const { go, every } = GATE_TIMES;
-    return START - i * APART + Math.min(this.t, ARRIVE) * SPEED + Math.max(0, this.t - go - i * every) * SPEED;
+    return START - i * this.apart + Math.min(this.t, ARRIVE) * SPEED + Math.max(0, this.t - go - i * every) * SPEED;
   }
   walking(i) { return this.t < ARRIVE || this.t > GATE_TIMES.go + i * GATE_TIMES.every; }
   floor(x) { return x < PLATFORM.x ? LANE : x < PLATFORM.x + PLATFORM.step ? LANE - PLATFORM.rise : TOP; }
@@ -329,9 +331,10 @@ export class GateScene {
     const ahead = Math.min(x, ESCORT_POST), y = LANE - 7 * past;
     this.person(ctx, this.blade, past < 1 ? this.stride(x) : 0, ahead - cam, y, past < 1 || this.at(0) > ESCORT_POST + 8 ? 1 : -1, true);
     // The one behind stops there too.
-    const behind = START - (this.party.length - 1) * APART - ESCORT_APART + walked;
-    const stopped = behind >= REAR_POST || this.t >= ARRIVE;
-    this.person(ctx, this.blade, stopped ? 0 : this.stride(behind), Math.min(behind, REAR_POST) - cam, LANE, 1, true);
+    const behind = START - (this.party.length - 1) * this.apart - ESCORT_APART + walked;
+    const post = Math.min(REAR_POST, STOP - (this.party.length - 1) * this.apart - 22); // clear of the last of a long line
+    const stopped = behind >= post || this.t >= ARRIVE;
+    this.person(ctx, this.blade, stopped ? 0 : this.stride(behind), Math.min(behind, post) - cam, LANE, 1, true);
   }
 
   drawMember(ctx, i, cam) {

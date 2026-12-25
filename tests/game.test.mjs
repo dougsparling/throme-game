@@ -473,7 +473,7 @@ test('Thomas joins the party when Ryman sends him, goes out as far as the Forge,
   assert.deepEqual(alone.after, ['village', true, true], 'the last one alive left an empty party');
 });
 
-test('going through the gate is a cutscene part way through the pages: whoever is on screen leads, the gate ripples, they look back, and all go through', async () => {
+test('going through the gate is a cutscene part way through the pages: whoever is on screen leads, the gate ripples, they look back, and the whole roster goes through', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, out = {}, g = t.gateScene;
@@ -481,12 +481,14 @@ test('going through the gate is a cutscene part way through the pages: whoever i
     const who = (id) => t.characters.find((c) => c.id === id);
     t.dev.hooks.jumpTo(6);
     skip();
-    t.party.splice(0, t.party.length, ...['jasper', 'michael', 'atlas', 'malloc'].map(who)); // no room for Thomas
+    t.recruit('malloc'); t.recruit('judas');
+    t.party.splice(0, t.party.length, ...['jasper', 'michael', 'atlas'].map(who)); // the rest are waiting
+    t.fallen.add(who('judas')); // and he is dead
     t.player.setCharacter(who('atlas'));
     t.takeGate();
     out.before = [t.mode, t.pageCount];
     skip();
-    out.scene = [t.mode, g.party.map((c) => c.id).join()];
+    out.scene = [t.mode, g.party.slice(0, 3).map((c) => c.id).join(), g.party.slice(3).map((c) => c.id).sort().join()];
     const passed = [];
     for (let i = 0, gone = 0; i < 3000 && t.mode === 'gate'; i++) {
       t.step(1);
@@ -507,7 +509,7 @@ test('going through the gate is a cutscene part way through the pages: whoever i
   const pages = WORDS.BEATS.molunis.pages.length;
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    before: ['story', pages - 4], scene: ['gate', 'atlas,jasper,michael,malloc,thomas'], passed: '1,1,1,1,1',
+    before: ['story', pages - 4], scene: ['gate', 'atlas,jasper,michael', 'malloc,thomas'], passed: '1,1,1,1,1',
     after: ['story', 5], hall: ['level', true], skipped: 'story',
   });
 });

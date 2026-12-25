@@ -2507,13 +2507,11 @@ async function start() {
   }
 
   // The one trip to Molunis, seen from the side (gatescene.js), and then
-  // `then`. Whoever is on screen goes first. Thomas goes through even if
-  // the party had no room for him: he is on the far side either way.
+  // `then`. Whoever is on screen goes first, then the rest of the party,
+  // then everyone else alive: the whole roster goes to Molunis.
   let gateDone = null;
   function playGateScene(then) {
-    const going = [player.character, ...party.filter((c) => c !== player.character)];
-    if (recruited.has(THOMAS) && !fallen.has(THOMAS) && !going.includes(THOMAS)) going.push(THOMAS);
-    gateScene.start(going);
+    gateScene.start([player.character, ...party.filter((c) => c !== player.character), ...benched()]);
     gateDone = then;
     letGoOfEverything();
     setMode('gate');
