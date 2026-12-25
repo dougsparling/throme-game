@@ -59,7 +59,7 @@ export const POWERS = {
   haste: { speed: 1.2 },       // times walking and flying speed
   ward: { recharge: 900 },     // stops one hit outright, then is down this many ticks
   armour: { off: 1 },          // taken off every hit, which still does at least 1
-  evasion: { chance: 0.25 },   // of a hit missing altogether
+  evasion: { chance: 1 / 3 },   // of a hit missing altogether
   quiver: { only: ['thomas', 'malloc'], ammo: 1.5 }, // times what a magazine holds
   // A blast from the hand: it hurts what is just in front and throws it,
   // and what it throws hurts what it lands on. `cool` is ticks between punches.
