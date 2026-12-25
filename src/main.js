@@ -101,10 +101,6 @@ function drawHud(player) {
     if (player.nulled) { ctx.fillStyle = '#c07ae8'; ctx.fillRect(after - 1, 10, textWidth(name) + 1, 1); }
     after += textWidth(name) + 6;
   }
-  // An ability of their own (not from crystal) is named there too, in
-  // yellow, after their crystal. Dim while it cannot be used.
-  const own = player.ability && !worn.includes(player.ability) ? player.ability : null;
-  if (own) drawText(ctx, CRYSTAL_KINDS[own].name, after, 8, player.abilityReady ? '#ffd866' : '#6a5a2a');
   for (let i = 0; i < c.maxHealth; i++) {
     ctx.fillStyle = i < player.hp ? '#ff5a3c' : '#2a2030';
     ctx.fillRect(8 + i * 4, 16, 3, 4);
@@ -361,7 +357,11 @@ async function start() {
   const nextLine = (lines) => lines[thomasLine++ % lines.length];
   // Someone a beat assigns to the party, on the roster. As its pages end
   // they join the party too, if it has room; a dev jump only does this.
-  const assign = (c) => { recruited.add(c); };
+  const assign = (c) => {
+    if (recruited.has(c)) return; // and what they came with came then
+    recruited.add(c);
+    bringCrystal(c);
+  };
 
   // Who in the party has fallen since it last set out from a hub, last to
   // fall last. Someone rescued on the way takes the place of the last of
@@ -373,8 +373,7 @@ async function start() {
   // Someone joins: into the party if there is room, otherwise to wait at the
   // Village. Returns true if they went into the party.
   function recruit(c) {
-    recruited.add(c);
-    bringCrystal(c);
+    assign(c);
     if (party.includes(c)) return true;
     if (party.length < PARTY_SIZE && !fallen.has(c)) { party.push(c); return true; }
     return false;
@@ -1188,12 +1187,13 @@ async function start() {
   }
 
   // Someone who comes with a crystal of their own (`crystal` in
-  // characters.js: Malloc and the sapping crystal) is wearing it when they
-  // join, unless they have no room for it, when it goes to the spares.
-  // There is only ever one: if the party has it anywhere, nothing happens.
+  // characters.js: Malloc the sapping crystal, Thomas the punch) is wearing it
+  // when they join, unless they have no room for it, when it goes to the
+  // spares. Of a kind there is only one of (`found`), nothing happens if the
+  // party has it already.
   function bringCrystal(c) {
     const k = c.crystal;
-    if (!k || crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k))) return;
+    if (!k || (POWERS[k].found && (crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k))))) return;
     if (wornBy(c).length < SLOTS && canWear([...wornBy(c), k])) crystal.equipped[c.id] = [...wornBy(c), k];
     else crystal.powers[k]++;
     applyCrystal();
@@ -4177,7 +4177,7 @@ async function start() {
 
   // Everyone joins, and the party is topped up to four from the living.
   function devFillRoster() {
-    for (const c of CHARACTERS) recruited.add(c);
+    for (const c of CHARACTERS) assign(c);
     for (const c of benched()) if (party.length < PARTY_SIZE && !refuses(c)) party.push(c);
     devStandUp();
     save();
@@ -4232,7 +4232,7 @@ async function start() {
   function devToggle(id) {
     const c = byId(id);
     if (fallen.has(c)) return;
-    if (!recruited.has(c)) recruited.add(c);
+    if (!recruited.has(c)) assign(c);
     else if (party.includes(c)) { if (party.length > 1) party = party.filter((m) => m !== c); }
     else if (party.length < PARTY_SIZE && !(otherSquad && otherSquad.party.includes(c))) party.push(c);
     if (!party.includes(player.character)) {

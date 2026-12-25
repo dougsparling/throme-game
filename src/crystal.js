@@ -6,9 +6,8 @@
 // Six kinds are boons that are always on (passive crystal powers, in the
 // campaign's terms: crystal.txt). Three give an ability, used with the
 // ability button (active powers; there is no fatigue here, each has a wait
-// of its own instead). A character has one ability at most: the one their
-// crystal gives (they wear one active kind at most), or failing that one of their own (`ability` in
-// characters.js: Thomas has the punch, from his ring). Where each comes from:
+// of its own instead). A character has one ability at most, since they wear
+// one active kind at most. Where each comes from:
 //   vitality  "Crystal HP (30)" on the Epsilon Carrier (factions/epsilion.txt)
 //   haste     "Crystal Flight (move 14)" on the Epsilon Scout
 //   ward      "Crystal Damage Resistance (force field, ablative)" on the Scout
@@ -18,7 +17,8 @@
 //             shotgun and Malloc's needles (player.js, MAGAZINES), and
 //             nothing for anyone else (`only`). Doug's brief (2026-12-23),
 //             from nothing in the notes.
-//   punch     "Force Punch" on Thomas's sheet (his ring)
+//   punch     "Force Punch" on Thomas's sheet (his ring): he comes wearing one
+//             (`crystal` in characters.js)
 //   barrier   "Create Barrier" on the Epsilon Carrier; Thomas's bracers
 //   timesense "Enhanced Time Sense" on Thomas's sheet
 //   rage      Doug's brief (2026-12-20), from nothing in the notes: a burst of

@@ -311,11 +311,10 @@ export class Player {
     return (this.nulledFor[this.character.id] || 0) > 0;
   }
 
-  // The ability whoever is on screen has, or null: what their crystal
-  // gives, or failing that their own.
+  // The ability that the crystal of whoever is on screen gives, or null.
   get ability() {
     const worn = this.nulled ? [] : this.equipped[this.character.id] || [];
-    return worn.find((k) => POWERS[k].ability && worksOn(k, this.character.id)) || this.character.ability || null;
+    return worn.find((k) => POWERS[k].ability && worksOn(k, this.character.id)) || null;
   }
 
   // Whether it can be used this moment.

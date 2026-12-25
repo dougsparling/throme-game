@@ -19,7 +19,7 @@ The rescue situations are Doug's; the layouts and wording are invented. Anyone w
 
 ## What is built
 
-One attack each, on the attack button. There is also an ability button (C on the keyboard) with at most one ability on it: Thomas's own force punch, or the one an ability crystal gives (punch, barrier, time sense or rage), which takes its place. There is no fatigue: each ability has its own wait instead. Anyone on foot can crouch to take cover, at the cost of attacking. Crystal, abilities and crouching are in AGENTS.md.
+One attack each, on the attack button. There is also an ability button (C on the keyboard) with at most one ability on it: the one an ability crystal gives (punch, which Thomas joins wearing, barrier, time sense or rage). There is no fatigue: each ability has its own wait instead. Anyone on foot can crouch to take cover, at the cost of attacking. Crystal, abilities and crouching are in AGENTS.md.
 
 | Character | Built | Behaviour |
 |---|---|---|
@@ -107,7 +107,7 @@ Source: character sheet (Kusari skill, magnetic Telekinesis, ablative force fiel
 The tribe's crystal tinkerer. Curious, charitable, and a magnet for strange events.
 
 - **Main attack (built):** auto shotgun, a short-range spread, with a twelve-shell magazine.
-- **Force Punch (built):** his own ability, from his ring: a hit that launches enemies into each other. It is also a crystal anyone can wear.
+- **Force Punch (built as crystal):** from his ring: a hit that launches enemies into each other. He joins wearing a punch crystal, which is like any other: it can be handed on (Doug, 2026-12-25; it used to be his own, with no crystal).
 - **Bracer shield and time sense (built as crystal):** the barrier and time sense kinds, which anyone can wear.
 - **Not built:** the light crystal (a flare that lights dark rooms) and regeneration (set aside: it undercuts healing only at a hub).
 - **Detect Crystal (passive, built):** enemies carrying crystal glow faintly blue while he is on screen, including ones still hidden.

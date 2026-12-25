@@ -802,10 +802,10 @@ test('after the raid the Forge makes a mix of three vials of identified crystal,
     const full = { left: t.forgeLeft, mix: t.forgeMix };
     press('left'); press('left');    // two back
     press('down'); press('right');   // reanimation
-    press('down'); press('down'); press('attack'); // committing too soon
+    press('down'); press('down'); press('down'); press('attack'); // committing too soon
     const twoIn = { mode: t.mode, left: t.forgeLeft, made: now().biomedical - before.biomedical };
-    press('up'); press('right');     // haste
-    press('down'); press('attack');
+    press('up'); press('up'); press('right'); // haste
+    press('down'); press('down'); press('attack');
     const made = Object.fromEntries(Object.entries(now()).map(([k, n]) => [k, n - before[k]]));
     // What Thomas says once it is made, and then no roaming Molunis: straight on through the gate.
     const says = { mode: t.mode, beat: t.story.beat.id, molunis: t.map === t.molunis };
@@ -819,7 +819,7 @@ test('after the raid the Forge makes a mix of three vials of identified crystal,
   assert.deepEqual(errors, []);
   assert.deepEqual(r.opened, { mode: 'forge', left: 3 }, 'the Forge screen did not follow the pages');
   assert.deepEqual(r.stayed, { mode: 'forge', left: 3 }, 'the Forge screen can be left');
-  assert.deepEqual(r.rows, ['anti', 'biomedical', 'reanimation', 'haste', 'commit'], 'only what has been identified');
+  assert.deepEqual(r.rows, ['anti', 'biomedical', 'reanimation', 'haste', 'punch', 'commit'], 'only what has been identified, and the punch Thomas wears');
   assert.deepEqual(r.anti, { left: 3, mix: {} }, 'the anti-crystal can be changed');
   assert.deepEqual(r.full, { left: 0, mix: { biomedical: 3 } });
   assert.deepEqual(r.twoIn, { mode: 'forge', left: 1, made: 0 }, 'committed with a charge unused, or made before committing');
@@ -1277,7 +1277,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   const id = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
-    const raw = t.crystal.raw, before = { bio: t.crystal.biomedical, rean: t.crystal.reanimation, worn: Object.values(t.crystal.powers).reduce((a, b) => a + b, 0) };
+    const raw = t.crystal.raw, before = { bio: t.crystal.biomedical, rean: t.crystal.reanimation, worn: Object.values(t.crystal.powers).reduce((a, b) => a + b, 0) + Object.keys(t.crystal.equipped).length };
     t.enterVillage(o.cityFor('village'));
     t.identify();
     skip();
@@ -1635,9 +1635,9 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
     const w = t.world;
     const press = () => { t.input.ability = true; t.step(1); };
     const release = () => { t.input.ability = false; t.step(1); };
-    // Thomas has the punch with no crystal: it hurts a bear in front of him and throws it.
+    // Thomas joins wearing the punch: it hurts a bear in front of him and throws it.
     t.player.setCharacter(who('thomas'), w);
-    const own = t.player.ability;
+    const own = [t.player.ability, t.crystal.equipped.thomas.join()];
     const bear = w.beasts.find((b) => b.kind === 'bear');
     w.beasts = [bear];
     bear.x = t.player.x + t.player.w + 6;
@@ -1649,6 +1649,16 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
     const punch = { hurt: bear.hp < hp, thrown: !!bear.thrown, waits: !t.player.abilityReady };
     release();
     w.beasts = [];
+    // It is like any other: someone else can have it, and he does not get another.
+    t.assign('thomas', null);
+    t.crystal.powers.punch = 1;
+    t.assign('jasper', 'punch');
+    const looted = { his: t.player.ability };
+    t.recruit('thomas');
+    looted.again = t.player.ability;
+    t.player.setCharacter(who('jasper'), w);
+    looted.theirs = t.player.ability;
+    t.player.setCharacter(who('thomas'), w);
     // The barrier stops a shot coming from in front, and not once it is down.
     t.assign('thomas', 'barrier');
     const shoot = () => { w.shots.length = 0; w.addShot({ kind: 'bullet', hostile: true, damage: 2, x: t.player.x + 60, y: t.player.y + 14, vx: -3, vy: 0, life: 60, color: '#fff' }); };
@@ -1664,7 +1674,7 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
     press(); release();
     const before = w.tick;
     t.step(30);
-    return { own, punch, barrier, slow: { on: t.player.slow > 0, ticks: w.tick - before } };
+    return { own, looted, punch, barrier, slow: { on: t.player.slow > 0, ticks: w.tick - before } };
   });
   // The right mouse button is the ability button; C is too.
   await page.mouse.move(300, 280);
@@ -1677,7 +1687,8 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
   const up = await page.evaluate(() => window.throme.input.ability);
   await close();
   assert.deepEqual(errors, []);
-  assert.equal(r.own, 'punch');
+  assert.deepEqual(r.own, ['punch', 'punch']);
+  assert.deepEqual(r.looted, { his: null, theirs: 'punch', again: null });
   assert.deepEqual(r.punch, { hurt: true, thrown: true, waits: true });
   assert.deepEqual(r.barrier, { worn: 'barrier', stopped: true, hitWithout: true });
   assert.ok(r.slow.on && r.slow.ticks === 10, `the level ran ${r.slow.ticks} ticks in 30`);
@@ -3598,7 +3609,7 @@ test('FREE: phased, nothing hits him; he comes solid out of the aim, fires and g
   assert.equal(r.after, 'story');
   assert.deepEqual(r.won, { worn: ['phase', 'sapping'], punch: 1, ability: 'phase', open: true, file: true, gone: true });
   assert.equal(r.off, null);
-  assert.deepEqual(r.others, { atlas: [true, null], thomas: [true, 'punch'] });
+  assert.deepEqual(r.others, { atlas: [true, null], thomas: [true, null] });
   assert.equal(r.back, 'phase');
   assert.equal(r.again, 0);
 });
