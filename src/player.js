@@ -3,6 +3,7 @@ import { sfx } from './sfx.js';
 import { letGo, drawField } from './world.js';
 import { POWERS, combine, worksOn } from './crystal.js';
 import { difficulty } from './difficulty.js';
+import { numbers } from './numbers.js';
 
 // The character on screen. One Player object persists; swapping characters
 // changes which character it is playing as.
@@ -396,6 +397,11 @@ export class Player {
     else if (this.spent > 0) this.spent--;
   }
 
+  // Whether they are in the off half of the blink while safe after a hit.
+  get blinking() {
+    return this.invulnerable > 0 && !this.phased && Math.floor(this.invulnerable / 3) % 2 === 1;
+  }
+
   // Whether their ward is up: it is worn, and not recharging.
   get warded() {
     return this.wears('ward') && !this.wardDown[this.character.id];
@@ -408,6 +414,7 @@ export class Player {
     let taken = amount;
     if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
     if (this.rage > 0) taken = Math.max(1, taken - POWERS.rage.off);
+    numbers.hurt(this, taken * difficulty.damage);
     if (difficulty.damage !== 1) {
       // Easier: a part of the hit, and the rest of a point carried to the next.
       const due = (this.owed[c.id] || 0) + taken * difficulty.damage;
@@ -425,6 +432,7 @@ export class Player {
   absorb(amount) {
     const c = this.character;
     if (!this.wears('sapping') || this.dead) return;
+    numbers.heal(this, Math.min(amount, c.maxHealth - this.hp));
     this.health[c.id] = Math.min(c.maxHealth, this.hp + amount);
     this.throb = THROB_TICKS;
     sfx.play('throb');
@@ -450,6 +458,7 @@ export class Player {
     this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
     this.reflectFlash = REFLECT_FLASH;
     this.reflectCool = REFLECT_COOL;
+    numbers.hurt(this, 0);
     sfx.play('zap');
     return true;
   }
@@ -464,12 +473,14 @@ export class Player {
       // It missed. A moment's safety, and nothing else.
       this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
       this.evaded = true;
+      numbers.hurt(this, 0);
       return false;
     }
     if (this.warded) {
       // The ward takes it, whatever it was, and goes down. The knock is still felt.
       this.wardDown[c.id] = POWERS.ward.recharge;
       this.wardFlash = 12;
+      numbers.hurt(this, 0);
       sfx.play('zap');
     } else this.damage(damage);
     this.invulnerable = HURT_INVULNERABLE;
@@ -1342,7 +1353,7 @@ export class Player {
     }
 
     // Blink while recovering from a hit.
-    const hidden = this.invulnerable > 0 && !this.phased && Math.floor(this.invulnerable / 3) % 2 === 1;
+    const hidden = this.blinking;
 
     // The sprite is wider and taller than the body hitbox; feet and centre line up.
     const sx = Math.round(this.x - camX) - (FRAME_W - this.w) / 2;

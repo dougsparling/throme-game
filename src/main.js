@@ -16,6 +16,7 @@ import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
+import { numbers } from './numbers.js';
 import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
 import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
@@ -1315,6 +1316,7 @@ async function start() {
     // And on Soltaris, Soltaris's.
     if (map === soltaris && !level.music) level.music = 'soltarisArea';
     world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free, builder, mender, fabricator, rigger });
+    numbers.clear();
     standoffRaw = crystal.raw;
     voice = null;
     voiceAt = 0;
@@ -1559,6 +1561,7 @@ async function start() {
   function updateWipe() {
     wipe.t++;
     world.update(player, view());
+    numbers.update();
     if (wipe.t % WIPE_LAUGH_EVERY === 1) sfx.play('laugh');
     tick++;
     if (wipe.t < WIPE_TICKS) return;
@@ -1571,6 +1574,7 @@ async function start() {
   // held still. When it is over (world.js, FINALE), the next beat.
   function updateFinale() {
     world.updateFinale();
+    numbers.update();
     const f = world.finale, b = f.walter;
     const to = Math.max(0, Math.min(level.pixelWidth - VIEW_W, b.x + b.w / 2 - VIEW_W / 2));
     if (f.t > FINALE.freeze) cameraX += (to - cameraX) * 0.05;
@@ -2439,6 +2443,7 @@ async function start() {
     kneel.t++;
     player.update(NOBODY, world);
     world.update(player, view());
+    numbers.update();
     crystal.raw += world.crystalFound;
     world.crystalFound = 0;
     const b = world.kneeler;
@@ -2969,6 +2974,7 @@ async function start() {
     // Time sense: while it lasts, everything in the level but whoever is
     // on screen moves on one tick in three.
     if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, view());
+    numbers.update();
     crystal.raw += world.crystalFound; // whatever was picked up this tick
     crystal.sorted.medical += world.medicalFound; // from an office's cabinet: only the healing kinds
     world.medicalFound = 0;
@@ -3021,6 +3027,7 @@ async function start() {
       }
       if (level.feast) {
         // The greenhouse's fruit: everyone in the party who is alive recovers some health.
+        numbers.heal(player, Math.min(level.feast, player.character.maxHealth - player.hp));
         for (const c of party) if (!fallen.has(c)) player.health[c.id] = Math.min(c.maxHealth, (player.health[c.id] ?? c.maxHealth) + level.feast);
       }
       showPages({ title: words.title }, words.pages, () => setMode('clear'));
@@ -3362,6 +3369,7 @@ async function start() {
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       }
     }
+    numbers.draw(ctx, camX, camY, swap ? player : null);
     if (input.aimScreen) {
       // Crosshair. The page hides the system cursor over the canvas.
       const mx = Math.round(input.aimScreen.x), my = Math.round(input.aimScreen.y);

@@ -4999,3 +4999,84 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
   assert.deepEqual(r.last, [false, 6], 'a ship sent out a third');
   assert.equal(r.empty, 'gameover');
 });
+
+test('damage numbers: hits add up, a stopped hit is 0, healing is green and clears damage, and the party\'s blink with them', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { numbers, NUMBER_TICKS } = await import('/src/numbers.js');
+    const t = window.throme, p = t.player, random = Math.random;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(60);
+    const w = t.world, id = p.character.id;
+    w.beasts = [];
+    const show = (o) => { const n = numbers.of(o); return n ? `${n.kind} ${numbers.text(n)}` : null; };
+    const out = {};
+    p.health[id] = 9;
+    p.hurt(2, 1);
+    out.hit = show(p);
+    const blinks = new Set();
+    for (let i = 0; i < 12; i++) { t.step(1); blinks.add(p.blinking); }
+    out.blinks = blinks.size === 2;
+    out.ignored = [p.hurt(2, 1), show(p)]; // safe: nothing happens, and nothing is said
+    t.step(60);
+    out.steady = !p.blinking && show(p);
+    p.hurt(1, 1);
+    out.added = show(p);
+    t.step(NUMBER_TICKS - 1);
+    out.lasts = show(p);
+    t.step(1);
+    out.gone = show(p);
+    // Fractions: half a point shows as 1, and two of them are still 1.
+    numbers.hurt(p, 0.5);
+    out.half = show(p);
+    numbers.hurt(p, 0.5);
+    out.halves = show(p);
+    // Healing.
+    t.assign(id, null);
+    p.equipped[id] = ['sapping'];
+    p.absorb(1);
+    out.heal = show(p);
+    p.absorb(1);
+    out.healed = show(p);
+    p.health[id] = p.character.maxHealth;
+    numbers.clear();
+    p.absorb(1);
+    out.whole = show(p);
+    // Stopped.
+    Math.random = () => 0;
+    for (const kind of ['evasion', 'ward', 'reflect']) {
+      numbers.clear();
+      p.equipped[id] = [kind];
+      p.invulnerable = 0;
+      if (kind === 'reflect') p.reflects(); else p.hurt(2, 1);
+      out[kind] = show(p);
+    }
+    Math.random = random;
+    // Enemies: armour, a field, fractions of a point, and mending.
+    w.addBeast('turret', p.x + 60, p.y);
+    w.addBeast('soldier', p.x + 90, p.y + p.h);
+    const [gun, soldier] = w.beasts;
+    w.damageHunter(gun, gun.armour, false);
+    out.armour = show(gun);
+    w.damageHunter(gun, 2, true);
+    out.gun = show(gun);
+    w.mend(gun, 1);
+    out.mended = show(gun);
+    w.damageHunter(soldier, 5, false);
+    out.field = show(soldier);
+    // Swapped out, theirs goes with them.
+    numbers.hurt(p, 1);
+    p.setCharacter(t.party.find((c) => c.id !== id), w);
+    out.swapped = show(p);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    hit: 'hurt -2', blinks: true, ignored: [false, 'hurt -2'], steady: 'hurt -2', added: 'hurt -3', lasts: 'hurt -3', gone: null,
+    half: 'hurt -1', halves: 'hurt -1', heal: 'heal 1', healed: 'heal 2', whole: null,
+    evasion: 'hurt 0', ward: 'hurt 0', reflect: 'hurt 0',
+    armour: 'hurt 0', gun: 'hurt -2', mended: 'heal 1', field: 'hurt 0', swapped: null,
+  });
+});

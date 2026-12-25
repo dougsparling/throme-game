@@ -3,6 +3,7 @@ import { T, TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { POWERS, HONED, combine } from './crystal.js';
 import { difficulty } from './difficulty.js';
+import { numbers } from './numbers.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
 // Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
@@ -874,6 +875,8 @@ export function drawField(ctx, cx, cy, rx, ry, tick, { flare = 0, down = 0, colo
     ctx.fillRect(Math.round(cx + Math.cos(a) * (rx + out) - 0.5), Math.round(cy + Math.sin(a) * (ry + out) - 0.5), 1, 1);
   }
 }
+// Whether an enemy cannot be seen, or barely: FREE phased, Gan crossing over, a scout who has faded.
+export const outOfSight = (b) => !!b.phased || b.blink > 0 || (!!EPSILON[b.kind]?.cloak && b.seen < CLOAK_FADE && b.state !== 'idle');
 const CLOAK_FADE = 20;        // ticks a scout takes to fade from sight
 const KNEEL_SINK = 7;         // how far down the last of the Epsilon is drawn, on his knees
 const THROWN_IMPACT = 3;
@@ -1355,6 +1358,13 @@ export class World {
     b.burstLeft = 0;
   }
 
+  // An enemy gets back `amount` of its health, or as much as it has lost.
+  mend(b, amount) {
+    const got = Math.min(amount, b.maxHp - b.hp);
+    numbers.heal(b, got);
+    b.hp += got;
+  }
+
   // Returns the damage that got through. `source` is what did it: a shot's
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
@@ -1363,6 +1373,7 @@ export class World {
       const a = Math.atan2(this.struckFrom.y - (hunter.y + 16), this.struckFrom.x - (hunter.x + 16));
       this.spark(hunter.x + 16 + Math.cos(a) * CORE.plateR, hunter.y + 16 + Math.sin(a) * CORE.plateR, '#ffffff', 5);
       sfx.play('field');
+      numbers.hurt(this.plateTowards(hunter, this.struckFrom), 0);
       return 0;
     }
     if (hunter.kind === 'plate' || hunter.kind === 'panel') return 0; // nothing hurts them
@@ -1385,6 +1396,7 @@ export class World {
       this.spark(cx, cy, '#7ae8ff', 10);
       this.spark(cx, cy, '#ffffff', 4);
       sfx.play('zap');
+      numbers.hurt(hunter, 0);
       return 0;
     }
     let dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
@@ -1398,9 +1410,11 @@ export class World {
     if (hunter.kind === 'free') dealt = Math.min(dealt, FREE.cap - (hunter.came - hunter.hp)); // on his way out already
     if (dealt <= 0) {
       this.spark(cx, cy, '#9aa0b0', 2); // glanced off the battle suit
+      numbers.hurt(hunter, 0);
       return 0;
     }
     hunter.hp -= dealt;
+    numbers.hurt(hunter, dealt);
     hunter.hurtFlash = 5;
     if (hunter.kind === 'free' && hunter.hp <= 0) { this.freeFalls(hunter); return dealt; }
     if (hunter.kind === 'core' && hunter.hp <= 0) { this.coreFalls(hunter); return dealt; }
@@ -1715,6 +1729,7 @@ export class World {
           this.spark(mid, s.y, '#7ae8ff', 5);
           this.spark(mid, s.y, '#ffffff', 2);
           sfx.play('zap');
+          numbers.hurt(player, 0);
           s.life = 0;
           return;
         }
@@ -1768,8 +1783,9 @@ export class World {
       }
     }
 
-    if (this.plateAt(s.x, s.y) || this.plateAt(s.x - s.vx / 2, s.y - s.vy / 2)) {
-      this.ring(s.x, s.y);
+    const plate = this.plateAt(s.x, s.y) || this.plateAt(s.x - s.vx / 2, s.y - s.vy / 2);
+    if (plate) {
+      this.ring(s.x, s.y, plate);
       if (s.kind === 'arrow') this.arrowLanded = true;
       s.life = 0;
       return;
@@ -2789,7 +2805,8 @@ export class World {
     return Math.abs(Math.hypot(dx, dy) - CORE.plateR) <= CORE.thick / 2 + 1 ? this.plateAcross(Math.atan2(dy, dx)) : null;
   }
   // Something ringing off a plate.
-  ring(x, y) {
+  ring(x, y, plate = this.plateAt(x, y)) {
+    if (plate) numbers.hurt(plate, 0);
     this.spark(x, y, '#ffffff', 3);
     this.spark(x, y, '#7ae8ff', 2);
     sfx.play('field');
@@ -2922,7 +2939,7 @@ export class World {
   coreRecovers() {
     const b = this.core();
     if (!b || b.kneeling) return;
-    b.hp += (b.maxHp - b.hp) / 2;
+    this.mend(b, (b.maxHp - b.hp) / 2);
     b.wait = 120;
     b.t = 0;
     this.shots = this.shots.filter((s) => !s.hostile);
@@ -3039,7 +3056,8 @@ export class World {
     if (this.level.rectHitsSolid(b.x, b.y + b.h - m.h, m.w, m.h)) return;
     b.y += b.h - m.h;
     b.h = m.h;
-    b.hp = b.maxHp;
+    b.hp = 0; // broken: all of its health is new
+    this.mend(b, b.maxHp);
     b.armour = m.armour;
     b.state = 'chase';
     b.timer = 0;
@@ -4157,7 +4175,7 @@ export class World {
       // The knife, and the blood it takes.
       if (!b.struck && this.touches(b, player) && this.hurtPlayer(player, m.swoopDamage, Math.sign(b.vx) || b.facing, b)) {
         b.struck = true;
-        b.hp = Math.min(b.maxHp, b.hp + m.theft);
+        this.mend(b, m.theft);
         this.spark(px, player.y + 12, '#ff2a2a', 10);
         this.spark(cx, b.y + 10, '#ff2a2a', 6);
         sfx.play('punch');
@@ -4311,7 +4329,7 @@ export class World {
         // A point of their blood, and his.
         player.damage(1);
         player.invulnerable = Math.max(player.invulnerable, 8);
-        b.hp = Math.min(b.maxHp, b.hp + 1);
+        this.mend(b, 1);
         d.taken++;
         this.spark(player.x + player.w / 2, player.y + 12, '#ff2a2a', 4);
         if (d.taken % 2) sfx.play('drain');
@@ -4368,7 +4386,7 @@ export class World {
       for (let i = 0; i < 2; i++) this.sparks.push({ x: b.x + b.w / 2 - b.vx * 2, y: b.y + 4 + Math.random() * (b.h - 6), vx: -b.vx * 0.2, vy: (Math.random() - 0.5) * 0.5, life: 7, color: i ? '#ff5a6a' : '#ffe0d8' });
       if (!b.struck && this.touches(b, player) && this.hurtPlayer(player, m.diveDamage, Math.sign(b.vx) || b.facing, b)) {
         b.struck = true;
-        b.hp = Math.min(b.maxHp, b.hp + m.theft);
+        this.mend(b, m.theft);
         this.spark(player.x + player.w / 2, player.y + 12, '#ff2a2a', 10);
         sfx.play('punch');
       }

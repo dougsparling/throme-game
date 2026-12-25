@@ -49,6 +49,7 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/characters.js` | Everyone who can join: sprite sheet, movement numbers, which attack each has, and who starts in the party |
 | `src/player.js` | Physics, animation and attacks for whoever is on screen, including swapping in place. Tuning constants are at the top. |
 | `src/world.js` | Everything else in a level. Every enemy is in one list, `beasts`, and does what its kind's entry in `BEHAVIOUR` says: loose debris and barricades, Protomac hunters, the bear, the rats, the shamblers and the insects, the machines of Cisguard, security drones, Squishy (Burke's golem), someone waiting to be rescued, shots in flight, sparks, dropped crystal, crystal caches. Enemy tuning constants are at the top. |
+| `src/numbers.js` | The numbers that float over the party and enemies as health is lost, blocked or got back: `numbers.hurt(target, amount)` and `numbers.heal(target, amount)`. Any new way of changing health in an area has to call them (enemies: `damageHunter` and `mend` in `world.js` do). |
 | `src/menu.js` | The paused swap menu, a four-square of the party's portraits cropped from the idle frames. Also the forced pick after a death. |
 | `src/music.js` | The synth, the score for each theme, and the `Music` player. |
 | `src/sfx.js` | Sound effects: one function per sound, a `MIX` table of their volumes, and `sfx.play(name)` for the rest of the game to call. |
