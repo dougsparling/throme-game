@@ -186,15 +186,23 @@ const RUBBLE_COUNT = 60;      // and scattered over open ground everywhere else
 
 const VEHICLE_SIZE = 12;      // hitbox; the sprite is 16x16
 const BIKE_SPEED = 2.3;       // faster than the Orion: wait for a gap, do not race them
-const CHASE_TRIGGER = 1;      // a bike breaks off its loop if the Orion is within this many tiles
-const CHASE_TICKS = 45;       // how long it keeps after the Orion before giving up
+const CHASE_TRIGGER = 1;      // a bike breaks off its loop if the Orion is within this many tiles (a map's spec can have a cone instead: `cone`, see `sees`)
+const CHASE_TICKS = 45;       // how long it keeps after the Orion before giving up (`chaseTicks` in a map's spec)
 const CHASE_COOLDOWN = 90;    // ticks after giving up before it will chase again
 const BIKE_SIZE = 10;
 const BIKE_SHOVE = 2.6;
 // The light a bike throws ahead of it: a cone from LIGHT_NEAR to LIGHT_FAR
 // pixels in front of its middle, this many pixels to each side at each end.
 // Only for show: what a bike notices is CHASE_TRIGGER.
+// (Where patrols see in a cone, the light is that cone: coneLight.)
 const LIGHT_NEAR = 8, LIGHT_FAR = 30, LIGHT_NEAR_HALF = 1, LIGHT_FAR_HALF = 9;
+// The light of a patrol that sees in a cone (coneLight): the size of its
+// pixels, its steps from dim to bright, on its loop and once it has seen the
+// vehicle, and the order the dither fills in between them.
+const CONE_PIXEL = 2;
+const CONE_CALM = ['rgba(232, 255, 208, 0.08)', 'rgba(232, 255, 208, 0.18)', 'rgba(232, 255, 208, 0.32)', 'rgba(240, 255, 224, 0.5)'];
+const CONE_CHASE = ['rgba(255, 60, 60, 0.16)', 'rgba(255, 60, 60, 0.32)', 'rgba(255, 60, 60, 0.48)', 'rgba(255, 120, 90, 0.64)'];
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 const ROOF_CLEAR = 0.35;      // how solid a roof is while the vehicle is under it (Molunis's airlock)
 const inRect = ([x, y, w, h], tx, ty) => tx >= x && tx < x + w && ty >= y && ty < y + h;
 const HIT_INVULNERABLE = 90;  // ticks the bikes leave the Orion alone after an ambush
@@ -2344,8 +2352,48 @@ export class Overworld {
     }
   }
 
+  // Whether a bike notices the vehicle: from within CHASE_TRIGGER tiles, or,
+  // on a map whose spec has a `cone`, only when the middle of the vehicle is
+  // in the light ahead of it. `cone` is how many tiles across the light is one
+  // tile ahead, two tiles ahead and so on.
+  sees(b, vehicleTile) {
+    const cone = this.spec.cone, o = this.vehicle;
+    if (!cone) return Math.abs(Math.floor(b.x / TILE) - vehicleTile.x) <= CHASE_TRIGGER && Math.abs(Math.floor(b.y / TILE) - vehicleTile.y) <= CHASE_TRIGGER;
+    const [dx, dy] = DIRS[b.dir], x = o.x + o.w / 2 - b.x, y = o.y + o.h / 2 - b.y;
+    const ahead = x * dx + y * dy, aside = Math.abs(x * dy) + Math.abs(y * dx);
+    const row = cone[Math.floor((ahead - TILE / 2) / TILE)];
+    return row !== undefined && aside < row * TILE / 2;
+  }
+
+  // The light of a patrol that sees in a cone, as an image centred on it: all
+  // of the tiles it sees, brightest close to it and along the middle, fading
+  // in dithered steps. One for each heading, for a patrol on its loop and for
+  // one that has seen the vehicle.
+  coneLight(dir, chasing) {
+    this.coneLights ||= new Map();
+    const id = dir * 2 + (chasing ? 1 : 0);
+    if (this.coneLights.has(id)) return this.coneLights.get(id);
+    const cone = this.spec.cone, reach = (cone.length + 0.5) * TILE, size = reach * 2;
+    const img = Object.assign(document.createElement('canvas'), { width: size, height: size });
+    const ctx = img.getContext('2d'), [dx, dy] = DIRS[dir], P = CONE_PIXEL;
+    const steps = chasing ? CONE_CHASE : CONE_CALM;
+    for (let y = 0; y < size; y += P) for (let x = 0; x < size; x += P) {
+      const ox = x + P / 2 - reach, oy = y + P / 2 - reach;
+      const ahead = ox * dx + oy * dy, aside = Math.abs(ox * dy) + Math.abs(oy * dx);
+      const row = cone[Math.floor((ahead - TILE / 2) / TILE)];
+      if (row === undefined || aside >= row * TILE / 2) continue;
+      // 1 at the drone, 0 at the far corners.
+      const lit = 1 - 0.7 * (ahead / reach) - 0.3 * (aside / (row * TILE / 2)) ** 2;
+      const level = Math.floor(Math.max(0, lit) * (steps.length - 1) + (BAYER[(y / P) % 4][(x / P) % 4] + 0.5) / 16);
+      ctx.fillStyle = steps[Math.min(level, steps.length - 1)];
+      ctx.fillRect(x, y, P, P);
+    }
+    this.coneLights.set(id, img);
+    return img;
+  }
+
   // A bike circles its loop until the Orion comes within CHASE_TRIGGER tiles
-  // of it. Then it breaks off and goes after the Orion, tile by tile round
+  // of it, or into its cone if the map's patrols have one. Then it breaks off and goes after the Orion, tile by tile round
   // anything solid, for CHASE_TICKS. If it has not caught the Orion by then
   // it gives up and goes back to its loop.
   updateBike(b, vehicleTile, canChase) {
@@ -2353,10 +2401,9 @@ export class Overworld {
     const tile = () => ({ x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) });
 
     if (b.state !== 'chase' && canChase && b.cool === 0) {
-      const at = tile();
-      if (Math.abs(at.x - vehicleTile.x) <= CHASE_TRIGGER && Math.abs(at.y - vehicleTile.y) <= CHASE_TRIGGER) {
+      if (this.sees(b, vehicleTile)) {
         b.state = 'chase';
-        b.chase = CHASE_TICKS;
+        b.chase = this.spec.chaseTicks || CHASE_TICKS;
         b.route = [];
       }
     }
@@ -2633,7 +2680,14 @@ export class Overworld {
 
     for (const b of this.bikes) {
       const x = b.x - cam.x, y = b.y - cam.y;
-      if (x < -24 || x > viewW + 24 || y < -24 || y > viewH + 24) continue;
+      const out = this.spec.cone ? 60 : 24; // as far as its light reaches
+      if (x < -out || x > viewW + out || y < -out || y > viewH + out) continue;
+      if (this.spec.cone) {
+        const img = this.coneLight(b.dir, b.state === 'chase');
+        ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2));
+        this.drawTurned(ctx, this.sprites.bike, x, y, b.dir);
+        continue;
+      }
       // The bio-light on the sand ahead of it.
       const [dx, dy] = DIRS[b.dir];
       ctx.fillStyle = b.state === 'chase' ? 'rgba(255, 110, 80, 0.3)' : 'rgba(232, 255, 208, 0.16)'; // red once it has seen the Orion

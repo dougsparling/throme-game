@@ -186,20 +186,35 @@ const WRECKS = [[14, 23], [22, 22], [33, 17], [25, 36], [8, 33], [37, 9], [28, 2
 
 const ROCK_COUNT = 55;
 
-// Groups of security drones roam the sand, each round a fixed loop, as
-// [x0, y0, x1, y1] in tiles (the loop is the edge of that rectangle), with
-// how many ticks round it the group starts and whether it goes the other
-// way. They behave as the Protomac bikes do on Throme: a group that comes
-// within a tile of the hauler breaks off and chases it for a moment, and one
-// that catches it starts a fight on foot. The loops are kept clear of
-// everything solid. Invented for the game; the drones are from the notes.
+// Groups of security drones roam the sand, each round a fixed loop, given by
+// its corners in tiles, with how many ticks round it the group starts. The
+// legs run along rows and columns; a leg may double back on itself. They
+// behave as the Protomac bikes do on Throme, but only see ahead (CONE): a group whose light
+// falls on the hauler breaks off and chases it for a moment, and one
+// that catches it starts a fight on foot. Between them the loops watch nearly
+// all of the open sand, the edges of the map included, so there is no safe
+// way round (Doug, 2026-12-25). They are kept clear of everything solid, and
+// their light off every way in, so that nobody is caught coming out.
+// Where they run is invented; the drones are from the notes.
+const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const PATROLS = [
-  { loop: [15, 21, 19, 27], start: 150 }, // clear of the airlock's door
-  { loop: [14, 9, 21, 13], start: 0, reverse: true },
-  { loop: [20, 7, 31, 12], start: 200 },
-  { loop: [21, 16, 34, 23], start: 90, reverse: true },
-  { loop: [16, 30, 26, 35], start: 40 },
+  { loop: box(1, 2, 13, 10), start: 0 },                     // round the barracks' compound
+  { loop: box(1, 15, 15, 30), start: 150 },                  // round the concourse, clear of the airlock's door
+  { loop: box(1, 34, 16, 37), start: 60, reverse: true },    // the south-west corner
+  { loop: box(17, 30, 26, 37), start: 40 },                  // the south edge
+  { loop: [[28, 28], [38, 28], [38, 37], [38, 32], [28, 32]], start: 120 }, // the south-east corner, short of planetary defence
+  { loop: box(34, 12, 39, 26), start: 90, reverse: true },   // the east edge
+  { loop: box(20, 18, 30, 25), start: 200 },                 // the middle
+  { loop: box(14, 2, 21, 12), start: 30, reverse: true },    // the north edge
+  { loop: box(25, 2, 30, 12), start: 170 },                  // and further along it
+  { loop: box(36, 2, 39, 11), start: 0, reverse: true },     // the north-east corner, past the laboratory
 ];
+// What a group sees: this many tiles across, one, two and three tiles ahead
+// of it, and nothing behind or beside it (Doug, 2026-12-25). Its light covers
+// just that. It keeps after the hauler for long enough to catch one that was
+// at the far end of it and only runs (invented).
+const CONE = [1, 3, 5];
+const CHASE = 90;
 // A group flies at 1.45 pixels a tick against the hauler's 1: the same edge
 // a bike has over the Orion. Wait for a gap; do not race them.
 const PATROL_SPEED = 1.45;
@@ -330,11 +345,12 @@ function buildMolunis(map) {
   for (const x of DEAD_HAULERS) map.set(x, TRACK_ROWS[0] + 1, M.BAY_HAULER);
 
   // The drone patrols. Their loops stay clear of rocks.
-  for (const { loop: [x0, y0, x1, y1], start, reverse } of PATROLS) {
-    for (let x = x0; x <= x1; x++) { reserved.add(key(x, y0)); reserved.add(key(x, y1)); }
-    for (let y = y0; y <= y1; y++) { reserved.add(key(x0, y)); reserved.add(key(x1, y)); }
-    const centre = (tx, ty) => ({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
-    const path = [centre(x0, y0), centre(x1, y0), centre(x1, y1), centre(x0, y1)];
+  for (const { loop, start, reverse } of PATROLS) {
+    for (const [i, [x0, y0]] of loop.entries()) {
+      const [x1, y1] = loop[(i + 1) % loop.length];
+      for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) reserved.add(key(x, y));
+    }
+    const path = loop.map(([x, y]) => ({ x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 }));
     if (reverse) path.reverse();
     map.addBike(path, start);
   }
@@ -422,6 +438,8 @@ export const MOLUNIS = {
   start: START,
   speed: HAULER_SPEED,
   patrolSpeed: PATROL_SPEED,
+  cone: CONE,
+  chaseTicks: CHASE,
   solid: SOLID,
   ground: M.SAND,
   build: buildMolunis,

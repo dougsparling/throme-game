@@ -3066,6 +3066,58 @@ test('the dev panel switches the Orion\'s grav unit on and off', async () => {
   assert.deepEqual(r, [[false, false, false], [true, true, true], [false, false, false]]);
 });
 
+test('Molunis: the drone patrols watch nearly all of the sand and its edges, keep off anything solid, and off every way in', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const m = window.throme.molunis, W = m.width, H = m.height;
+    const watched = new Set(), solid = [], near = [];
+    const door = { x: 12, y: 27 }; // just outside the airlock
+    const ways = [door, ...m.cities.filter((c) => !c.inside && !c.hub)];
+    for (const b of m.bikes) for (const [i, from] of b.path.entries()) {
+      const to = b.path[(i + 1) % b.path.length], at = (v) => Math.floor(v / 16);
+      const dx = Math.sign(to.x - from.x), dy = Math.sign(to.y - from.y);
+      if (dx && dy) solid.push('a leg on the slant');
+      for (let x = at(from.x), y = at(from.y); ; x += dx, y += dy) {
+        if (m.solidAt(x, y)) solid.push([b.id, x, y]);
+        for (const [n, across] of m.spec.cone.entries()) for (let s = -(across >> 1); s <= across >> 1; s++) {
+          const tx = x + dx * (n + 1) + dy * s, ty = y + dy * (n + 1) + dx * s;
+          if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+          watched.add(ty * W + tx);
+          for (const c of ways) if (c.x === tx && c.y === ty) near.push([b.id, c.area || 'airlock', x, y]);
+        }
+        if (x === at(to.x) && y === at(to.y)) break;
+      }
+    }
+    // The sand that can be driven to, from outside the airlock.
+    const seen = new Set([door.y * W + door.x]), queue = [door];
+    for (const { x, y } of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = { x: x + dx, y: y + dy }, k = n.y * W + n.x;
+      if (n.x < 0 || n.y < 0 || n.x >= W || n.y >= H || seen.has(k) || m.solidAt(n.x, n.y) || (m.spec.roof && n.x >= 2 && n.x < 12 && n.y >= 22 && n.y < 30)) continue;
+      seen.add(k); queue.push(n);
+    }
+    const share = (tiles) => tiles.filter(({ x, y }) => watched.has(y * W + x)).length / tiles.length;
+    const edge = queue.filter(({ x, y }) => x < 2 || x >= W - 2 || y < 4 || y >= H - 4);
+    const missed = queue.filter(({ x, y }) => !watched.has(y * W + x)).map(({ x, y }) => `${x},${y}`).join(' ');
+    // What it sees is a cone ahead of it, one, three and five tiles across, and what its light covers.
+    const eye = { x: 20 * 16 + 8, y: 20 * 16 + 8, dir: 1 }, half = m.vehicle.w / 2;
+    const sees = (x, y) => { m.vehicle.x = (20 + x) * 16 + 8 - half; m.vehicle.y = (20 + y) * 16 + 8 - half; return m.sees(eye, m.vehicleTile()); };
+    const light = m.coneLight(1, false), px = light.getContext('2d').getImageData(0, 0, light.width, light.height).data;
+    const lit = (x, y) => px[((light.height / 2 + y * 16) * light.width + light.width / 2 + x * 16) * 4 + 3] > 0;
+    const cone = [[], []];
+    for (let x = -4; x <= 4; x++) {
+      let a = 0, b = 0;
+      for (let y = -4; y <= 4; y++) { if (sees(x, y)) a++; if (Math.abs(x) < 4 && Math.abs(y) < 4 && lit(x, y)) b++; }
+      cone[0].push(a); cone[1].push(b);
+    }
+    return { groups: m.bikes.length, solid, near, all: share(queue), edges: share(edge), missed, cone };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual([r.solid, r.near], [[], []]);
+  assert.deepEqual(r.cone, [[0, 0, 0, 0, 0, 1, 3, 5, 0], [0, 0, 0, 0, 0, 1, 3, 5, 0]], 'what it sees, or what it lights');
+  assert.ok(r.all > 0.9 && r.edges > 0.85, JSON.stringify(r));
+});
+
 test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, and a rack at the end with the same five vials every time', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
