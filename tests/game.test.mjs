@@ -5059,6 +5059,7 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     const [gun, soldier] = w.beasts;
     w.damageHunter(gun, gun.armour, false);
     out.armour = show(gun);
+    out.white = numbers.colour(numbers.of(gun));
     w.damageHunter(gun, 2, true);
     out.gun = show(gun);
     w.mend(gun, 1);
@@ -5077,6 +5078,6 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     hit: 'hurt -2', blinks: true, ignored: [false, 'hurt -2'], steady: 'hurt -2', added: 'hurt -3', lasts: 'hurt -3', gone: null,
     half: 'hurt -1', halves: 'hurt -1', heal: 'heal 1', healed: 'heal 2', whole: null,
     evasion: 'hurt 0', ward: 'hurt 0', reflect: 'hurt 0',
-    armour: 'hurt 0', gun: 'hurt -2', mended: 'heal 1', field: 'hurt 0', swapped: null,
+    armour: 'hurt 0', white: '#ffffff', gun: 'hurt -2', mended: 'heal 1', field: 'hurt 0', swapped: null,
   });
 });

@@ -1,5 +1,5 @@
 // The numbers that float over the party and their enemies in an area: red,
-// with a minus, for damage; a red 0 for a hit that something stopped (armour,
+// with a minus, for damage; a white 0 for a hit that something stopped (armour,
 // a field, the ward, evasion, reflect, the barrier); green, with no sign, for
 // health recovered. There is one to a target. Another hit adds to it and
 // starts its time again, and so does more healing, but the two never mix:
@@ -15,7 +15,7 @@ export const NUMBER_TICKS = 180; // how long one stays after the last thing to c
 const RISE = 5;                  // pixels it floats up as it appears
 const RISE_EVERY = 2;            // ticks to each of them
 const TOP = 28;                  // no nearer the top of the screen than this: the party's health is there
-const COLOURS = { hurt: '#ff4a3a', heal: '#5aff7a' };
+const COLOURS = { hurt: '#ff4a3a', heal: '#5aff7a', stopped: '#ffffff' };
 const EDGE = '#16121f';
 
 class Numbers {
@@ -67,6 +67,8 @@ class Numbers {
     return n.kind === 'hurt' && whole ? `-${whole}` : String(whole);
   }
 
+  colour(n) { return COLOURS[n.amount > 0 ? n.kind : 'stopped']; }
+
   // `hide` is a target whose number is not to be drawn just now.
   draw(ctx, camX, camY, hide = null) {
     for (const n of this.list) {
@@ -79,7 +81,7 @@ class Numbers {
       if (n.target.suppressedFor > 0) y -= 12; // over what Walter's ring says there
       if (n.foot - camY > 0 && n.foot - camY < VIEW_H + 40) y = Math.max(TOP, y);
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) drawText(ctx, text, x + ox, y + oy, EDGE);
-      drawText(ctx, text, x, y, COLOURS[n.kind]);
+      drawText(ctx, text, x, y, this.colour(n));
     }
   }
 }
