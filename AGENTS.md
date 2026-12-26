@@ -26,6 +26,7 @@ grep -rn "searchlight" docs/design src  # or by what it is about
 | The characters: sheets, how each joins, what each does in a fight, personalities | [docs/roster.md](docs/roster.md) |
 | The campaign's story, and what the game changed from it | [docs/plot.md](docs/plot.md) |
 | The playtest bot: running it, watching its runs, what it may know | [tools/bot/README.md](tools/bot/README.md) |
+| What the bot has found: exploits, dead ends, where the time goes, for follow-up | [docs/playtest.md](docs/playtest.md) |
 | Multiplayer: a tech design, not built or decided on | [docs/multiplayer.md](docs/multiplayer.md) |
 | The code: what each file holds, the text editor, the art pipeline, tests, `window.throme` and the dev panel | [README.md](README.md) |
 
