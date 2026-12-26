@@ -273,6 +273,44 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
   assert.deepEqual(r.next, none);
 });
 
+test('an enemy can carry a vial only the first time it is killed: again in the same place, or from the same patrol, it has none, and that is saved', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.fillRoster();
+    const vials = () => t.world.beasts.map((b) => !!b.crystal);
+    const random = Math.random;
+    Math.random = () => 0.01; // everyone who can carry one does
+    const saigon = t.overworld.cityFor('saigon');
+    t.enterCity(saigon);
+    const first = vials();
+    t.step(40); // the fade, while nothing moves
+    t.world.beasts[0].hp = 0;
+    t.step(2);
+    t.enterCity(saigon);
+    const again = vials();
+    const bike = t.overworld.bikes[0], other = t.overworld.bikes[1];
+    t.enterAmbush(bike, 0);
+    const patrol = vials();
+    t.step(40);
+    for (const b of t.world.beasts) b.hp = 0;
+    t.step(2);
+    t.enterAmbush(bike, 0);
+    const back = vials();
+    t.enterAmbush(other, 0);
+    const another = vials();
+    Math.random = random;
+    t.save();
+    return { first, again, patrol, back, another, saved: JSON.parse(localStorage.getItem('throme-save')).crystal.looted.saigon };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.first.length > 3 && r.first.every(Boolean), 'someone had no vial to begin with');
+  assert.deepEqual(r.again, r.first.map((_, i) => i !== 0));
+  assert.ok(r.patrol.every(Boolean) && r.back.every((v) => !v) && r.another.every(Boolean), JSON.stringify(r));
+  assert.deepEqual(r.saved, [0]);
+});
+
 test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);

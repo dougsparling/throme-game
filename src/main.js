@@ -544,7 +544,9 @@ async function start() {
   const BARRACKS_VIALS = ['reflect', 'reanimation', 'reanimation', 'biomedical', 'biomedical'];
   // `freed` is whether FREE has been beaten in the buried lab.
   // `honed` is whether Atlas's sword has the greenhouse's crystal in it.
-  const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {}, honed: false, freed: false };
+  // `looted` is which enemies have been killed, by the place they were in or
+  // the patrol they belonged to: each can carry a vial only once (world.js, loot).
+  const crystal = { raw: 0, sorted: noSorted(), biomedical: 0, reanimation: 0, explained: { biomedical: false, reanimation: false }, powers: noPowers(), equipped: {}, honed: false, freed: false, looted: {} };
   player.equipped = crystal.equipped;
   player.honed = false;
   const wornBy = (c) => crystal.equipped[c.id] || [];
@@ -1344,7 +1346,8 @@ async function start() {
     else showPages({ title: VILLAGE.ryman, speaker: 'ryman' }, [story.beat.reminder], () => setMode('village'));
   }
 
-  function startLevel(built) {
+  // `from` names what it is, where its enemies carry crystal only the first time (see `looted`).
+  function startLevel(built, from = null) {
     level = built;
     // A fight on Throme's burning map is under the burning sky (the road
     // north's backdrop), wherever it used to be under the green one.
@@ -1354,6 +1357,7 @@ async function start() {
     // And on Soltaris, Soltaris's.
     if (map === soltaris && !level.music) level.music = 'soltarisArea';
     world = new World(level, { debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout, gan, walter: redman, walterCall, blade, seeker, creeper, sibling, free, builder, mender, fabricator, rigger });
+    if (from) world.loot(crystal.looted[from] ??= []);
     numbers.clear();
     standoffRaw = crystal.raw;
     voice = null;
@@ -1461,7 +1465,7 @@ async function start() {
     // After the time skip a place on Throme's map may be a different area
     // from the one it was (Cisguard): `<area>After` in level.js, if there is one.
     const later = map === overworld && overworld.burning && AREAS[`${city.area}After`];
-    startLevel((later || AREAS[city.area])());
+    startLevel((later || AREAS[city.area])(), later ? `${city.area}After` : city.area);
     if (level.den && crystal.freed) world.beasts = world.beasts.filter((b) => b.kind !== 'free'); // he has been and gone
   }
 
@@ -1473,9 +1477,9 @@ async function start() {
     ambush = true;
     ambushBike = bike;
     ambushDir = dir; // the way the bike was heading, for the knock it gives on the way out (leaveAmbush)
-    if (map === campMap) startLevel(buildCampAmbush(Math.random, campAlert)); // a foot patrol, in the encampment
+    if (map === campMap) startLevel(buildCampAmbush(Math.random, campAlert), bike && `camp ${bike.id}`); // a foot patrol, in the encampment
     else if (map === soltaris) startLevel(buildSpotted()); // a searchlight, inside Soltaris
-    else startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street));
+    else startLevel((map === molunis ? buildDroneAmbush : buildAmbush)(Math.random, street), bike && map === overworld ? `bike ${bike.id}` : null);
     ambushSize = ambushLeft();
   }
   const ambushLeft = () => world.beasts.length;
@@ -2308,7 +2312,7 @@ async function start() {
   function breakOut(target) {
     city = target;
     ambush = false;
-    startLevel(buildCampBreakout(Math.random, campAlert));
+    startLevel(buildCampBreakout(Math.random, campAlert), 'breakout');
   }
 
   // The armoury or the infirmary: a page, and its crystal, once.
@@ -2536,7 +2540,7 @@ async function start() {
     ambushBike = null;
     ambushDir = null;
     city = { area: 'worm' };
-    startLevel(buildWorm());
+    startLevel(buildWorm(), 'worm');
   }
   function leaveWorm() {
     map = overworld;

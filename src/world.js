@@ -1151,6 +1151,19 @@ export class World {
   addDebris(x, y, { variant = 0, cover = false } = {}) {
     const size = cover ? 14 : 8;
     const d = {
+  // Which of the enemies here have been killed before: `looted`, a list of
+  // their places in `beasts`, which is added to as more are. Each of them
+  // can have a vial of crystal only the first time, so going in and out of
+  // somewhere for its first few enemies brings nothing (Doug, 2026-12-26).
+  loot(looted) {
+    this.looted = looted;
+    for (const [i, b] of this.beasts.entries()) {
+      if (b.kind !== 'hunter' && b.kind !== 'nodule' && !PROTOMAC[b.kind] && !EPSILON[b.kind]) continue;
+      b.rolls = i;
+      if (looted.includes(i)) b.crystal = false;
+    }
+  }
+
       x, y, vx: 0, vy: 0, w: size, h: size, variant, cover,
       state: 'rest', // rest | loose | held
     };
@@ -1603,6 +1616,7 @@ export class World {
         for (let i = 0; i < 5; i++) {
           const ex = b.x + Math.random() * b.w, ey = b.y + Math.random() * b.h;
           this.spark(ex, ey, '#ffffff', 6);
+      if (b.hp <= 0 && b.rolls !== undefined && this.looted && !this.looted.includes(b.rolls)) this.looted.push(b.rolls);
           this.spark(ex, ey, '#ffb040', 12);
           this.spark(ex, ey, '#c8302a', 6);
         }
