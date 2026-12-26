@@ -162,6 +162,7 @@ export const MAGAZINES = {
 
 // Sword: ticks spent winding up, cutting, and recovering
 const SWING_WINDUP = 9, SWING_ACTIVE = 8, SWING_RECOVER = 16;
+const SWING_TICKS = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER;
 const SWING_REACH = 30;
 const BLADE_LENGTH = 23;
 const DEG = Math.PI / 180;
@@ -251,6 +252,7 @@ export class Player {
     this.ammo = {};           // by attack (MAGAZINES): shots left in the magazine
     this.regrown = {};        // ticks toward the next shot of one that grows back
     this.reload = {};         // and ticks of reloading left; there is no firing meanwhile
+    this.waits = {};          // by who has swapped out: ticks they still have to wait before attacking again
     this.loadGuns();
     this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
     this.throb = 0;           // ticks left of the red pulse when Malloc absorbs a kill
@@ -309,6 +311,7 @@ export class Player {
     this.climbDistance = 0;
     this.crouched = false;  // down held on the ground: shorter, still, and no attacking
     this.kickLock = 0;
+    this.waits = {};
     this.resetAttack();
     const riding = !!this.character.ridesPlate;
     this.mode = riding ? 'hover' : 'foot';
@@ -663,7 +666,19 @@ export class Player {
   setCharacter(character, world) {
     if (character === this.character) return;
     if (this.crouched) { this.y -= CROUCH_DROP; this.crouched = false; } // they come on standing
+    // Whoever goes off takes the wait before their next attack with them, the
+    // rest of a sword stroke included, and it is there when they come back.
+    this.feelArrow(world);
+    const stroke = this.swing ? SWING_TICKS - this.swing.t : 0;
+    this.waits[this.character.id] = Math.max(this.cooldown, stroke);
+    // Michael's arrowhead flies only while he holds it, so it goes when he does.
+    if (world) {
+      this.dropArrow(world);
+      world.shots = world.shots.filter((s) => s.kind !== 'arrow');
+    }
     this.resetAttack();
+    this.cooldown = this.waits[character.id] || 0;
+    delete this.waits[character.id];
     if (this.phased > 0) this.endPhase();
     this.character = character;
     this.mode = 'foot';
@@ -766,6 +781,7 @@ export class Player {
 
   updateAttack(input, world) {
     if (this.cooldown > 0) this.cooldown--;
+    for (const id in this.waits) if (this.waits[id] > 0) this.waits[id]--; // on screen or not, like a reload
     if (this.aimTimer > 0) this.aimTimer--;
     if (this.flash > 0) this.flash--;
     if (this.lifted > 0) this.lifted--;
@@ -785,11 +801,7 @@ export class Player {
     }
     const loaded = this.reload[this.character.attack] === 0 && this.ammo[this.character.attack] > 0;
 
-    // Michael's arrowhead hit something: he waits before the next.
-    if (world.arrowLanded) {
-      world.arrowLanded = false;
-      if (this.character.attack === 'arrow') this.cooldown = Math.max(this.cooldown, ARROW_HIT_COOLDOWN);
-    }
+    this.feelArrow(world);
 
     switch (this.character.attack) {
       case 'telekinesis': this.updateTelekinesis(input, world); break;
@@ -822,6 +834,13 @@ export class Player {
     this.cooldown = WRENCH_COOLDOWN;
     this.aimTimer = 14;
     sfx.play('whoosh');
+  }
+
+  // Michael's arrowhead hit something: he waits before the next.
+  feelArrow(world) {
+    if (!world || !world.arrowLanded) return;
+    world.arrowLanded = false;
+    if (this.character.attack === 'arrow') this.cooldown = Math.max(this.cooldown, ARROW_HIT_COOLDOWN);
   }
 
   // One arrowhead in the air at a time, or a pair if two are ready: steering
@@ -1039,7 +1058,7 @@ export class Player {
 
   updateSwing(input, world) {
     if (!this.swing) {
-      if (!input.attack) return;
+      if (!input.attack || this.cooldown > 0) return; // still getting over a stroke he was swapped out of
       this.swing = { t: 0, hit: new Set() };
     }
     const s = this.swing;
@@ -1062,7 +1081,7 @@ export class Player {
       }
     }
     s.t++;
-    if (s.t >= cutEnd + SWING_RECOVER) this.swing = null;
+    if (s.t >= SWING_TICKS) this.swing = null;
   }
 
   // Blade angle in radians from straight ahead; negative is up.

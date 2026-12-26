@@ -114,6 +114,63 @@ test("Michael's arrowhead flies while attack is held, and burns out when it is l
   assert.deepEqual(r, { held: 1, released: 0, again: 1 });
 });
 
+test("swapping Michael out takes his arrowhead with him, and nobody's wait before their next attack is lost by swapping", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const who = (id) => t.characters.find((c) => c.id === id);
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    w.beasts = [];
+    p.setCharacter(who('michael'), w);
+    t.input.aim = { x: p.x + 40, y: p.y - 60 };
+    t.input.attack = true;
+    t.step(5);
+    const arrows = () => w.shots.filter((s) => s.kind === 'arrow').length;
+    const loosed = arrows();
+    p.setCharacter(who('atlas'), w);
+    const gone = arrows();
+    // It has just hit something as he goes: his wait for that is his, not that of whoever comes on.
+    t.input.attack = false;
+    p.setCharacter(who('michael'), w);
+    w.arrowLanded = true;
+    p.setCharacter(who('atlas'), w);
+    const landed = { michael: p.waits.michael, atlas: p.cooldown };
+    // Judas has fired: out and straight back, and the bolt is still to work.
+    p.setCharacter(who('judas'), w);
+    p.cooldown = 36;
+    p.setCharacter(who('malloc'), w);
+    const fresh = p.cooldown;
+    p.setCharacter(who('judas'), w);
+    const back = p.cooldown;
+    // Off the screen it runs down as it does on it.
+    p.setCharacter(who('malloc'), w);
+    t.step(10);
+    p.setCharacter(who('judas'), w);
+    const later = p.cooldown;
+    // Atlas part way through a stroke: the rest of it is still to come.
+    p.setCharacter(who('atlas'), w);
+    p.cooldown = 0;
+    t.input.attack = true;
+    t.step(18);
+    const swinging = !!p.swing;
+    p.setCharacter(who('malloc'), w);
+    p.setCharacter(who('atlas'), w);
+    const rest = p.cooldown;
+    t.step(rest - 1);
+    const early = !!p.swing;
+    t.step(2);
+    const again = !!p.swing;
+    t.input.attack = false;
+    return { loosed, gone, landed, fresh, back, later, swinging, rest, early, again };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { loosed: 1, gone: 0, landed: { michael: 30, atlas: 0 }, fresh: 0, back: 36, later: 26, swinging: true, rest: 15, early: false, again: true });
+});
+
 test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);
