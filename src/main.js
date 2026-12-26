@@ -693,8 +693,10 @@ async function start() {
   // a speaker of 'ryman' his portrait goes above the text. `done` runs when
   // the last page is turned or the pages are skipped. A page can also be
   // { title, speaker, text }, with a head of its own.
-  let pages = [], pageHeads = [], pageIndex = 0, pageTicks = 0, pagesDone = null;
-  function showPages(head, texts, done) {
+  let pages = [], pageHeads = [], pageIndex = 0, pageTicks = 0, pagesDone = null, pageTurned = null;
+  // `turned`, if there is one, is called with the number of each page after the first as it is turned to.
+  function showPages(head, texts, done, turned = null) {
+    pageTurned = turned;
     pageHeads = texts.map((page) => (page.text ? page : head));
     pages = texts.map((page) => storyWrap(page.text || page));
     pageIndex = 0;
@@ -1300,13 +1302,17 @@ async function start() {
     fallen.delete(c);
     recruit(c); // back into the party if there is room
     player.health[c.id] = Math.ceil(c.maxHealth / 2);
-    sfx.play('choir');
     save();
     if (thomasHub()) {
+      // The choir comes between his two pages, as they rise (Doug,
+      // 2026-12-25), or on the way out if the pages are skipped before that.
+      let sung = false;
+      const sing = () => { if (!sung) sfx.play('choir'); sung = true; };
       villageNote = '';
-      showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.raises(c.name), () => setMode('village'));
+      showPages({ title: THOMAS_LINES.title, speaker: 'thomas' }, THOMAS_LINES.raises(c.name), () => { sing(); setMode('village'); }, sing);
       return;
     }
+    sfx.play('choir');
     villageNote = VILLAGE.rises(c.name);
   }
 
@@ -2792,7 +2798,7 @@ async function start() {
       if (back && (modeTicks > STORY_SKIP_HOLD || pressed.cancel)) pagesDone();
       else if (ok) {
         if (!shown) pageTicks = Math.ceil(length / STORY_LETTERS_PER_TICK);
-        else if (pageIndex < pages.length - 1) { pageIndex++; pageTicks = 0; }
+        else if (pageIndex < pages.length - 1) { pageIndex++; pageTicks = 0; if (pageTurned) pageTurned(pageIndex); }
         else pagesDone();
       }
       input.jumpPressed = false;
@@ -3914,11 +3920,13 @@ async function start() {
         ctx.fillRect(84, y + 2, 3, 1);
       }
     }
-    if (!fallen.has(pick)) drawHealth(pick, 92, 104 + list.length * 10 + 6);
+    // A little under the list, or half way between it and the line below when all eight are on it.
+    const HINT_Y = 196, listEnd = 104 + (list.length - 1) * 10 + 5;
+    if (!fallen.has(pick)) drawHealth(pick, 92, Math.min(listEnd + 11, Math.floor((listEnd + HINT_Y - 5) / 2)));
     const hint = fallen.has(pick) ? ROSTER.hintRaise
       : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : atShip() ? ROSTER.hintLeaveShip : atOuter() ? ROSTER.hintLeaveOuter : ROSTER.hintLeave)
       : otherSquad && otherSquad.party.includes(pick) ? '' : refuses(pick) ? ROSTER.hintStays : ROSTER.hintTake;
-    drawCentred(ctx, villageNote || hint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
+    drawCentred(ctx, villageNote || hint, VIEW_W / 2, HINT_Y, villageNote ? '#d8ffe0' : '#5a8a70');
     drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
   }
 

@@ -1156,7 +1156,7 @@ test('whoever is killed is knocked down, falls to the ground and lies there two 
   assert.ok(r.pit, 'a fall down a pit is waited for');
 });
 
-test('an Epsilon carrier lifts whoever is on screen on a column of air, three to four tiles up; edging out or hitting him ends it, it can be sidestepped, and alone he does not try', async () => {
+test('an Epsilon carrier draws whoever is on screen up or down to the middle of a column of air, from any angle; edging out or hitting him ends it, it can be sidestepped, and alone he does not try', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, TILE = 16, floor = 13 * TILE;
@@ -1182,7 +1182,7 @@ test('an Epsilon carrier lifts whoever is on screen on a column of air, three to
       return b;
     };
     const until = (f, n = 400) => { let i = 0; while (i < n && !f()) { t.step(1); i++; } return i; };
-    // Everyone is lifted, Jasper off his plate, and swings between three tiles and four.
+    // Everyone is lifted, Jasper off his plate, to half way between the floor and the ceiling (32), and sways there.
     out.heights = {};
     for (const c of t.characters) {
       const b = set(c.id);
@@ -1192,6 +1192,14 @@ test('an Epsilon carrier lifts whoever is on screen on a column of air, three to
       for (let i = 0; i < 120; i++) { t.step(1); const up = floor - (p.y + p.h); lo = Math.min(lo, up); hi = Math.max(hi, up); }
       out.heights[c.id] = [lo, hi, b.state, p.mode];
     }
+    // Jasper parked straight over his head, near the roof, is drawn down to the same height.
+    const over = set('jasper');
+    const park = () => { p.x = over.x; p.y = 40; p.vx = p.vy = 0; };
+    park();
+    out.over = until(() => { if (over.state === 'loft') return true; park(); return false; });
+    const high = floor - (p.y + p.h);
+    t.step(60);
+    out.drawnDown = [high, floor - (p.y + p.h), over.state];
     // Edging out of it: slow, and then they drop.
     let b = set('michael');
     until(() => b.state === 'loft'); t.step(30);
@@ -1227,8 +1235,9 @@ test('an Epsilon carrier lifts whoever is on screen on a column of air, three to
   assert.deepEqual(errors, []);
   assert.equal(Object.keys(r.heights).length, 8);
   for (const [id, [lo, hi, state, mode]] of Object.entries(r.heights)) {
-    assert.ok(state === 'loft' && mode === 'foot' && lo > 44 && lo < 54 && hi > 58 && hi < 68, `${id}: ${lo} to ${hi} ${state} ${mode}`);
+    assert.ok(state === 'loft' && mode === 'foot' && lo > 60 && lo < 74 && hi > 74 && hi < 88, `${id}: ${lo} to ${hi} ${state} ${mode}`);
   }
+  assert.ok(r.over < 400 && r.drawnDown[0] > 110 && r.drawnDown[1] > 60 && r.drawnDown[1] < 88 && r.drawnDown[2] === 'loft', `${r.over} ${r.drawnDown}`);
   assert.ok(r.escape > 50 && r.escape < 200, `out after ${r.escape}`);
   assert.ok(r.landed);
   assert.deepEqual([r.raise, r.loft], [['raise', 'recover', false], ['loft', 'recover', false]]);
@@ -1453,6 +1462,64 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.deepEqual(r.worn, { listed: ['anti', 'beacon'], note: true, open: true, wears: null }, 'story crystal is not listed, or can be worn');
   assert.ok(r.burning.kind === 'ruin' && r.burning.cache && r.burning.jets > 0 && r.burning.sky === 'burning', `the ruin on the passage: ${JSON.stringify(r.burning)}`);
   assert.deepEqual(r.end, { mode: 'story', beat: 'camp', after: 'choice', goal: 'command', cleared: false });
+});
+
+test('the encampment\'s patrols see four tiles straight ahead and no further, not past a tent, beside or behind; they chase whoever runs straight on, and lose whoever steps aside in time', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, cm = t.campMap, T = 16;
+    t.dev.hooks.jumpTo(17);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.choose(0);
+    t.step(40);
+    const b = cm.bikes[0], o = cm.vehicle;
+    cm.bikes = [b];
+    // The way along row 2, open from x = 2 to 31. The patrol at one tile of it, heading east, the party at another.
+    const put = (bx, tx, ty = 2, dir = 1) => {
+      cm.parkAt({ x: tx, y: ty });
+      o.invulnerable = 0;
+      Object.assign(b, { x: bx * T + 8, y: 2 * T + 8, dir, state: 'patrol', chase: 0, cool: 0, route: [] });
+    };
+    const sees = (...a) => { put(...a); return cm.sees(b, cm.vehicleTile()); };
+    const out = {
+      ahead: [1, 2, 3, 4, 5].map((n) => sees(10, 10 + n)),
+      behind: sees(10, 9), beside: sees(10, 10, 3),
+    };
+    // South down column 10 it sees; from column 9, into the tents, it does not see through them.
+    out.down = sees(10, 10, 5, 2);
+    out.tent = [cm.solidAt(9, 3), cm.solidAt(9, 5), sees(9, 9, 5, 2)];
+    // Running straight on from three tiles off: still after them long after, and gaining.
+    put(6, 9);
+    const gap = () => Math.abs(o.x + o.w / 2 - b.x) + Math.abs(o.y + o.h / 2 - b.y);
+    const from = gap();
+    t.input.right = true;
+    let kept = 0;
+    for (let i = 0; i < 180; i++) { t.step(1); if (b.state === 'chase') kept++; }
+    t.input.right = false;
+    out.straight = { kept, gained: from - gap(), mode: t.mode };
+    // Round the corner at x = 10, down: from four tiles off it is lost, from one behind it is not.
+    const duck = (bx) => {
+      put(bx, 10);
+      t.step(1);
+      const seen = b.state === 'chase';
+      t.input.down = true; t.step(30); t.input.down = false;
+      let caught = false;
+      for (let i = 0; i < 150 && !caught; i++) { t.step(1); caught = t.mode !== 'overworld' || (b.state === 'chase' && gap() < 14); if (b.state !== 'chase') break; }
+      const res = { seen, caught, state: b.state };
+      return res;
+    };
+    out.far = duck(6);
+    out.near = duck(9);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.ahead, [true, true, true, true, false]);
+  assert.deepEqual([r.behind, r.beside, r.down], [false, false, true]);
+  assert.deepEqual(r.tent, [true, false, false]);
+  assert.ok(r.straight.kept > 170 && r.straight.gained > 0, JSON.stringify(r.straight));
+  assert.deepEqual([r.far.seen, r.far.caught], [true, false], JSON.stringify(r.far));
+  assert.deepEqual([r.near.seen, r.near.caught], [true, true], JSON.stringify(r.near));
 });
 
 test('the encampment: raid or wait, foot patrols that alert the camp, the armoury, the infirmary and the jail', async () => {
@@ -3623,6 +3690,41 @@ test('the greenhouse: plant things whip a vine at an angle and pull whoever it c
   assert.equal(r.honed.raw, 0);
   assert.ok(r.honed.honed && r.honed.player, 'the sword was not honed');
   assert.ok(r.honed.pages >= 5, 'the scene with Atlas did not play');
+});
+
+test('the choir is heard once when Thomas raises someone, as his second page is turned to, or on the way out if it is skipped', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { sfx } = await import('/src/sfx.js');
+    const t = window.throme;
+    let sung = 0;
+    const play = sfx.play.bind(sfx);
+    sfx.play = (name, ...a) => { if (name === 'choir') sung++; play(name, ...a); };
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.jumpTo(12); // Thomas has the Village
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterVillage();
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.crystal.reanimation = 2;
+    const fall = () => { t.fallen.add(t.characters.find((c) => c.id === 'michael')); t.healPick('michael'); };
+    const press = () => { t.input.pressed.attack = true; t.step(1); };
+    const out = { read: [], skipped: [] };
+    fall(); t.step(40);
+    out.read.push(t.mode, sung);
+    press(); press(); // the rest of the first page, and on
+    out.read.push(t.mode, sung);
+    press(); press();
+    out.read.push(t.mode, sung);
+    sung = 0;
+    fall(); t.step(40);
+    out.skipped.push(sung);
+    t.input.pressed.jump = true; t.step(1);
+    out.skipped.push(t.mode, sung);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { read: ['story', 0, 'story', 1, 'village', 1], skipped: [0, 'village', 1] });
 });
 
 test("raises add and cuts multiply: rage and the honed sword make 2.25, haste and rage 1.7", async () => {

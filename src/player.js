@@ -1124,7 +1124,7 @@ export class Player {
 
   // ---- on foot ------------------------------------------------------------
 
-  // Hanging on a carrier's column of air: up to its height and swaying with
+  // Hanging on a carrier's column of air: up or down to the middle of it and swaying with
   // it, whatever they do. They can edge sideways, very slowly, and out of
   // it; the world lets go of them then.
   updateLofted(dir, level) {

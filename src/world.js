@@ -492,20 +492,22 @@ const EPSILON = {
     rage: 0.5, rageBoltEvery: 56, rageFan: 3, rageSwoops: 2, rageSwoopEvery: 240,
   },
 };
-// A carrier's column of air. From `from` to `to` pixels off, with a clear
+// A carrier's column of air. From `from` to `to` pixels off, as the crow
+// flies (so hovering over his head is no way out of it), with a clear
 // line and another of the Epsilon on their feet, he stops and holds up a
 // hand. The air stirs round his target's feet for `tell` ticks, and for the
 // last `fixed` of them stays where it is: whoever has got more than `half`
-// from its middle by then is missed. Whoever has not is lifted, and hangs
-// `low` to `high` pixels over the floor, up and down every `sway` ticks, a
-// clean target for the rest. They can attack from up there, and edge
+// from its middle by then is missed. The column is as tall as the screen,
+// or as the room there is, and whoever it has caught is drawn up or down to
+// half way up it, and hangs there, `drift` pixels up and down every `sway`
+// ticks, a clean target for the rest. They can attack from up there, and edge
 // sideways very slowly (player.js, updateLofted) until they are out of the
 // column and drop. Any hit on him ends it, and it lasts `most` ticks. One
 // carrier does it at a time, `rest` ticks at least after the last. Doug's
-// brief (2026-12-25); the tell, the numbers and its needing others are invented.
+// brief (2026-12-25; the height and the distance the same day, after playing it); the tell, the numbers and its needing others are invented.
 const LOFT = {
   from: 56, to: 170, tell: 44, fixed: 20, half: 18, most: 260, rest: 260, first: 70, recover: 40,
-  low: 3 * TILE, high: 4 * TILE, sway: 110, floor: 7, // tiles down to look for the floor: there is none over a pit
+  drift: 8, sway: 110, floor: 15, // tiles down to look for the floor (a screen's height): there is none over a pit
 };
 // How many of the Epsilon in a fight carry crystal, at least and at most.
 // Where the last of them kneels, he drops his as he does, so the party
@@ -3696,7 +3698,7 @@ export class World {
     if (step && (step.how === 'leap' || step.how === 'drop')) { this.followClimb(b, player, m); return; } // in the air
     if (b.state === 'raise' || b.state === 'loft') { this.updateLoft(b, player); return; }
     const { dx, dy } = this.offset(b, player);
-    if (m.lofts && b.state === 'chase' && this.canLoft(b, player, dx)) { this.beginLoft(b, player); return; }
+    if (m.lofts && b.state === 'chase' && this.canLoft(b, player, dx, dy)) { this.beginLoft(b, player); return; }
     let want = 0;
     if (b.state === 'idle') {
       if (Math.abs(dx) < m.notice && !player.dead) this.rouse(b);
@@ -3756,9 +3758,18 @@ export class World {
     return null;
   }
 
-  canLoft(b, player, dx) {
+  // The top of a column at `x` standing on `floor`: the first ceiling over
+  // whoever is on screen, or the top of the screen.
+  columnTop(x, player) {
+    const top = (this.view && this.view.y) || 0, tx = Math.floor(x / TILE);
+    for (let y = Math.floor(player.y / TILE); y * TILE >= top; y--) if (this.level.solidAt(tx, y)) return (y + 1) * TILE;
+    return top;
+  }
+
+  canLoft(b, player, dx, dy) {
     if (this.loftRest > 0 || player.dead || player.phased > 0 || !b.onGround || !this.onScreen(b)) return false;
-    if (Math.abs(dx) < LOFT.from || Math.abs(dx) > LOFT.to) return false;
+    const far = Math.hypot(dx, dy);
+    if (far < LOFT.from || far > LOFT.to) return false;
     if (this.beasts.some((o) => o !== b && (o.state === 'raise' || o.state === 'loft'))) return false;
     if (!this.beasts.some((o) => o !== b && EPSILON[o.kind] && o.hp > 0 && !o.kneeling && o.state !== 'idle')) return false;
     return this.floorUnder(player) !== null && this.lineOfSight(b.x + b.w / 2, b.y + 8, player.x + player.w / 2, player.y + 8);
@@ -3768,7 +3779,8 @@ export class World {
     b.state = 'raise';
     b.timer = LOFT.tell;
     b.vx = 0;
-    b.column = { x: player.x + player.w / 2, floor: this.floorUnder(player), t: 0 };
+    const x = player.x + player.w / 2;
+    b.column = { x, floor: this.floorUnder(player), top: this.columnTop(x, player), t: 0 };
     sfx.play('charge');
   }
 
@@ -3787,7 +3799,7 @@ export class World {
     if (b.state === 'raise') {
       if (b.timer > LOFT.fixed) {
         const floor = this.floorUnder(player);
-        if (floor !== null) { c.x = x; c.floor = floor; }
+        if (floor !== null) { c.x = x; c.floor = floor; c.top = this.columnTop(x, player); }
       }
       if (--b.timer > 0) return;
       if (Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; } // they got out of it
@@ -3797,20 +3809,19 @@ export class World {
     c.t++;
     if (c.t > LOFT.most || Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; }
     if (c.t % 45 === 0) sfx.play('whoosh');
-    const mid = (LOFT.low + LOFT.high) / 2, swing = (LOFT.high - LOFT.low) / 2;
-    player.lofted = { feet: c.floor - mid - swing * Math.sin((c.t / LOFT.sway) * Math.PI * 2) };
+    player.lofted = { feet: (c.floor + c.top + player.h) / 2 - LOFT.drift * Math.sin((c.t / LOFT.sway) * Math.PI * 2) };
   }
 
   // The column: dust stirring at its foot while his hand goes up, then
   // streaks of air running up it.
   drawColumn(ctx, camX, b) {
     const c = b.column, x = Math.round(c.x - camX), up = b.state === 'loft';
-    const tall = up ? Math.min(LOFT.high + 34, c.t * 9) : 10, half = LOFT.half - 2;
+    const tall = up ? Math.min(c.floor - c.top, c.t * 14) : 10, half = LOFT.half - 2;
     if (up) {
       ctx.fillStyle = 'rgba(170, 220, 255, 0.10)';
       ctx.fillRect(x - half, c.floor - tall, half * 2, tall);
     }
-    for (let i = 0; i < (up ? 16 : 9); i++) {
+    for (let i = 0; i < (up ? 28 : 9); i++) {
       const turn = this.tick / (up ? 9 : 13) + i * 2.4, front = Math.cos(turn) > 0;
       const y = c.floor - ((this.tick * (up ? 2.6 : 0.5) + i * 23) % tall);
       ctx.fillStyle = front ? 'rgba(225, 245, 255, 0.75)' : 'rgba(150, 195, 230, 0.35)';

@@ -2355,14 +2355,28 @@ export class Overworld {
   // Whether a bike notices the vehicle: from within CHASE_TRIGGER tiles, or,
   // on a map whose spec has a `cone`, only when the middle of the vehicle is
   // in the light ahead of it. `cone` is how many tiles across the light is one
-  // tile ahead, two tiles ahead and so on.
+  // tile ahead, two tiles ahead and so on. Where they `tracks` (the
+  // encampment), whatever is solid hides what is behind it, and a chase goes
+  // on for as long as they see the vehicle: `chaseTicks` counts from when
+  // they lose sight of it.
   sees(b, vehicleTile) {
     const cone = this.spec.cone, o = this.vehicle;
     if (!cone) return Math.abs(Math.floor(b.x / TILE) - vehicleTile.x) <= CHASE_TRIGGER && Math.abs(Math.floor(b.y / TILE) - vehicleTile.y) <= CHASE_TRIGGER;
     const [dx, dy] = DIRS[b.dir], x = o.x + o.w / 2 - b.x, y = o.y + o.h / 2 - b.y;
     const ahead = x * dx + y * dy, aside = Math.abs(x * dy) + Math.abs(y * dx);
     const row = cone[Math.floor((ahead - TILE / 2) / TILE)];
-    return row !== undefined && aside < row * TILE / 2;
+    return row !== undefined && aside < row * TILE / 2 && (!this.spec.tracks || ahead < this.clearAhead(b));
+  }
+
+  // How far it is, in pixels, from a patrol to the first solid tile straight ahead of it, as far as its cone goes.
+  clearAhead(b) {
+    const [dx, dy] = DIRS[b.dir], tx = Math.floor(b.x / TILE), ty = Math.floor(b.y / TILE);
+    for (let i = 1; i <= this.spec.cone.length + 1; i++) {
+      if (!this.solidAt(tx + dx * i, ty + dy * i)) continue;
+      const edge = { x: (tx + dx * i + (dx < 0 ? 1 : 0)) * TILE, y: (ty + dy * i + (dy < 0 ? 1 : 0)) * TILE };
+      return Math.abs(dx ? edge.x - b.x : edge.y - b.y);
+    }
+    return Infinity;
   }
 
   // The light of a patrol that sees in a cone, as an image centred on it: all
@@ -2400,6 +2414,7 @@ export class Overworld {
     if (b.cool > 0) b.cool--;
     const tile = () => ({ x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) });
 
+    if (this.spec.tracks && b.state === 'chase' && this.sees(b, vehicleTile)) b.chase = this.spec.chaseTicks;
     if (b.state !== 'chase' && canChase && b.cool === 0) {
       if (this.sees(b, vehicleTile)) {
         b.state = 'chase';
@@ -2680,11 +2695,22 @@ export class Overworld {
 
     for (const b of this.bikes) {
       const x = b.x - cam.x, y = b.y - cam.y;
-      const out = this.spec.cone ? 60 : 24; // as far as its light reaches
+      const out = this.spec.cone ? (this.spec.cone.length + 1) * TILE : 24; // as far as its light reaches
       if (x < -out || x > viewW + out || y < -out || y > viewH + out) continue;
       if (this.spec.cone) {
         const img = this.coneLight(b.dir, b.state === 'chase');
+        ctx.save();
+        const clear = this.spec.tracks ? this.clearAhead(b) : Infinity;
+        if (clear < Infinity) { // cut off at the tent it falls on
+          const [dx, dy] = DIRS[b.dir], far = Math.round(clear), side = img.width / 2;
+          ctx.beginPath();
+          if (dx) ctx.rect(dx > 0 ? x : x - far, y - side, far, side * 2);
+          else ctx.rect(x - side, dy > 0 ? y : y - far, side * 2, far);
+          ctx.clip();
+        }
+        ctx.globalAlpha = this.spec.coneAlpha ?? 1;
         ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2));
+        ctx.restore();
         this.drawTurned(ctx, this.sprites.bike, x, y, b.dir);
         continue;
       }

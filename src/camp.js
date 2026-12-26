@@ -14,8 +14,9 @@ import { PLACES, CAMP } from './text.js';
 // the healing kinds) and the jail (Alan, behind two guards: level.js,
 // buildCampJail). The way out is the gap in the field the party came in by.
 //
-// Epsilon foot patrols jog fixed loops round groups of tents. They chase
-// and catch the party as the bikes do on Throme, and a patrol that catches
+// Epsilon foot patrols jog fixed loops round groups of tents. They look
+// straight ahead, down the way they are going (CONE), and keep after the
+// party for as long as they can see it. A patrol that catches
 // it starts a fight in the lane (level.js, buildCampAmbush). Breaking it
 // (killing more than half) takes it off the map for good; getting away
 // without breaking it alerts the camp, which puts another patrol out and
@@ -107,6 +108,15 @@ const PATROLS_OUT = 5;
 // alert adds ALERT_SPEED to that: at the most alert, 2. Slowed a little
 // from 1.6 and 0.3 on Doug's call (2026-11-17).
 const PATROL_SPEED = 1.4;
+// What one sees: the way straight ahead of it, a tile wide and four long, up
+// to the first tent; nothing beside or behind it. It chases for as long as
+// it has the party in sight, and LOST ticks more: long enough to follow
+// round a corner it was close behind, and not one it was four tiles short
+// of. So running straight on is no good, and stepping aside in time is.
+// Doug's brief (2026-12-25); LOST is invented.
+const CONE = [1, 1, 1, 1];
+const LOST = 24;
+const CONE_ALPHA = 0.3;       // their light is only a hint of where they look (Doug, 2026-12-25: far more see-through than the drones' on Molunis)
 export const ALERT_SPEED = 0.2;
 export const ALERT_MOST = PATROLS.length - PATROLS_OUT;
 
@@ -161,6 +171,10 @@ export const CAMP_MAP = {
   start: START,
   speed: WALK_SPEED,
   patrolSpeed: PATROL_SPEED,
+  cone: CONE,
+  coneAlpha: CONE_ALPHA,
+  tracks: true,
+  chaseTicks: LOST,
   solid: SOLID,
   ground: C.GROUND,
   build: buildCamp,
