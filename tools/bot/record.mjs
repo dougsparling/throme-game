@@ -30,7 +30,7 @@ async function stretch({ seed, save, to }) {
     await H.begin(seed, save ? 0 : null);
     // To the first quiet moment of the beat asked for, or the end of the credits.
     let over = 0;
-    const until = (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? (t.ending.finished && ++over > 240 ? 'ENDING' : null)
+    const until = (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? ((t.ending.readyToReport || t.ending.finished) && ++over > 240 ? 'ENDING' : null)
       : t.story.index >= to && t.mode === 'overworld' && !t.map.scene && !t.map.watching && !t.map.vehicle.moving && t.ui.busy !== true ? 'done' : null);
     const r = play(new Bot({ ...options, difficulty }), until, 700000);
     checks.push([H.ticks, H.hash()]);

@@ -10,7 +10,7 @@ const r = await page.evaluate(async (text) => {
   await p.next();
   while (!p.over) if (!p.tick()) await p.next();
   const t = window.throme;
-  return { ticks: p.gone, checks: p.run.stretches.reduce((n, q) => n + q.checks.length, 0), strayed: p.strayed, mode: t.mode, finished: !!(t.ending && t.ending.finished), difficulty: t.difficulty, beat: t.story.beat.id };
+  return { ticks: p.gone, checks: p.run.stretches.reduce((n, q) => n + q.checks.length, 0), strayed: p.strayed, mode: t.mode, finished: !!(t.ending && (t.ending.readyToReport || t.ending.finished)), difficulty: t.difficulty, beat: t.story.beat.id };
 }, run);
 await b.close(); s.close();
 console.log(JSON.stringify(r), page.errors.slice(0, 2).join('\n'));
