@@ -24,7 +24,7 @@ function mendHere(bot, t) {
   if (!ids || t.map.vehicle.moving || t.map.scene || t.map.watching) return null;
   const reach = t.healable.map((id) => t.characters.find((c) => c.id === id)).filter((c) => t.recruited.has(c) && !t.fallen.has(c));
   const worst = Math.max(0, ...reach.map((c) => c.maxHealth - hpOf(t, c)));
-  const wants = (crystal.raw > 0 && ids === 'crystal') || (crystal.biomedical > 0 && worst >= 6) || (crystal.reanimation > 0 && t.healable.some((id) => [...t.fallen].some((c) => c.id === id)));
+  const wants = (unknown(t) > 0 && ids === 'crystal') || (crystal.biomedical > 0 && worst >= 6) || (crystal.reanimation > 0 && t.healable.some((id) => [...t.fallen].some((c) => c.id === id)));
   const mark = `${crystal.raw},${crystal.biomedical},${crystal.reanimation},${missing(t, reach)}`;
   if (!wants || bot.memo.mended === mark) return null;
   bot.memo.mending = ids;
@@ -32,7 +32,13 @@ function mendHere(bot, t) {
   return bot.press('menu', 8);
 }
 
+// Vials it is any use asking about: the greenhouse's is for Atlas, and nobody can say what it is while he is dead.
+export const unknown = (t) => t.crystal.raw - ([...t.fallen].some((c) => c.id === 'atlas') ? t.crystal.sorted.greenhouse : 0);
+
 // The optional places worth going to on the way, by beat.
+// With `errands: 'all'`, everything optional that the bot can do; 'none', nothing.
+const EVERYTHING = { toSaigon: ['ruin5', 'ruin1', 'ruin2'], toCisguard: ['ruin6', 'ruin3', 'ruin4'], forge: ['lab', 'barracks', 'greenhouse'] };
+const errandsOf = (bot, t) => { const e = bot.options.errands, id = t.story.beat.id; return (e === 'none' ? [] : e === 'all' ? EVERYTHING[id] : e ? e[id] : ERRANDS[id]) || []; };
 const ERRANDS = {
   toSaigon: ['ruin5'],
   toCisguard: ['ruin6'],
@@ -44,12 +50,12 @@ function throme(bot, t) {
   if (mend) return mend;
   if (at === 'ship') return ships(bot, t);
   // Back to the Village when it would do some good.
-  const { raw, biomedical, reanimation } = t.crystal, vials = raw + biomedical;
+  const { biomedical, reanimation } = t.crystal, raw = unknown(t), vials = raw + biomedical;
   const helps = (vials >= 2 && missing(t) >= 10 && strength(t) < 22) || (reanimation && t.fallen.size) || (raw >= 4 && missing(t) >= 8);
   const mark = `${vials},${reanimation},${missing(t)}`;
   if (helps && bot.memo.visited !== mark && at !== 'home') { bot.memo.visiting = mark; return goTo(bot, t, 'village'); }
   if (at === 'port' && !t.orionUpgraded) return goTo(bot, t, 'village'); // Thomas has something for the Orion
-  for (const area of bot.options.errands?.[t.story.beat.id] ?? ERRANDS[t.story.beat.id] ?? []) {
+  for (const area of errandsOf(bot, t)) {
     const c = map.cityFor(area);
     if (c && c.revealed && !c.cleared) return goTo(bot, t, area);
   }
@@ -253,7 +259,7 @@ export function nextMove(bot, t, ui) {
     if (ui.hub) bot.memo.generous = generous;
     return {
       then: at === 'village' ? 'speak' : at === 'hall' ? 'toForge' : ui.hub === 'outer' ? 'toCore' : at === 'identify' ? 'identify' : 'leave',
-      bar: [...bot.memo.barred], generous, need: bot.options.need?.[t.story.beat.id],
+      unknown: unknown(t), wear: bot.options.wear, bar: [...bot.memo.barred], generous, need: bot.options.need?.[t.story.beat.id],
       rank: at === 'core' ? { thomas: 12, malloc: 9, michael: 8, jasper: 1, burke: 1 } : bot.options.rank,
     };
   }
@@ -265,14 +271,32 @@ export function nextMove(bot, t, ui) {
     if (at === 'defend') return raid(bot, t);
     const mend = mendHere(bot, t);
     if (mend) return mend;
-    for (const area of bot.options.errands?.[t.story.beat.id] ?? []) { const c = t.map.cityFor(area); if (c && c.revealed && !c.cleared) return goTo(bot, t, area); }
+    for (const area of errandsOf(bot, t)) { const c = t.map.cityFor(area); if (c && c.revealed && !c.cleared) return goTo(bot, t, area); }
     return goTo(bot, t, t.map.cityFor(at) ? at : t.map.cities.find((c) => c.hub).area);
   }
   return {};
 }
 
 export function fightOptions(bot, t) {
-  return { zones: t.level?.kind === 'core' ? coreZones : null };
+  const o = { zones: t.level?.kind === 'core' ? coreZones : null }, { level, world } = t;
+  // Strategies being tried out (study.mjs).
+  if (bot.options.runDrones && level) o.pacifist = ['MOLUNIS CONCOURSE', 'PLANETARY DEFENCE'].includes(level.name);
+  if (bot.options.run && level) {
+    // Run past whatever can be run past.
+    const held = level.mustKillAll || level.lastKneels || ['raid', 'launch', 'core', 'worm', 'breakout'].includes(level.kind) || world.boss() || (world.rescue && world.rescue.needsClear && !world.rescue.done)
+      || world.beasts.some((b) => b.kind === 'node') || level.walls.some((w) => w.on);
+    o.pacifist = !held;
+  }
+  if (bot.options.farm && level) {
+    // In and out of Saigon for vials first.
+    const m = bot.memo;
+    if (level.name === 'SAIGON' && level !== m.farmed) {
+      if (t.player.x > 430 && !world.crystals.length) o.flee = (m.trips || 0) < bot.options.farm;
+      else o.flee = bot.fighter.options.flee && level === m.fleeing;
+      if (o.flee && m.fleeing !== level) { m.fleeing = level; m.trips = (m.trips || 0) + 1; }
+    } else o.flee = false;
+  }
+  return o;
 }
 
 // Genesis's beams and its floor.

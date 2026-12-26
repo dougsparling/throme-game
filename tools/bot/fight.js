@@ -655,7 +655,10 @@ export class Fighter {
     if (this.blind || this.tick < this.blindUntil) v += c.attack === 'arrow' ? 5 : c.attack === 'telekinesis' ? 3.5 : 0;
     if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
     if (this.options.bench === c.id && t.story.index >= (this.options.after || 0)) v -= 40; // an experiment: do without them
+    const reach = !this.blind && !(this.tick < this.blindUntil);
+    if (this.options.lean === c.id && reach) v += hp > 3 ? 5 : 0; // or put them on whenever they are fit
     if (this.options.star === c.id) v += 40; // or use nobody else
+    if (this.options.stay && c === t.player.character && hp > 3 && reach) v += 30; // no swapping until it is needed
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Past a laser wall there is only shooting.
     if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: -9, null: -9, wrench: -9 }[c.attack] || 0;
@@ -741,6 +744,12 @@ export class Fighter {
     if (this.g.use) out.attack = !!t.deckNear()?.console && this.tick % 24 < 2;
     out.mx = a.x - Math.round(t.cameraX);
     out.my = a.y - Math.round(t.cameraY);
+    // Abilities: time sense and rage when there is a fight worth it, the punch at whatever is close.
+    if (this.options.abilities && player.ability && player.abilityReady && this.target && !out.jump) {
+      const b = this.target, close = Math.abs(b.x + b.w / 2 - player.x - 5) < 34 && Math.abs(b.y + b.h - player.y - player.h) < 24;
+      const big = t.world.boss() || this.foes.filter((f) => this.wary(f) && f.state !== 'idle').length >= 3;
+      if (player.ability === 'punch' ? close : ['timesense', 'rage'].includes(player.ability) ? big : false) out.ability = this.tick % 4 < 2;
+    }
     if (this.options.also) this.options.also(t, this, out);
     return out;
   }

@@ -11,9 +11,36 @@ const WHO = (arg('who') || 'jasper,michael,atlas,thomas,malloc,judas,burke,alan'
 // [what to call it, the beat to jump to, the area to go into (none: wherever the beat starts), which map]
 const AREAS = [['Regan camp', 0], ['Saigon + metro', 2, 'saigon'], ['Bear ruin', 2, 'ruin1'], ['Malloc ruin', 2, 'ruin5'], ['Judas ruin', 4, 'ruin6'], ['Road + Cisguard', 4, 'road'], ['Concourse', 7], ['Barracks', 8, 'barracks'], ['Greenhouse', 8, 'greenhouse'], ['Laboratory', 8, 'lab'], ['Planetary defence', 8, 'spaceport'],
   ['Raid fight', 9, 'RAID'], ['Ruined Cisguard', 12, 'cisguard'], ['Epsilon ambush', 14], ['Gan', 18], ['Tower', 20], ['Walter', 21], ['Genesis', 26, 'core']];
+// Whole ways of playing to set against the usual one: --plans a,b or all.
+const only = (who) => ({ star: who, after: 0 });
+const PLANS = {
+  usual: {},
+  easy: { difficulty: 'easy' },
+  run: { run: true },                               // past everything that can be run past
+  'no errands': { errands: 'none', campStops: [] }, // never fetch Malloc, Judas or Alan
+  'no malloc': { errands: { toCisguard: ['ruin6'] } },
+  'no judas': { errands: { toSaigon: ['ruin5'] } },
+  'no camp stops': { campStops: [] },
+  'run the drones': { runDrones: true },
+  'all errands': { errands: 'all' },
+  farm: { farm: 25 },                               // in and out of Saigon 25 times first
+  stay: { stay: true },                             // swap only when nearly dead
+  abilities: { abilities: true, wear: { timesense: ['malloc', 'michael'], rage: ['atlas'], punch: ['thomas'] } },
+  'atlas saps': { wear: { sapping: ['atlas'] } },
+  'thomas saps': { wear: { sapping: ['thomas', 'malloc'] } },
+  'lean on burke': { errands: { ...{ toSaigon: ['ruin5'], toCisguard: ['ruin6'], forge: ['lab'] } }, lean: 'burke', rank: { burke: 20 } },
+  'lean on thomas': { lean: 'thomas', rank: { thomas: 20 } },
+  'lean on atlas': { lean: 'atlas', rank: { atlas: 20 } },
+  'lean on jasper': { lean: 'jasper', rank: { jasper: 20 } },
+};
+void only;
 const s = await serve(), b = await launch(), jobs = [], out = [];
-if (what === 'games') { for (const bench of (arg('bench') || 'nobody').split(',')) for (let i = 0; i < (bench === 'nobody' ? seeds : Number(arg('each', seeds))); i++) jobs.push({ seed: first + i, bench, options: { bench, after: Number(arg('after', 0)) } }); jobs.sort((a, c) => a.seed - c.seed); }
-else for (const [name, beat, area] of AREAS) for (const who of WHO) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, options: { pacifist } });
+if (arg('plans')) { const names = arg('plans') === 'all' ? Object.keys(PLANS) : arg('plans').split(','); for (let i = 0; i < seeds; i++) for (const name of names) jobs.push({ seed: first + i, bench: name, options: PLANS[name] }); }
+else if (what === 'games') { for (const bench of (arg('bench') || 'nobody').split(',')) for (let i = 0; i < (bench === 'nobody' ? seeds : Number(arg('each', seeds))); i++) jobs.push({ seed: first + i, bench, options: { bench, after: Number(arg('after', 0)) } }); jobs.sort((a, c) => a.seed - c.seed); }
+else if (what === 'bosses') {
+  // Each of them alone against each boss, with one kind of crystal on besides what they come with.
+  for (const [name, beat, area] of AREAS.filter(([n]) => ['Gan', 'Walter', 'Genesis'].includes(n))) for (const who of WHO) for (const kind of (arg('kinds') || 'none,vitality,haste,ward,armour,evasion,reflect,timesense,rage').split(',')) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, kind, options: { abilities: true } });
+} else for (const [name, beat, area] of AREAS) for (const who of WHO) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, options: { pacifist } });
 await Promise.all(Array.from({ length: Math.max(2, cpus().length - 3) }, async () => {
   while (jobs.length) {
     const job = jobs.shift(), page = await open(b, s.url);
@@ -23,6 +50,7 @@ await Promise.all(Array.from({ length: Math.max(2, cpus().length - 3) }, async (
       const H = window.harness, t = () => window.throme;
       await H.begin(job.seed);
       const options = { ...job.options, diary: new Diary() };
+      if (options.rank) options.rank = { thomas: 9, malloc: 8.5, michael: 8, judas: 7, atlas: 7.5, alan: 6, burke: 5.5, jasper: 3, ...options.rank };
       if (!job.who) {
         const r = play(new Bot(options), (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? 'ENDING' : null), 700000);
         return { ...r, hits: undefined, thinking: undefined, pit: undefined };
@@ -35,6 +63,7 @@ await Promise.all(Array.from({ length: Math.max(2, cpus().length - 3) }, async (
       if (t().party.length !== 1 || t().party[0].id !== job.who) return { result: 'refused' };
       if (job.area === 'RAID') { const m = t().molunis; m.startRaid(); m.raid.show = null; m.raid.buggies.push({ id: 0, x: 200, y: 200, dir: 0, cool: 0, route: [] }); t().enterRaid(m.raid.buggies[0]); } else if (job.area === 'core') t().enterCore();
       else if (job.area) t().enterCity(t().map.cityFor(job.area) || t().molunis.cityFor(job.area) || t().soltaris.cityFor(job.area));
+      if (job.kind) { t().assign(job.who, null); if (job.kind !== 'none') { t().crystal.powers[job.kind]++; t().assign(job.who, job.kind); } t().player.health[job.who] = t().characters.find((c) => c.id === job.who).maxHealth; }
       const full = t().player.character.maxHealth, beat = t().story.index;
       let in_ = false, clear = false;
       const r = play(new Bot(options), (t) => {

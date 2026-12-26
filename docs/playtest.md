@@ -2,7 +2,7 @@
 
 What the playtest bot has turned up, for follow-up. Nothing here has been acted on: these are findings, not decisions. How the bot works and what it may know is in [its README](../tools/bot/README.md).
 
-All of it is on normal, as of `e05bd6c` (2026-12-26), from about 400 whole games, plus everyone alone in every area ten times over.
+All of it is on normal unless it says otherwise, as of 2026-12-26, from about 1,100 whole games, plus everyone alone in every area ten times over. The game's code is that of `917e5e5` on `main`, with save slots added.
 
 **How far to trust it.** The bot aims perfectly, reacts in a quarter of a second and swaps more than any person would. It is poor with Jasper's telekinesis and with anything perched out of a line of sight. So read the comparisons more than the absolute numbers, and be wary of anything that rests on Jasper, or on a game without Michael. Each finding says how sure it is.
 
@@ -16,7 +16,11 @@ All of it is on normal, as of `e05bd6c` (2026-12-26), from about 400 whole games
 | 4 | Burke wins raids with no attack pressed | Yes, 5 of 5 | Decide if it matters |
 | 5 | A party may be unable to open the last ship's laser walls | Likely, from the bot's stalls and the distances | Try it by hand |
 | 6 | A party may be unable to clear Judas's ruin without Michael | Unsure: may only be the bot | Try it by hand |
-| 7 | The last third is long and samey | The times, yes; that it drags is a guess | Your call |
+| 7 | Malloc is optional in name only | Yes, 9 of 32 without him against 28 | Decide if it matters |
+| 8 | Shamblers get stuck for good behind a two-tile block | Yes, seen in 5 games | Probably a fix |
+| 9 | A ward makes Gan easy for people who otherwise cannot beat him | Yes, 0 of 12 to 12 of 12 | Decide if it matters |
+| 10 | The greenhouse's vial can be asked about for ever while Atlas is dead | Yes | Small: take it off the count, or the menu |
+| 11 | The last third is long and samey | The times, yes; that it drags is a guess | Your call |
 
 ### 1. Saigon can be farmed for vials
 
@@ -30,11 +34,13 @@ To see it: `node tools/bot/exploits.mjs`
 
 ### 2. Malloc heals for free at planetary defence
 
-Drones keep coming for as long as the party is short of the landing pad, and the sapping crystal gives its wearer a point for each kill. Malloc went from 2 health to full inside 20 seconds, three times out of three, and stayed there for over three minutes. The soldiers at the launch towers and the builders at the overrides keep coming too, and have not been tried.
+Drones keep coming for as long as the party is short of the landing pad, and the sapping crystal gives its wearer a point for each kill. Malloc went from 2 health to full inside 20 seconds, three times out of three, and stayed there for over three minutes. Thomas, given the crystal, does it as well (2 to 10 in about 40 seconds). Atlas cannot: he does not reach the drones. The launch towers are no use for it: the healing stopped at 4 or 5. The overrides have not been tried.
 
 ### 3. Planetary defence can be run past
 
 All eight characters, alone and never attacking, got through every time (40 runs) in about 16 seconds, for 1 or 2 health (Jasper 4). Fighting through takes about a minute and costs more. The concourse's hall can usually be run as well (33 of 40).
+
+In whole games it is simply better: planetary defence in 17 seconds for 0.8 health, against 68 seconds for 5.3. Nowhere else pays: a party that runs past everything it can loses every time (0 of 40, most of them at Cisguard).
 
 ### 4. Burke wins raids with no attack pressed
 
@@ -48,7 +54,40 @@ The node behind the first wall is about 105 pixels past it. Thomas's shotgun car
 
 The bot has never cleared Judas's ruin without Michael (0 of 32). The last sniper is on the roof, with no way up on foot, and crawls to stay over whoever is under it. Standing well back should bring it to the edge, where Malloc could hit it, and Jasper can fly up: the bot tries neither well.
 
-### 7. Where the time goes
+### 7. Malloc is optional in name only
+
+The same seeds, with one thing skipped (32 games each):
+
+| | Finished | Falls a game |
+|---|---|---|
+| Usual (fetches Malloc, Judas and Alan) | 28 | 1.7 |
+| Never fetching Judas | 24 | 1.8 |
+| Skipping the camp's armoury, infirmary and jail | 21 | 3.6 |
+| Never fetching Malloc | 9 | 4.2 |
+
+Fetching nobody at all finished 1 of 40. The raid is what stops a party without Malloc (12 of the 23 that failed): it wants two good parties. Nothing tells a player who drives past his ruin what they are giving up.
+
+### 8. Shamblers stuck behind a block
+
+In the laboratory a group that comes up against a two-tile block stops there for good. All three end up on exactly the same spot, so they look like one. With no line past the block they neither rush nor bring up goo, and whoever is on the near side is safe for as long as they like. In 5 of 40 games the bot and three shamblers stood either side of the block at tile 31 for hours of game time. That they cannot climb it is by design ([molunis.md](design/molunis.md)); that they stack up and give up probably is not.
+
+### 9. A ward and Gan
+
+Alone, with one kind of crystal on (12 tries each):
+
+| Gan | None | Ward | Rage | Evasion | Others |
+|---|---|---|---|---|---|
+| Thomas, Michael | 12 | 12 | 12 | 12 | 12 |
+| Atlas | 0 | 12 | 0 | 7 | 0 to 2 |
+| Malloc | 0 | 9 | 10 | 1 | 0 to 1 |
+
+Against Walter no crystal stands out: haste on Thomas came nearest (10 of 12, from 5). Against Genesis only Thomas managed alone, and vitality or a ward took him from 6 to 11 of 12.
+
+### 10. The greenhouse's vial with no Atlas
+
+While Atlas is dead the vial cannot be identified, but it stays in the count and IDENTIFY CRYSTAL stays on offer, with the same answer each time.
+
+### 11. Where the time goes
 
 A finished game is about 43 minutes, with the story pages turned at once: 27 in fights, 8 on the maps, 5 on pages, 2 in menus. Over 40% of it is three stretches:
 
@@ -74,11 +113,11 @@ From 48 games. Damage per minute is of time on screen, in areas.
 | Alan | 1% | 1% | 304 | 0 |
 | Jasper | 3% | 0% | 16 | 0.12 |
 
-- **Malloc matters most.** With him kept off the screen the others fall 6.1 times a game, against 1.3. The game still gets finished about as often (27 of 32 either way), on reanimation crystal.
+- **Malloc matters most.** With him in the party but kept off the screen the others fall 6.1 times a game, against 1.3. The game still gets finished about as often (27 of 32 either way), on reanimation crystal.
 - **Then Thomas:** 3.9 falls a game without him. Alone, he beats Gan in about 9 seconds, 10 times out of 10. Only Michael can also do it alone.
 - **Alan comes too late to be used.** The party is full by then, and he is not better than anyone in it.
 - **Jasper cannot be judged by this** (see above).
-- Burke was never fetched: the bot skips the laboratory.
+- Burke was never fetched in these games.
 
 How often the game is finished without Atlas, Judas, Alan, Jasper or Thomas (21 to 27 of 32) is too close to tell apart from this many games.
 
@@ -88,6 +127,31 @@ How often the game is finished without Atlas, Judas, Alan, Jasper or Thomas (21 
 - **Bears:** Michael's arrowhead from a distance, then Atlas, with the stroke timed as it comes in.
 - **Soldiers:** anything quick. A field is back in two seconds, which can be sooner than Michael's next arrowhead arrives: he was held off for good from behind a crate twice.
 
+## Ways of playing
+
+Forty games each on the same seeds. Flawless is finished with nobody ever lost.
+
+| | Finished | Flawless | Falls a game | |
+|---|---|---|---|---|
+| Easy | 40 | 38 | 0.1 | hardly a risk at all |
+| **Every errand** | 39 | 28 | 0.6 | all the ruins, the laboratory, barracks and greenhouse: 7 minutes longer |
+| Thomas whenever he is fit | 38 | 17 | 2.1 | |
+| Using abilities | 37 | 13 | 1.8 | no real difference |
+| Usual | 35 | 12 | 1.6 | |
+| Sapping crystal on Atlas | 35 | 3 | 4.6 | worse: it belongs on Malloc |
+| Jasper whenever he is fit | 35 | 15 | 1.6 | |
+| Farming Saigon 25 times first | 34 | 18 | 1.1 | nobody lost the game; the other 6 got stuck |
+| Atlas whenever he is fit | 33 | 6 | 1.9 | |
+| Sapping crystal on Thomas | 32 | 5 | 3.9 | worse |
+| Burke whenever he is fit | 31 | 13 | 1.6 | 5 stopped by finding 8; he was hardly used even so |
+| Swapping only when nearly dead | 25 | 3 | 2.8 | clearly worse |
+| Fetching nobody | 1 | 0 | 3.1 | |
+| Running past everything | 0 | 0 | 5.1 | |
+
+Differences of four or five games are within luck. What stands out is that exploring pays, swapping is the main skill, and fighting mostly cannot be skipped, which all seem like good signs.
+
+To run them again: `node tools/bot/study.mjs games --plans all --seeds 40 --out plans.json`, and for the bosses `node tools/bot/study.mjs bosses --seeds 12 --out bosses.json`.
+
 ## Not tested
 
-The barracks, the greenhouse, Malloc's lab and ruins 1 to 4 and 7 in a whole game; abilities (it never presses the button); easy.
+Malloc's lab and FREE, ruin 7, the offices on Soltaris, the barrier and phase control, and Burke used in earnest.

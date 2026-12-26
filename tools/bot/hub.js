@@ -4,7 +4,7 @@
 // Who is worth most in a party, before their health is looked at.
 export const RANK = { thomas: 9, malloc: 8.5, michael: 8, judas: 7, atlas: 7.5, alan: 6, burke: 5.5, jasper: 3 };
 // Who should have each kind that is worn, best first.
-const FOR = {
+const USUAL = {
   vitality: ['malloc', 'thomas', 'michael', 'judas', 'atlas', 'alan', 'jasper', 'burke'],
   ward: ['malloc', 'michael', 'thomas', 'judas', 'alan', 'atlas', 'burke', 'jasper'],
   armour: ['atlas', 'thomas', 'michael', 'malloc', 'judas', 'alan', 'jasper', 'burke'],
@@ -28,10 +28,15 @@ export function partyWanted(t, plan) {
 }
 
 // The next thing to put on somebody, or take off: { who, kind }, or null.
-function dressing(t, among) {
+function dressing(t, among, wear) {
+  const FOR = wear ? { ...USUAL, ...wear } : USUAL;
   const { powers, equipped } = t.crystal;
   const worn = (id) => equipped[id] || [];
   for (const c of t.fallen) if (among.includes(c.id) && worn(c.id).length) return { who: c.id, kind: null };
+  for (const kind of Object.keys(wear || {})) {
+    const has = among.find((id) => worn(id).includes(kind)), to = FOR[kind].find((id) => among.includes(id) && ![...t.fallen].some((c) => c.id === id));
+    if (has && to && has !== to && worn(to).length < 2 && !(ACTIVE.has(kind) && worn(to).some((k) => ACTIVE.has(k)))) return { who: has, kind };
+  }
   for (const kind of Object.keys(FOR)) {
     if (!(powers[kind] > 0)) continue;
     for (const id of FOR[kind]) {
@@ -70,14 +75,14 @@ export function hubMove(t, ui, plan) {
   const inField = ui.hub ? ui.hub === 'field' : this_field;
   if (ui.hub) this_field = inField;
   const among = inField ? [...new Set([...t.party.map((c) => c.id), ...t.healable])].filter((id) => everyone.includes(id)) : everyone; // both parties, side by side
-  const mend = mending(t, among, plan), dress = dressing(t, among);
+  const mend = mending(t, among, plan), dress = dressing(t, among, plan.wear);
   const party = t.party.map((c) => c.id), want = inField ? party : partyWanted(t, plan);
   const add = want.find((id) => !party.includes(id)), out = party.length > 1 && party.find((id) => !want.includes(id));
   switch (ui.menu) {
     case 'hub': {
       const entry = (id) => ui.items.findIndex((i) => i.id === id && !i.off);
       const pickOf = (id) => { const i = entry(id); return i >= 0 ? { at: i } : null; };
-      return (crystal.raw > 0 && pickOf('identify')) || (mend && pickOf('heal')) || ((out || add) && !plan.refused && pickOf('roster'))
+      return (plan.unknown > 0 && pickOf('identify')) || (mend && pickOf('heal')) || ((out || add) && !plan.refused && pickOf('roster'))
         || (dress && pickOf('assign')) || pickOf(plan.then || 'leave') || (ui.hub === 'field' ? null : pickOf('leave')) || pickOf('back') || { back: true };
     }
     case 'roster': {

@@ -17,6 +17,8 @@ And for playtesting by experiment, rather than only playing:
 
 ```sh
 node tools/bot/study.mjs games --seeds 48 --bench nobody,atlas --each 32 --out games.json   # whole games with a diary of each, and with somebody kept off the screen
+node tools/bot/study.mjs games --plans all --seeds 40 --out plans.json                      # different ways of playing (PLANS in study.mjs)
+node tools/bot/study.mjs bosses --seeds 12 --out bosses.json                                # everyone against each boss, with each kind of crystal
 node tools/bot/study.mjs solo --seeds 10 [--pacifist] --out solo.json                       # everyone alone in every area, or without attacking
 node tools/bot/exploits.mjs                                                                 # farming Saigon for vials, Malloc healing off the endless drones, standing still
 ```
