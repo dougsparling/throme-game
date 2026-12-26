@@ -24,7 +24,7 @@ await Promise.all(Array.from({ length: Math.min(seeds, Math.max(2, cpus().length
       if (roster) { window.throme.dev.hooks.fillRoster(); window.throme.dev.hooks.healAll(); }
       if (area) window.throme.enterCity(window.throme.map.cityFor(area) || window.throme.molunis.cityFor(area));
       const bot = new Bot(window.botOptions), at = performance.now();
-      const r = play(bot, (t) => (t.mode === 'gameover' ? 'gameover' : area && t.mode !== 'level' && H.ticks > 60 && t.mode !== 'story' && t.mode !== 'clear' ? 'left' : t.story.index >= to && (t.mode === 'overworld' || t.mode === 'village') ? 'done' : null), limit);
+      const r = play(bot, (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? 'ENDING' : area && t.mode !== 'level' && H.ticks > 60 && t.mode !== 'story' && t.mode !== 'clear' ? 'left' : t.story.index >= to && (t.mode === 'overworld' || t.mode === 'village') ? 'done' : null), limit);
       return { ...r, ms: Math.round(performance.now() - at) };
     }, { seed, beat, to, from, limit, area: arg('area'), roster: has('roster') }).catch((e) => ({ result: `error ${e.message.slice(0, 600)}`, events: [], hits: [], state: {} }));
     if (arg('shots') && r.result === 'stuck') { await page.evaluate(() => window.harness.draw()); await page.locator('#screen').screenshot({ path: `${arg('shots')}/stuck${seed}.png` }); }

@@ -92,6 +92,11 @@ export class Fighter {
     this.sweep = 1;
     this.solidity = '';
     this.grid = null;
+    this.sight = new Uint8Array(t.level.width * t.level.height); // what has been on the screen
+    this.fresh = [Infinity, -Infinity];
+    this.climb = this.way = null;
+    this.lookedAt = -1;
+    this.edge = [Infinity, -Infinity, Infinity]; // how far it goes: left, right and up, in tiles
     this.fled = 0;
     this.pushUntil = 0;
     this.shakeUntil = 0;
@@ -107,6 +112,13 @@ export class Fighter {
       if (!this.seen.has(o)) this.seen.set(o, this.tick);
       return this.tick - this.seen.get(o) >= this.react;
     };
+    const { width: W, height: H } = t.level;
+    const tx0 = Math.max(0, Math.floor(cx / TILE)), tx1 = Math.min(W - 1, Math.floor((cx + 255) / TILE)), ty0 = Math.max(0, Math.floor(cy / TILE)), ty1 = Math.min(H - 1, Math.floor((cy + 239) / TILE));
+    if (this.lookedAt !== tx0 * 1e6 + tx1 * 1e3 + ty0) {
+      this.lookedAt = tx0 * 1e6 + tx1 * 1e3 + ty0;
+      for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) if (!this.sight[y * W + x]) { this.sight[y * W + x] = 1; this.fresh = [Math.min(this.fresh[0], x), Math.max(this.fresh[1], x)]; }
+      this.edge = [Math.min(this.edge[0], tx0), Math.max(this.edge[1], tx1), Math.min(this.edge[2], ty0)];
+    }
     this.foes = [];
     for (const b of t.world.beasts) {
       if (b.hp <= 0 || b.kneeling || b.phased || b.blink > 0 || b.state === 'wait') continue;
@@ -125,15 +137,46 @@ export class Fighter {
   // ---- where to go ----
   // Places worth reaching, by what the level is for. Returns { key, at(tx, ty) }.
   goal(t) {
+    this.body = t.player;
+    const g = this.aim(t);
+    // Not in sight yet: on toward it, as far as can be seen.
+    const { level } = t, W = level.width;
+    if (g.spot && !this.sight[Math.max(0, Math.min(level.height - 1, g.spot[1])) * W + g.spot[0]]) {
+      if (level.vertical) return this.upward(level);
+      return this.outward(level, g.spot[0] >= t.player.x / TILE ? 1 : -1);
+    }
+    return g;
+  }
+  outward(level, way) {
+    const end = way > 0 ? this.edge[1] : this.edge[0];
+    return { key: `on${way}${end}`, plain: 'on', at: (tx) => (way > 0 ? tx >= end - 1 : tx <= end + 1), widen: way };
+  }
+  // In the tower the way is up: to the highest place there is a known way to,
+  // and from there along to whatever has not been seen.
+  upward(level) {
+    const W = level.width, p = this.body, ways = this.way, from = ways && p.onGround ? ways.placeOf(p) : -1;
+    if (from < 0) return this.climb || { key: 'up', plain: 'up', at: () => false };
+    const reach = new Set([from]), list = [from];
+    for (const k of list) for (const [to] of ways.edges.get(k) || []) if (!reach.has(to)) { reach.add(to); list.push(to); }
+    let top = Infinity;
+    for (const k of list) top = Math.min(top, Math.floor(k / W));
+    const row = (k) => Math.floor(k / W), dark = (k) => [1, 2, 3, 4].some((d) => [d, -d].some((x) => { const tx = k % W + x; return tx > 0 && tx < W - 1 && !this.sight[Math.max(0, row(k) - 1) * W + tx]; }));
+    let to = list.filter((k) => row(k) === top);
+    if (row(from) <= top + 1 || to.includes(from)) { const next = list.filter((k) => dark(k) && row(k) <= top + 5); if (next.length) to = next; }
+    const set = new Set(to), key = `up${top},${to.length},${to[0]}`;
+    if (this.climb && this.climb.key === key) return this.climb;
+    return (this.climb = { key, plain: 'up', at: (tx, ty) => set.has(ty * W + tx) });
+  }
+  aim(t) {
     const { level, world } = t, opt = this.options;
-    if (opt.flee && level.exitLeftX !== null) return { key: 'flee', at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
+    if (opt.flee && level.exitLeftX !== null) return { key: 'flee', spot: [2, 12], at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
     // The ship's bridge: whatever has not been read yet.
     if (level.peaceful) {
       const k = (level.consoles || []).find((c) => !c.read);
-      if (k) { const tx = Math.floor((k.x + 8) / TILE), ty = Math.round(k.y / TILE); return { key: `console${tx}`, at: (x, y) => x === tx && y === ty, px: k.x + 8, py: k.y, use: true }; }
+      if (k) { const tx = Math.floor((k.x + 8) / TILE), ty = Math.round(k.y / TILE); return { key: `console${tx}`, spot: [tx, ty - 1], at: (x, y) => x === tx && y === ty, px: k.x + 8, py: k.y, use: true }; }
     }
     // A passage is crossed from whichever end it was come into by.
-    if (level.kind === 'passage' && level.spawn.x > level.pixelWidth / 2) return { key: 'back', at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
+    if (level.kind === 'passage' && level.spawn.x > level.pixelWidth / 2) return { key: 'back', spot: [2, 12], at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
     // Vials lying about, if near and nothing is going on.
     const vial = world.crystals.find((c) => c.t > 12 && Math.abs(c.x - t.player.x) < 150 && c.y > 0 && !(c.skip > this.tick));
     if (vial && !this.foes.some((b) => this.wary(b))) {
@@ -143,11 +186,11 @@ export class Fighter {
     }
     if (world.cache && !world.cache.open) {
       const tx = Math.floor((world.cache.x + 6) / TILE), ty = Math.round((world.cache.y + 10) / TILE);
-      return { key: 'cache', px: world.cache.x + 6, py: world.cache.y + 10, at: (x, y) => x === tx && Math.abs(y - ty) <= 1 };
+      return { key: 'cache', spot: [tx, ty - 1], px: world.cache.x + 6, py: world.cache.y + 10, at: (x, y) => x === tx && Math.abs(y - ty) <= 1 };
     }
     if (world.rescue && !world.rescue.done && !(world.rescue.needsClear && world.foesLeft() > 0)) {
       const r = world.rescue, tx = Math.floor((r.x + 6 - (r.near || 0)) / TILE), ty = Math.round(r.y / TILE);
-      return { key: 'rescue', px: r.x + 3, py: r.y, at: (x, y) => Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1 };
+      return { key: 'rescue', spot: [tx, ty - 1], px: r.x + 3, py: r.y, at: (x, y) => Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1 };
     }
     const mustClear = (level.mustKillAll && world.foesLeft() > 0) || (world.rescue && !world.rescue.done && world.rescue.needsClear && world.foesLeft() > 0)
       || level.kind === 'raid' || level.lastKneels;
@@ -166,34 +209,60 @@ export class Fighter {
       }
       const p = t.player.x / TILE;
       if (p > level.width - 7) this.sweep = -1; else if (p < 5) this.sweep = 1;
-      return this.sweep > 0 ? { key: 'sweepR', at: (x) => x >= level.width - 6 } : { key: 'sweepL', at: (x) => x <= 4 };
+      return this.sweep > 0 ? { key: 'sweepR', spot: [level.width - 6, 12], at: (x) => x >= level.width - 6 } : { key: 'sweepL', spot: [4, 12], at: (x) => x <= 4 };
     }
-    if (level.terminal) { const tx = Math.floor((level.terminal.x + 8) / TILE), ty = Math.round(level.terminal.y / TILE); return { key: 'terminal', px: level.terminal.x + 8, py: level.terminal.y, at: (x, y) => Math.abs(x - tx) <= 0 && Math.abs(y - ty) <= 1 }; }
-    if (level.drop) return { key: 'drop', drop: level.drop, at: (x) => x === Math.floor(level.drop.x0 / TILE) - 1 };
-    if (level.exitRect) { const r = level.exitRect; return { key: 'exitRect', at: (x, y) => x * TILE + 8 >= r.x0 && x * TILE + 8 < r.x1 && y * TILE > r.y0 && y * TILE - 28 < r.y1 }; }
-    return { key: 'exit', at: (x) => x * TILE + 8 >= level.exitX || (level.exitX > level.pixelWidth && x >= level.width - 2), right: true };
+    // A laser wall shut across the way: whatever powers it can be shot through it.
+    const node = this.foes.find((b) => b.kind === 'node' && b.x > t.player.x - 20);
+    if (node) {
+      const c = mid(node), reach = (RANGE[t.player.character.attack] || RANGE.null)[1];
+      return { key: `node${node.x | 0},${reach}`, at: (x, y) => Math.hypot(x * TILE + 8 - c.x, y * TILE - 16 - c.y) <= Math.max(30, reach) && world.lineOfSight(x * TILE + 8, y * TILE - 20, c.x, c.y), foe: node };
+    }
+    if (level.terminal) { const tx = Math.floor((level.terminal.x + 8) / TILE), ty = Math.round(level.terminal.y / TILE); return { key: 'terminal', spot: [tx, ty - 1], px: level.terminal.x + 8, py: level.terminal.y, at: (x, y) => Math.abs(x - tx) <= 0 && Math.abs(y - ty) <= 1 }; }
+    if (level.drop) return { key: 'drop', drop: level.drop, spot: [Math.floor(level.drop.x0 / TILE), 13], at: (x) => x === Math.floor(level.drop.x0 / TILE) - 1 };
+    if (level.exitRect) { const r = level.exitRect; return { key: 'exitRect', spot: [Math.floor((r.x0 + r.x1) / 2 / TILE), Math.floor((r.y1 - 4) / TILE)], at: (x, y) => x * TILE + 8 >= r.x0 && x * TILE + 8 < r.x1 && y * TILE > r.y0 && y * TILE - 28 < r.y1 }; }
+    return { key: 'exit', spot: [Math.min(level.width - 1, Math.floor(Math.min(level.exitX, level.pixelWidth - 1) / TILE)), 12], at: (x) => x * TILE + 8 >= level.exitX || (level.exitX > level.pixelWidth && x >= level.width - 2), right: true };
   }
 
   // The costs to the goal for whoever is on screen, worked out again when either changes.
   chart(t) {
     const { player, level } = t, g = this.g;
-    if (this.tick % 10 && this.grid && this.goalKey === `${g.key}|${player.character.ridesPlate ? 'air' : moverOf(player).key}`) return;
+    const key = `${g.key}|${player.character.ridesPlate ? 'air' : moverOf(player).key}`;
+    if (this.tick % 10 && this.grid && this.goalKey === key) return;
     const solidity = `${level.walls.map((w) => (w.on ? 1 : 0)).join('')}/${t.world.knotsOpen.length}/${this.foldFg(level)}`;
-    if (solidity !== this.solidity) { this.solidity = solidity; this.grid = new Grid(level); this.ways.clear(); this.goalKey = ''; }
+    if (solidity !== this.solidity) { this.solidity = solidity; this.grid = new Grid(level, this.sight); this.ways.clear(); this.goalKey = ''; this.fresh = [Infinity, -Infinity]; }
+    else if (this.fresh[0] <= this.fresh[1]) {
+      // More of it has come into sight.
+      this.grid = new Grid(level, this.sight);
+      for (const w of this.ways.values()) w.fresh = [Math.min(w.fresh[0], this.fresh[0]), Math.max(w.fresh[1], this.fresh[1])];
+      this.fresh = [Infinity, -Infinity];
+      this.goalKey = '';
+    }
     const flying = !!player.character.ridesPlate, m = moverOf(player);
-    const key = `${g.key}|${flying ? 'air' : m.key}`;
     if (key === this.goalKey) return;
     this.goalKey = key;
     this.flying = flying;
-    if (!this.ways.has(m.key)) this.ways.set(m.key, new Ways(this.grid, m));
-    const ways = this.way = this.ways.get(m.key);
-    this.costs = ways.costs(g.at);
+    const old = this.ways.get(m.key);
+    if (!old) this.ways.set(m.key, { ways: new Ways(this.grid, m), fresh: [Infinity, -Infinity] });
+    else if (old.fresh[0] <= old.fresh[1]) this.ways.set(m.key, { ways: new Ways(this.grid, m, old.ways, old.fresh), fresh: [Infinity, -Infinity] });
+    const ways = this.way = this.ways.get(m.key).ways;
+    // As far on as can be stood on, if the very edge of what is in sight cannot.
+    if (g.widen) { const at = g.at; let off = 0; const any = () => { for (const k of ways.edges.keys()) if (at((k % ways.W) + off * g.widen, 0)) return true; return false; }; while (off < 14 && !any()) off++; g.at = (tx, ty) => at(tx + off * g.widen, ty); }
+    this.costs = ways.costs(g.at, null, g.cost);
+    // No way there that can be seen: as near as there is, for a better look.
+    const from = player.onGround ? ways.placeOf(player) : -1;
+    if (!flying && from >= 0 && !this.costs.has(from) && !g.vial && !g.foe && (g.widen || g.spot)) {
+      const W = ways.W, way = g.widen || (g.spot[0] >= from % W ? 1 : -1), reach = new Set([from]), list = [from];
+      for (const k of list) for (const [to] of ways.edges.get(k) || []) if (!reach.has(to)) { reach.add(to); list.push(to); }
+      const far = Math.max(...list.map((k) => (k % W) * way));
+      this.costs = ways.costs((tx, ty) => tx * way >= far && reach.has(ty * W + tx));
+    }
     if (flying) {
       const goals = [];
       for (let ty = 2; ty < level.height; ty++) for (let tx = 0; tx < level.width; tx++) if (ways.stands(tx, ty) && g.at(tx, ty)) goals.push([tx, ty - 2]);
       this.air = airCosts(this.grid, goals, m.hover);
     }
-    if (g.key !== this.progressKey) { this.progressKey = g.key; this.best = Infinity; this.bestAt = this.tick; }
+    const about = g.plain || g.key;
+    if (g.plain ? g.key !== this.progressKey : about !== this.progressKey) { this.progressKey = g.plain ? g.key : about; this.best = Infinity; if (!g.plain || this.edge.join() !== this.wasEdge) this.bestAt = this.tick; this.wasEdge = this.edge.join(); }
   }
   foldFg(level) { let h = 0; for (let i = 0; i < level.fg.length; i++) h = (h * 31 + level.fg[i]) | 0; return (this.fgHash = h); }
 
@@ -269,6 +338,7 @@ export class Fighter {
     for (const s of t.world.shells) out.zones.push({ shell: s });
     for (const c of t.world.conduits) if (c.state !== 'spent' && c.x > this.view.x - 10 && c.x < this.view.x + 266) out.zones.push({ conduit: c });
     for (const d of t.world.drips) out.zones.push({ drip: d });
+    for (const w of t.level.walls) if (w.on && w.laser) out.zones.push({ damage: 2, hits: (i, x, y, h) => x < (w.x1 + 1) * TILE + 2 && x + 10 > w.x0 * TILE - 2 && y < (w.y1 + 1) * TILE && y + h > w.y0 * TILE });
     if (this.options.zones) this.options.zones(t, out);
     return out;
   }
@@ -571,6 +641,8 @@ export class Fighter {
     if (this.blind) v += c.attack === 'arrow' ? 5 : c.attack === 'telekinesis' ? 3.5 : 0;
     if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
+    // Past a laser wall there is only shooting.
+    if (b && b.kind === 'node') v += { sword: -7, telekinesis: -6, shotgun: -2, null: -7, wrench: -1 }[c.attack] || 0;
     // Health: whoever has little of it keeps out of it.
     v -= hp <= 2 ? 9 : hp <= 4 ? 5 : hp <= 5 ? 1.5 : 0;
     v += Math.min(hp, 20) * 0.12;
@@ -615,7 +687,8 @@ export class Fighter {
     const here = this.far(player, t.level);
     if (here < this.best - 6) { this.best = here; this.bestAt = this.tick; }
     const idle = this.tick - Math.max(this.bestAt, this.dealtAt, this.pushUntil);
-    if (idle > (this.options.patience ?? 420)) {
+    const stalled = this.tick - Math.max(this.bestAt, this.pushUntil) > 1500 && !this.g.foe && !t.world.boss() && (t.player.x > 200 || !t.level.mustKillAll); // things keep coming: they always will
+    if (idle > (this.options.patience ?? 420) || stalled) {
       if (this.g.vial) { this.g.vial.skip = Infinity; this.g = this.goal(t); }
       this.pushUntil = this.tick + 260;
       if (++this.shakes % 2 === 0) this.shakeUntil = this.tick + 70 + 30 * this.shakes;

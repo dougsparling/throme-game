@@ -7,15 +7,18 @@ const HOVER_SPEED = 2.2, HOVER_ACCEL = 0.11, HOVER_DRAG = 0.07;
 const approach = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
 // A level's tiles as they are now, quick to ask about. The same questions as
-// the level answers itself, and the same answers.
+// the level answers itself, and the same answers, but only for what has been on
+// the screen (`seen`, a flag to a tile): the rest is open air with nothing known of it.
 export class Grid {
-  constructor(level) {
+  constructor(level, seen) {
+    this.seen = seen;
     const W = this.width = level.width, H = this.height = level.height;
     this.pixelWidth = W * TILE; this.pixelHeight = H * TILE;
     this.X0 = 2; this.S = W + 4; this.R = H + 8; // a border: two tiles either side, four above and below
     this.solid = new Uint8Array(this.S * this.R); this.shot = new Uint8Array(this.S * this.R); this.one = new Uint8Array(this.S * this.R);
     for (let y = -4; y < H + 4; y++) for (let x = -2; x < W + 2; x++) {
       const k = (y + 4) * this.S + x + 2;
+      if (x >= 0 && x < W && y >= 0 && y < H && !seen[y * W + x]) continue;
       this.solid[k] = level.solidAt(x, y) ? 1 : 0;
       this.shot[k] = level.solidAt(x, y, true) ? 1 : 0;
       this.one[k] = level.oneWayAt(x, y) ? 1 : 0;
@@ -135,7 +138,9 @@ MOVES.push({ d: 0, jump: 0, hold: 40 }, { d: 0, jump: -1, drop: true });
 // Every place to stand in a level, and what each move from it comes to, for
 // one way of moving. Then how far each place is from a goal, in ticks.
 export class Ways {
-  constructor(level, mover) {
+  // `before`: the same from when less had been seen, `fresh` a rectangle of
+  // tiles, [x0, x1], outside which nothing has changed since.
+  constructor(level, mover, before = null, fresh = null) {
     this.level = level;
     this.W = level.width;
     this.H = level.height;
@@ -144,7 +149,15 @@ export class Ways {
     this.back = new Map();
     this.can = new Uint8Array(this.W * (this.H + 1));
     for (let ty = 0; ty <= this.H; ty++) for (let tx = 0; tx < this.W; tx++) this.can[ty * this.W + tx] = this.fits(tx, ty) ? 1 : 0;
-    for (let ty = 0; ty <= this.H; ty++) for (let tx = 0; tx < this.W; tx++) if (this.stands(tx, ty)) this.explore(tx, ty);
+    for (let ty = 0; ty <= this.H; ty++) for (let tx = 0; tx < this.W; tx++) {
+      if (!this.stands(tx, ty)) continue;
+      const k = this.key(tx, ty), old = before && (tx < fresh[0] - 11 || tx > fresh[1] + 11) && before.edges.get(k);
+      if (old) this.join(k, old); else this.explore(tx, ty);
+    }
+  }
+  join(from, list) {
+    this.edges.set(from, list);
+    for (const [to, cost] of list) { if (!this.back.has(to)) this.back.set(to, []); this.back.get(to).push([from, cost]); }
   }
   key(tx, ty) { return ty * this.W + tx; }
 
@@ -153,7 +166,7 @@ export class Ways {
   fits(tx, ty) {
     const l = this.level;
     if (tx < 0 || tx >= this.W) return false;
-    if (!(l.solidAt(tx, ty) || l.oneWayAt(tx, ty))) return false;
+    if (!(l.solidAt(tx, ty) || l.oneWayAt(tx, ty))) return false; // (nowhere not seen yet can be stood on)
     return !l.rectHitsSolid(tx * TILE + 3, ty * TILE - 28, 10, 28);
   }
 
@@ -179,17 +192,21 @@ export class Ways {
         if (at >= 0) { if (!(out.get(at) <= t + 1)) out.set(at, t + 1); break; }
       }
     }
-    const list = [...out];
-    this.edges.set(from, list);
-    for (const [to, cost] of list) { if (!this.back.has(to)) this.back.set(to, []); this.back.get(to).push([from, cost]); }
+    this.join(from, [...out]);
   }
 
   // Ticks from each place to the nearest place `isGoal` is true of: a Map.
-  costs(isGoal, extra = null) {
-    const dist = new Map(), queue = [];
-    for (const k of this.edges.keys()) if (isGoal(k % this.W, Math.floor(k / this.W))) { dist.set(k, 0); queue.push([0, k]); }
-    // A bucket queue: the costs are small whole numbers.
-    const buckets = [queue.map((q) => q[1])];
+  costs(isGoal, extra = null, offset = null) {
+    const dist = new Map();
+    // A bucket queue: the costs are small whole numbers. `offset` is what a goal costs to begin with.
+    const buckets = [];
+    for (const k of this.edges.keys()) {
+      const tx = k % this.W, ty = Math.floor(k / this.W);
+      if (!isGoal(tx, ty)) continue;
+      const c = offset ? Math.round(offset(tx, ty)) : 0;
+      dist.set(k, c);
+      (buckets[c] ||= []).push(k);
+    }
     for (let c = 0; c < buckets.length; c++) {
       for (const k of buckets[c] || []) {
         if (dist.get(k) !== c) continue;

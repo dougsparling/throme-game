@@ -136,9 +136,10 @@ function soltaris(bot, t) {
   if (map.scene) return bot.press('attack', 20);
   const mend = mendHere(bot, t);
   if (mend) return mend;
+  if (map.vehicle.moving) return hold(bot.driver.last);
   const at = map.vehicleTile(), half = at.y < map.height / 2 ? 'b' : 'a';
   if (t.story.beat.at === 'core') return goTo(bot, t, `entry_${half}`, lights(map));
-  const mine = (c) => (c.y < map.height / 2 ? 'b' : 'a') === half && c.revealed && !c.cleared;
+  const mine = (c) => (c.y < map.height / 2 ? 'b' : 'a') === half && c.revealed && !c.cleared && !!bot.driver.look(map).flags[c.y * map.width + c.x];
   const goals = map.cities.filter((c) => mine(c) && c.flips);
   const entry = map.cityFor(`entry_${half}`);
   const other = half === 'a' ? 'b' : 'a';
@@ -146,10 +147,29 @@ function soltaris(bot, t) {
   const pulled = map.thrown.filter((s) => s[0] === half).length === 3;
   if (!goals.length && entry.revealed && !entry.cleared && pulled) goals.push(entry);
   if (!goals.length) {
+    // Somewhere in this half not looked at yet?
+    const s = bot.driver.look(map), W = map.width, dist = bot.driver.spread(map, [at]);
+    let next = null;
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      if (!s.flags[k] && dist[k] > 0 && (y < map.height / 2 ? 'b' : 'a') === half && y < map.height - 5 && y > 4 && x > 4 && x < W - 5 && map.spec.litAt(map, x, y) && (!next || dist[k] < next.d)) next = { x, y, d: dist[k] };
+    }
+    if (next) return hold(bot.driver.steer(t, [next], lights(map)));
+    // Or past a passage that has not been through yet.
+    const onward = map.cities.filter((c) => c.passage && s.flags[c.y * W + c.x] && dist[c.y * W + c.x] >= 0 && (dist[map.cityFor(c.far).y * W + map.cityFor(c.far).x] < 0)
+      && !goalsPast(bot, map, map.cityFor(c.far))).sort((a, b) => dist[a.y * W + a.x] - dist[b.y * W + b.x])[0];
+    if (onward) return goTo(bot, t, onward.area, lights(map));
     if (map.overrides.includes(other)) return {};
     return map.vehicle.moving ? hold(bot.driver.last) : bot.press('squad', 30);
   }
   return through(bot, t, goals[0]);
+}
+
+// Whether everything past the far end of a passage is known already.
+function goalsPast(bot, map, end) {
+  const s = bot.driver.look(map), W = map.width, dist = bot.driver.spread(map, [end]);
+  for (let y = 5; y < map.height - 5; y++) for (let x = 5; x < W - 5; x++) if (!s.flags[y * W + x] && dist[y * W + x] > 0 && map.spec.litAt(map, x, y)) return false;
+  return true;
 }
 
 // To a place on Soltaris, by the passages if there is no way round.
@@ -159,7 +179,7 @@ function through(bot, t, goal) {
   const near = reach(at);
   if (near[goal.y * W + goal.x] >= 0) return goTo(bot, t, goal.area, extra);
   const far = reach(goal);
-  const doors = map.cities.filter((c) => c.passage && c.revealed && near[c.y * W + c.x] >= 0);
+  const doors = map.cities.filter((c) => c.passage && c.revealed && bot.driver.look(map).flags[c.y * W + c.x] && near[c.y * W + c.x] >= 0);
   let best = null;
   for (const d of doors) {
     const end = map.cityFor(d.far), n = far[end.y * W + end.x];
@@ -193,12 +213,17 @@ export function nextMove(bot, t, ui) {
     return i >= 0 ? bot.menuTo(i, ui) : bot.press('cancel');
   }
   if (ui.menu === 'choice') return bot.menuTo(0, ui); // raid; hold; go on
-  if (ui.menu === 'split') return bot.menuTo(ui.items.length - 1, ui);
+  if (ui.menu === 'split') {
+    // Two parties as strong as each other.
+    const second = ['michael', 'atlas', 'judas', 'burke'], wrong = ui.sides.findIndex((side, i) => side !== (second.includes(ui.items[i]) ? 1 : 0));
+    const sizes = [0, 1].map((g) => ui.items.filter((id) => id !== 'go' && second.includes(id) === !!g).length);
+    return bot.menuTo(wrong >= 0 && sizes[0] && sizes[1] ? wrong : ui.items.length - 1, ui);
+  }
   if (ui.menu === 'forge') {
     if (ui.left > 0) {
       const down = t.fallen.size, had = t.crystal.reanimation + (t.forgeMix.reanimation || 0);
       const want = down > had ? 'reanimation' : ['ward', 'vitality', 'armour', 'biomedical'].find((k) => ui.items.includes(k) && !t.forgeMix[k]) || 'biomedical';
-      return bot.menuTo(ui.items.indexOf(want), ui);
+      return bot.menuTo(Math.max(ui.items.indexOf(want), ui.items.findIndex((k) => k !== 'anti' && k !== 'commit')), ui);
     }
     return bot.menuTo(ui.items.indexOf('commit'), ui);
   }

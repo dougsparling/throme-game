@@ -4,7 +4,29 @@ const TILE = 16;
 const DIRS = [[0, -1, 'up'], [1, 0, 'right'], [0, 1, 'down'], [-1, 0, 'left']];
 
 export class Driver {
-  constructor() { this.key = ''; }
+  constructor() { this.key = ''; this.sight = new WeakMap(); }
+
+  // What of a map has been on the screen: a flag to a tile, and how many.
+  seen(map) {
+    let s = this.sight.get(map);
+    if (!s || s.height !== map.height) { const was = s; s = { flags: new Uint8Array(map.width * map.height), height: map.height, n: 0, at: '' }; if (was) { s.flags.set(was.flags.subarray(0, s.flags.length)); s.n = was.n; } this.sight.set(map, s); }
+    return s;
+  }
+  look(map) {
+    const s = this.seen(map), v = map.followCamera(256, 240), x0 = Math.max(0, Math.floor(v.x / TILE)), y0 = Math.max(0, Math.floor(v.y / TILE));
+    if (s.at === `${x0},${y0},${map.lit ? map.lit.size : 0}`) return s;
+    s.at = `${x0},${y0},${map.lit ? map.lit.size : 0}`;
+    for (let y = y0; y < Math.min(map.height, y0 + 16); y++) for (let x = x0; x < Math.min(map.width, x0 + 17); x++) {
+      const k = y * map.width + x;
+      if (!s.flags[k] && (!map.spec.litAt || map.spec.litAt(map, x, y))) { s.flags[k] = 1; s.n++; }
+    }
+    return s;
+  }
+  // Solid, as far as anybody knows: what has not been seen may well be open.
+  shut(map, x, y) {
+    if (x < 0 || x >= map.width || y < 0 || y >= map.height) return true;
+    return !!this.seen(map).flags[y * map.width + x] && map.solidAt(x, y);
+  }
 
   // Tiles from everywhere to the goal, whatever moves about ignored.
   spread(map, goals) {
@@ -14,7 +36,7 @@ export class Driver {
       const k = queue[i], x = k % W, y = (k - x) / W;
       for (const [dx, dy] of DIRS) {
         const nx = x + dx, ny = y + dy, n = ny * W + nx;
-        if (nx < 0 || nx >= W || ny < 0 || ny >= H || dist[n] >= 0 || map.solidAt(nx, ny)) continue;
+        if (nx < 0 || nx >= W || ny < 0 || ny >= H || dist[n] >= 0 || this.shut(map, nx, ny)) continue;
         if (this.avoid && this.avoid(nx, ny)) continue;
         dist[n] = dist[k] + 1;
         queue.push(n);
@@ -31,7 +53,7 @@ export class Driver {
     const at = map.vehicleTile(), W = map.width, H = map.height;
     // The tiles seldom change: look every so often.
     if (!this.hash || this.hashOf !== map || map.tick - this.hashAt > 60 || map.tick < this.hashAt) { this.hash = this.solidHash(map); this.hashOf = map; this.hashAt = map.tick; }
-    const key = `${map.spec === this.spec}${goals.map((g) => `${g.x},${g.y}`).join(' ')}${this.hash}`;
+    const key = `${map.spec === this.spec}${goals.map((g) => `${g.x},${g.y}`).join(' ')}${this.hash}/${this.look(map).n}`;
     if (key !== this.key) { this.key = key; this.spec = map.spec; this.dist = this.spread(map, goals); }
     const dist = this.dist;
     if (goals.some((g) => g.x === at.x && g.y === at.y)) return (this.last = null);
@@ -63,7 +85,7 @@ export class Driver {
       return c;
     };
     const burns = (x, y, from, to) => {
-      if (!map.burns(x, y)) return false;
+      if (!this.seen(map).flags[y * W + x] || !map.burns(x, y)) return false;
       const now = map.tick;
       for (let u = Math.floor(from); u <= to; u += 2) { map.tick = now + u; const f = map.fireAt(x, y); if (f === 'flare') { map.tick = now; return true; } }
       map.tick = now;
@@ -79,7 +101,7 @@ export class Driver {
         const x = k % W, y = (k - x) / W;
         for (const d of [null, ...DIRS]) {
           const nx = d ? x + d[0] : x, ny = d ? y + d[1] : y;
-          if (d && map.solidAt(nx, ny)) continue;
+          if (d && this.shut(map, nx, ny)) continue;
           const n = ny * W + nx;
           if (dist[n] < 0) continue;
           const t0 = i * step, t1 = t0 + step + 1;
