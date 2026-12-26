@@ -1,4 +1,4 @@
-import { TILE, T, AREAS, buildDeck, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildOffice, buildSpotted, buildOverride, buildCore } from './level.js';
+import { TILE, T, AREAS, buildDeck, DECK_PANELS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildOffice, buildSpotted, buildOverride, buildCore } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './backdrop.js';
 import { Player, MAGAZINES, SUPPRESSED_TICKS } from './player.js';
@@ -251,6 +251,7 @@ async function start() {
   //   gameover   everyone is dead
   //   ending     the ending's cutscene (ending.js)
   //   gate       the cutscene of the party going through the gate in Saigon (gatescene.js)
+  //   liftoff    the ship leaving Throme, seen from its bridge (see "the lift-off")
   //   voyage     a cutscene on the way up to Soltaris, or away from it (voyage.js)
   //   split      splitting the party in two at Soltaris
   //   forge      choosing what the Forge makes
@@ -317,7 +318,7 @@ async function start() {
   // that beat are read he will not go out, even if nobody else is alive to:
   // a party lost with only him left is the end of the game.
   const STAYS_BEAT = BEATS.findIndex((b) => b.thomasStays);
-  // Until the party comes for him in a ship, and he goes aboard with everyone else (the beat's `boards`).
+  // Until he goes aboard the ship at the port with everyone else (the beat's `boards`).
   const ABOARD_BEAT = BEATS.findIndex((b) => b.boards);
   // Or until he comes to them: he has turned up at the port (see "Thomas to the port").
   let helpCame = false;
@@ -681,8 +682,7 @@ async function start() {
   // Pick up the story where it stands. A game saved part-way through a
   // beat's pages shows them again from the start.
   function resume() {
-    if (pagesRead && story.beat.at === 'flight') flyToVillage(); // saved on the bridge, before the ship was down at the Village
-    else if (pagesRead && story.beat.at === 'ascent') ascend();       // saved with everyone aboard, before it was gone
+    if (pagesRead && story.beat.at === 'liftoff') liftOff(); // saved on the bridge, before the ship was gone
     else if (pagesRead && story.beat.at === 'deck') enterCity(soltaris.cityFor('deck')); // on the way, on the bridge
     else if (pagesRead && story.beat.splits && !otherSquad) openSplit(); // docked, and not yet split
     else if (pagesRead) setMode('overworld');
@@ -751,7 +751,6 @@ async function start() {
       if (beat.opensDesert) overworld.openDesert();
       if (beat.landing) shipsLand();
       if (beat.thomasStays || beat.thomasWaits) thomasLeavesParty();
-      if (beat.boards) notice = { text: MAP.allAboard, ticks: NOTICE_TICKS };
       if (beat.hospital) hospital();
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
@@ -763,8 +762,7 @@ async function start() {
       else if (beat.campPrompt) { save(); openCampChoice(); }
       // Gan has talked: the fighting is over, and the party is back on Throme's map with the encampment done with.
       else if (beat.standsDown && map === campMap) { leaveCampNow(); save(); }
-      else if (beat.flies) flyToVillage();
-      else if (beat.ascends) ascend();
+      else if (beat.lifts) liftOff();
       else if (beat.splits) openSplit();
       else if (beat.toHub) { save(); enterVillage(); } // the hall fought through: the concourse's menu, to heal or go out (Doug, 2026-12-24)
       else if (beat.regroups) { regroup(); save(); enterVillage(); }
@@ -783,9 +781,12 @@ async function start() {
     });
     // A page that is a function is filled in with whoever is on screen.
     // (Or with someone else alive, for the beat's `talker`.)
-    const name = beat.talker ? pickTalker() : player.character.name;
+    // (Or whoever takes the ship up, for the one that `boards` it.)
+    const name = beat.talker ? pickTalker() : beat.boards ? pilot().name : player.character.name;
     const filled = (list) => list.map((page) => (typeof page === 'function' ? page(name) : page));
-    const texts = filled(beat.throughGate ? beat.pages.after : beat.pages);
+    // Aboard the ship, Jasper has his say only if he is alive to.
+    const texts = filled(beat.throughGate ? beat.pages.after
+      : beat.boards ? [...beat.pages.before, ...(fallen.has(JASPER) ? [] : beat.pages.jasper), ...beat.pages.after] : beat.pages);
     // What Thomas has to say, if he is alive (text.js, the beat's `thomas`).
     if (beat.thomas && recruited.has(THOMAS) && !fallen.has(THOMAS)) {
       texts.push(party.includes(THOMAS) ? beat.thomas.along : beat.thomas.waits);
@@ -1571,7 +1572,7 @@ async function start() {
   // on after him, and the ships landing.
   const towerGoal = () => story.beat.at === 'tower' || story.beat.at === 'roof';
   const LANDING_BEAT = BEATS.findIndex((b) => b.landing);
-  const ASCENT_BEAT = BEATS.findIndex((b) => b.ascends);  // the ship leaves Throme
+  const LIFT_BEAT = BEATS.findIndex((b) => b.lifts);    // the ship leaves Throme
   const DOCK_BEAT = BEATS.findIndex((b) => b.docks);      // and docks at Soltaris
   // The port stays open from the beat that reaches it until the ships have
   // landed (a dev jump marks it done).
@@ -1668,17 +1669,6 @@ async function start() {
     } else if (kind === 'ram') {
       save();
       fadeThrough(() => enterShip(portShip));
-    } else if (kind === 'flight') {
-      const next = story.reached('flight');
-      if (next) beginBeat(next);
-    } else if (kind === 'ascent') {
-      // Off the top of the map, and on up: the party is on its way to Soltaris.
-      fadeThrough(() => {
-        overworld.scene = null;
-        map = soltaris;
-        const next = story.reached('ascent');
-        if (next) beginBeat(next); else setMode('overworld');
-      });
     } else if (kind === 'door') {
       doorOpened();
     } else if (kind === 'undock') {
@@ -1736,16 +1726,6 @@ async function start() {
   };
   const inReach = () => (alongside() ? [...party, ...otherSquad.party] : party);
 
-  // The bridge is the party's: the ship flies to the Village with everyone aboard.
-  function flyToVillage() {
-    const ship = overworld.raid && overworld.raid.ships.find((s) => s.rammed);
-    map = overworld;
-    recallSquad(); // the other party, if there is one, is aboard too
-    overworld.heap = false;
-    setMode('overworld');
-    if (!ship || ship.flown) { sceneOver('flight'); return; }
-    overworld.startScene('flight', ship);
-  }
   // What the map has for the game this tick: sounds, a scene over, a buggy
   // the worm has taken.
   // (And from Soltaris's map, the ship docking.)
@@ -1753,37 +1733,81 @@ async function start() {
     for (const name of map.sounds) sfx.play(name);
     map.sounds.length = 0;
     if (overworld.ate) { overworld.ate = 0; sfx.play('rush'); notice = { text: MAP.buggyEaten, ticks: NOTICE_TICKS }; }
-    // The ship lifting off for Soltaris: the burning map's theme fades away as it climbs off the map.
-    const sc = map.scene;
-    if (sc && sc.fade && !sc.faded) { sc.faded = true; music.play(null, { fadeOut: sc.fade }); }
     if (map.sceneDone) { const kind = map.sceneDone; map.sceneDone = null; sceneOver(kind); }
   }
 
   // ---- the voyage ----
-  // With everyone aboard at the Village, the ship lifts off again and climbs
-  // off the top of Throme's map (overworld.js, the scenes). Then Throme
-  // falling away (voyage.js), Thomas and one of the others on whether there
-  // is any point, a day's rest, and the ship's hospital mending everyone,
-  // the fallen too. Then its bridge, as Jasper (see "the bridge"), and once
-  // its records are read, Soltaris coming up out of the dark, the ship
-  // docking in its clamp, and the party splitting in two to cross it (see
-  // "splitting the party"). From the ascent on the party is on Soltaris's
-  // map as far as the game is concerned, though only docked once the
-  // ship has come in. Doug's brief (2026-12-21).
-  function ascend() {
+  // With everyone aboard, the ship lifts off from the port (see "the
+  // lift-off"). Then Throme falling away (voyage.js), Thomas and one of the
+  // others on whether there is any point, a day's rest, and the ship's
+  // hospital mending everyone, the fallen too. Then its bridge, as Jasper
+  // (see "the bridge"), and once its records are read, Soltaris coming up
+  // out of the dark, the ship docking in its clamp, and the party splitting
+  // in two to cross it (see "splitting the party"). From the lift-off on
+  // the party is on Soltaris's map as far as the game is concerned, though
+  // only docked once the ship has come in. Doug's brief (2026-12-21).
+
+  // ---- the lift-off ----
+  // The bridge of the ship on the pad, Throme out of its windows. Whoever
+  // had the last word (`pilot`) walks over to the navigation console in
+  // the bow, works it for a few moments, and the land outside slides down out of
+  // sight. Then the voyage. Doug's brief (2026-12-25), in place of flying to
+  // the Village and leaving from there; the timings are invented. Ticks:
+  const LIFT = { walk: 35, speed: 1.1, from: 33, works: 120, shakes: 45, accel: 0.0022, end: 0 };
+  LIFT.console = DECK_PANELS[DECK_PANELS.length - 1][0]; - 1;                       // the tile to stand on: just short of it
+  LIFT.there = LIFT.walk + Math.ceil((LIFT.console - LIFT.from) * TILE / LIFT.speed); // at the console
+  LIFT.engines = LIFT.there + LIFT.works;                                         // they light, and the ship shakes
+  LIFT.up = LIFT.engines + LIFT.shakes;                                           // and it leaves the ground
+  LIFT.end = LIFT.up + 360;
+  const LIFT_VIEW = 34 * TILE; // the console, and the bow it is in
+  const LIFT_STRIDE = 9;       // pixels to a frame of the walk, as in player.js
+  let lift = null;             // { t, who }: who is the one of level.npcs who walks
+  // Whoever is on screen, unless that is Thomas, who has just been arguing with them: then anyone else alive.
+  const pilot = () => (player.character === THOMAS && living().find((c) => c !== THOMAS)) || player.character;
+  function liftOff() {
+    const who = pilot();
     map = overworld;
-    setMode('overworld');
-    const village = hubOf(overworld);
-    // The ship they flew there in (one from a jump in the dev tools has none: it is put beside the Village).
-    const ship = (overworld.raid && overworld.raid.ships.find((s) => s.flown)) || overworld.nearestOpen({ x: village.x + 2, y: village.y });
-    overworld.startScene('ascent', ship);
+    recallSquad(); // the other party, if there is one, is aboard too
+    overworld.heap = false;
+    ambush = false;
+    save(); // left during it, it starts again (resume)
+    startLevel(buildDeck(rosterList().filter((c) => c !== who && !fallen.has(c)).map((c) => c.id), true));
+    const walker = { who: who.id, x: LIFT.from * TILE, y: level.npcs.length ? level.npcs[0].y : level.consoles[0].y, facing: 1, frame: 0 };
+    level.npcs.push(walker);
+    lift = { t: 0, who: walker };
+    cameraX = LIFT_VIEW;
+    cameraY = 0;
+    setMode('liftoff');
+  }
+  function updateLift() {
+    const t = ++lift.t, { who } = lift;
+    tick++;
+    if (t > LIFT.walk && t <= LIFT.there) {
+      const gone = Math.min((t - LIFT.walk) * LIFT.speed, (LIFT.console - LIFT.from) * TILE);
+      who.x = LIFT.from * TILE + gone;
+      who.frame = t === LIFT.there ? 0 : 1 + Math.floor(gone / LIFT_STRIDE) % 4;
+    } else if (t > LIFT.there + 15 && t < LIFT.engines) {
+      who.frame = Math.floor((t - LIFT.there) / 14) % 3 === 0 ? 0 : 6; // the arm out, and back
+      if ((t - LIFT.there) % 42 === 28) sfx.play('rack');
+    } else who.frame = 0;
+    if (t === LIFT.engines) sfx.play('rumble');
+    if (t === LIFT.up) { sfx.play('rumble'); music.play(null, { fadeOut: (LIFT.end - LIFT.up) / 60 }); }
+    cameraY = t >= LIFT.engines && t < LIFT.up + 90 ? Math.floor(t / 3) % 2 : 0; // the shake
+    if (t > LIFT.up) level.risen = LIFT.accel * (t - LIFT.up) ** 2 / 2;
+  }
+  function liftDone() {
+    const taken = overworld.raid && overworld.raid.ships.find((s) => s.rammed && !s.flown);
+    if (taken) overworld.flyAway(taken);
+    lift = null;
+    map = soltaris;
+    beginBeat(story.reached('liftoff'));
   }
 
   // A cutscene, and then `then`.
   let voyageDone = null;
   function playVoyage(kind, then) {
-    const village = hubOf(overworld);
-    voyage.start(kind, { x: village.x, y: village.y });
+    const port = overworld.cityFor('port'); // where the ship left Throme from
+    voyage.start(kind, { x: port.x, y: port.y });
     voyageDone = then;
     letGoOfEverything();
     setMode('voyage');
@@ -2827,6 +2851,16 @@ async function start() {
       return;
     }
 
+    if (mode === 'liftoff') {
+      // Going back skips it, but not in its first moments.
+      if (!fade) {
+        updateLift();
+        if (lift.t >= LIFT.end || (back && modeTicks > STORY_SKIP_HOLD)) fadeThrough(liftDone);
+      }
+      input.jumpPressed = false;
+      return;
+    }
+
     if (mode === 'voyage') {
       // A cutscene on the way to Soltaris. Going back skips it, but not in its first moments.
       voyage.update();
@@ -3445,14 +3479,8 @@ async function start() {
       ctx.save();
       if (npc.facing === 1) ctx.translate(Math.round(npc.x - camX), npc.y - 32);
       else { ctx.translate(Math.round(npc.x - camX) + 16, npc.y - 32); ctx.scale(-1, 1); }
-      ctx.drawImage(portraits[npc.who] || sprites[npc.who], 0, 0, 16, 32, 0, 0, 16, 32);
+      ctx.drawImage(portraits[npc.who] || sprites[npc.who], (npc.frame || 0) * 16, 0, 16, 32, 0, 0, 16, 32);
       ctx.restore();
-    }
-    // On the bridge, what attack would use, over it.
-    const near = level.peaceful && mode === 'level' && !swap && deckNear();
-    if (near && Math.floor(tick / 30) % 2 === 0) {
-      const k = near.console || near.panel, label = k ? DECK.read : DECK.talk, t = k || near.npc;
-      drawText(ctx, label, Math.round(t.x + 8 - camX - textWidth(label) / 2), t.y - (k ? 26 : 42), '#d8ffe0');
     }
     drawRescue(camX);
     world.drawHazards(ctx, camX);
@@ -3460,8 +3488,15 @@ async function start() {
     world.drawGolem(ctx, camX);
     world.drawDebris(ctx, camX);
     if (swap) drawSwap(camX);
+    else if (mode === 'liftoff') { /* whoever it is, is one of the people standing about */ }
     else if (!player.dead) player.draw(ctx, camX);
     else player.drawFallen(ctx, camX);
+    // On the bridge, what attack would use, over it and whoever is in front of it.
+    const near = level.peaceful && mode === 'level' && !swap && deckNear();
+    if (near && Math.floor(tick / 30) % 2 === 0) {
+      const k = near.console || near.panel, label = k ? DECK.read : DECK.talk, t = k || near.npc;
+      drawText(ctx, label, Math.round(t.x + 8 - camX - textWidth(label) / 2), t.y - (k ? 26 : 42), '#d8ffe0');
+    }
     if (swapRefused > 0 && !swap) {
       const label = player.rage > 0 || player.spent > 0 ? AREA.raging : AREA.landFirst;
       drawText(ctx, label, Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2), Math.round(player.y) - 12, '#ffd866');
@@ -3499,7 +3534,7 @@ async function start() {
       }
     }
     numbers.draw(ctx, camX, camY, swap ? player : null);
-    if (input.aimScreen) {
+    if (input.aimScreen && mode !== 'liftoff') {
       // Crosshair. The page hides the system cursor over the canvas.
       const mx = Math.round(input.aimScreen.x), my = Math.round(input.aimScreen.y);
       ctx.fillStyle = '#d8ffe0';
@@ -4103,6 +4138,7 @@ async function start() {
     if (mode === 'gameover') { renderGameOver(); return; }
     if (mode === 'ending') { ending.draw(ctx); return; }
     if (mode === 'gate') { gateScene.draw(ctx); return; }
+    if (mode === 'liftoff') { renderLevel(); return; }
     if (mode === 'voyage') { voyage.draw(ctx); return; }
     if (mode === 'split') { renderSplit(); return; }
     if (mode === 'title') { renderTitle(); return; }
@@ -4307,7 +4343,7 @@ async function start() {
     wipe = null;
     // From reaching the command post until Gan has talked, the party is inside the encampment.
     // From the ship's leaving Throme on, the party is on its way to Soltaris, or there.
-    if (index > ASCENT_BEAT) map = soltaris;
+    if (index > LIFT_BEAT) map = soltaris;
     if (index > CAMP_BEAT && index <= GAN_BEAT) {
       map = campMap;
       campMap.parkAt(campMap.cityFor('command'));

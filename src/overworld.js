@@ -252,23 +252,10 @@ const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, du
 // concrete for `linger`, and wanders off at `wormSpeed`.
 const CRASH = { pan: 70, speed: 1.8, skid: 40, falling: 150, teeter: 0.5, worm: 190, wormSpeed: 1.6, linger: 150, dust: 110 };
 const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
-const FLIGHT = { lift: 50, speed: 3.2, land: 50, height: 20 };
-// The ship leaving Throme: lifting off beside the Village, then up the map
-// faster and faster and off the top of it (`hold` ticks after it is gone).
 const WALKER_FRAME_TICKS = 5; // a frame of the walk on foot: the four take about a tile and a half
-const ASCENT = { lift: 60, height: 24, accel: 0.06, most: 6, hold: 30 };
-// Seconds from lift-off to the end of the ascent, for a ship whose top is
-// `y` pixels down the map: the view stops at the map's top edge, so it is
-// gone once it is up past that. The surface theme fades over this time
-// (main.js, "the voyage").
-function ascentSeconds(y) {
-  let vy = 0, ticks = 0;
-  while (y + TILE > 0 && ticks < 3600) { vy = Math.min(ASCENT.most, vy + ASCENT.accel); y -= vy; ticks++; }
-  return (ticks + ASCENT.hold) / 60;
-}
-// And coming in to dock at Soltaris: up from below the screen, slowing into
+// The ship coming in to dock at Soltaris: up from below the screen, slowing into
 // the clamp, then a moment before the party steps out.
-const DOCK = { rise: 210, height: 14, hold: 50 };
+const DOCK = { rise: 210, hold: 50 };
 // And pulling out again, with those let off standing by: `wait` ticks in the
 // clamp first, then backward out of it, gathering speed, until it is off the
 // screen, and `hold` ticks of empty stars.
@@ -1589,11 +1576,6 @@ export class Overworld {
   //           nothing and wanders off: what the towers are good for. Doug's
   //           brief (2026-12-25); how it looks is invented.
   //   ram     the Orion backs off and drives into the last ship's hull.
-  //   flight  the ship, with the party aboard, lifts off the pad and flies
-  //           to the Village, and comes down beside it.
-  //   ascent  with everyone aboard, it lifts off again beside the Village
-  //           and climbs straight up the map, the view following, until the
-  //           view reaches the top edge and the ship goes on off it.
   //   door    inside Soltaris: a blast door the other party's release has opened
   //           (`ship` is the door).
   //   dock    at Soltaris (soltaris.js): the ship comes up from below the
@@ -1622,28 +1604,6 @@ export class Overworld {
       this.vehicle.dir = side > 0 ? 3 : 1;
       this.scene.speed = 0.4;
     }
-    if (kind === 'flight') {
-      const hub = this.cities.find((c) => c.hub);
-      const to = this.nearestOpen({ x: hub.x + 2, y: hub.y });
-      this.scene.from = { x: ship.x * TILE, y: ship.y * TILE };
-      this.scene.to = { x: to.x * TILE, y: to.y * TILE };
-      this.scene.at = { ...this.scene.from };
-      this.scene.hub = hub;
-      this.scene.dest = to;
-      this.set(ship.x, ship.y, O.PAD);
-      // Whatever buggies were still out are left behind at the port, for good.
-      this.raid.buggies = [];
-      for (const s of this.raid.ships) s.buggy = null;
-    }
-    if (kind === 'ascent') {
-      this.scene.at = { x: ship.x * TILE, y: ship.y * TILE };
-      this.scene.from = { ...this.scene.at };
-      this.scene.vy = 0;
-      // Whatever it stood on is ground again: what is beside it.
-      const beside = this.get(ship.x - 1, ship.y);
-      this.set(ship.x, ship.y, beside && !this.spec.solid.has(beside) ? beside : this.spec.ground);
-      this.scene.cam = this.clampCamera(ship.x * TILE + TILE / 2, ship.y * TILE + TILE / 2, this.viewW, this.viewH);
-    }
     if (kind === 'undock') {
       this.scene.dir = ship.dir === 2 ? 2 : 0;
       this.scene.at = { x: ship.x * TILE, y: ship.y * TILE };
@@ -1668,13 +1628,8 @@ export class Overworld {
     sc.t++;
     if (sc.shake > 0) sc.shake--;
     if (sc.over) return;
-    if (sc.kind === 'ascent' || sc.kind === 'dock' || sc.kind === 'undock') {
-      if (sc.kind === 'ascent') this.updateAscent(sc, pressed); else if (sc.kind === 'undock') this.updateUndock(sc, pressed); else this.updateDock(sc, pressed);
-      if (sc.kind === 'ascent') {
-        const to = this.clampCamera(sc.at.x + TILE / 2, sc.at.y + TILE / 2 - sc.high, this.viewW, this.viewH);
-        sc.cam.x += (to.x - sc.cam.x) * 0.25;
-        sc.cam.y += (to.y - sc.cam.y) * 0.25;
-      }
+    if (sc.kind === 'dock' || sc.kind === 'undock') {
+      if (sc.kind === 'undock') this.updateUndock(sc, pressed); else this.updateDock(sc, pressed);
       if (sc.over) this.sceneDone = sc.kind;
       return;
     }
@@ -1687,15 +1642,9 @@ export class Overworld {
       else if (!sc.hit) to = this.clampCamera((this.lastGap.x + ship.x) / 2 * TILE, (this.lastGap.y + ship.y) / 2 * TILE, this.viewW, this.viewH);
     }
     else if (sc.kind === 'ram') this.updateRam(sc, ship);
-    else {
-      this.updateFlight(sc, pressed);
-      to = this.clampCamera(sc.at.x + TILE / 2, sc.at.y + TILE / 2, this.viewW, this.viewH);
-      if (sc.kind === 'flight' && sc.landed) to = this.followCamera(this.viewW, this.viewH);
-    }
     if (sc.back) to = this.followCamera(this.viewW, this.viewH);
-    const ease = sc.kind === 'flight' && !sc.landed ? 0.25 : SCENE_EASE;
-    sc.cam.x += (to.x - sc.cam.x) * ease;
-    sc.cam.y += (to.y - sc.cam.y) * ease;
+    sc.cam.x += (to.x - sc.cam.x) * SCENE_EASE;
+    sc.cam.y += (to.y - sc.cam.y) * SCENE_EASE;
     if (sc.back && Math.hypot(to.x - sc.cam.x, to.y - sc.cam.y) < 2) {
       this.sceneDone = sc.kind;
       this.scene = null;
@@ -1856,48 +1805,12 @@ export class Overworld {
     }
   }
 
-  updateFlight(sc, pressed) {
-    const F = FLIGHT;
-    if ((pressed.jump || pressed.attack) && !sc.landed) { sc.at = { ...sc.to }; sc.high = 0; sc.landing = F.land; }
-    if (sc.t < F.lift) { sc.high = (sc.t / F.lift) * F.height; return; }
-    if (!sc.landing) {
-      const dx = sc.to.x - sc.at.x, dy = sc.to.y - sc.at.y, d = Math.hypot(dx, dy);
-      if (d <= F.speed) { sc.at = { ...sc.to }; sc.landing = 1; } else { sc.at.x += (dx / d) * F.speed; sc.at.y += (dy / d) * F.speed; sc.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0); }
-      return;
-    }
-    if (!sc.landed) {
-      sc.landing++;
-      sc.high = Math.max(0, F.height * (1 - sc.landing / F.land));
-      if (sc.landing >= F.land) {
-        sc.landed = true;
-        this.flyAway(sc.ship, sc.dest);
-        this.parkAt(this.nearestOpen({ x: sc.hub.x + 1, y: sc.hub.y }));
-        sc.back = true;
-      }
-    }
-  }
-
-  // Up off the map: lifting, then climbing faster and faster. Jump or
-  // attack cuts it short.
-  updateAscent(sc, pressed) {
-    const A = ASCENT;
-    if ((pressed.jump || pressed.attack) && sc.t > 10) { sc.over = true; return; }
-    if (sc.t < A.lift) { sc.high = (sc.t / A.lift) * A.height; return; }
-    if (sc.t === A.lift) sc.fade = ascentSeconds(sc.at.y - sc.high);
-    sc.vy = Math.min(A.most, sc.vy + A.accel);
-    sc.at.y -= sc.vy;
-    // Gone off the top of the view, and a moment after.
-    if (sc.at.y - sc.high + TILE < sc.cam.y) sc.gone = sc.gone || sc.t;
-    if (sc.gone && sc.t - sc.gone >= A.hold) sc.over = true;
-  }
-
   // Up from below the screen into the clamp, slowing all the way.
   updateDock(sc, pressed) {
     const D = DOCK;
     if ((pressed.jump || pressed.attack) && sc.t > 10) sc.t = Math.max(sc.t, D.rise);
     const p = Math.min(1, sc.t / D.rise), ease = 1 - (1 - p) ** 3;
     sc.at.y = sc.start + (sc.to.y - sc.start) * ease;
-    sc.high = D.height * (1 - ease);
     if (sc.t >= D.rise + D.hold) sc.over = true;
   }
 
@@ -1912,23 +1825,18 @@ export class Overworld {
     if (sc.gone && sc.t - sc.gone >= U.hold) sc.over = true;
   }
 
-  // The ship is gone from the pad and down beside the Village (`at`, or
-  // beside wherever the Village is).
-  flyAway(ship, at = null) {
-    if (!at) {
-      const hub = this.cities.find((c) => c.hub);
-      at = this.nearestOpen({ x: hub.x + 2, y: hub.y });
-    }
-    if (!ship.flown && this.get(ship.x, ship.y) === O.SHIP) this.set(ship.x, ship.y, O.PAD);
+  // The ship the party took is gone from the pad, for good, and whatever
+  // bikes were still out are left behind.
+  flyAway(ship) {
+    if (this.get(ship.x, ship.y) === O.SHIP) this.set(ship.x, ship.y, O.PAD);
     ship.flown = true;
-    ship.x = at.x;
-    ship.y = at.y;
-    this.set(at.x, at.y, O.SHIP);
+    this.raid.buggies = [];
+    for (const s of this.raid.ships) s.buggy = null;
   }
 
   // What a scene adds to the map: the tower falling, the dust, the ship
   // going down the worm's throat, the dent and the sparks of the ram, the
-  // ship in the air.
+  // ship at its clamp.
   drawScene(ctx, cam) {
     const sc = this.scene, ship = sc.ship;
     const sx = ship.x * TILE - cam.x, sy = ship.y * TILE - cam.y;
@@ -1978,14 +1886,10 @@ export class Overworld {
       ctx.fillStyle = g % 4 < 2 ? '#ffd070' : '#ff8a3a';
       for (let i = 0; i < 10; i++) ctx.fillRect(Math.round(sx + TILE / 2 + Math.cos(i * 0.9) * (4 + g)), Math.round(sy + TILE / 2 + Math.sin(i * 1.3) * (3 + g * 0.6)), 1, 1);
     }
-    if (sc.kind === 'ascent' || sc.kind === 'dock' || sc.kind === 'undock') {
-      // Its shadow where it lifted off (or will settle), fading the higher it is; then the ship, its engines burning.
-      const high = Math.round(sc.high || 0), sx = Math.round((sc.from || sc.to).x - cam.x), sy = Math.round((sc.from || sc.to).y - cam.y);
-      // (Docking is out among the stars: no ground to cast a shadow on.)
-      const shade = sc.kind !== 'ascent' ? 0 : Math.max(0, 0.35 - (sc.from.y - sc.at.y + high) / 120);
-      if (shade > 0) { ctx.fillStyle = `rgba(0, 0, 0, ${shade.toFixed(3)})`; ctx.fillRect(sx + 4, sy + 6, 8, 5); }
-      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y) - (sc.kind !== 'ascent' ? 0 : high);
-      const burn = sc.kind === 'ascent' ? 3 + Math.round(sc.vy || 0) : 2, back = sc.dir === 2 ? -burn - 1 : 15;
+    if (sc.kind === 'dock' || sc.kind === 'undock') {
+      // The ship, its engines burning. (Out among the stars: no ground to cast a shadow on.)
+      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y);
+      const burn = 2, back = sc.dir === 2 ? -burn - 1 : 15;
       ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffe27a' : '#ffb040';
       if (sc.kind !== 'undock') {
         ctx.fillRect(x + 4, y + back, 2, burn);
@@ -1998,15 +1902,6 @@ export class Overworld {
         ctx.fillRect(x + 9, y + nose, 1, 2);
       }
       this.drawTurned(ctx, this.sprites.ship, x + TILE / 2, y + TILE / 2, sc.dir || 0);
-    }
-    if (sc.kind === 'flight' && !sc.landed) {
-      const x = Math.round(sc.at.x - cam.x), y = Math.round(sc.at.y - cam.y), high = Math.round(sc.high || 0);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.fillRect(x + 4, y + 6, 8, 5);
-      this.drawTurned(ctx, this.sprites.ship, x + TILE / 2, y + TILE / 2 - high, sc.dir || 0);
-      ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffe27a' : '#ffb040';
-      ctx.fillRect(x + 4, y - high + 15, 2, 3);
-      ctx.fillRect(x + 10, y - high + 15, 2, 3);
     }
   }
 
@@ -3026,7 +2921,6 @@ export class Overworld {
     if (this.worm && !wormUp) this.drawWorm(ctx, cam); // the sign, under the vehicle
     // In the worm's mouth it is drawn with the worm (drawGulp).
     const hidden = (o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1) || (this.worm && this.worm.gulp !== undefined)
-      || (this.scene && this.scene.kind === 'flight' && !this.scene.landed) // aboard the ship
       || (this.scene && this.scene.kind === 'dock'); // still aboard, at Soltaris
     if (!hidden) this.drawWalker(ctx, this.lead && this.lead(), o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir, o.walked !== undefined && this.tick - o.walked <= 1, this.heap);
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
@@ -3060,8 +2954,8 @@ export class Overworld {
       }
     }
 
-    // (Not while the ship leaves Throme, or comes in at Soltaris: the party is aboard it. Nor while Thomas is coming in.)
-    const city = this.scene && ['ascent', 'dock', 'crash'].includes(this.scene.kind) ? null : this.cityUnderVehicle();
+    // (Not while the ship comes in at Soltaris: the party is aboard it. Nor while Thomas is coming in.)
+    const city = this.scene && ['dock', 'crash'].includes(this.scene.kind) ? null : this.cityUnderVehicle();
     if (city) {
       // `done` is what a place says once it is finished with, where it says something of its own.
       const prompt = city.hub ? MAP.visit : city.exit ? CAMP.leave : city.gate && this.gateBroken ? MAP.gateBroken : city.gate && this.gateOpen ? MAP.gate

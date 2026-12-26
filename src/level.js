@@ -193,6 +193,14 @@ export const T = {
   OF_DOOR: 166,
   OF_DOOR_OPEN_TOP: 167,
   OF_DOOR_OPEN: 168,
+  // The bow of the Returners' ship, from the bridge (buildDeck): it slopes
+  // down to the right, two panes' edges with glass between, space outside
+  SHIP_GLASS: 169,        // the outside edge: solid
+  SHIP_GLASS_STRUT: 170,  // the same, with a strut across the glass
+  SHIP_GLASS_IN: 171,     // the inside edge, the bridge's wall below it
+  SHIP_PROW: 172,         // the hull over the glass: solid
+  SHIP_PROW_UNDER: 173,   // and under the floor, sloping back
+  SHIP_HULL: 174,         // the bridge's roof, one tile thick with space over it: solid
 };
 
 const SOLID = new Set([
@@ -206,6 +214,7 @@ const SOLID = new Set([
   T.SCAFFOLD_DECK, T.TOWER_TOP, T.PAD,
   T.FLESH, T.FLESH_DEEP, T.FLESH_ROOF, T.FLESH_WALL,
   T.SHIP_CEILING, T.SHIP_FLOOR, T.SHIP_BASE, T.SHIP_BLOCK,
+  T.SHIP_GLASS, T.SHIP_GLASS_STRUT, T.SHIP_PROW, T.SHIP_PROW_UNDER, T.SHIP_HULL,
   T.BUNK_OVER, T.BUNK_OVER_TOP,
   T.GH_FLOOR, T.GH_SOIL, T.PLANTER,
   T.SOL_CEILING, T.SOL_FLOOR, T.SOL_BASE, T.SOL_BLOCK,
@@ -2576,7 +2585,8 @@ function buildShip() {
 // Jasper, and there is no attacking or ability here (main.js, "the
 // bridge"). The corridor's black panels, a high ceiling, walls of big
 // screens, windows onto the stars (the backdrop, 'space', drawn through
-// holes in the wall), three consoles, each with a part of what the
+// holes in the wall), an angular bow of glass at the right-hand end with
+// the navigation console in it, three consoles, each with a part of what the
 // ship knows about Soltaris (text.js, DECK), and the medical station with
 // the field crystal kit, all four marked as the map marks a place to go,
 // and three more consoles for show. The rest of the party stands
@@ -2585,32 +2595,50 @@ function buildShip() {
 // (2026-12-21); the layout is invented.
 export const DECK_CONSOLES = [7, 21, 31];          // tiles
 export const DECK_MEDICAL = 26;                    // the medical station's tile
-export const DECK_PANELS = [[13, 'nav'], [18, 'comms'], [34, 'status']]; // [tile, what it says]
-const DECK_CREW = [[4, 1], [11, -1], [16, 1], [24, -1], [28, 1], [36, 1], [43, -1]]; // [tile, facing]
-export function buildDeck(crew = []) {
-  const W = 48;
+export const DECK_PANELS = [[18, 'comms'], [34, 'status'], [43, 'nav']]; // [tile, what it says]; the last is in the bow, and flies the ship
+const DECK_CREW = [[4, 1], [11, -1], [16, 1], [24, -1], [28, 1], [36, 1], [39, -1]]; // [tile, facing]
+// With `landed` it is the same bridge still down on the pad at the ancient
+// port, for the cutscene of it lifting off (main.js, "the lift-off"):
+// Throme out of the windows, nothing to read, and the crew by the bow,
+// where the view is.
+const DECK_LANDED = [[39, -1], [37, 1], [35, 1], [36, 1], [24, -1], [16, 1], [11, -1], [4, 1]];
+const DECK_BOW = 34; // the bow's outside edge would cross the top of the screen at this tile, and slopes down a tile for a tile
+export function buildDeck(crew = [], landed = false) {
+  const W = 50;
   const k = streetKit(PLACES.deck, W, 6120, [T.SHIP_FLOOR, T.SHIP_BASE]);
   const lv = k.lv, FLOOR = k.FLOOR, CEIL = 3; // the ceiling's bottom row: nine tiles of headroom
   lv.kind = 'deck';
   lv.banner = PLACES.deck;
-  lv.backdrop = 'space';
+  lv.backdrop = landed ? 'liftoff' : 'space';
+  lv.risen = 0; // pixels the land has dropped away outside (landed)
   lv.peaceful = true;
   lv.wallLeft = 1;
-  lv.wallRight = W - 1;
+  lv.wallRight = DECK_PANELS[DECK_PANELS.length - 1][0] + 2; // no further than the tile past the console in the bow, under the glass
+  // The bow is the right-hand end: the hull slopes down to a point there,
+  // and from the ceiling to the floor the slope is glass, with whatever is
+  // outside (the backdrop) past it. The roof is one tile thick, with the
+  // outside over it. Doug, 2026-12-25, in place of a flat window and a solid ceiling.
   for (let x = 0; x < W; x++) {
-    for (let y = 0; y <= CEIL; y++) lv.set(lv.fg, x, y, T.SHIP_CEILING);
-    for (let y = CEIL + 1; y < FLOOR; y++) lv.set(lv.bg, x, y, T.SHIP_WALL);
-    lv.set(lv.bg, x, CEIL + 1, x % 7 === 3 ? T.SHIP_STRIP : T.SHIP_CONDUIT);
+    for (let y = 0; y < lv.height; y++) {
+      const edge = DECK_BOW + y; // the bow's outside edge on this row
+      if (y >= FLOOR) {
+        const tip = DECK_BOW + FLOOR;
+        lv.set(lv.fg, x, y, x < tip ? (y === FLOOR ? T.SHIP_FLOOR : T.SHIP_BASE) : x === tip ? (y === FLOOR ? T.SHIP_PROW : T.SHIP_PROW_UNDER) : T.EMPTY);
+      } else if (y <= CEIL) {
+        if (y === CEIL && x <= edge) lv.set(lv.fg, x, y, x < edge ? T.SHIP_HULL : T.SHIP_PROW);
+      } else if (x === edge) lv.set(lv.fg, x, y, y % 3 === 0 ? T.SHIP_GLASS_STRUT : T.SHIP_GLASS);
+      else if (x === edge - 1) lv.set(lv.bg, x, y, T.SHIP_GLASS_IN);
+      else if (x < edge - 1) lv.set(lv.bg, x, y, y > CEIL + 1 ? T.SHIP_WALL : x % 7 === 3 ? T.SHIP_STRIP : T.SHIP_CONDUIT);
+    }
   }
   const fill = (x0, y0, w, h, id) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) lv.set(lv.bg, x, y, id); };
   // Windows: holes in the wall, the stars behind.
   fill(3, CEIL + 3, 4, 4, T.EMPTY);
   fill(14, CEIL + 3, 3, 3, T.EMPTY);
   fill(24, CEIL + 3, 3, 3, T.EMPTY);
-  // The bow: one great window the height of the wall, the seat before it.
-  fill(39, CEIL + 2, 7, FLOOR - CEIL - 3, T.EMPTY);
-  for (const x of [41, 43]) fill(x, CEIL + 2, 1, FLOOR - CEIL - 3, T.SHIP_WALL); // its struts
-  lv.set(lv.bg, 37, FLOOR - 1, T.SHIP_SEAT);
+  // The pilot's seat, in the bow at the navigation console: both far enough
+  // back that whoever stands up does not hit their head on the glass (Doug).
+  lv.set(lv.bg, 41, FLOOR - 1, T.SHIP_SEAT);
   // Walls of screens.
   fill(8, CEIL + 2, 5, 4, T.SHIP_DISPLAY);
   fill(18, CEIL + 2, 5, 3, T.SHIP_DISPLAY);
@@ -2632,13 +2660,15 @@ export function buildDeck(crew = []) {
     lv.set(lv.bg, tx, FLOOR - 1, T.SHIP_CONSOLE);
     return { x: tx * TILE, y: FLOOR * TILE, says };
   });
-  for (const [i, who] of crew.slice(0, DECK_CREW.length).entries()) {
-    const [tx, facing] = DECK_CREW[i];
+  const spots = landed ? DECK_LANDED : DECK_CREW;
+  for (const [i, who] of crew.slice(0, spots.length).entries()) {
+    const [tx, facing] = spots[i];
     lv.npcs.push({ who, x: tx * TILE, y: FLOOR * TILE, facing });
   }
   lv.spawn = { x: 20 * TILE, y: (FLOOR - 3) * TILE };
   lv.exitX = lv.pixelWidth + TILE; // no way out at the far end: the consoles are the way
-  lv.music = 'title';              // the crystal theme: quiet, for once
+  lv.music = landed ? 'burning' : 'title'; // the crystal theme: quiet, for once
+  if (landed) for (const k of lv.consoles) k.read = true;
   return lv;
 }
 

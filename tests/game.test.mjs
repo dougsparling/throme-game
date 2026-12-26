@@ -572,7 +572,7 @@ test('Thomas cannot be killed until he comes aboard the ship: someone else takes
     out.salvaging = [t.fallen.has(thomas), t.menu.characters.map((c) => c.id).join()];
     // Once he has come aboard the ship he can fall like anyone.
     t.dev.hooks.healAll();
-    t.dev.hooks.jumpTo(25);
+    t.dev.hooks.jumpTo(24);
     skip();
     setOut('thomas', 'michael');
     p.invulnerable = 0; p.hurt(99, 1); afterDeath();
@@ -3062,7 +3062,7 @@ test('Thomas crashes in at the port with a second party: a bike pins down whiche
   assert.deepEqual(loaded, { mode: 'overworld', other: r.mine, party: r.theirs, heap: true, idle: false, came: true, tower: false, lost: { mode: 'overworld', party: r.mine, other: null, heap: false } });
 });
 
-test('a launch tower falls once both its beams are down and a worm takes its ship; the last ship is rammed, fought through to the bridge, and flown to the Village for everyone', async () => {
+test('a launch tower falls once both its beams are down and a worm takes its ship; the last ship is rammed, fought through to the bridge, and lifts off', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(`(() => {
     const t = window.throme, o = t.overworld;
@@ -3137,20 +3137,10 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
     for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(1);
     const bridge = { beat: t.story.beat.id };
     skip();
-    bridge.scene = o.scene && o.scene.kind;
-    for (let i = 0; i < 2500 && t.story.beat.id === 'bridge'; i++) t.step(1);
-    bridge.next = t.story.beat.id;
-    skip();
-    const hub = o.cities.find((c) => c.hub), at = o.vehicleTile();
-    bridge.atVillage = Math.abs(at.x - hub.x) <= 2 && Math.abs(at.y - hub.y) <= 2;
-    bridge.flown = last.flown;
+    bridge.mode = t.mode;
     bridge.goal = t.story.beat.at;
-    // Thomas goes out again.
-    t.enterVillage();
-    t.rosterPick('thomas');
-    bridge.thomas = t.party.some((c) => c.id === 'thomas') || t.hubNote;
     sessionStorage.setItem('keepSave', '1');
-    return { tower, topple, approach, ram, inside, bridge };
+    return { tower, topple, approach, ram, inside, bridge, shipTile: o.get(last.x, last.y) };
   })()`);
   await page.reload();
   await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
@@ -3158,7 +3148,10 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
     const t = window.throme;
     t.input.pressed.attack = true; t.step(5);
     const o = t.overworld, ships = o.raid ? o.raid.ships : [];
-    return { gone: ships.filter((s) => s.gone).length, flown: ships.filter((s) => s.flown).length, beat: t.story.beat.id };
+    // A game left on the bridge picks up with the ship lifting off, and then it is gone from the pad.
+    const at = { gone: ships.filter((s) => s.gone).length, beat: t.story.beat.id, mode: t.mode };
+    for (let i = 0; i < 1500 && t.mode !== 'voyage'; i++) t.step(1);
+    return { ...at, flown: ships.filter((s) => s.flown).length, pad: o.get(ships[4].x, ships[4].y), next: t.story.beat.id, cutscene: t.voyage.kind };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -3168,8 +3161,36 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
   assert.deepEqual(r.approach, { kind: 'approach', guns: 2, walls: 0, clear: 'clear' });
   assert.deepEqual(r.ram, { scene: 'ram', rammed: true, inside: 'ship' });
   assert.deepEqual(r.inside, { laser: true, on: true, ceiling: true, burnt: true, shotsPass: true, off: true });
-  assert.deepEqual(r.bridge, { beat: 'bridge', scene: 'flight', next: 'aboard', atVillage: true, flown: true, goal: 'ascent', thomas: true });
-  assert.deepEqual(loaded, { gone: 4, flown: 1, beat: 'aboard' });
+  assert.deepEqual(r.bridge, { beat: 'bridge', mode: 'liftoff', goal: 'liftoff' });
+  assert.deepEqual(loaded, { gone: 4, beat: 'bridge', mode: 'liftoff', flown: 1, pad: loaded.pad, next: 'voyage', cutscene: 'surface' });
+  assert.notEqual(loaded.pad, r.shipTile, 'the ship is still on the pad');
+});
+
+test('on the captured bridge Jasper answers Thomas only if he is alive, and somebody other than Thomas finds the way on in the journal', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = {};
+    const byId = (id) => t.characters.find((c) => c.id === id);
+    t.dev.hooks.fillRoster();
+    const words = (on, dead) => {
+      t.dev.hooks.healAll();
+      for (const id of dead) t.fallen.add(byId(id));
+      t.player.setCharacter(byId(on), t.world);
+      t.dev.hooks.jumpTo(23);
+      const said = t.pageWords.join(' ');
+      return { jasper: said.includes('SLANDER'), finds: /(\w+) GRABS/.exec(said)[1] };
+    };
+    out.jasper = words('jasper', []);
+    out.without = words('atlas', ['jasper']);
+    out.thomas = words('thomas', ['jasper']);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.jasper, { jasper: true, finds: 'JASPER' });
+  assert.deepEqual(r.without, { jasper: false, finds: 'ATLAS' });
+  assert.equal(r.thomas.jasper, false);
+  assert.ok(!['THOMAS', 'JASPER'].includes(r.thomas.finds), `${r.thomas.finds} finds it`);
 });
 
 test('the ship leaves Throme, everyone is mended aboard, Jasper reads the records on the bridge in order, and at Soltaris the party splits in two', async () => {
@@ -3181,16 +3202,16 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     const byId = (id) => t.characters.find((c) => c.id === id);
     t.dev.hooks.fillRoster();
     t.dev.hooks.healAll();
-    t.dev.hooks.jumpTo(24);
+    t.dev.hooks.jumpTo(23);
     const beat = t.story.beat.id;
     skip();
-    // Everyone aboard: the ship lifts off beside the Village and climbs off the top of the map.
-    const ascent = { beat, scene: o.scene && o.scene.kind, goal: t.story.beat.at };
+    // Everyone aboard: the ship lifts off, seen from its bridge, the land dropping away outside.
+    const ascent = { beat, mode: t.mode, goal: t.story.beat.at, grounded: t.level.risen };
     // The music along the way: the burning map's theme fades as the ship
-    // climbs off the map, the crystal theme from Throme falling away to
+    // climbs, the crystal theme from Throme falling away to
     // Soltaris coming into sight, then Soltaris's own.
     const music = [t.music.wanted];
-    until(() => o.scene && o.scene.faded, 200);
+    until(() => t.level.risen > 1);
     music.push(t.music.wanted);
     // Someone has fallen, and someone else is hurt: the ship's hospital will see to both.
     t.fallen.add(byId('michael'));
@@ -3339,11 +3360,11 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.ascent, { beat: 'aboard', scene: 'ascent', goal: 'ascent', cutscene: 'surface', onSoltaris: true });
+  assert.deepEqual(r.ascent, { beat: 'bridge', mode: 'liftoff', goal: 'liftoff', grounded: 0, cutscene: 'surface', onSoltaris: true });
   assert.deepEqual(r.talk, { mode: 'story', beat: 'voyage', other: true, ryman: true });
   assert.deepEqual(r.deck, {
     kind: 'deck', who: 'jasper', fallen: 0, atlas: true, crew: 7, consoles: 4, hovering: true, near: true, talk: true, stillHere: true, notYet: true,
-    panels: ['NAVIGATION', 'COMMUNICATIONS', 'SHIP\'S'],
+    panels: ['COMMUNICATIONS', 'SHIP\'S', 'NAVIGATION'],
     records: ['SOLTARIS', 'HANS TOLOWAY', 'SOLTARIS', 'UNDER THE', 'JASPER GOES', 'COMMAND AND'],
   });
   assert.deepEqual(r.music, ['burning', null, 'title', 'title', 'title', 'title', 'soltaris', 'soltaris'], 'the music on the way to Soltaris');
@@ -4284,7 +4305,7 @@ const AT_SOLTARIS = `
   const settle = () => { for (let i = 0; i < 400 && (so.scene || t.mode === 'story'); i++) { if (t.mode === 'story') t.input.pressed.cancel = true; t.step(2); } };
   t.input.pressed.attack = true; t.step(5);
   t.dev.hooks.fillRoster();
-  t.dev.hooks.jumpTo(26); // the arrival
+  t.dev.hooks.jumpTo(25); // the arrival
   for (let i = 0; i < 2000 && t.mode !== 'split'; i++) { t.input.pressed.cancel = true; t.step(2); }
   t.splitGo();
   for (let i = 0; i < 2000 && (so.scene || !t.otherSquad || t.mode !== 'overworld'); i++) t.step(2);
@@ -4393,7 +4414,7 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
     const t = window.throme, out = {};
     t.input.pressed.attack = true; t.step(5);
     t.dev.hooks.fillRoster();
-    t.dev.hooks.jumpTo(27);
+    t.dev.hooks.jumpTo(26);
     const skip = (to) => { for (let i = 0; i < 800 && t.mode !== to; i++) { t.input.pressed.cancel = true; t.step(1); } };
     skip('village');
     t.enterCore(); skip('level'); t.step(40);
@@ -4509,7 +4530,7 @@ test('Atlas can climb the ring round Genesis from the floor to the top, and his 
   const r = await page.evaluate(`(() => {
     const t = window.throme, I = t.input;
     I.pressed.attack = true; t.step(5);
-    t.dev.hooks.fillRoster(); t.dev.hooks.jumpTo(27);
+    t.dev.hooks.fillRoster(); t.dev.hooks.jumpTo(26);
     t.enterCore(); for (let i = 0; i < 800 && t.mode !== 'level'; i++) { I.pressed.cancel = true; t.step(1); }
     t.step(40);
     const p = t.player, core = t.world.core(), up = [];

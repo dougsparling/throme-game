@@ -2,8 +2,8 @@
 // in code like the ending's (ending.js). None takes any input but the skip (main.js).
 //
 //   surface   Throme from the ship as it climbs: the burning map under its
-//             red wash, the Village in the middle, falling away. The view
-//             pulls out until the whole width of the map fills the screen,
+//             red wash, the ancient port in the middle, falling away. The
+//             view pulls out, over the desert to the city, until the whole width of the map fills the screen,
 //             with smoke streaming past on the way up, and goes dark.
 //   approach  A long moment of black (time passing: a day aboard), then
 //             stars, and the ship from behind, small, heading for a point
@@ -32,6 +32,7 @@ export const VOYAGE = {
   approach: { length: 14 * SECOND, black: 1.8 * SECOND, stars: 2.6 * SECOND, appears: 3.5 * SECOND, full: 12.6 * SECOND, fullRadius: 190 },
   depart: { length: 8 * SECOND, fadeIn: 40, ship: 0.8 * SECOND, gone: 6.5 * SECOND, dark: 6.8 * SECOND, from: 190, to: 46 },
 };
+const OVER_CITY = 58;       // the row of Throme's map in the middle by the time it is all in view
 const SMOKE = 26;           // wisps of smoke on screen at once, on the way up through it
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -152,7 +153,8 @@ export class Voyage {
     const least = VIEW_W / mapW, scale = Math.exp(Math.log(least) * p);
     const halfW = VIEW_W / 2 / scale, halfH = VIEW_H / 2 / scale;
     const cx = clamp(this.from.x + (mapW / 2 - this.from.x) * p, halfW, mapW - halfW);
-    const cy = clamp(this.from.y, halfH, mapH - halfH);
+    // It is on its way up over the desert to the city, too, where the fires are.
+    const cy = clamp(this.from.y + (OVER_CITY * TILE - this.from.y) * p, halfH, mapH - halfH);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     ctx.save();

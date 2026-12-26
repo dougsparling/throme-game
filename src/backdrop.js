@@ -21,6 +21,7 @@ export function drawLevelBackdrop(ctx, level, backdrop, camX, tick, camY = 0) {
     case 'camp': drawCampBackdrop(ctx, backdrop, camX, tick); break;
     case 'worm': drawWormBackdrop(ctx, camX, tick); break;
     case 'space': drawSpace(ctx, camX, tick); break;
+    case 'liftoff': drawLiftoff(ctx, level, backdrop, camX, tick); break;
     default: drawBackdrop(ctx, backdrop, camX, tick, cubeOnScreen(level, camX));
   }
 }
@@ -37,6 +38,7 @@ export function drawLevelLight(ctx, level, camX, tick) {
     case 'worm': drawWormLight(ctx, tick); break;
     case 'molunis': break; // the green glow is Throme's: not out on the red sand
     case 'space': break;   // nor in space
+    case 'liftoff': drawFireCast(ctx, tick, 0.45 * Math.max(0, 1 - level.risen / 120)); break; // what gets in at the windows, until the fires are below
     default: drawGlowCast(ctx);
   }
 }
@@ -698,8 +700,10 @@ function drawForge(ctx, x, tick) {
 }
 
 // Out of the windows of the ship on its way up to Soltaris (level.js,
-// buildDeck): black, and stars sliding slowly past the way the ship is not
-// going, the nearer ones faster and brighter. Invented.
+// buildDeck): black, and stars streaming past to the left, since the bow is
+// on the right, the nearer ones faster, brighter and longer. They are so far
+// off that walking about hardly moves them: when it did, walking left sent
+// them the wrong way (Doug, 2026-12-25). Invented.
 const SPACE_STARS = (() => {
   const rand = makeRng(9917);
   return Array.from({ length: 520 }, () => ({ x: rand() * 1024, y: rand() * VIEW_H, near: Math.floor(rand() * 3) }));
@@ -709,11 +713,37 @@ function drawSpace(ctx, camX, tick) {
   ctx.fillStyle = '#01010a';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   for (const s of SPACE_STARS) {
-    const speed = 0.03 + s.near * 0.05, parallax = 0.1 + s.near * 0.1;
+    const speed = [0.04, 0.12, 0.3][s.near], parallax = 0.02;
     const x = ((((s.x - tick * speed - camX * parallax) % 1024) + 1024) % 1024);
     if (x >= VIEW_W) continue;
     ctx.fillStyle = SPACE_COLOURS[s.near];
-    ctx.fillRect(Math.floor(x), Math.floor(s.y), s.near === 2 ? 2 : 1, 1);
+    ctx.fillRect(Math.floor(x), Math.floor(s.y), [1, 2, 4][s.near], 1);
+  }
+}
+
+// Out of the same windows with the ship still on the pad at the ancient
+// port, and lifting off (level.js, buildDeck, `landed`): the burning land,
+// and the broken edge of the pad in front of it. `level.risen` is how far
+// the land has dropped; the pad, being near, drops much faster. Doug's brief
+// (2026-12-25); how it looks is invented.
+const PAD_TOP = 172, PAD_NEAR = 3.2;
+function drawLiftoff(ctx, level, backdrop, camX, tick) {
+  const drop = Math.round(level.risen);
+  ctx.fillStyle = '#040203';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.save();
+  ctx.translate(0, drop);
+  drawBurningBackdrop(ctx, backdrop, camX * 0.3, tick);
+  ctx.restore();
+  const pad = PAD_TOP + Math.round(level.risen * PAD_NEAR);
+  if (pad > VIEW_H) return;
+  // Slabs of concrete, a few of them heaved up, their edges catching the fires.
+  for (let x = 0; x < VIEW_W; x += 8) {
+    const up = Math.floor(noise(Math.floor(x / 8), 5) * 3) * (noise(Math.floor(x / 24), 9) > 0.6 ? 4 : 1);
+    ctx.fillStyle = '#1a1012';
+    ctx.fillRect(x, pad - up, 8, VIEW_H - pad + up);
+    ctx.fillStyle = '#5a2418';
+    ctx.fillRect(x, pad - up, 7, 1);
   }
 }
 

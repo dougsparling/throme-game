@@ -56,8 +56,7 @@
     "BEATS.port": "Reaching the ancient port in the Sodam: it looks abandoned, but there is a glow high up in its tower, and machines inside. Doug's brief (2026-11-22); the words are invented.",
     "BEATS.walter": "The top of the tower: Walter. Not surprised the party lived through Molunis, surprised they found him, and joking that he may not be omniscient after all; too late regardless, with the Returners on their way with what the Forge made, delayed by the gate, after which he will not need \"the others\". Doug's brief (2026-11-22); the words are invented. The reservoir under his cloak is from his notes (\"He carries a crystal reservoir under his cloak\"), and so is the overconfidence.",
     "BEATS.ships": "Walter is gone, burnt up by the flashfire he called down, and the ships are landing. Doug's brief (2026-11-22); the words are invented. The end of what is built: after the pages the ships come down round the port.",
-    "BEATS.bridge": "The bridge of the last ship: the party has it. Doug's brief (2026-12-19): commandeer the ship, and fly back to the Village for Thomas. The words are invented.",
-    "BEATS.aboard": "Down beside the Village: Thomas and everyone else waiting there comes aboard (Doug, 2026-12-19: the whole party is along for the ride). The end of what is built: the next would be the flight up to Soltaris.",
+    "BEATS.bridge": "The bridge of the last ship: the party has it, and everyone else comes aboard (the line about carrying people also covers the fallen and anyone who was still at the Village: the ship's hospital raises them next). Thomas says why he came: he found the real Book of Toloway in Ryman's room, a lonely engineer's journal, and the grand one was a prop. Doug's brief (2026-12-25), in place of flying back to the Village; the words are a draft. After the last page the ship lifts off (main.js, 'the lift-off').",
     "BEATS.voyage": "On the way up, with Throme falling away behind them: Thomas and whoever else is alive (`name`, chosen at random) wonder whether there is any point, and settle on Ryman. Then the ship says how long, and everyone sleeps, and its hospital mends them all. Doug's brief (2026-12-21); the words are invented.",
     "BEATS.arrival": "Soltaris: the ship docks, and the party splits in two for the chamber's two entryways (DECK, the third console). Doug's brief (2026-12-21); the words are invented. The end of what is built.",
     "BEATS.regroup": "Both overrides thrown: into the chamber, and the two parties are one again (main.js, \"the chamber\"). Doug's brief (2026-12-21); invented words.",
@@ -208,7 +207,9 @@
     "MAP.helpCame": "Thomas has crashed in at the port, with others from the Village",
     "MAP.thomasCame": "the same, when he is alone",
     "MAP.pinnedDown": "at the port: a grav bike has caught the party the player is not with, and holds it there until the player switches to it",
-    "MAP.joinFightHint": "in place of switchHint while the other party is pinned down: switching goes straight into the fight"
+    "MAP.joinFightHint": "in place of switchHint while the other party is pinned down: switching goes straight into the fight",
+    "BEATS.bridge.pages.jasper": "Only if Jasper is alive: he defends Ryman and the elders. Doug's brief (2026-12-25).",
+    "BEATS.bridge.pages.after": "Whoever is on screen (someone else, if that is Thomas) finds the way on in the journal: `name`. It can be Jasper, straight after his own pages. Doug's brief (2026-12-25)."
   },
   "mine": {
     "NAMES.jasper": "JASPER",
@@ -312,6 +313,7 @@
     "BEATS.months.pages.1": "A CHILL RUNS THROUGH THE PARTY AS THEY SHARE A RECOLLECTION OF THE PROTOMAC WARNING ABOUT NOT RETURNING THROUGH THE GATE IN TIME.",
     "BEATS.months.pages.2": "THOMAS SHOULD HEAR THIS. THE PARTY TURNS THE ORION SOUTH, FOR WHAT IS LEFT OF THE VILLAGE.",
     "BEATS.months.goal": "RETURN TO THE VILLAGE",
+    "BEATS.bridge.pages.before.0": "THE LAST DOOR GIVES, AND THE BRIDGE IS EMPTY: UNMANNED STATIONS TURNED TOWARD WINDOWS OF GLASS, AND THE BURNING SODAM BEYOND IT.\n\nWHOEVER FLEW THE SHIP LEFT IN A HURRY. EVERY SCREEN IS STILL LIT, WAITING FOR AN ORDER.",
     "LINE_PAGES.0": "THE ORION GRUNTS, APOLOGIZES, AND LOWERS TO THE SAND. NO AMOUNT OF CAJOLING ROUSES IT.\n\nSOMETHING AHEAD HAS REACHED OUT AND SWITCHED IT OFF. THE SCAPERS KNOW THE PARTY IS COMING.",
     "LINE_PAGES.1": "CISGUARD IS STILL A LONG WAY NORTH, AND THERE IS ONLY AN OLD ROAD.\n\nEVERYBODY CLIMBS OFF, GRABS THEIR PACKS, AND SETS FORTH.",
     "RESCUES.malloc.title": "MALLOC",
@@ -394,7 +396,6 @@
     "MAP.lastShip": "ONE SHIP LEFT. IT MUST BE CAPTURED",
     "MAP.buggyEaten": "THE WORM HAS TAKEN A GRAV BIKE",
     "MAP.buggyBroken": "GRAV BIKE DESTROYED",
-    "MAP.allAboard": "EVERYONE IS ABOARD",
     "MAP.raidBroken": "RAIDING PARTY DESTROYED",
     "MAP.raidersLeft": "RAIDERS LEFT: {n}",
     "MAP.dispatchHint": "{jump}: SEND A SECOND PARTY",

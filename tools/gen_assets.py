@@ -5724,6 +5724,63 @@ TILES += [lambda r: tile_of_desk(r, 0), lambda r: tile_of_desk(r, 1), lambda r: 
           lambda r: tile_of_door(r, True, False), lambda r: tile_of_door(r, False, False), lambda r: tile_of_door(r, True, True), lambda r: tile_of_door(r, False, True)]
 
 
+# The bow of the Returners' ship, from its bridge (level.js, buildDeck): the
+# hull slopes down to the right at 45 degrees. A band of glass runs down it
+# between two metal edges, the outer one a tile to the right of the inner.
+SHIP_PANE, SHIP_PANE_LIT = rgb("5a9ab8", 46), rgb("b8e8ff", 110)
+SHIP_FRAME, SHIP_FRAME_LIT = rgb("3a404a"), rgb("7a8494")
+
+
+def tile_ship_glass(rng, strut=False):
+    """The outside edge: glass below and left of it, nothing past it."""
+    t = Image(16, 16)
+    for y in range(16):
+        for x in range(y + 1):
+            t.set(x, y, SHIP_PANE_LIT if y - x == 11 else SHIP_PANE)
+        if strut and y >= 8:
+            for k in range(3):
+                t.set(15 - y + k, y, SHIP_FRAME if k else SHIP_FRAME_LIT)
+        for k in range(3):
+            if y - k >= 0:
+                t.set(y - k, y, SHIP_FRAME_LIT if k == 0 else SHIP_FRAME)
+    return t
+
+
+def tile_ship_glass_in(rng):
+    """The inside edge: the bridge's wall below and left of it, glass past it."""
+    t = tile_ship_wall(rng)
+    for y in range(16):
+        for x in range(y, 16):
+            t.set(x, y, SHIP_PANE_LIT if x - y in (7, 8) else SHIP_PANE)
+        t.set(y, y, SHIP_FRAME_LIT)
+        for k in (1, 2):
+            if y - k >= 0:
+                t.set(y - k, y, SHIP_FRAME)
+    return t
+
+
+def tile_ship_prow(rng, under=False):
+    """The hull itself, over the glass and at the point, or sloping back under the floor."""
+    t = Image(16, 16)
+    for y in range(16):
+        edge = 15 - y if under else y
+        for x in range(edge + 1):
+            t.set(x, y, SHIP_FRAME_LIT if x == edge else SHIP_EDGE if edge - x < 3 else SHIP_BLACK)
+    return t
+
+
+def tile_ship_hull(rng):
+    """The roof of the bridge: the ship's skin on top, the ceiling underneath."""
+    t = tile_ship_ceiling(rng)
+    t.rect(0, 0, 16, 1, SHIP_FRAME_LIT)
+    t.rect(0, 1, 16, 2, SHIP_EDGE)
+    t.rect(0, 3, 16, 1, SHIP_SEAM)
+    return t
+
+
+TILES += [tile_ship_glass, lambda r: tile_ship_glass(r, True), tile_ship_glass_in, tile_ship_prow, lambda r: tile_ship_prow(r, True), tile_ship_hull]
+
+
 # The assemblers that built Soltaris and never stopped (world.js,
 # ASSEMBLERS). Drawn from shapes, facing right. Each has a last frame lying
 # broken, which a mender can put back together. Doug's brief (2026-12-21):

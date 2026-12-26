@@ -50,9 +50,8 @@
 //             Sodam (a place with no area), 'tower' to climb the tower
 //             there, 'roof' to beat Walter on top of it (main.js,
 //             "Walter"), 'ship' to reach the bridge of one of the ships
-//             that land round the port (main.js, "the ships"), 'flight' for
-//             the ship to come down at the Village, 'ascent' for it to
-//             leave again, 'deck' to read the three consoles on its bridge
+//             that land round the port (main.js, "the ships"), 'liftoff' for
+//             it to leave Throme, 'deck' to read the three consoles on its bridge
 //             on the way to Soltaris (level.js, buildDeck), 'chamber' for
 //             both overrides to be thrown, 'core' to beat Genesis, or null when
 //             there is nothing further
@@ -65,14 +64,13 @@
 //   echoes    as the pages begin, Walter's laughter echoes (sfx.js, laughEcho)
 //   landing   once the pages are read, the Returners' ships land round the
 //             ancient port on Throme's map (main.js, "the ships")
-//   flies     once the pages are read, the ship the party has taken lifts
-//             off the pad and flies to the Village (overworld.js, the
-//             flight); its landing is the objective 'flight'
-//   boards    once the pages are read, everyone waiting at the Village is
-//             aboard with the party, Thomas too: he goes out again
-//   ascends   once the pages are read, the ship lifts off again beside the
-//             Village and climbs off the top of Throme's map (overworld.js,
-//             the scenes); that is the objective 'ascent'
+//   boards    everyone is aboard the ship from here on, Thomas too. Its pages
+//             are in three lists in text.json: `before`, `jasper` (only if
+//             he is alive) and `after`. {name} is whoever is on screen, or
+//             someone else alive if that is Thomas
+//   lifts     once the pages are read, the ship lifts off, seen from its
+//             bridge (main.js, "the lift-off"); that is the objective
+//             'liftoff'
 //   before    a cutscene (voyage.js) played as the beat begins, before its
 //             pages: 'surface' or 'approach'
 //   throughGate  the party going through the gate in Saigon (gatescene.js) is
@@ -114,9 +112,9 @@
 // The tower, Walter on its roof, the way he dies and the ships landing are
 // Doug's brief (2026-11-22). Taking a ship (toppling the launch towers so
 // that the worms eat four of them, ramming the last and fighting through
-// it to the bridge) and flying it to the Village for Thomas and the rest,
-// on the way to Soltaris, are Doug's brief (2026-12-19). The flight up to
-// Soltaris (the ascent off the map, Throme falling away, Thomas and the talk
+// it to the bridge) is Doug's brief (2026-12-19), and the real Book of
+// Toloway and leaving straight from the port his of 2026-12-25. The flight
+// up to Soltaris (Throme falling away, Thomas and the talk
 // of Ryman, a day's rest and the ship's hospital, the bridge and its three
 // consoles, the sphere coming up out of the dark, the docking and the
 // party splitting in two) is Doug's brief (2026-12-21). What Walter can do is from his notes
@@ -194,11 +192,11 @@ const TRACK = [
   // toppling their launch towers on them, and the last is rammed and
   // fought through to its bridge (level.js, buildShip).
   { id: 'ships', reveals: [], echoes: true, landing: true, at: 'ship' },
-  // The bridge: the ship is theirs. It flies to the Village.
-  { id: 'bridge', reveals: [], flies: true, at: 'flight' },
-  // Down beside the Village: everyone there comes aboard, Thomas too. Then
-  // the ship lifts off again and climbs off the top of the map.
-  { id: 'aboard', reveals: [], boards: true, ascends: true, at: 'ascent' },
+  // The bridge: the ship is theirs. Thomas says what he came for (the real
+  // Book of Toloway, a journal), Jasper answers him if he is alive, and
+  // the journal says where to go: Soltaris. Then the ship lifts off, seen
+  // from the bridge (main.js, "the lift-off").
+  { id: 'bridge', reveals: [], boards: true, lifts: true, at: 'liftoff' },
   // Throme falling away (voyage.js, 'surface'), and Thomas and one of the
   // others on whether there is any point. Then the ship says a day, and
   // everyone sleeps while its hospital mends them, the fallen too; then
