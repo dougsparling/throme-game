@@ -22,9 +22,10 @@ const hold = (dir) => (dir ? { [dir]: true } : {});
 function mendHere(bot, t) {
   const { crystal } = t, ids = (t.party.some((c) => c.id === 'thomas') && 'crystal') || (t.kitHolder && t.party.some((c) => c.id === t.kitHolder) && 'kit');
   if (!ids || t.map.vehicle.moving || t.map.scene || t.map.watching) return null;
-  const worst = Math.max(0, ...here(t).map((c) => c.maxHealth - hpOf(t, c)));
-  const wants = (crystal.raw > 0 && ids === 'crystal') || (crystal.biomedical > 0 && worst >= 6) || (crystal.reanimation > 0 && t.party.some((c) => t.fallen.has(c)));
-  const mark = `${crystal.raw},${crystal.biomedical},${crystal.reanimation},${strength(t)}`;
+  const reach = t.healable.map((id) => t.characters.find((c) => c.id === id)).filter((c) => t.recruited.has(c) && !t.fallen.has(c));
+  const worst = Math.max(0, ...reach.map((c) => c.maxHealth - hpOf(t, c)));
+  const wants = (crystal.raw > 0 && ids === 'crystal') || (crystal.biomedical > 0 && worst >= 6) || (crystal.reanimation > 0 && t.healable.some((id) => [...t.fallen].some((c) => c.id === id)));
+  const mark = `${crystal.raw},${crystal.biomedical},${crystal.reanimation},${missing(t, reach)}`;
   if (!wants || bot.memo.mended === mark) return null;
   bot.memo.mending = ids;
   bot.memo.mended = mark;
@@ -97,6 +98,22 @@ function ships(bot, t) {
   if (map.scene || map.watching) return bot.press('attack', 20);
   if (!map.raid) return goTo(bot, t, 'port', worm(t));
   const left = map.standing(), at = map.vehicleTile();
+  // Two parties, and healing to be done: bring them together, and have Thomas see to both.
+  if (t.otherSquad && !map.engaged && !map.vehicle.moving && map.idle) {
+    const { raw, biomedical } = t.crystal, all = alive(t).filter((c) => t.otherSquad.includes(c.id) || t.party.includes(c));
+    const hurt = all.filter((c) => c.maxHealth - hpOf(t, c) >= 6).length;
+    if (raw + biomedical > 0 && hurt) {
+      const beside = Math.max(Math.abs(at.x - map.idle.x), Math.abs(at.y - map.idle.y)) <= 1;
+      if (!t.party.some((c) => c.id === 'thomas')) { if (t.otherSquad.includes('thomas') && (beside || strength(t) < 12)) return bot.press('squad', 30); }
+      if (!beside) {
+        const spots = DIRS.map(([dx, dy]) => ({ x: map.idle.x + dx, y: map.idle.y + dy })).filter((p) => !map.solidAt(p.x, p.y));
+        if (spots.length) return hold(bot.driver.steer(t, spots, worm(t)));
+      }
+    }
+  }
+  // Aboard the last ship something has to be shot from a way off: go with somebody who can.
+  const shoots = (ids) => ids.some((id) => ['michael', 'malloc', 'judas'].includes(id) && ![...t.fallen].some((c) => c.id === id));
+  if (left.length === 1 && t.otherSquad && !map.vehicle.moving && !shoots(t.party.map((c) => c.id)) && shoots(t.otherSquad)) return bot.press('squad', 30);
   // The nearest launch tower with its ship still by it; the last ship itself once it is rammed.
   const spots = [];
   for (const s of left) {

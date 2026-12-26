@@ -40,7 +40,7 @@
   if (window.THROME_QUIET) delete window.AudioContext, delete window.webkitAudioContext;
   let mine = false; // an event of ours is on its way
   for (const type of ['keydown', 'keyup', 'pointermove', 'pointerdown', 'pointerup', 'touchend', 'click', 'blur']) {
-    window.addEventListener(type, (e) => { if (!mine) e.stopImmediatePropagation(); }, true);
+    window.addEventListener(type, (e) => { if (!mine && !(type === 'click' && e.target.closest && e.target.closest('#bar'))) e.stopImmediatePropagation(); }, true); // (clicks on the replay's own bar aside)
   }
   const send = (to, event) => { mine = true; try { to.dispatchEvent(event); } finally { mine = false; } };
 
@@ -50,6 +50,7 @@
     log: [],         // of this segment: [ticks since the last entry, mask, mouse x, mouse y], one per change
     mask: 0, mx: 128, my: 120,
     since: 0,
+    skipping: false, // no sounds while a replay is going through quickly
 
     // Wait for the title screen after the page loads.
     async ready() {
@@ -57,7 +58,7 @@
       const canvas = document.getElementById('screen');
       canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 256, height: 240 }); // so that the mouse is in whole pixels at any size
       const { sfx } = window.throme;
-      for (const name of ['play', 'hum']) { const was = sfx[name].bind(sfx); sfx[name] = (...a) => forShow(() => was(...a)); }
+      for (const name of ['play', 'hum']) { const was = sfx[name].bind(sfx); sfx[name] = (...a) => { if (!H.skipping) forShow(() => was(...a)); }; }
       H.canvas = canvas;
     },
 

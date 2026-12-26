@@ -58,6 +58,10 @@ export class Driver {
     const dist = this.dist;
     if (goals.some((g) => g.x === at.x && g.y === at.y)) return (this.last = null);
     const speed = (map.heap ? 1.1 : map.spec.speed * map.boost), step = Math.ceil(TILE / speed);
+    // Getting no nearer for a while makes it bolder: patrols can keep turning up in step with it for ever.
+    const left = dist[at.y * W + at.x], to = goals.map((g) => `${g.x},${g.y}`).join(' ');
+    if (this.to !== to || this.on !== map || left < this.nearest) { if (this.to !== to || this.on !== map) this.nearest = Infinity; this.to = to; this.on = map; this.nearest = Math.min(this.nearest, left); this.nearedAt = map.tick; }
+    const nerve = 1 / (1 + Math.max(0, map.tick - this.nearedAt - 500) / 500);
     // Patrols on the screen, run on round their loops.
     const steps = 34, view = map.followCamera(256, 240);
     const near = map.bikes.filter((b) => b.x > view.x - 16 && b.x < view.x + 272 && b.y > view.y - 16 && b.y < view.y + 256).map((b) => {
@@ -82,7 +86,7 @@ export class Driver {
         } else if (d <= 3) c += [0, 26, 22, 12][d];
       }
       if (extra) c += extra(x, y, i * step);
-      return c;
+      return c * nerve;
     };
     const burns = (x, y, from, to) => {
       if (!this.seen(map).flags[y * W + x] || !map.burns(x, y)) return false;

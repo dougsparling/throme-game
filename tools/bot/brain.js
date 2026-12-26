@@ -56,14 +56,13 @@ export class Bot {
         if (move.back) return this.press('cancel');
         const out = this.menuTo(move.at, ui);
         // Somebody who will not come after all: asked twice and no more.
-        if (move.toggles && out.attack && (this.memo.tries[move.toggles] = (this.memo.tries[move.toggles] || 0) + 1) > 2) this.memo.barred.add(move.toggles);
+        if (move.toggles && out.attack && !t.party.some((c) => c.id === move.toggles) && (this.memo.tries[move.toggles] = (this.memo.tries[move.toggles] || 0) + 1) > 2) this.memo.barred.add(move.toggles);
         return out;
       }
     }
     switch (t.mode) {
       case 'story': return this.press('attack', this.options.page);
-      case 'ending': return this.press('attack', 60);
-      case 'voyage': case 'gate': case 'liftoff': case 'gameover': return {}; // there to be watched
+      case 'ending': case 'voyage': case 'gate': case 'liftoff': case 'gameover': return {}; // there to be watched
       case 'level': return t.kneeling || t.wiping || (t.world && t.world.finale) ? {} : (Object.assign(this.fighter.options, fightOptions(this, t)), this.fighter.act(t));
       case 'overworld': return nextMove(this, t, ui) || {};
     }

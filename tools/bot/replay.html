@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Throme: replay</title>
+<style>body { background: #07080f; color: #8a8fb0; font: 13px/1.5 ui-monospace, Menlo, monospace; }</style>
+<body>Loading the recording...</body>
+<!--
+  Plays one of the bot's runs back in the game itself (README.md here):
+    npm start, then http://127.0.0.1:8765/tools/bot/replay.html?run=runs/NAME.json
+  Add &at=MINUTES to start part way in.
+
+  It is the game's own page, with the harness and the bar below put into it
+  before the game's code runs.
+-->
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search), name = q.get('run') || 'runs/best.json';
+  const [page, run] = await Promise.all([
+    fetch('/index.html').then((r) => r.text()),
+    fetch(new URL(name, location.href)).then((r) => { if (!r.ok) throw new Error(`no recording at ${name}`); return r.text(); }),
+  ]);
+  const bar = `
+<style>
+  body { padding-bottom: 74px; box-sizing: border-box; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 14px 10px; background: #12141f; border-top: 1px solid #3a4060; font: 12px/1.6 ui-monospace, Menlo, monospace; color: #c8cce0; }
+  #bar button, #bar select { font: inherit; color: #c8cce0; background: #1c2033; border: 1px solid #3a4060; border-radius: 4px; padding: 2px 9px; cursor: pointer; }
+  #bar button.on { background: #3a4060; color: #fff; }
+  #bar input { width: 100%; display: block; margin: 0 0 6px; accent-color: #7ab890; }
+  #bar .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #said { margin-left: auto; color: #8a8fb0; }
+</style>
+<div id="bar"><input id="seek" type="range" min="0" step="1" aria-label="Where in the run">
+  <div class="row"><button id="play">Pause</button><span id="speeds"></span><select id="chapter" aria-label="Go to"></select><button id="sound">Sound off</button><span id="said"></span></div></div>
+<script>window.RUN_JSON = ${JSON.stringify(run).replace(/</g, '\\u003c')};<\/script>
+<script type="module" src="/tools/bot/replay.js"><\/script>`;
+  const html = page.replace('<head>', '<head><base href="/"><script src="/tools/bot/harness.js"><\/script>').replace('<title>Throme</title>', '<title>Throme: replay</title>').replace('</body>', () => `${bar}</body>`);
+  document.open();
+  document.write(html);
+  document.close();
+})().catch((e) => { document.body.textContent = e.message; });
+</script>

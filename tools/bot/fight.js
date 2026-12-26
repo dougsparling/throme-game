@@ -101,6 +101,7 @@ export class Fighter {
     this.pushUntil = 0;
     this.shakeUntil = 0;
     this.shakes = 0;
+    this.blindUntil = 0;
   }
 
   // ---- what can be seen ----
@@ -227,6 +228,7 @@ export class Fighter {
   chart(t) {
     const { player, level } = t, g = this.g;
     const key = `${g.key}|${player.character.ridesPlate ? 'air' : moverOf(player).key}`;
+    if (this.lost && player.onGround && this.tick % 10 === 0) this.goalKey = ''; // it was in the air when it looked for a way
     if (this.tick % 10 && this.grid && this.goalKey === key) return;
     const solidity = `${level.walls.map((w) => (w.on ? 1 : 0)).join('')}/${t.world.knotsOpen.length}/${this.foldFg(level)}`;
     if (solidity !== this.solidity) { this.solidity = solidity; this.grid = new Grid(level, this.sight); this.ways.clear(); this.goalKey = ''; this.fresh = [Infinity, -Infinity]; }
@@ -250,6 +252,7 @@ export class Fighter {
     this.costs = ways.costs(g.at, null, g.cost);
     // No way there that can be seen: as near as there is, for a better look.
     const from = player.onGround ? ways.placeOf(player) : -1;
+    this.lost = !flying && from < 0;
     if (!flying && from >= 0 && !this.costs.has(from) && !g.vial && !g.foe && (g.widen || g.spot)) {
       const W = ways.W, way = g.widen || (g.spot[0] >= from % W ? 1 : -1), reach = new Set([from]), list = [from];
       for (const k of list) for (const [to] of ways.edges.get(k) || []) if (!reach.has(to)) { reach.add(to); list.push(to); }
@@ -260,6 +263,16 @@ export class Fighter {
       const goals = [];
       for (let ty = 2; ty < level.height; ty++) for (let tx = 0; tx < level.width; tx++) if (ways.stands(tx, ty) && g.at(tx, ty)) goals.push([tx, ty - 2]);
       this.air = airCosts(this.grid, goals, m.hover);
+      // Shut off from it: as near as he can get.
+      const px = Math.floor((player.x + 5) / TILE), py = Math.max(0, Math.floor(player.y / TILE));
+      if (!g.vial && (g.widen || g.spot || g.foe) && this.air[py * level.width + px] === Infinity) {
+        const way = g.widen || ((g.spot ? g.spot[0] : g.foe.x / TILE) >= px ? 1 : -1), from = airCosts(this.grid, [[px, py]], m.hover);
+        let end = -Infinity;
+        from.forEach((v, k) => { if (v < Infinity) end = Math.max(end, (k % level.width) * way); });
+        const near = [];
+        from.forEach((v, k) => { if (v < Infinity && (k % level.width) * way === end) near.push([k % level.width, Math.floor(k / level.width)]); });
+        if (near.length) this.air = airCosts(this.grid, near, m.hover);
+      }
     }
     const about = g.plain || g.key;
     if (g.plain ? g.key !== this.progressKey : about !== this.progressKey) { this.progressKey = g.plain ? g.key : about; this.best = Infinity; if (!g.plain || this.edge.join() !== this.wasEdge) this.bestAt = this.tick; this.wasEdge = this.edge.join(); }
@@ -638,11 +651,11 @@ export class Fighter {
     if (c.attack === 'sword') v += b && dist < 60 ? 1.5 : -0.5;
     if (b && ['rat', 'insect'].includes(b.kind)) v += { arrow: -2.5, needles: 2, sword: 1.5, shotgun: 2, rifle: -2 }[c.attack] || 0;
     // Nobody has a line on it: an arrowhead can be steered to it, and Jasper can fly up.
-    if (this.blind) v += c.attack === 'arrow' ? 5 : c.attack === 'telekinesis' ? 3.5 : 0;
+    if (this.blind || this.tick < this.blindUntil) v += c.attack === 'arrow' ? 5 : c.attack === 'telekinesis' ? 3.5 : 0;
     if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Past a laser wall there is only shooting.
-    if (b && b.kind === 'node') v += { sword: -7, telekinesis: -6, shotgun: -2, null: -7, wrench: -1 }[c.attack] || 0;
+    if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: -9, null: -9, wrench: -9 }[c.attack] || 0;
     // Health: whoever has little of it keeps out of it.
     v -= hp <= 2 ? 9 : hp <= 4 ? 5 : hp <= 5 ? 1.5 : 0;
     v += Math.min(hp, 20) * 0.12;
@@ -682,7 +695,7 @@ export class Fighter {
     else if (to) { this.swapAt = this.tick; this.swapTo = to.id; return { menu: true, mx: 128, my: 120 }; }
 
     if (this.g.vial && player.onGround && this.far(player, t.level) >= 4000) this.g.vial.skip = this.tick + 600; // not to be reached by whoever this is
-    if (this.g.foe && player.onGround && this.far(player, t.level) >= 4000) this.g.foe.skip = this.tick + 400;
+    if (this.g.foe && player.onGround && this.far(player, t.level) >= 4000) { this.g.foe.skip = this.tick + 400; this.blindUntil = this.tick + 700; }
     // Getting nowhere: stop fighting for a while and go, or give up on a vial.
     const here = this.far(player, t.level);
     if (here < this.best - 6) { this.best = here; this.bestAt = this.tick; }

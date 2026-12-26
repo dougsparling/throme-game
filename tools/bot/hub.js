@@ -24,7 +24,7 @@ export const alive = (t) => [...t.recruited].filter((c) => !t.fallen.has(c));
 export function partyWanted(t, plan) {
   const need = plan.need || [], bar = plan.bar || [];
   const rank = (c) => (need.includes(c.id) ? 50 : 0) + (plan.rank?.[c.id] ?? RANK[c.id]) - (hpOf(t, c) <= 3 ? 6 : hpOf(t, c) <= c.maxHealth / 2 ? 2 : 0);
-  return alive(t).filter((c) => !bar.includes(c.id)).sort((a, b) => rank(b) - rank(a)).slice(0, plan.size || 4).map((c) => c.id);
+  return alive(t).filter((c) => !bar.includes(c.id) || t.party.includes(c)).sort((a, b) => rank(b) - rank(a)).slice(0, plan.size || 4).map((c) => c.id);
 }
 
 // The next thing to put on somebody, or take off: { who, kind }, or null.
@@ -69,10 +69,10 @@ export function hubMove(t, ui, plan) {
   const { crystal } = t, everyone = [...t.recruited].map((c) => c.id);
   const inField = ui.hub ? ui.hub === 'field' : this_field;
   if (ui.hub) this_field = inField;
-  const among = inField ? t.party.map((c) => c.id) : everyone;
+  const among = inField ? [...new Set([...t.party.map((c) => c.id), ...t.healable])].filter((id) => everyone.includes(id)) : everyone; // both parties, side by side
   const mend = mending(t, among, plan), dress = dressing(t, among);
   const party = t.party.map((c) => c.id), want = inField ? party : partyWanted(t, plan);
-  const out = party.find((id) => !want.includes(id)), add = want.find((id) => !party.includes(id));
+  const add = want.find((id) => !party.includes(id)), out = party.length > 1 && party.find((id) => !want.includes(id));
   switch (ui.menu) {
     case 'hub': {
       const entry = (id) => ui.items.findIndex((i) => i.id === id && !i.off);

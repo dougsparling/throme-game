@@ -1,0 +1,44 @@
+# The playtest bot
+
+A bot that plays Throme from the title screen to the ending, by the keyboard and the mouse. It runs the real game in a headless browser, without drawing it and some thousands of times faster than it is played, so a whole game (about 45 minutes) takes it under a minute.
+
+It needs what the tests need: a recent Node, and Playwright (`npm install`, `npx playwright install chromium-headless-shell`). Videos need ffmpeg.
+
+```sh
+node tools/bot/trial.mjs --to 99 --limit 600000 --seeds 48     # 48 whole games: how many finish, who died where, and what did the damage
+node tools/bot/trial.mjs --beat 9 --roster --seeds 8           # one beat of the story, from the dev tools' jump to it, with everyone
+node tools/bot/record.mjs --seed 6                             # one whole game, kept in tools/bot/runs/
+node tools/bot/verify.mjs tools/bot/runs/best.json             # play it back at full speed and check it is the same game
+node tools/bot/video.mjs tools/bot/runs/best.json run.mp4      # and a video of it (no sound)
+node tools/bot/peek.mjs --seed 6 --at 700 --every 60           # what it is thinking, and with --shots DIR, pictures
+```
+
+To watch a run in the game itself, with sound, at any speed, and skip to any area: `npm start`, then <http://127.0.0.1:8765/tools/bot/replay.html> (`?run=runs/NAME.json` for one other than `best.json`).
+
+## What it is allowed
+
+Doug's brief (2026-12-25): the same inputs as a player, the mouse may snap to targets, and positions and tiles may be read as far as a player can see.
+
+- It presses buttons and moves the mouse, and nothing else. It never calls anything in the game that does something.
+- It goes by enemies and shots that are on the screen, and only once they have been there for a quarter of a second (`react` in `fight.js`).
+- It knows the tiles of an area or a map only once they have been on the screen. It does know, as a player does on a second game, what each kind of enemy does (`SPECS`), how long each warning lasts, which way the way out is, and where on the map a place the story has revealed is.
+- It ignores the dark in the buried lab. (It does not go there at present.)
+
+## Two ways of playing
+
+- **Honest:** one go, no loading. This is what says how hard the game is.
+- **Retry** (`record.mjs --retry N`): each beat is tried on N seeds from a save slot made at the end of the last, and the best is kept. Loading brings different luck, as it does for a player: what is random is not saved. Do not read a completion rate off it.
+
+## How it works
+
+| File | |
+|---|---|
+| `harness.js` | Runs the game from outside: its loop, its randomness (seeded; drawing and sound have a stream of their own) and its keyboard and mouse. The same seed and buttons always give the same game. |
+| `brain.js` | Looks at what is up (a menu, the map, an area) and hands over to one of the rest. `play` runs it, and notes every hit, death and stall. |
+| `fight.js` | Areas. Every three ticks it tries out several dozen things it could do for the next three quarters of a second against what it can see, and does the best. Also who is on screen, and what to shoot. |
+| `nav.js` | How each character moves, and the ways round an area worked out from it. |
+| `map.js`, `hub.js` | Driving, round fire and patrols; and healing, crystal and the party at a hub. |
+| `plan.js` | What the story wants next, and whatever needs its own handling: the raid, the encampment, the ships, Soltaris, Genesis. |
+| `player.js`, `replay.html`, `replay.js` | Playing a recording back. |
+
+A recording holds seeds and buttons only, so it lasts until something in the game that matters to it changes: then the replay strays, says so, and has to be made again.
