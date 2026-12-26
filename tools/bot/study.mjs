@@ -13,6 +13,7 @@ const AREAS = [['Regan camp', 0], ['Saigon + metro', 2, 'saigon'], ['Bear ruin',
   ['Raid fight', 9, 'RAID'], ['Ruined Cisguard', 12, 'cisguard'], ['Epsilon ambush', 14], ['Gan', 18], ['Tower', 20], ['Walter', 21], ['Genesis', 26, 'core']];
 // Whole ways of playing to set against the usual one: --plans a,b or all.
 const only = (who) => ({ star: who, after: 0 });
+const WITH_BURKE = { toSaigon: ['ruin5'], toCisguard: ['ruin6'], forge: ['lab'] }, BURKES = { ward: ['burke', 'malloc', 'michael'], vitality: ['burke', 'malloc', 'thomas'] };
 const PLANS = {
   usual: {},
   easy: { difficulty: 'easy' },
@@ -28,6 +29,13 @@ const PLANS = {
   abilities: { abilities: true, wear: { timesense: ['malloc', 'michael'], rage: ['atlas'], punch: ['thomas'] } },
   'atlas saps': { wear: { sapping: ['atlas'] } },
   'thomas saps': { wear: { sapping: ['thomas', 'malloc'] } },
+  // Burke, all of them fetching him from the laboratory: left at home, along with the rest, in front, and for the soldiers only.
+  'burke at home': { errands: WITH_BURKE, never: ['burke'] },
+  'burke along': { errands: WITH_BURKE, always: ['burke'] },
+  'burke leads': { errands: WITH_BURKE, always: ['burke'], lean: 'burke', wear: BURKES },
+  'burke for soldiers': { errands: WITH_BURKE, always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', ship: 'burke' }, wear: BURKES },
+  'burke where he shines': { errands: WITH_BURKE, always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', CISGUARD: 'burke', 'THE RED ROBES': 'burke' }, wear: BURKES },
+  'burke and every errand': { errands: 'all', always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', CISGUARD: 'burke', 'THE RED ROBES': 'burke' }, wear: BURKES },
   'lean on burke': { errands: { ...{ toSaigon: ['ruin5'], toCisguard: ['ruin6'], forge: ['lab'] } }, lean: 'burke', rank: { burke: 20 } },
   'lean on thomas': { lean: 'thomas', rank: { thomas: 20 } },
   'lean on atlas': { lean: 'atlas', rank: { atlas: 20 } },
@@ -35,7 +43,7 @@ const PLANS = {
 };
 void only;
 const s = await serve(), b = await launch(), jobs = [], out = [];
-if (arg('plans')) { const names = arg('plans') === 'all' ? Object.keys(PLANS) : arg('plans').split(','); for (let i = 0; i < seeds; i++) for (const name of names) jobs.push({ seed: first + i, bench: name, options: PLANS[name] }); }
+if (arg('plans')) { const names = arg('plans') === 'all' ? Object.keys(PLANS) : arg('plans').split(','); for (let i = 0; i < seeds; i++) for (const name of names) if (!PLANS[name]) throw new Error(`no plan ${name}`); else jobs.push({ seed: first + i, bench: name, options: PLANS[name] }); }
 else if (what === 'games') { for (const bench of (arg('bench') || 'nobody').split(',')) for (let i = 0; i < (bench === 'nobody' ? seeds : Number(arg('each', seeds))); i++) jobs.push({ seed: first + i, bench, options: { bench, after: Number(arg('after', 0)) } }); jobs.sort((a, c) => a.seed - c.seed); }
 else if (what === 'bosses') {
   // Each of them alone against each boss, with one kind of crystal on besides what they come with.

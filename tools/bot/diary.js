@@ -23,6 +23,7 @@ export class Diary {
     const n = this.now, w = this.who[id] ||= { ticks: 0, dealt: 0, kills: 0, lost: 0, by: {} };
     if (id !== this.last) { this.swaps++; this.last = id; }
     w.ticks++;
+    (n.who ||= {})[id] = (n.who[id] || 0) + 1;
     // Damage done, by whoever was on screen; and what never moved, or never woke.
     let any = false;
     const alive = new Set(world.beasts);

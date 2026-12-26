@@ -491,7 +491,7 @@ export class Fighter {
       if (!landedOk) score -= 1000;
       const stand = player.character.attack === 'sword' && !idea.a && !idea.b && idea.jump < 0 && !idea.crouch && player.onGround;
       const harm = this.harm(track, n, d, level, player, stand);
-      score -= harm * 26 * this.careful * (player.hp <= 3 ? 2 : 1);
+      score -= harm * 26 * this.careful * (this.shakes > 3 ? 0.35 : 1) * (player.hp <= 3 ? 2 : 1);
       const far = b.dead ? (landedOk ? -60 : 4000) : this.far(b, level) + late;
       if (engaged) {
         // Hold the distance the weapon likes, in a clear line if it needs one.
@@ -656,14 +656,16 @@ export class Fighter {
     if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
     if (this.options.bench === c.id && t.story.index >= (this.options.after || 0)) v -= 40; // an experiment: do without them
     const reach = !this.blind && !(this.tick < this.blindUntil);
-    if (this.options.lean === c.id && reach) v += hp > 3 ? 5 : 0; // or put them on whenever they are fit
+    if (this.options.lean === c.id && reach) v += hp > (c.golem ? 1 : 3) ? 5 : 0;
+    if (this.options.sends && (this.options.sends[t.level.name] || this.options.sends[t.level.kind]) === c.id && hp > 1) v += 8; // or for one sort of fight // or put them on whenever they are fit
     if (this.options.star === c.id) v += 40; // or use nobody else
     if (this.options.stay && c === t.player.character && hp > 3 && reach) v += 30; // no swapping until it is needed
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Past a laser wall there is only shooting.
     if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: -9, null: -9, wrench: -9 }[c.attack] || 0;
     // Health: whoever has little of it keeps out of it.
-    v -= hp <= 2 ? 9 : hp <= 4 ? 5 : hp <= 5 ? 1.5 : 0;
+    // (Burke has only four to begin with, and stands well back.)
+    v -= c.golem ? (hp <= 1 ? 9 : hp <= 2 ? 3 : 0) : hp <= 2 ? 9 : hp <= 4 ? 5 : hp <= 5 ? 1.5 : 0;
     v += Math.min(hp, 20) * 0.12;
     return v;
   }
@@ -691,7 +693,7 @@ export class Fighter {
     if (this.tick % 5 === 1 || !this.g) {
       this.g = this.goal(t);
       const b = this.target || this.g.foe;
-      const clear = !b || t.world.lineOfSight(player.x + 5, player.y + 8, b.x + b.w / 2, b.y + b.h / 2);
+      const clear = !b || !!player.character.golem || t.world.lineOfSight(player.x + 5, player.y + 8, b.x + b.w / 2, b.y + b.h / 2);
       this.unseen = clear ? 0 : (this.unseen || 0) + 5;
       this.blind = this.blind ? !clear || this.tick - this.dealtAt < 10 : this.unseen > 90;
     }

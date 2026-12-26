@@ -2,7 +2,7 @@
 
 What the playtest bot has turned up, for follow-up. Nothing here has been acted on: these are findings, not decisions. How the bot works and what it may know is in [its README](../tools/bot/README.md).
 
-All of it is on normal unless it says otherwise, as of 2026-12-26, from about 1,100 whole games, plus everyone alone in every area ten times over. The game's code is that of `917e5e5` on `main`, with save slots added.
+All of it is on normal unless it says otherwise, as of 2026-12-26, from about 1,500 whole games, plus everyone alone in every area ten times over. The game's code is that of `917e5e5` on `main`, with save slots added.
 
 **How far to trust it.** The bot aims perfectly, reacts in a quarter of a second and swaps more than any person would. It is poor with Jasper's telekinesis and with anything perched out of a line of sight. So read the comparisons more than the absolute numbers, and be wary of anything that rests on Jasper, or on a game without Michael. Each finding says how sure it is.
 
@@ -44,7 +44,7 @@ In whole games it is simply better: planetary defence in 17 seconds for 0.8 heal
 
 ### 4. Burke wins raids with no attack pressed
 
-Squishy cannot be hurt, soaks up shots and swings at whatever is near him by himself. Burke alone won the raid's fight 5 times out of 5 in about 15 seconds for a point of health. He can do much the same in the Epsilon ambush (4 of 5) and the laboratory (3 of 5). He even beat Walter once in five that way, unhurt.
+Squishy cannot be hurt, soaks up shots and swings at whatever is near him by himself. Burke alone won the raid's fight 5 times out of 5 in about 15 seconds for a point of health. He can do much the same in the Epsilon ambush (4 of 5) and the laboratory (3 of 5). He even beat Walter once in five that way, unhurt. In whole games he is as good as this suggests: see [Burke](#burke).
 
 ### 5. The laser walls in the last ship
 
@@ -143,7 +143,6 @@ Forty games each on the same seeds. Flawless is finished with nobody ever lost.
 | Farming Saigon 25 times first | 34 | 18 | 1.1 | nobody lost the game; the other 6 got stuck |
 | Atlas whenever he is fit | 33 | 6 | 1.9 | |
 | Sapping crystal on Thomas | 32 | 5 | 3.9 | worse |
-| Burke whenever he is fit | 31 | 13 | 1.6 | 5 stopped by finding 8; he was hardly used even so |
 | Swapping only when nearly dead | 25 | 3 | 2.8 | clearly worse |
 | Fetching nobody | 1 | 0 | 3.1 | |
 | Running past everything | 0 | 0 | 5.1 | |
@@ -152,6 +151,31 @@ Differences of four or five games are within luck. What stands out is that explo
 
 To run them again: `node tools/bot/study.mjs games --plans all --seeds 40 --out plans.json`, and for the bosses `node tools/bot/study.mjs bosses --seeds 12 --out bosses.json`.
 
+## Burke
+
+Three ways of playing on the same 40 seeds. All fetch him from the laboratory. Where he shines is raids, launch towers, the way to the last ship, ruined Cisguard and the Epsilon ambush.
+
+| | Finished | Flawless | Burke falls a game |
+|---|---|---|---|
+| Fetched, and left at the hub | 33 | 15 | 0.1 |
+| Sent in where he shines | 35 | 9 | 0.8 |
+| The same, with every errand done | 39 | 18 | 0.4 |
+| In front everywhere (an earlier batch: he missed the raid) | 33 | 0 | 2.1 |
+
+He does not make the game any more likely to be finished. What he changes is what those fights cost (all 40 games with every errand, against leaving him at the hub):
+
+| | Without | With | Fights he led |
+|---|---|---|---|
+| A raid | 23 seconds, 3.3 health | 17 seconds, 1.0 | 0.4 health |
+| A launch tower | 55 seconds, 3.5 | 38 seconds, 1.1 | 0.3 |
+| Ruined Cisguard | 49 seconds, 12.6 | 52 seconds, 4.6 | 2.0 |
+
+Every errand helps a little by itself, and he leads only when he is fit, so the last column flatters him.
+
+- **Why it works:** the soldiers shoot, and Squishy soaks up shots. The way to play him is to stand well back and point.
+- **What kills him:** one hit. He has 4 health, a crazed robot's blast does 5 and Gan's swoop 4. In front everywhere he fell to Gan in 31 of 40 games.
+- **Nearly every one of those fights is one of the two longest stretches of the game** (finding 11), so he is also the best cure for them so far. He is optional, in a corner of Molunis, and nothing says what he is good for.
+
 ## Not tested
 
-Malloc's lab and FREE, ruin 7, the offices on Soltaris, the barrier and phase control, and Burke used in earnest.
+Malloc's lab and FREE, ruin 7, the offices on Soltaris, and the barrier and phase control.

@@ -35,7 +35,7 @@ function dressing(t, among, wear) {
   for (const c of t.fallen) if (among.includes(c.id) && worn(c.id).length) return { who: c.id, kind: null };
   for (const kind of Object.keys(wear || {})) {
     const has = among.find((id) => worn(id).includes(kind)), to = FOR[kind].find((id) => among.includes(id) && ![...t.fallen].some((c) => c.id === id));
-    if (has && to && has !== to && worn(to).length < 2 && !(ACTIVE.has(kind) && worn(to).some((k) => ACTIVE.has(k)))) return { who: has, kind };
+    if (has && to && has !== to && !worn(to).includes(kind) && worn(to).length < 2 && !(ACTIVE.has(kind) && worn(to).some((k) => ACTIVE.has(k)))) return { who: has, kind };
   }
   for (const kind of Object.keys(FOR)) {
     if (!(powers[kind] > 0)) continue;
@@ -62,7 +62,7 @@ function mending(t, among, plan) {
   if (t.crystal.reanimation > 0) { const down = [...t.fallen].filter((c) => among.includes(c.id) && t.recruited.has(c)).sort((a, b) => RANK[b.id] - RANK[a.id])[0]; if (down) return down.id; }
   if (t.crystal.biomedical <= (plan.save || 0)) return null;
   const waste = plan.generous ? 1 : 5;
-  const hurt = list.filter((c) => c.maxHealth - hpOf(t, c) >= waste || (hpOf(t, c) <= 4 && c.maxHealth - hpOf(t, c) >= 3))
+  const hurt = list.filter((c) => c.maxHealth - hpOf(t, c) >= waste || (hpOf(t, c) <= 4 && c.maxHealth - hpOf(t, c) >= (c.golem ? 2 : 3)))
     .sort((a, b) => (hpOf(t, a) / a.maxHealth - RANK[a.id] * 0.03) - (hpOf(t, b) / b.maxHealth - RANK[b.id] * 0.03));
   return hurt.length ? hurt[0].id : null;
 }

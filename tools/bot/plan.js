@@ -24,7 +24,7 @@ function mendHere(bot, t) {
   if (!ids || t.map.vehicle.moving || t.map.scene || t.map.watching) return null;
   const reach = t.healable.map((id) => t.characters.find((c) => c.id === id)).filter((c) => t.recruited.has(c) && !t.fallen.has(c));
   const worst = Math.max(0, ...reach.map((c) => c.maxHealth - hpOf(t, c)));
-  const wants = (unknown(t) > 0 && ids === 'crystal') || (crystal.biomedical > 0 && worst >= 6) || (crystal.reanimation > 0 && t.healable.some((id) => [...t.fallen].some((c) => c.id === id)));
+  const wants = (unknown(t) > 0 && ids === 'crystal') || (crystal.biomedical > 0 && (worst >= 6 || reach.some((c) => c.golem && c.maxHealth - hpOf(t, c) >= 2))) || (crystal.reanimation > 0 && t.healable.some((id) => [...t.fallen].some((c) => c.id === id)));
   const mark = `${crystal.raw},${crystal.biomedical},${crystal.reanimation},${missing(t, reach)}`;
   if (!wants || bot.memo.mended === mark) return null;
   bot.memo.mending = ids;
@@ -257,9 +257,10 @@ export function nextMove(bot, t, ui) {
     if (bot.memo.beat !== t.story.index) { bot.memo.beat = t.story.index; bot.memo.barred = new Set(); bot.memo.tries = {}; }
     const generous = ['outer', 'dock'].includes(ui.hub) || (bot.memo.generous && !ui.hub);
     if (ui.hub) bot.memo.generous = generous;
+    if (ui.hub && ui.hub !== 'field') bot.memo.fetched = `${t.story.index},${t.recruited.size}`;
     return {
       then: at === 'village' ? 'speak' : at === 'hall' ? 'toForge' : ui.hub === 'outer' ? 'toCore' : at === 'identify' ? 'identify' : 'leave',
-      unknown: unknown(t), wear: bot.options.wear, bar: [...bot.memo.barred], generous, need: bot.options.need?.[t.story.beat.id],
+      unknown: unknown(t), wear: bot.options.wear, bar: [...bot.memo.barred, ...(bot.options.never || [])], generous, need: bot.options.always,
       rank: at === 'core' ? { thomas: 12, malloc: 9, michael: 8, jasper: 1, burke: 1 } : bot.options.rank,
     };
   }
@@ -272,6 +273,9 @@ export function nextMove(bot, t, ui) {
     const mend = mendHere(bot, t);
     if (mend) return mend;
     for (const area of errandsOf(bot, t)) { const c = t.map.cityFor(area); if (c && c.revealed && !c.cleared) return goTo(bot, t, area); }
+    // Somebody wanted along is waiting at the hub: by way of there, once a beat.
+    const wanted = (bot.options.always || []).some((id) => alive(t).some((c) => c.id === id) && !t.party.some((c) => c.id === id));
+    if (wanted && bot.memo.fetched !== `${t.story.index},${t.recruited.size}` && !t.otherSquad) return goTo(bot, t, t.map.cities.find((c) => c.hub).area);
     return goTo(bot, t, t.map.cityFor(at) ? at : t.map.cities.find((c) => c.hub).area);
   }
   return {};
