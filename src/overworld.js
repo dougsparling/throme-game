@@ -246,10 +246,11 @@ const DOOR_HOLD = 60;         // ticks the view rests on a door that has just op
 const SCENE_EASE = 0.08;      // the view's speed toward where it is going, as a part of the way there a tick
 const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, dust: 110 };
 // Thomas's arrival (updateCrash): `pan` ticks looking up toward the gap he
-// comes by, then in at `speed`; the tower takes `falling` to go over; the
+// comes by, then in at `speed`; the tower takes `falling` to go over,
+// teetering for the first `teeter` of that; the
 // worm comes under it `worm` ticks after he hits it, goes about under the
 // concrete for `linger`, and wanders off at `wormSpeed`.
-const CRASH = { pan: 70, speed: 3.6, skid: 26, falling: 36, worm: 60, wormSpeed: 1.6, linger: 150, dust: 110 };
+const CRASH = { pan: 70, speed: 1.8, skid: 40, falling: 150, teeter: 0.5, worm: 190, wormSpeed: 1.6, linger: 150, dust: 110 };
 const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
 const FLIGHT = { lift: 50, speed: 3.2, land: 50, height: 20 };
 // The ship leaving Throme: lifting off beside the Village, then up the map
@@ -1800,6 +1801,7 @@ export class Overworld {
       sc.at = { x: sc.to.x + (rest.x - sc.to.x) * ease, y: sc.to.y + (rest.y - sc.to.y) * ease };
       sc.angle = (sc.spin ??= sc.angle) + (Math.PI * 3.5 - sc.spin) * ease; // it ends facing west (dir 3)
     }
+    if (since === 45) this.sounds.push('rumble'); // it groans, and goes
     if (since === C.falling) {
       this.fellSpare();
       sc.fallen = true;
@@ -1935,15 +1937,17 @@ export class Overworld {
       const tower = ship.tower || ship;
       if (f >= 0 && f < T.falling) {
         // The tower going over toward the ship (the spare one, away from what hit it), about its foot.
-        const side = ship.tower ? Math.sign(ship.x - tower.x) || 1 : -1, a = (f / T.falling) ** 2 * (Math.PI / 2) * side;
+        const side = ship.tower ? Math.sign(ship.x - tower.x) || 1 : -1, a = (ship.tower ? (f / T.falling) ** 2 * (Math.PI / 2) : this.teeter(f / T.falling)) * side;
+        const taller = ship.tower ? 1 : 2; // how much longer it looks lying down: the spare one is played up
         const fx = tower.x * TILE - cam.x + TILE / 2, fy = tower.y * TILE - cam.y + TILE;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-        ctx.fillRect(Math.round(fx + (side > 0 ? 0 : -TILE * 2 * Math.abs(Math.sin(a)))), fy - 4, Math.round(TILE * 2 * Math.abs(Math.sin(a))), 4);
+        const long = TILE * (1 + taller) * Math.abs(Math.sin(a));
+        ctx.fillRect(Math.round(fx + (Math.sin(a) > 0 ? 0 : -long)), fy - 4, Math.round(long), 4);
         ctx.save();
         ctx.translate(Math.round(fx), Math.round(fy));
         ctx.rotate(a);
-        ctx.scale(1, 1 + Math.abs(Math.sin(a)));
-        ctx.drawImage(this.sprites.tiles, (O.LAUNCH - 1) * TILE, 0, TILE, TILE, -TILE / 2, -TILE, TILE, TILE);
+        ctx.scale(1, 1 + taller * Math.abs(Math.sin(a)));
+        ctx.drawImage(this.launchTile(), -TILE / 2, -TILE);
         ctx.restore();
       }
       if (sc.dust !== undefined) {
@@ -2003,6 +2007,35 @@ export class Overworld {
       ctx.fillRect(x + 4, y - high + 15, 2, 3);
       ctx.fillRect(x + 10, y - high + 15, 2, 3);
     }
+  }
+
+  // How far over the spare tower is, `p` of the way through its fall: it
+  // rocks away from the blow and back, further each time, hangs there, and
+  // goes, slowly and then all at once.
+  teeter(p) {
+    const k = CRASH.teeter;
+    if (p < k) return 0.3 * (p / k) * Math.sin((p / k) * Math.PI * 4.5);
+    return 0.3 + (Math.PI / 2 - 0.3) * ((p - k) / (1 - k)) ** 3;
+  }
+
+  // A launch tower's tile under the burning map's red wash (see draw), for
+  // one drawn after it, falling: otherwise it stands out almost white.
+  launchTile() {
+    if (this.washed) return this.washed;
+    const c = document.createElement('canvas');
+    c.width = c.height = TILE;
+    const ctx = c.getContext('2d'), tile = () => ctx.drawImage(this.sprites.tiles, (O.LAUNCH - 1) * TILE, 0, TILE, TILE, 0, 0, TILE, TILE);
+    tile();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = '#ff8c6c';
+    ctx.fillRect(0, 0, TILE, TILE);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(150, 30, 8, 0.2)';
+    ctx.fillRect(0, 0, TILE, TILE);
+    ctx.globalCompositeOperation = 'destination-in'; // only where there is any tower
+    tile();
+    this.washed = c;
+    return c;
   }
 
   // Thomas's heap on its way in, and after: purple light under it, sparks
@@ -2963,7 +2996,7 @@ export class Overworld {
       }
     }
 
-    if (this.raid && this.hunting && !this.scene) {
+    if (this.raid && this.hunting && !this.watching) {
       // Once the party is after a ship, the same pulse round every launch
       // tower that can be driven into, and round a ship's hull when that can
       // (the last one standing, or one rammed): see shipAt.
