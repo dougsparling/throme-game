@@ -206,16 +206,18 @@ function through(bot, t, goal) {
 }
 // Searchlights go about at random: keep out of where they could be.
 function lights(map) {
-  const list = map.lights.filter((l) => map.lit.has(l.section));
+  const list = map.lights.filter((l) => map.lit.has(l.section)), W = map.width;
+  const nooks = new Set(map.cities.filter((k) => k.nook).map((k) => k.y * W + k.x));
   return (x, y, ticks) => {
+    if (nooks.has(y * W + x)) return 0;
     let c = 0;
-    if (map.cities.some((k) => k.nook && k.x === x && k.y === y)) return 0;
+    const spread = Math.min(ticks, 90) * 1.08, cx = x * TILE + 8, cy = y * TILE + 8;
     for (const l of list) {
-      const d = Math.hypot(x * TILE + 8 - l.x, y * TILE + 8 - l.y) - l.r - 6;
-      const toward = ((l.to.x - l.x) * (x * TILE + 8 - l.x) + (l.to.y - l.y) * (y * TILE + 8 - l.y)) >= 0 ? 1 : 0.5;
-      const spread = Math.min(ticks, 90) * 1.08;
+      const dx = cx - l.x, dy = cy - l.y, most = Math.max(4, spread) + l.r + 6;
+      if (dx > most || -dx > most || dy > most || -dy > most) continue;
+      const d = Math.hypot(dx, dy) - l.r - 6;
       if (d < 4) c += 30 * Math.max(0.25, 1 - ticks / 60);
-      else if (d < spread) c += 9 * toward * (1 - Math.min(0.85, ticks / 110));
+      else if (d < spread) c += 9 * ((l.to.x - l.x) * dx + (l.to.y - l.y) * dy >= 0 ? 1 : 0.5) * (1 - Math.min(0.85, ticks / 110));
     }
     return c;
   };

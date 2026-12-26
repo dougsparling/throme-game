@@ -12,6 +12,7 @@ export class Bot {
     this.fighter = new Fighter(options);
     this.driver = new Driver();
     this.wait = 0;       // ticks before the next press in a menu
+    this.diary = options.diary || null;
     this.memo = {};      // what plan.js wants to remember
     this.tick = 0;
   }
@@ -102,6 +103,7 @@ export function play(bot, until, limit = 200000) {
     for (const b in o) if (o[b] === true && BIT[b]) mask |= BIT[b];
     H.tick(mask, o.mx ?? H.mx, o.my ?? H.my);
     for (const id in health) if (t.player.health[id] < health[id]) hits.push({ tick: H.ticks, who: id, lost: health[id] - t.player.health[id], left: t.player.health[id], where: t.mode === 'level' ? t.level.name : t.mode, x: Math.round(t.player.x), y: Math.round(t.player.y), by: about || why(), idea: bot.fighter.expects });
+    if (bot.diary) bot.diary.note(window.throme, H.ticks);
     if (t.fallen.size > dead) events.push(`${H.ticks} FELL ${[...t.fallen].pop().id} in ${t.level?.name} x${Math.round(t.player.x)} (${t.player.dead}) by ${about}`);
     if (t.fallen.size > dead && t.player.dead === 'pit' && !window.pitTrail) window.pitTrail = bot.fighter.trail.slice();
     const now = t.mode === 'level' ? `level:${t.level.name}:${t.level.kind}` : `${t.mode}`;
@@ -109,7 +111,7 @@ export function play(bot, until, limit = 200000) {
     last = now;
   }
   const t = window.throme;
-  return { result, last, ticks: H.ticks - start, hits, events, state: summary(t), thinking: thinking(bot, t), pit: window.pitTrail };
+  return { result, last, ticks: H.ticks - start, hits, events, state: summary(t), thinking: thinking(bot, t), pit: window.pitTrail, diary: bot.diary?.done(H.ticks) };
 }
 
 export function summary(t) {

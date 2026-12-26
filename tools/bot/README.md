@@ -13,6 +13,16 @@ node tools/bot/video.mjs tools/bot/runs/best.json run.mp4      # and a video of 
 node tools/bot/peek.mjs --seed 6 --at 700 --every 60           # what it is thinking, and with --shots DIR, pictures
 ```
 
+And for playtesting by experiment, rather than only playing:
+
+```sh
+node tools/bot/study.mjs games --seeds 48 --bench nobody,atlas --each 32 --out games.json   # whole games with a diary of each, and with somebody kept off the screen
+node tools/bot/study.mjs solo --seeds 10 [--pacifist] --out solo.json                       # everyone alone in every area, or without attacking
+node tools/bot/exploits.mjs                                                                 # farming Saigon for vials, Malloc healing off the endless drones, standing still
+```
+
+Bear in mind who is playing: it is poor with Jasper's telekinesis and with anything perched out of a line of sight, so a bad result for him, or for a game without Michael, says more about it than about the game.
+
 To watch a run in the game itself, with sound, at any speed, and skip to any area: `npm start`, then <http://127.0.0.1:8765/tools/bot/replay.html> (`?run=runs/NAME.json` for one other than `best.json`).
 
 ## What it is allowed
@@ -39,6 +49,7 @@ Doug's brief (2026-12-25): the same inputs as a player, the mouse may snap to ta
 | `nav.js` | How each character moves, and the ways round an area worked out from it. |
 | `map.js`, `hub.js` | Driving, round fire and patrols; and healing, crystal and the party at a hub. |
 | `plan.js` | What the story wants next, and whatever needs its own handling: the raid, the encampment, the ships, Soltaris, Genesis. |
+| `diary.js` | What a playtester would write down: who was on screen, what they did, how long each place took. |
 | `player.js`, `replay.html`, `replay.js` | Playing a recording back. |
 
 A recording holds seeds and buttons only, so it lasts until something in the game that matters to it changes: then the replay strays, says so, and has to be made again.

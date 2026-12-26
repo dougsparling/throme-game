@@ -88,8 +88,9 @@ export class Driver {
       if (extra) c += extra(x, y, i * step);
       return c * nerve;
     };
+    const { flags } = this.seen(map);
     const burns = (x, y, from, to) => {
-      if (!this.seen(map).flags[y * W + x] || !map.burns(x, y)) return false;
+      if (!flags[y * W + x] || !map.burns(x, y)) return false;
       const now = map.tick;
       for (let u = Math.floor(from); u <= to; u += 2) { map.tick = now + u; const f = map.fireAt(x, y); if (f === 'flare') { map.tick = now; return true; } }
       map.tick = now;
@@ -100,17 +101,19 @@ export class Driver {
     let front = new Map([[at.y * W + at.x, { cost: 0, first: null }]]);
     let best = null;
     for (let i = 0; i < steps; i++) {
-      const next = new Map();
+      const next = new Map(), known = new Map(); // a tile is come to from up to five sides: its trouble then is worked out once
       for (const [k, s] of front) {
         const x = k % W, y = (k - x) / W;
         for (const d of [null, ...DIRS]) {
           const nx = d ? x + d[0] : x, ny = d ? y + d[1] : y;
-          if (d && this.shut(map, nx, ny)) continue;
+          if (d && (nx < 0 || nx >= W || ny < 0 || ny >= H || (flags[ny * W + nx] && map.solidAt(nx, ny)))) continue;
           const n = ny * W + nx;
           if (dist[n] < 0) continue;
           const t0 = i * step, t1 = t0 + step + 1;
           if (burns(x, y, t0, d ? t0 + step / 2 + 1 : t1 + 2) || (d && burns(nx, ny, t0 + step / 2 - 1, t1 + 2))) continue;
-          const cost = s.cost + 1 + trouble(nx, ny, i + 1), old = next.get(n);
+          let there = known.get(n);
+          if (there === undefined) known.set(n, there = trouble(nx, ny, i + 1));
+          const cost = s.cost + 1 + there, old = next.get(n);
           if (old && old.cost <= cost) continue;
           const ns = { cost, first: s.first || (d ? d[2] : 'wait') };
           if (dist[n] === 0) { if (!best || cost < best.score) best = { score: cost, first: ns.first }; continue; }

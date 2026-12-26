@@ -170,6 +170,7 @@ export class Fighter {
   }
   aim(t) {
     const { level, world } = t, opt = this.options;
+    if (opt.hold) return { key: `hold${opt.hold}`, at: (tx) => Math.abs(tx - opt.hold) <= 1 }; // an experiment: stay about here
     if (opt.flee && level.exitLeftX !== null) return { key: 'flee', spot: [2, 12], at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
     // The ship's bridge: whatever has not been read yet.
     if (level.peaceful) {
@@ -437,7 +438,7 @@ export class Fighter {
     const d = this.dangers(t), m = moverOf(player);
     const target = this.target;
     const [near, farOff] = RANGE[player.character.attack] || RANGE.null;
-    const engaged = target && this.tick > this.pushUntil;
+    const engaged = target && this.tick > this.pushUntil && !this.options.pacifist;
     const hover = player.mode === 'hover';
     let ideas = hover ? AIR_IDEAS : IDEAS;
     // Carrying on with what it is in the middle of is always one of them.
@@ -653,6 +654,8 @@ export class Fighter {
     // Nobody has a line on it: an arrowhead can be steered to it, and Jasper can fly up.
     if (this.blind || this.tick < this.blindUntil) v += c.attack === 'arrow' ? 5 : c.attack === 'telekinesis' ? 3.5 : 0;
     if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
+    if (this.options.bench === c.id && t.story.index >= (this.options.after || 0)) v -= 40; // an experiment: do without them
+    if (this.options.star === c.id) v += 40; // or use nobody else
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Past a laser wall there is only shooting.
     if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: -9, null: -9, wrench: -9 }[c.attack] || 0;
@@ -732,7 +735,7 @@ export class Fighter {
     const a = this.attack(t);
     (this.trail ||= []).push(`${this.tick}:${player.x | 0},${player.y | 0} v${player.vx.toFixed(1)},${player.vy.toFixed(1)} n${n} ${JSON.stringify(i)} j${+!!out.jump}${player.onGround ? 'g' : ''}${player.swing ? 'S' : ''}${player.invulnerable ? 'i' : ''}`);
     if (this.trail.length > 60) this.trail.shift();
-    out.attack = a.attack && !(out.jump && player.character.attack === 'sword');
+    out.attack = a.attack && !(out.jump && player.character.attack === 'sword') && !this.options.pacifist;
     if (out.attack && player.character.attack === 'sword' && i.crouch) out.down = false;
     if (i.crouch && out.attack && this.expects < 0.3) out.down = false;
     if (this.g.use) out.attack = !!t.deckNear()?.console && this.tick % 24 < 2;
