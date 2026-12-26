@@ -1768,7 +1768,21 @@ export class World {
 
   updateShot(s, player) {
     if (s.kind === 'wrench') { this.updateWrench(s, player); return; }
-    if (s.guided && player.aimPoint) {
+    if (s.follows && s.follows.lead.life <= 0) {
+      // The one it was following is gone: it is steered from here on.
+      s.follows = null;
+      const len = Math.hypot(s.vx, s.vy) || 1;
+      s.vx *= s.speed / len;
+      s.vy *= s.speed / len;
+    }
+    if (s.follows) {
+      // The second of Michael's pair: along the way the first one went.
+      const f = s.follows, p = f.lead.trail[Math.min(++f.at, f.lead.trail.length - 1)];
+      f.dx *= 0.85;
+      f.dy *= 0.85;
+      s.vx = p.x + f.dx - s.x;
+      s.vy = p.y + f.dy - s.y;
+    } else if (s.guided && player.aimPoint) {
       // Michael's arrowhead turns toward the mouse, a little at a time.
       const want = Math.atan2(player.aimPoint.y - s.y, player.aimPoint.x - s.x);
       const now = Math.atan2(s.vy, s.vx);
@@ -1785,6 +1799,7 @@ export class World {
     s.x += s.vx;
     s.y += s.vy;
     s.life--;
+    if (s.trail) s.trail.push({ x: s.x, y: s.y });
     const inside = (o) => s.x >= o.x && s.x < o.x + o.w && s.y >= o.y && s.y < o.y + o.h;
 
     if (this.level.solidAt(Math.floor(s.x / TILE), Math.floor(s.y / TILE), true)) {

@@ -167,6 +167,84 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
   assert.deepEqual(r, { thomas: [true, 0, true], malloc: [true, true, 0, true], quiver: [1.5, 1.5], nulled: 1 });
 });
 
+test("quiver gives Judas a double tap after a pause, and singles at the usual rate without one; Michael's second arrowhead follows the first until it is gone", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player, I = t.input, TILE = 16, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world, lv = t.level;
+    for (let x = 0; x < 30; x++) for (let y = 0; y < 14; y++) lv.fg[y * lv.width + x] = y === 13 ? T.GROUND : T.EMPTY;
+    const as = (id) => { p.setCharacter(t.characters.find((c) => c.id === id), w); p.x = 6 * TILE; p.y = 13 * TILE - p.h; p.vx = p.vy = 0; };
+    const go = (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(1); each(i); } };
+    // Judas: the ticks at which he fires.
+    const volley = (n) => {
+      const at = [], was = p.fireRifle;
+      let now = 0;
+      p.fireRifle = function (...args) { at.push(now); return was.apply(p, args); };
+      I.attack = true; go(n, (i) => { now = i + 1; }); I.attack = false;
+      delete p.fireRifle;
+      return at;
+    };
+    p.equipped.michael = p.equipped.judas = [];
+    p.loadGuns();
+    as('judas'); I.aim = { x: p.x + 90, y: p.y + 10 }; go(5);
+    const plain = volley(300);
+    out.pips = [p.capacity('rifle'), p.capacity('arrow')];
+    p.equipped.judas = ['quiver']; p.equipped.michael = ['quiver'];
+    p.loadGuns(); go(60);
+    const quiver = volley(300);
+    out.every = plain.slice(1).map((v, i) => v - plain[i]);
+    out.quivered = quiver.slice(1).map((v, i) => v - quiver[i]);
+    go(40); out.early = p.ammo.rifle; go(60); out.rested = p.ammo.rifle;
+    out.tapped = volley(24).length; // let go at once after the first: the second still goes
+    I.attack = false; go(10); out.spent = p.ammo.rifle;
+
+    // Michael.
+    as('michael'); go(5);
+    const arrows = () => w.shots.filter((s) => s.kind === 'arrow');
+    I.aim = { x: p.x + 100, y: p.y - 60 };
+    I.attack = true; go(12);
+    const [lead, second] = arrows();
+    out.pair = arrows().length;
+    I.aim = { x: p.x + 20, y: p.y - 100 }; // swing the lead round; the second is not to cut the corner
+    go(40);
+    const near = Math.min(...lead.trail.map((q) => Math.hypot(q.x - second.x, q.y - second.y)));
+    out.follows = near < 0.5 && !!second.follows;
+    go(60);
+    out.reloaded = p.ammo.arrow; out.still = arrows().length; // two ready, and none joins them
+    lead.life = 0;
+    go(2);
+    out.steered = [arrows().length, second.follows, Math.abs(Math.hypot(second.vx, second.vy) - second.speed) < 1e-6];
+    I.attack = false; go(2);
+    out.dropped = arrows().length;
+    I.attack = true; go(12); I.attack = false; go(1);
+    out.bothDropped = arrows().length;
+    p.nulledFor.michael = 200; go(90); I.attack = true; go(20);
+    out.nulled = arrows().length;
+    I.attack = false;
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.pips, [1, 1]);
+  assert.ok(r.every.length >= 3 && new Set(r.every).size === 1, `not a steady rate: ${r.every}`);
+  assert.equal(r.quivered[0], 6, 'no double tap');
+  assert.ok(r.quivered.length > 3 && r.quivered.slice(1).every((v) => v === r.every[0]), `held, he does not fire singly at the usual rate: ${r.quivered}`);
+  assert.equal(r.early, 1, 'the second pip came back without a pause');
+  assert.equal(r.rested, 2);
+  assert.equal(r.spent, 0, 'the second of the double tap did not go');
+  assert.equal(r.pair, 2);
+  assert.ok(r.follows, 'the second left the path of the first');
+  assert.deepEqual([r.reloaded, r.still], [2, 2]);
+  assert.deepEqual(r.steered, [1, null, true]);
+  assert.equal(r.dropped, 0);
+  assert.equal(r.bothDropped, 0);
+  assert.equal(r.nulled, 1, 'a pair with the quiver switched off');
+});
+
 test('a shot at a bear hits it as high as it is drawn, standing and rearing up, and not over that', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

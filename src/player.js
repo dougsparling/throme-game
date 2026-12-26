@@ -28,11 +28,13 @@ import { numbers } from './numbers.js';
 //   Michael a slow arrowhead that steers toward the mouse for as long as it
 //           flies, so it can be guided round cover. It flies only while
 //           attack is held: letting go burns it out. One in the air at a
-//           time, and half a second's wait after one hits.
+//           time, and half a second's wait after one hits. With the quiver
+//           crystal a second follows it along its path (followArrow).
 //   Judas   rifle. Holding attack aims, the way a Protomac hunter does: a red
 //           glow, then a sight line, then one fast, heavy shot. He has to
 //           hold still for it: planted while he aims, on the floor or on
-//           a wall, and no aiming in the air (steady). He also
+//           a wall, and no aiming in the air (steady). With the quiver
+//           crystal and two shots ready, both go, one right after the other. He also
 //           presses to any wall two tiles high or more that he moves into,
 //           shimmies up and down it, and jumps off it (updateCling).
 //   Burke   no attack of his own: attack has Squishy jump. Squishy, his
@@ -92,14 +94,17 @@ const NEEDLE_LIFE = 42;       // about a screen's width
 // Michael's arrowhead. It is in world.js once fired; these set its flight.
 const ARROW_SPEED = 1.9;      // slow: there is time to steer it
 const ARROW_TURN = 0.07;      // radians a tick it can turn toward the mouse
+const ARROW_COOLDOWN = 20;    // ticks from one to the next at least, if he lets go of it
 const ARROW_LIFE = 300;       // ticks: five seconds, then it burns out
 const ARROW_DAMAGE = 13;     // a Protomac hunter (12 health, 2 armour) is left on 1 (Doug, 2026-12-20)
+const ARROW_APART = 8;        // ticks of flight between a pair (the quiver crystal)
 const ARROW_HIT_COOLDOWN = 30; // after it hits something, so it cannot be spammed point blank
 
 // Judas's rifle
 const RIFLE_AIM = 24;         // ticks of holding attack before the shot
 const RIFLE_SIGHT = 14;       // the sight line shows for this much of the aim
 const RIFLE_COOLDOWN = 36;
+const RIFLE_TAP = 6;          // ticks from the first of a double tap to the second (the quiver crystal)
 const RIFLE_SPEED = 9;
 const RIFLE_DAMAGE = 14;      // kills a hunter outright, through their armour
 const RIFLE_RANGE = 260;
@@ -135,6 +140,15 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // takes to reload, which starts when it is empty or on the reload key. One
 // with `regrow` never reloads: a shot comes back every that many ticks, all
 // the time, so once it is empty it sputters at that rate. `who` has it.
+// One with `pips` holds a shot, or two with the quiver crystal, and is
+// always reloading: `pips` is the ticks each takes to come back, the first
+// and then the second, from the last shot fired, which starts it over. The
+// first is back by the time he could fire again anyway, so without quiver
+// they never notice. The second takes a pause: fired as fast as they go,
+// they fire one at a time as ever. Judas gets his in half a second more
+// than it takes to fire again, which by pausing for it makes a third more
+// damage, about what quiver is worth to Thomas. Michael's come back while
+// his arrowheads fly. Doug's brief (2026-12-26); the numbers are invented.
 // The quiver crystal makes a magazine bigger (capacity).
 // Doug, 2026-12-22: Malloc's needles had no end to them, and the shotgun
 // had twelve shells. 2026-12-23: the needles, fifteen and a three second
@@ -142,6 +156,8 @@ const SHOTGUN_LIFT_MAX = 2.6;
 export const MAGAZINES = {
   shotgun: { who: 'thomas', size: 8, reload: 150 },
   needles: { who: 'malloc', size: 20, regrow: 2 * NEEDLE_INTERVAL },
+  arrow: { who: 'michael', size: 1, pips: [ARROW_COOLDOWN, 60] },
+  rifle: { who: 'judas', size: 1, pips: [RIFLE_COOLDOWN, 54] },
 };
 
 // Sword: ticks spent winding up, cutting, and recovering
@@ -590,6 +606,8 @@ export class Player {
     this.flash = 0;         // ticks of muzzle flash left
     this.swing = null;      // Atlas's swing in progress: { t, hit }
     this.rifleAim = 0;      // ticks Judas has been aiming
+    this.tap = 0;           // ticks until the second shot of his double tap
+    this.lead = null;       // Michael's arrowhead that a second is to follow, until it does
     this.steady = false;    // and planted where he is for it
     this.golemJump = 0;     // ticks left of Burke having told Squishy to jump
   }
@@ -728,7 +746,7 @@ export class Player {
       // jumping until it has gone or he lets go of attack. While he works the
       // bolt he can move. In the air he cannot aim.
       // Doug, 2026-12-23: it is powerful, but it takes holding still.
-      this.steady = c.attack === 'rifle' && input.attack && this.cooldown <= 1 && (this.onGround || !!this.cling);
+      this.steady = c.attack === 'rifle' && (this.tap > 0 || (input.attack && this.cooldown <= 1)) && (this.onGround || !!this.cling);
       if (this.steady) this.updateFoot({ ...input, left: false, right: false, up: false, down: false, jump: false, jumpPressed: false }, 0, level);
       else this.updateFoot(input, dir, level);
     }
@@ -756,9 +774,9 @@ export class Player {
     for (const [attack, m] of Object.entries(MAGAZINES)) {
       const full = this.capacity(attack);
       if (this.ammo[attack] > full) this.ammo[attack] = full; // Walter's ring has switched the quiver off
-      if (m.regrow) {
+      if (m.regrow || m.pips) {
         if (this.ammo[attack] >= full) this.regrown[attack] = 0;
-        else if (++this.regrown[attack] >= m.regrow) { this.regrown[attack] = 0; this.ammo[attack]++; }
+        else if (++this.regrown[attack] >= (m.regrow || m.pips[this.ammo[attack]])) { this.regrown[attack] = 0; this.ammo[attack]++; }
       } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || (input.reload && this.character.attack === attack))) {
         this.reload[attack] = m.reload;
       } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
@@ -780,9 +798,10 @@ export class Player {
       case 'sword': this.updateSwing(input, world); break;
       case 'arrow':
         if (!input.attack) this.dropArrow(world);
-        else if (this.cooldown === 0) this.fireArrow(input, world);
+        else if (this.lead) this.followArrow(input, world);
+        else if (this.cooldown === 0 && loaded) this.fireArrow(input, world);
         break;
-      case 'rifle': this.updateRifle(input, world); break;
+      case 'rifle': this.updateRifle(input, world, loaded); break;
       case 'wrench': if (input.attack && this.cooldown === 0) this.throwWrench(input, world); break;
     }
   }
@@ -805,26 +824,52 @@ export class Player {
     sfx.play('whoosh');
   }
 
-  // One arrowhead in the air at a time: steering it is the point.
+  // One arrowhead in the air at a time, or a pair if two are ready: steering
+  // is the point. Whatever is reloaded while they fly waits until they are gone.
   fireArrow(input, world) {
     if (world.shots.some((s) => s.kind === 'arrow')) return;
+    const lead = this.launchArrow(input, world);
+    if (this.ammo.arrow > 0) {
+      lead.trail = [{ x: lead.x, y: lead.y }]; // everywhere it has been (world.js, updateShot)
+      this.lead = lead;
+    }
+  }
+
+  // The second of a pair, once the first has flown a little way. It goes
+  // where the first went until that is gone, and then to the mouse itself.
+  followArrow(input, world) {
+    const lead = this.lead, flying = lead.life > 0;
+    if (flying && lead.trail.length <= ARROW_APART) return;
+    this.lead = null;
+    const s = this.launchArrow(input, world);
+    if (!flying) return;
+    // He may have moved since: it starts from his hand, and closes on the path.
+    s.follows = { lead, at: 0, dx: s.x - lead.trail[0].x, dy: s.y - lead.trail[0].y };
+  }
+
+  launchArrow(input, world) {
     const m = this.muzzle();
     const angle = this.shotAngle(input, m);
-    world.addShot({
+    const shot = {
       kind: 'arrow', guided: true,
       x: m.x, y: m.y,
       vx: Math.cos(angle) * ARROW_SPEED, vy: Math.sin(angle) * ARROW_SPEED,
       speed: ARROW_SPEED, turn: ARROW_TURN,
       life: ARROW_LIFE, color: '#ffb040', damage: ARROW_DAMAGE,
-    });
-    this.cooldown = 20;
+    };
+    world.addShot(shot);
+    this.ammo.arrow--;
+    this.regrown.arrow = 0;
+    this.cooldown = Math.max(this.cooldown, ARROW_COOLDOWN); // the first of a pair may have hit already
     this.aimTimer = 14;
     sfx.play('launch');
+    return shot;
   }
 
-  // Letting go of attack burns the arrowhead out where it is: it flies
-  // only for as long as he holds it. Doug's call (2026-11-17).
+  // Letting go of attack burns the arrowhead out where it is, or both of a
+  // pair: it flies only for as long as he holds it. Doug's call (2026-11-17).
   dropArrow(world) {
+    this.lead = null;
     for (const s of world.shots) {
       if (s.kind !== 'arrow' || s.life <= 0) continue;
       world.spark(s.x, s.y, s.color, 4);
@@ -833,13 +878,20 @@ export class Player {
   }
 
   // Hold to aim; the shot goes when the aim is complete. Letting go first
-  // wastes the aim. Holding on aims again once the bolt is worked.
-  updateRifle(input, world) {
+  // wastes the aim. Holding on aims again once the bolt is worked. With two
+  // shots ready the second follows by itself, at wherever the mouse is by then.
+  updateRifle(input, world, loaded) {
+    if (this.tap > 0) { if (--this.tap === 0) this.fireRifle(input, world); return; }
     const planted = this.steady && !this.reeled && (this.onGround || this.cling); // still, after this tick's knocks and falls
-    if (!input.attack || this.cooldown > 0 || !planted) { this.rifleAim = 0; return; }
+    if (!input.attack || this.cooldown > 0 || !planted || !loaded) { this.rifleAim = 0; return; }
     this.rifleAim++;
     this.aimTimer = 2;
     if (this.rifleAim < RIFLE_AIM) return;
+    this.fireRifle(input, world);
+    if (this.ammo.rifle > 0) this.tap = RIFLE_TAP;
+  }
+
+  fireRifle(input, world) {
     const m = this.muzzle();
     const angle = this.shotAngle(input, m);
     world.addShot({
@@ -848,6 +900,8 @@ export class Player {
       vx: Math.cos(angle) * RIFLE_SPEED, vy: Math.sin(angle) * RIFLE_SPEED,
       life: Math.ceil(RIFLE_RANGE / RIFLE_SPEED), color: '#fff0b0', damage: RIFLE_DAMAGE,
     });
+    this.ammo.rifle--;
+    this.regrown.rifle = 0;
     this.rifleAim = 0;
     sfx.play('rifle');
     this.cooldown = RIFLE_COOLDOWN;

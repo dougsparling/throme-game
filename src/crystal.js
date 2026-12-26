@@ -13,8 +13,9 @@
 //   ward      "Crystal Damage Resistance (force field, ablative)" on the Scout
 //   armour    "Crystal Armor (DR 10)" in the stat blocks
 //   evasion   "Crystal Enhanced Defenses (Dodge +3)" in the stat blocks
-//   quiver    half as many shots again to a gun that runs out: Thomas's
-//             shotgun and Malloc's needles (player.js, MAGAZINES), and
+//   quiver    half as many shots again to Thomas's shotgun and Malloc's
+//             needles, and a second to Michael's arrowhead and Judas's
+//             rifle, which have one (player.js, MAGAZINES), and
 //             nothing for anyone else (`only`). Doug's brief (2026-12-23),
 //             from nothing in the notes.
 //   punch     "Force Punch" on Thomas's sheet (his ring): he comes wearing one
@@ -60,7 +61,7 @@ export const POWERS = {
   ward: { recharge: 300 },     // stops one hit outright, then is down this many ticks
   armour: { off: 1 },          // taken off every hit, which still does at least 1
   evasion: { chance: 1 / 3 },   // of a hit missing altogether
-  quiver: { only: ['thomas', 'malloc'], ammo: 1.5 }, // times what a magazine holds
+  quiver: { only: ['thomas', 'malloc', 'michael', 'judas'], ammo: 1.5 }, // times what a magazine holds, rounded: one becomes two
   // A blast from the hand: it hurts what is just in front and throws it,
   // and what it throws hurts what it lands on. `cool` is ticks between punches.
   punch: { ability: true, damage: 6, hits: 6, reach: 30, cool: 50 },
