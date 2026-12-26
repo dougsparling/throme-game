@@ -62,6 +62,8 @@ Hitting an enemy that waits to notice the party (the animals, drones, Cisguard's
 
 Automatic, one slot, in the browser's localStorage. The game saves whenever the party is on the map, when a story beat starts, and when a character dies. Loading always puts the party on the map; areas are not saved part-way. Losing everyone erases the save. With a save present the title screen offers to continue. Bump `VERSION` in `src/save.js` when the shape of a save changes: older saves are then ignored, and the loader has no code to convert them (Doug, 2026-12-24).
 
+**Slots.** Doug wants saving and loading with slots (2026-12-25). The workings are built and nothing on screen uses them yet: eight numbered slots (the number is invented), each a copy of the last automatic save, so a slot is loaded onto the map as CONTINUE is. Loading one makes it the automatic save and starts the game again from it, which undoes whatever was saved since, deaths included. The game never writes to a slot by itself, and losing everyone erases the automatic save but not the slots. `src/save.js`, and `throme.slots` (`save(n)`, `load(n)`, `clear(n)`, `list()`). Still to be decided: where the screen for it goes, and whether undoing a death this way needs any limit.
+
 ## Fades
 
 Going between the map and an area the screen fades to black and back (about a quarter of a second each way). Nothing moves and no input is taken during the fade, and keys held going in are let go, so a held key does nothing on the other side until it is pressed again.

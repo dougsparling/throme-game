@@ -14,7 +14,7 @@ import { CAMP_MAP, campPatrols, ALERT_SPEED, ALERT_MOST } from './camp.js';
 import { Music } from './music.js';
 import { sfx } from './sfx.js';
 import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
-import { loadGame, saveGame, clearGame } from './save.js';
+import { loadGame, saveGame, clearGame, saveToSlot, takeFromSlot, clearSlot, listSlots } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
 import { numbers } from './numbers.js';
@@ -155,7 +155,8 @@ const GAME_OVER_HOLD = 90;       // ticks before a key press restarts
 // key press. The old run's frame loop stops when it sees a newer one.
 let generation = 0;
 
-async function start() {
+// With `carryOn` it goes straight on with the saved game, not to the title screen.
+async function start(carryOn = false) {
   const run = ++generation;
   const [tiles, scrap, debris, cover, hunter, owTiles, orion, bike, ryman, woman, bear, insect, rat, squishy, moTiles, hauler, drone, dronePatrol, shambler, toaster, roller, robot, soldier, turret, buggy, buggyMap, gravbike, gravbikeMap, ship, redman, skiff, carrier, scout, gan, campTiles, walker, footPatrol, walterCall, blade, soTiles, seeker, creeper, sibling, builder, mender, fabricator, rigger, battery, heap, ...sheets] = await Promise.all([
     loadImage('assets/tiles_saigon.png'),
@@ -4315,6 +4316,25 @@ async function start() {
     titleChoice = was ? items.findIndex((item) => item.label === TITLE.newGame) : items.length - 1; // back on NEW GAME, or OPTIONS
   }
   setMode('title');
+  if (carryOn && savedGame) { restore(savedGame); resume(); }
+
+  // ---- save slots ----
+  // The workings only: no screen calls these yet (save.js). Saving copies the
+  // last automatic save, so what is in a slot is what CONTINUE would load,
+  // and it works from anywhere. Loading replaces the automatic save and starts the game again
+  // in place from it; it resolves to false if there was nothing in the slot.
+  const slots = {
+    save: saveToSlot,
+    load: async (slot) => {
+      if (!takeFromSlot(slot)) return false;
+      dev.dispose();
+      letGoOfEverything();
+      await start(true);
+      return true;
+    },
+    clear: clearSlot,
+    list: listSlots,
+  };
 
   // ---- dev tools ----
   // For testing, not for players: the panel in devtools.js (the backquote
@@ -4587,7 +4607,7 @@ async function start() {
 
   // Exposed for debugging and automated checks.
   window.throme = {
-    player, input, menu, overworld, molunis, soltaris, voyage, gateScene, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, characters: CHARACTERS,
+    player, input, menu, overworld, molunis, soltaris, voyage, gateScene, dev, get map() { return map; }, fallen, recruited, music, sfx, story, crystal, save, clearGame, slots, characters: CHARACTERS,
     get party() { return party; },
     recruit: (id) => recruit(byId(id)),
     get level() { return level; },

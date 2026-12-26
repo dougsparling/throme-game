@@ -3063,6 +3063,36 @@ test('a saved game comes back as it was', async () => {
   assert.deepEqual({ ...after, mode: undefined }, { ...before, mode: undefined });
 });
 
+test('a save slot brings back the game as it was, undoing what was saved since, and outlives the save', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const look = () => { const t = window.throme; return { mode: t.mode, beat: t.story.index, raw: t.crystal.raw, fallen: [...t.fallen].map((c) => c.id), party: t.party.map((c) => c.id) }; };
+    const t = window.throme;
+    const none = [t.slots.save(0), await t.slots.load(0)];
+    t.dev.hooks.jumpTo(4);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.crystal.raw = 3;
+    t.save();
+    const before = look();
+    const saved = t.slots.save(2);
+    t.crystal.raw = 9;
+    t.fallen.add(t.party[0]);
+    t.save();
+    t.clearGame();
+    const loaded = await t.slots.load(2);
+    const after = look();
+    const listed = window.throme.slots.list().map((s) => s && s.beat);
+    window.throme.slots.clear(2);
+    return { none, before, saved, loaded, after, listed, outside: window.throme.slots.save(99), cleared: window.throme.slots.list()[2], kept: !!localStorage.getItem('throme-save') };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.none, [false, false]);
+  assert.deepEqual([r.saved, r.loaded, r.outside, r.cleared, r.kept], [true, true, false, null, true]);
+  assert.deepEqual(r.after, r.before);
+  assert.deepEqual(r.listed, [null, null, 4, null, null, null, null, null]);
+});
+
 test('a game saved during the fight with Gan, or after it, comes back with the command post open or the Sodam open', async () => {
   const { page, errors, close } = await open();
   const reload = async () => {
