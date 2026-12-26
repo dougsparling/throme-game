@@ -46,7 +46,7 @@ export class Bot {
           let v = -Infinity;
           list.forEach((c, i) => { const w = f.level ? f.worth(c, t) : 0; if (w > v) { v = w; to = i; } });
         }
-        if (ui.at === to) { f.swapTo = null; return this.press('attack', 5); }
+        if (ui.at === to) { const out = this.press('attack', 5); if (out.attack) f.swapTo = null; return out; }
         return this.press((ui.at % 2) !== (to % 2) && (ui.at ^ 1) < list.length ? 'right' : 'down', 4);
       }
       case 'title': return this.menuTo(ui.items.length > 2 && !this.options.fresh ? 0 : ui.items.length - 2, ui);
@@ -97,6 +97,7 @@ export function play(bot, until, limit = 200000) {
     if (!seen.has(spot) || hurt < least) { if (seen.size > 2 && !seen.has(spot)) seen.clear(); seen.add(spot); least = hurt; fresh = H.ticks; }
     if (mode !== was) { was = mode; seen.clear(); least = Infinity; fresh = H.ticks; }
     if (H.ticks - fresh > 5000 && t.mode !== 'ending') { result = 'stuck'; break; }
+    if (bot.options.arrowDies) { const id = t.player.character.id; if (bot.wasWho === 'michael' && id !== 'michael' && t.world) for (const q of t.world.shots) if (q.kind === 'arrow') q.life = 0; bot.wasWho = id; } // an experiment: as if the game took it away
     const health = { ...t.player.health }, about = t.mode === 'level' ? why() : '', dead = t.fallen.size;
     const o = bot.think(t);
     let mask = 0;

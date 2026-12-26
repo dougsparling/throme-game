@@ -660,6 +660,9 @@ export class Fighter {
     if (this.options.sends && (this.options.sends[t.level.name] || this.options.sends[t.level.kind]) === c.id && hp > 1) v += 8; // or for one sort of fight // or put them on whenever they are fit
     if (this.options.star === c.id) v += 40; // or use nobody else
     if (this.options.stay && c === t.player.character && hp > 3 && reach) v += 30; // no swapping until it is needed
+    // A ward is worth having on whoever is there, and they come back while their wearers are off.
+    if (this.options.wards && (t.crystal.equipped[c.id] || []).includes('ward')) v += t.player.wardDown[c.id] ? -2 : 5;
+    if (this.options.reckless === c.id && t.story.index < 22) v += 8; // he is not let die yet
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Past a laser wall there is only shooting.
     if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: -9, null: -9, wrench: -9 }[c.attack] || 0;
@@ -671,13 +674,41 @@ export class Fighter {
   }
   wantSwap(t) {
     const { player } = t;
-    if (this.tick - this.swapAt < 40 || !player.onGround && player.mode !== 'hover' || player.swing || player.rage > 0 || player.spent > 0) return null;
+    if (this.options.cancel || this.options.cheese) { const c = this.trick(t); if (c !== undefined) return c; }
+    if (this.tick - this.swapAt < (this.options.swapGap ?? 40) || !player.onGround && player.mode !== 'hover' || player.swing || player.rage > 0 || player.spent > 0) return null;
     if (t.level.peaceful) return null;
     const list = t.menu.characters;
     if (list.length < 2) return null;
     let best = player.character, v = this.worth(best, t) + 1.2;
     for (const c of list) { if (c === player.character) continue; const w = this.worth(c, t); if (w > v) { v = w; best = c; } }
     return best === player.character ? null : best;
+  }
+
+  // Two ways of making a swap do more than change who is there. Undefined: nothing of the kind just now.
+  trick(t) {
+    const { player } = t, b = this.target, id = player.character.id, list = t.menu.characters;
+    const able = (player.onGround || (player.mode === 'hover' && this.grid.rectHitsSolid(player.x, player.y + player.h, player.w, 8))) && !(player.rage > 0) && !(player.spent > 0);
+    if (!able || !b || t.level.peaceful) return undefined;
+    const with_ = (who) => list.find((c) => c.id === who), hp = (c) => player.health[c.id] ?? c.maxHealth;
+    if (this.options.cancel) {
+      // The wait between shots is forgotten by swapping out and back.
+      const who = with_(this.options.cancel), other = list.find((c) => c.id !== this.options.cancel);
+      if (!who || !other || hp(who) <= 2) return undefined;
+      const near = Math.hypot(b.x + b.w / 2 - player.x, b.y + b.h / 2 - player.y);
+      if (id === who.id) {
+        const ready = { shotgun: player.cooldown > 1 && player.ammo.shotgun > 0 && near < 70, rifle: player.cooldown > 4, sword: !!player.swing && player.swing.t >= 17 }[who.attack];
+        return ready ? other : near < 90 ? null : undefined;
+      }
+      if (this.cancelled === this.tick - 1 || near < 90 || who.attack === 'rifle') return who.attack === 'shotgun' && (player.reload.shotgun > 0 || player.ammo.shotgun === 0) ? undefined : who;
+    }
+    if (this.options.cheese) {
+      // Michael's arrowhead flies on without him: loose it, and bring on somebody who can shoot as well.
+      const m = with_('michael'), arrow = t.world.shots.some((s) => s.kind === 'arrow');
+      if (!m || hp(m) <= 2) return undefined;
+      if (id === 'michael' && arrow) { const next = list.filter((c) => c !== m).sort((a, c) => this.worth(c, t) - this.worth(a, t))[0]; return next && hp(next) > 2 ? next : undefined; }
+      if (id !== 'michael' && !arrow && !player.swing) return m;
+    }
+    return undefined;
   }
 
   // ---- each tick ----
@@ -744,6 +775,10 @@ export class Fighter {
     if (out.attack && player.character.attack === 'sword' && i.crouch) out.down = false;
     if (i.crouch && out.attack && this.expects < 0.3) out.down = false;
     if (this.g.use) out.attack = !!t.deckNear()?.console && this.tick % 24 < 2;
+    if (this.options.shaky) { // a hand that wanders
+      if (this.tick % 12 === 1) this.off = [(this.roll() - 0.5) * 2 * this.options.shaky, (this.roll() - 0.5) * 2 * this.options.shaky];
+      a.x += this.off?.[0] || 0; a.y += this.off?.[1] || 0;
+    }
     out.mx = a.x - Math.round(t.cameraX);
     out.my = a.y - Math.round(t.cameraY);
     // Abilities: time sense and rage when there is a fight worth it, the punch at whatever is close.
@@ -751,6 +786,16 @@ export class Fighter {
       const b = this.target, close = Math.abs(b.x + b.w / 2 - player.x - 5) < 34 && Math.abs(b.y + b.h - player.y - player.h) < 24;
       const big = t.world.boss() || this.foes.filter((f) => this.wary(f) && f.state !== 'idle').length >= 3;
       if (player.ability === 'punch' ? close : ['timesense', 'rage'].includes(player.ability) ? big : false) out.ability = this.tick % 4 < 2;
+    }
+    if (this.options.abilities && player.ability === 'barrier') {
+      // Up when a shot is nearly on them, and toward it.
+      const s = this.shots.find((q) => { const dx = player.x + 5 - q.x, dy = player.y + 14 - q.y, T = dx / (q.vx || 0.001); return T > 0 && T < 16 && Math.abs(q.y + q.vy * T - player.y - 14) < 22 && Math.abs(dy) < 90; });
+      if (s) this.pane = { until: this.tick + 12, side: s.x > player.x ? 1 : -1 };
+      if (this.pane && this.tick < this.pane.until) { out.ability = true; out.attack = false; out.mx = player.x + 5 + this.pane.side * 60 - Math.round(t.cameraX); }
+    }
+    if (this.options.abilities && player.ability === 'phase' && (player.phased > 0 ? this.tick < this.phaseTo : player.abilityReady && this.expects >= 1)) {
+      if (!player.phased && !(this.tick < this.phaseTo)) this.phaseTo = this.tick + 70;
+      out.ability = true;
     }
     if (this.options.also) this.options.also(t, this, out);
     return out;

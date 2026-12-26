@@ -21,6 +21,7 @@ const hold = (dir) => (dir ? { [dir]: true } : {});
 // kit), and with crystal to use: into the map's menu for it. Null if not.
 function mendHere(bot, t) {
   const { crystal } = t, ids = (t.party.some((c) => c.id === 'thomas') && 'crystal') || (t.kitHolder && t.party.some((c) => c.id === t.kitHolder) && 'kit');
+  if (bot.options.noMend) return null;
   if (!ids || t.map.vehicle.moving || t.map.scene || t.map.watching) return null;
   const reach = t.healable.map((id) => t.characters.find((c) => c.id === id)).filter((c) => t.recruited.has(c) && !t.fallen.has(c));
   const worst = Math.max(0, ...reach.map((c) => c.maxHealth - hpOf(t, c)));
@@ -245,6 +246,7 @@ export function nextMove(bot, t, ui) {
     return bot.menuTo(wrong >= 0 && sizes[0] && sizes[1] ? wrong : ui.items.length - 1, ui);
   }
   if (ui.menu === 'forge') {
+    if (ui.left > 0 && bot.options.forge) return bot.menuTo(Math.max(0, ui.items.indexOf(bot.options.forge[ui.left - 1])), ui);
     if (ui.left > 0) {
       const down = t.fallen.size, had = t.crystal.reanimation + (t.forgeMix.reanimation || 0);
       const want = down > had ? 'reanimation' : ['ward', 'vitality', 'armour', 'biomedical'].find((k) => ui.items.includes(k) && !t.forgeMix[k]) || 'biomedical';
@@ -260,7 +262,7 @@ export function nextMove(bot, t, ui) {
     if (ui.hub && ui.hub !== 'field') bot.memo.fetched = `${t.story.index},${t.recruited.size}`;
     return {
       then: at === 'village' ? 'speak' : at === 'hall' ? 'toForge' : ui.hub === 'outer' ? 'toCore' : at === 'identify' ? 'identify' : 'leave',
-      unknown: unknown(t), wear: bot.options.wear, bar: [...bot.memo.barred, ...(bot.options.never || [])], generous, need: bot.options.always,
+      noMend: bot.options.noMend, unknown: unknown(t), wear: bot.options.wear, bar: [...bot.memo.barred, ...(bot.options.never || [])], generous, need: bot.options.always,
       rank: at === 'core' ? { thomas: 12, malloc: 9, michael: 8, jasper: 1, burke: 1 } : bot.options.rank,
     };
   }
