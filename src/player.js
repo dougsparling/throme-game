@@ -77,6 +77,8 @@ const SWORD_DAMAGE = 10;
 const AIM_DOWN = 25 * Math.PI / 180; // holding down angles a shot at the ground
 const HURT_INVULNERABLE = 45; // ticks of safety after being hit
 const REFLECT_FLASH = 10;     // ticks the reflect crystal's field flares as it sends a hit back
+// What each character has their own of, and what it is when ready (see `clocks`).
+const CLOCKS = { cooldown: 0, abilityCool: 0, reflectCool: 0, barrierLeft: POWERS.barrier.max };
 const REFLECT_COOL = HURT_INVULNERABLE; // ticks before it can send another back: as long as the safety after a hit
 const THROB_TICKS = 26;
 const SPRING_PUFF = 12;       // ticks the ring of light shows where the spring crystal's second jump was
@@ -139,7 +141,7 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // The attacks that run out: how many shots to a magazine, and the ticks it
 // takes to reload, which starts when it is empty or on the reload key. One
 // with `regrow` never reloads: a shot comes back every that many ticks, all
-// the time, so once it is empty it sputters at that rate. `who` has it.
+// the time he is on screen, so once it is empty it sputters at that rate. `who` has it.
 // One with `pips` holds a shot, or two with the quiver crystal, and is
 // always reloading: `pips` is the ticks each takes to come back, the first
 // and then the second, from the last shot fired, which starts it over. The
@@ -235,8 +237,8 @@ export class Player {
     // the height their feet are kept at. Set afresh every tick, as `reeled` is.
     this.lofted = null;
     this.evaded = false;      // the last hit missed them (the evasion crystal)
-    // Abilities (crystal.js). The waits are the party's, not each character's:
-    // swapping does not get round them.
+    // Abilities (crystal.js). These clocks, like the wait before the next
+    // attack, are those of whoever is on screen: see `clocks`.
     this.abilityCool = 0;     // ticks until the punch or the time sense can be used again
     this.abilityWas = false;  // the ability button was down last tick
     this.barrierUp = false;
@@ -252,7 +254,11 @@ export class Player {
     this.ammo = {};           // by attack (MAGAZINES): shots left in the magazine
     this.regrown = {};        // ticks toward the next shot of one that grows back
     this.reload = {};         // and ticks of reloading left; there is no firing meanwhile
-    this.waits = {};          // by who has swapped out: ticks they still have to wait before attacking again
+    // The clocks of whoever has swapped out, by id, stopped where they were
+    // (CLOCKS). Everything of a character's that runs down or grows back does
+    // it only while they are on screen: waits, abilities, wards, reloads and
+    // needles (Doug, 2026-12-26).
+    this.clocks = {};
     this.loadGuns();
     this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
     this.throb = 0;           // ticks left of the red pulse when Malloc absorbs a kill
@@ -277,7 +283,7 @@ export class Player {
   refresh() {
     this.wardDown = {};
     this.reflectCool = 0;
-    this.waits = {};
+    this.clocks = {};
     this.cooldown = 0;
     this.barrierUp = false;
     this.barrierLeft = POWERS.barrier.max;
@@ -323,7 +329,6 @@ export class Player {
     this.climbDistance = 0;
     this.crouched = false;  // down held on the ground: shorter, still, and no attacking
     this.kickLock = 0;
-    this.waits = {};
     this.resetAttack();
     const riding = !!this.character.ridesPlate;
     this.mode = riding ? 'hover' : 'foot';
@@ -346,8 +351,8 @@ export class Player {
 
   // Walter's anti-crystal (world.js, EPSILON.walter) has reached whoever is
   // on screen: for `ticks` their crystal does nothing, and neither do
-  // Malloc's needles heal him. Each character's runs out on its own, on
-  // screen or not, as a ward recharges.
+  // Malloc's needles heal him. Each character's runs out on its own, and
+  // only while they are on screen, as a ward recharges.
   // It says so over their head (main.js draws `suppressedFor`): it does no
   // damage, and without a word it looked like a miss (Doug, 2026-12-20).
   nullify(ticks) {
@@ -678,20 +683,21 @@ export class Player {
   setCharacter(character, world) {
     if (character === this.character) return;
     if (this.crouched) { this.y -= CROUCH_DROP; this.crouched = false; } // they come on standing
-    // Whoever goes off takes the wait before their next attack with them, the
-    // rest of a sword stroke included, and it is there when they come back.
+    // Whoever goes off takes their clocks with them, the rest of a sword
+    // stroke included, and finds them as they were on coming back.
     this.feelArrow(world);
+    if (this.phased > 0) this.endPhase();
+    this.barrierUp = false;
     const stroke = this.swing ? SWING_TICKS - this.swing.t : 0;
-    this.waits[this.character.id] = Math.max(this.cooldown, stroke);
+    this.cooldown = Math.max(this.cooldown, stroke);
+    this.clocks[this.character.id] = Object.fromEntries(Object.keys(CLOCKS).map((k) => [k, this[k]]));
     // Michael's arrowhead flies only while he holds it, so it goes when he does.
     if (world) {
       this.dropArrow(world);
       world.shots = world.shots.filter((s) => s.kind !== 'arrow');
     }
     this.resetAttack();
-    this.cooldown = this.waits[character.id] || 0;
-    delete this.waits[character.id];
-    if (this.phased > 0) this.endPhase();
+    Object.assign(this, CLOCKS, this.clocks[character.id]);
     this.character = character;
     this.mode = 'foot';
     this.h = BODY_H; // if he was riding, the hitbox bottom moves up to his feet
@@ -717,9 +723,10 @@ export class Player {
     this.attackHeld = input.attack;
     this.aimPoint = input.aim; // Squishy and the arrowhead go where the mouse is
     this.level = level;
-    // Wards recharge, whoever's they are and whether or not they are on screen.
-    for (const id in this.wardDown) if (this.wardDown[id] > 0) this.wardDown[id]--;
-    for (const id in this.nulledFor) if (this.nulledFor[id] > 0) this.nulledFor[id]--;
+    // A ward recharges only while its wearer is on screen, so four of them are
+    // four hits stopped and then a wait (Doug, 2026-12-26).
+    if (this.wardDown[c.id] > 0) this.wardDown[c.id]--;
+    if (this.nulledFor[c.id] > 0) this.nulledFor[c.id]--;
     if (this.wardFlash > 0) this.wardFlash--;
     if (this.reflectFlash > 0) this.reflectFlash--;
     if (this.reflectCool > 0) this.reflectCool--;
@@ -793,19 +800,19 @@ export class Player {
 
   updateAttack(input, world) {
     if (this.cooldown > 0) this.cooldown--;
-    for (const id in this.waits) if (this.waits[id] > 0) this.waits[id]--; // on screen or not, like a reload
     if (this.aimTimer > 0) this.aimTimer--;
     if (this.flash > 0) this.flash--;
     if (this.lifted > 0) this.lifted--;
 
-    // A gun reloads (or its shots grow back) whoever is on screen, so swapping away does not skip it.
+    // A gun reloads (or its shots grow back) only in the hands of whoever is on screen.
     for (const [attack, m] of Object.entries(MAGAZINES)) {
       const full = this.capacity(attack);
       if (this.ammo[attack] > full) this.ammo[attack] = full; // Walter's ring has switched the quiver off
+      if (m.who !== this.character.id) continue;
       if (m.regrow || m.pips) {
         if (this.ammo[attack] >= full) this.regrown[attack] = 0;
         else if (++this.regrown[attack] >= (m.regrow || m.pips[this.ammo[attack]])) { this.regrown[attack] = 0; this.ammo[attack]++; }
-      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || (input.reload && this.character.attack === attack))) {
+      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || input.reload)) {
         this.reload[attack] = m.reload;
       } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
         this.ammo[attack] = full;

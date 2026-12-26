@@ -114,7 +114,7 @@ test("Michael's arrowhead flies while attack is held, and burns out when it is l
   assert.deepEqual(r, { held: 1, released: 0, again: 1 });
 });
 
-test("swapping Michael out takes his arrowhead with him, and nobody's wait before their next attack is lost by swapping", async () => {
+test("swapping Michael out takes his arrowhead with him, and nobody's wait before their next attack is lost by swapping, or runs down off the screen", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -137,7 +137,7 @@ test("swapping Michael out takes his arrowhead with him, and nobody's wait befor
     p.setCharacter(who('michael'), w);
     w.arrowLanded = true;
     p.setCharacter(who('atlas'), w);
-    const landed = { michael: p.waits.michael, atlas: p.cooldown };
+    const landed = { michael: p.clocks.michael.cooldown, atlas: p.cooldown };
     // Judas has fired: out and straight back, and the bolt is still to work.
     p.setCharacter(who('judas'), w);
     p.cooldown = 36;
@@ -145,11 +145,13 @@ test("swapping Michael out takes his arrowhead with him, and nobody's wait befor
     const fresh = p.cooldown;
     p.setCharacter(who('judas'), w);
     const back = p.cooldown;
-    // Off the screen it runs down as it does on it.
+    // Off the screen it stands still, and on it it runs down.
     p.setCharacter(who('malloc'), w);
     t.step(10);
     p.setCharacter(who('judas'), w);
     const later = p.cooldown;
+    t.step(10);
+    const sooner = p.cooldown;
     // Atlas part way through a stroke: the rest of it is still to come.
     p.setCharacter(who('atlas'), w);
     p.cooldown = 0;
@@ -164,11 +166,11 @@ test("swapping Michael out takes his arrowhead with him, and nobody's wait befor
     t.step(2);
     const again = !!p.swing;
     t.input.attack = false;
-    return { loosed, gone, landed, fresh, back, later, swinging, rest, early, again };
+    return { loosed, gone, landed, fresh, back, later, sooner, swinging, rest, early, again };
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r, { loosed: 1, gone: 0, landed: { michael: 30, atlas: 0 }, fresh: 0, back: 36, later: 26, swinging: true, rest: 15, early: false, again: true });
+  assert.deepEqual(r, { loosed: 1, gone: 0, landed: { michael: 30, atlas: 0 }, fresh: 0, back: 36, later: 36, sooner: 26, swinging: true, rest: 15, early: false, again: true });
 });
 
 test('every roof with a sniper on it can be got to by Atlas, who jumps lowest, up a ladder where there is no other way, and he can drop back down it', async () => {
@@ -220,7 +222,7 @@ test('every roof with a sniper on it can be got to by Atlas, who jumps lowest, u
   assert.equal(Object.keys(r).length, 10);
 });
 
-test("after a scene in the middle of an area, and at the start of one, everyone's wards, waits and magazines are ready again, but not after a swap", async () => {
+test("after a scene in the middle of an area, and at the start of one, everyone's wards, waits and magazines are ready again, but after a swap they are as they were left", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -232,13 +234,19 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
     const spend = () => {
       p.setCharacter(who('judas'), t.world);
       p.wardDown = { judas: 200, atlas: 100 };
-      p.waits = { atlas: 20 };
-      p.cooldown = 30; p.abilityCool = 90; p.reflectCool = 40; p.ammo.shotgun = 0; p.reload.shotgun = 100;
+      p.clocks.atlas = { cooldown: 20 };
+      p.cooldown = 30; p.barrierLeft = 50; p.abilityCool = 90; p.reflectCool = 40; p.ammo.shotgun = 0; p.reload.shotgun = 100;
     };
-    const left = () => ({ wards: Object.values(p.wardDown).some((n) => n > 0), waits: Object.values(p.waits).some((n) => n > 0) || p.cooldown > 0, ability: p.abilityCool > 0, reflect: p.reflectCool > 0, gun: p.reload.shotgun > 0 || !p.ammo.shotgun });
+    const left = () => ({ wards: Object.values(p.wardDown).some((n) => n > 0), waits: Object.values(p.clocks).some((c) => c.cooldown > 0) || p.cooldown > 0, ability: p.abilityCool > 0, reflect: p.reflectCool > 0, barrier: p.barrierLeft < 240, gun: p.reload.shotgun > 0 || !p.ammo.shotgun });
     spend();
+    // Someone else has clocks of their own, and Judas's stand still while he is off.
     p.setCharacter(who('malloc'), t.world);
-    const swapped = left();
+    const other = { ability: p.abilityCool, reflect: p.reflectCool, barrier: p.barrierLeft };
+    t.step(30);
+    p.setCharacter(who('judas'), t.world);
+    const swapped = left(), kept = [p.wardDown.judas, p.cooldown, p.abilityCool, p.reflectCool, p.barrierLeft];
+    t.step(10);
+    const running = [p.wardDown.judas, p.cooldown, p.abilityCool, p.reflectCool, p.barrierLeft, p.wardDown.atlas];
     spend();
     // Reading a page: nothing runs down while it is up, and it is all back after.
     t.level.terminalNeeds = 'malloc'; // as in his lab without him: pages, and back to the area
@@ -251,12 +259,15 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
     const after = { mode: t.mode, ...left() };
     spend();
     t.enterCity(t.overworld.cityFor('ruin1'));
-    return { swapped, during, after, next: left() };
+    return { other, kept, running, swapped, during, after, next: left() };
   });
   await close();
-  const none = { wards: false, waits: false, ability: false, reflect: false, gun: false };
+  const none = { wards: false, waits: false, ability: false, reflect: false, barrier: false, gun: false };
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.swapped, { wards: true, waits: true, ability: true, reflect: true, gun: true });
+  assert.deepEqual(r.other, { ability: 0, reflect: 0, barrier: 240 });
+  assert.deepEqual(r.kept, [200, 30, 90, 40, 50]);
+  assert.deepEqual(r.running, [190, 20, 80, 30, 55, 100]);
+  assert.deepEqual(r.swapped, { wards: true, waits: true, ability: true, reflect: true, barrier: true, gun: true });
   assert.deepEqual(r.during, { mode: 'story', still: true });
   assert.deepEqual(r.after, { mode: 'level', ...none });
   assert.deepEqual(r.next, none);
@@ -269,7 +280,7 @@ test('Malloc has 6 health', async () => {
   assert.equal(health, 6); // Doug's call (2026-11-22)
 });
 
-test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as he fires, both also with someone else on screen, and quiver holds more", async () => {
+test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as he fires, neither with someone else on screen, and quiver holds more", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {
     const { MAGAZINES } = await import('/src/player.js');
@@ -297,12 +308,18 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
     ticks(Math.floor(gun.reload / 2));
     const held = p.ammo.shotgun;
     as('michael'); ticks(gun.reload);
-    out.thomas = [fired === gun.size, held, p.ammo.shotgun === gun.size];
+    const away = p.ammo.shotgun;
+    as('thomas'); ticks(gun.reload);
+    out.thomas = [fired === gun.size, held, away, p.ammo.shotgun === gun.size];
     as('malloc');
     const stream = fire('needles', 1200, () => p.ammo.needles === 0);
     const sputter = fire('needles', needles.regrow * 10);
+    const spent = p.ammo.needles;
     as('michael'); ticks(needles.regrow * (needles.size + 1));
-    out.malloc = [stream > needles.size, Math.abs(sputter - 10) <= 1, p.reload.needles, p.ammo.needles === needles.size];
+    const stopped = p.ammo.needles === spent;
+    as('malloc'); ticks(needles.regrow * (needles.size + 1));
+    as('michael');
+    out.malloc = [stopped, stream > needles.size, Math.abs(sputter - 10) <= 1, p.reload.needles, p.ammo.needles === needles.size];
     for (const id of ['malloc', 'thomas', 'michael']) p.equipped[id] = ['quiver'];
     p.loadGuns();
     out.quiver = [p.ammo.shotgun / gun.size, p.ammo.needles / needles.size];
@@ -312,7 +329,7 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r, { thomas: [true, 0, true], malloc: [true, true, 0, true], quiver: [1.5, 1.5], nulled: 1 });
+  assert.deepEqual(r, { thomas: [true, 0, 0, true], malloc: [true, true, true, 0, true], quiver: [1.5, 1.5], nulled: 1 });
 });
 
 test("quiver gives Judas a double tap after a pause, and singles at the usual rate without one; Michael's second arrowhead follows the first until it is gone", async () => {
