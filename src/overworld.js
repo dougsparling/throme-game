@@ -236,7 +236,7 @@ const HUNT_CLOSE = 3;         // tiles: this close, a buggy drives straight at t
 const HUNT_AHEAD = 4;         // tiles ahead of the Orion that a buggy heading it off makes for
 const HUNT_FLANK = 3;         // and to its side, for one coming round the flank
 const FIRE_SOUND = 22;        // ticks between the shots heard from a party under fire
-const HEAP_SPEED = 1.5;       // Thomas's heap, in pixels a tick: a hair slower than the Orion without its grav unit (1.6), and it does not get one
+const HEAP_SPEED = 1.4;       // Thomas's heap, in pixels a tick: a hair slower than the Orion without its grav unit (1.6), and it does not get one
 export const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone after a fight with one
 // The part each ship's buggy plays, by the ship (see huntGoal).
 const HUNT_PARTS = ['chase', 'ahead', 'cutoff', 'flank', 'flank'];

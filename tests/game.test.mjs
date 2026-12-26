@@ -3054,7 +3054,7 @@ test('Thomas crashes in at the port with a second party: a bike pins down whiche
   assert.equal(r.treat.beside, true);
   assert.deepEqual([...r.treat.list].sort(), [...r.mine, ...r.theirs].sort());
   assert.deepEqual(r.pin, { held: true, notice: 'THE OTHER PARTY IS PINNED DOWN', beside: 16, mode: 'overworld', stays: true, others: true });
-  assert.deepEqual(r.fight, { kind: 'raid', party: true, other: true, buggy: true, free: null, gone: true, still: true, heap: true, idleHeap: false, speed: 1.5 });
+  assert.deepEqual(r.fight, { kind: 'raid', party: true, other: true, buggy: true, free: null, gone: true, still: true, heap: true, idleHeap: false, speed: 1.4 });
   assert.deepEqual(loaded, { mode: 'overworld', other: r.mine, party: r.theirs, heap: true, idle: false, came: true, tower: false, lost: { mode: 'overworld', party: r.mine, other: null, heap: false } });
 });
 
