@@ -20,3 +20,5 @@
 - what is thomas doing the whole time the party is off in the sodam lol
 
 - the book paraded around was a prop, the original is a tattered binder. thomas is outraged at the deception
+
+- multiplayer: co-op in the side-scrolling areas, host drives everything else. tech design in [multiplayer.md](multiplayer.md)

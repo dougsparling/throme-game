@@ -25,6 +25,7 @@ grep -rn "searchlight" docs/design src  # or by what it is about
 | What is in the campaign notes and not used | [unused.md](docs/design/unused.md) |
 | The characters: sheets, how each joins, what each does in a fight, personalities | [docs/roster.md](docs/roster.md) |
 | The campaign's story, and what the game changed from it | [docs/plot.md](docs/plot.md) |
+| Multiplayer: a tech design, not built or decided on | [docs/multiplayer.md](docs/multiplayer.md) |
 | The code: what each file holds, the text editor, the art pipeline, tests, `window.throme` and the dev panel | [README.md](README.md) |
 
 - **The story in order** is `TRACK` in `src/story.js`, one beat to a line with a comment on what happens: `sed -n '/^const TRACK/,/^];/p' src/story.js`. Each beat's words are under its id in `BEATS` in `src/text.json`.
