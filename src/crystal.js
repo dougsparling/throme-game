@@ -58,7 +58,7 @@
 export const POWERS = {
   vitality: { health: 4 },     // more health, at the top of the bar
   haste: { speed: 1.2 },       // times walking and flying speed
-  ward: { recharge: 300 },     // stops one hit outright, then is down this many ticks
+  ward: { off: 2, recharge: 300 }, // takes this much off one hit, then is down this many ticks on screen
   armour: { cut: 0.33 },       // the part of every hit it stops. What is left over of a point is carried to the next hit (player.js, damage)
   evasion: { chance: 1 / 3 },   // of a hit missing altogether
   quiver: { only: ['thomas', 'malloc', 'michael', 'judas'], ammo: 1.5 }, // times what a magazine holds, rounded: one becomes two

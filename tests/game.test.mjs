@@ -379,6 +379,26 @@ test('sapping gives a point back for sure from anything with 20 health, and less
   for (const [i, n] of [100, 200, 400].entries()) assert.ok(Math.abs(r.got.armoured[i] - n * (1 - r.got.cut)) <= 1, JSON.stringify(r.got));
 });
 
+test('a ward takes 2 off one hit, all of a small one and part of a big one, and then nothing off the next', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    t.world.beasts = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+    const lost = (hit, worn = ['ward']) => {
+      p.equipped.atlas = worn; p.wardDown = {}; p.owed = {};
+      return [0, 1].map(() => { const was = p.hp; p.invulnerable = 0; p.hurt(hit, 1); const n = was - p.hp; p.health.atlas = 20; return n; });
+    };
+    return [1, 2, 3, 5].map((n) => lost(n));
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, [[0, 1], [0, 2], [1, 3], [3, 5]]);
+});
+
 test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);
@@ -1167,15 +1187,15 @@ test('crystal that is worn: two vials at most, one ability at most, handed out a
     const closed = t.assignKinds.length;
     const same = { kind: t.crystal.equipped[first.id], left: t.crystal.powers.vitality };
     t.assign(second.id, 'ward');
-    // In an area the ward stops the first hit and not the second.
+    // In an area the ward stops the first hit, a small one, and not the second.
     t.enterCity(t.overworld.cityFor('regan'));
     t.step(5);
     while (t.player.character !== second) { t.party.push(t.party.shift()); t.player.setCharacter(t.party[0], t.world); }
     const full = t.player.hp;
-    t.player.hurt(3, 1);
+    t.player.hurt(2, 1);
     const afterFirst = t.player.hp;
     t.player.invulnerable = 0;
-    t.player.hurt(3, 1);
+    t.player.hurt(2, 1);
     const afterSecond = t.player.hp;
     // Someone who falls keeps what they wore until it is taken back.
     t.fallen.add(second);

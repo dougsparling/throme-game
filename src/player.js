@@ -535,10 +535,13 @@ export class Player {
       return false;
     }
     if (this.warded) {
-      // The ward takes it, whatever it was, and goes down. The knock is still felt.
+      // The ward takes its share, which is all of a small hit, and goes down.
+      // The knock is still felt. (It stopped any hit outright until Doug,
+      // 2026-12-26: it was the best thing for nearly everyone to wear.)
       this.wardDown[c.id] = POWERS.ward.recharge;
       this.wardFlash = 12;
-      numbers.hurt(this, 0);
+      if (damage > POWERS.ward.off) this.damage(damage - POWERS.ward.off);
+      else numbers.hurt(this, 0);
       sfx.play('zap');
     } else this.damage(damage);
     this.invulnerable = HURT_INVULNERABLE;
@@ -731,7 +734,7 @@ export class Player {
     this.aimPoint = input.aim; // Squishy and the arrowhead go where the mouse is
     this.level = level;
     // A ward recharges only while its wearer is on screen, so four of them are
-    // four hits stopped and then a wait (Doug, 2026-12-26).
+    // four hits softened and then a wait (Doug, 2026-12-26).
     if (this.wardDown[c.id] > 0) this.wardDown[c.id]--;
     if (this.nulledFor[c.id] > 0) this.nulledFor[c.id]--;
     if (this.wardFlash > 0) this.wardFlash--;
