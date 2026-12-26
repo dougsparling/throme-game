@@ -1537,9 +1537,10 @@ export class Overworld {
     }
   }
 
-  // After a fight with one of them: the rest leave the Orion alone for a moment.
+  // After a fight with one of them: the rest leave the Orion alone for a
+  // moment. Not the one with the other party pinned down: it stays at it.
   huntRespite() {
-    if (this.raid) for (const b of this.raid.buggies) b.cool = HUNT_FIGHT_COOL;
+    if (this.raid) for (const b of this.raid.buggies) if (b !== this.engaged) b.cool = HUNT_FIGHT_COOL;
   }
 
   // What is left of a ship the worm took, and of its launch tower: the

@@ -3015,6 +3015,10 @@ test('Thomas crashes in at the port with a second party: a bike pins down whiche
     t.step(120);
     pin.stays = b0.x === at[0] && b0.y === at[1];
     pin.others = Math.abs(b1.x - o.vehicle.x) + Math.abs(b1.y - o.vehicle.y) < far;
+    // The player's own party wins a fight meanwhile: the bike holding the others does not back off, or blink out of sight.
+    o.huntRespite();
+    t.step(1);
+    pin.cool = b0.cool; pin.backsOff = b1.cool > 0;
     // Over to them: the fight at once, and the player stays with them after it.
     b1.cool = 1e6;
     o.vehicle.invulnerable = 0;
@@ -3053,7 +3057,7 @@ test('Thomas crashes in at the port with a second party: a bike pins down whiche
   assert.equal(r.treat.apart, false);
   assert.equal(r.treat.beside, true);
   assert.deepEqual([...r.treat.list].sort(), [...r.mine, ...r.theirs].sort());
-  assert.deepEqual(r.pin, { held: true, notice: 'THE OTHER PARTY IS PINNED DOWN', beside: 16, mode: 'overworld', stays: true, others: true });
+  assert.deepEqual(r.pin, { held: true, notice: 'THE OTHER PARTY IS PINNED DOWN', beside: 16, mode: 'overworld', stays: true, others: true, cool: 0, backsOff: true });
   assert.deepEqual(r.fight, { kind: 'raid', party: true, other: true, buggy: true, free: null, gone: true, still: true, heap: true, idleHeap: false, speed: 1.4 });
   assert.deepEqual(loaded, { mode: 'overworld', other: r.mine, party: r.theirs, heap: true, idle: false, came: true, tower: false, lost: { mode: 'overworld', party: r.mine, other: null, heap: false } });
 });
