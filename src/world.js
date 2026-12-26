@@ -4,6 +4,7 @@ import { sfx } from './sfx.js';
 import { POWERS, HONED, combine } from './crystal.js';
 import { difficulty } from './difficulty.js';
 import { numbers } from './numbers.js';
+import { tally } from './tally.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
 // Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
@@ -1044,6 +1045,8 @@ const BEHAVIOUR = {
 
 // The kinds that wait to notice the party and come in numbers: hitting one
 // sets every other one of its kind on the screen on the party (damageHunter).
+// What can be broken but is nobody: not counted among the enemies destroyed.
+const NOT_ENEMIES = new Set(['plate', 'panel', 'cabinet', 'beam', 'node', 'membrane', 'nodule']);
 const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'popper', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
 
 // A Protomac blade's steel from the hand at (hx, hy), at angle `a`. The gate's cutscene draws it too (gatescene.js).
@@ -1423,6 +1426,15 @@ export class World {
     b.hp += got;
   }
 
+  // One more enemy destroyed, for the report after the ending (tally.js),
+  // once each. Not one that blew itself up or slunk away, which never comes
+  // here, nor what is only scenery. A boss who is beaten and lives counts.
+  count(b) {
+    if (b.counted || NOT_ENEMIES.has(b.kind)) return;
+    b.counted = true;
+    tally.destroyed++;
+  }
+
   // Returns the damage that got through. `source` is what did it: a shot's
   // kind, or nothing for melee and thrown debris.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
@@ -1472,9 +1484,10 @@ export class World {
       numbers.hurt(hunter, 0);
       return 0;
     }
-    numbers.hurt(hunter, Math.min(dealt, hunter.hp)); // no more than it had left
+    numbers.hurt(hunter, Math.min(dealt, Math.max(0, hunter.hp))); // no more than it had left, which is nothing if something else has just killed it
     hunter.hp -= dealt;
     hunter.hurtFlash = 5;
+    if (hunter.hp <= 0 && !(specOf(hunter.kind)?.falls && hunter.state !== 'wreck')) this.count(hunter); // an assembler only once it is broken for good
     if (hunter.kind === 'free' && hunter.hp <= 0) { this.freeFalls(hunter); return dealt; }
     if (hunter.kind === 'core' && hunter.hp <= 0) { this.coreFalls(hunter); return dealt; }
     if (hunter.kind === 'walter') {
@@ -1573,7 +1586,7 @@ export class World {
       else if (b.kneeling) { b.vx *= 0.8; this.moveBeast(b); }
       else BEHAVIOUR[b.kind](this, b, player);
       if (b.hp <= 0 && b.state !== 'wreck' && specOf(b.kind) && specOf(b.kind).falls) this.breakDown(b);
-      if (b.y > level.pixelHeight + 40) b.hp = 0; // fell out of the world
+      if (b.y > level.pixelHeight + 40) { b.hp = 0; this.count(b); } // fell out of the world
       // The dead drop whatever crystal they carried. Where the last of the
       // Epsilon kneels, he drops none: the fade comes before anyone could get
       // to it, so what he had is the party's at once (Doug, 2026-12-23).

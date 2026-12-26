@@ -209,7 +209,9 @@
     "MAP.pinnedDown": "at the port: a grav bike has caught the party the player is not with, and holds it there until the player switches to it",
     "MAP.joinFightHint": "in place of switchHint while the other party is pinned down: switching goes straight into the fight",
     "BEATS.bridge.pages.jasper": "Only if Jasper is alive: he defends Ryman and the elders. Doug's brief (2026-12-25).",
-    "BEATS.bridge.pages.after": "Whoever is on screen (someone else, if that is Thomas) finds the way on in the journal: `name`. It can be Jasper, straight after his own pages. Doug's brief (2026-12-25)."
+    "BEATS.bridge.pages.after": "Whoever is on screen (someone else, if that is Thomas) finds the way on in the journal: `name`. It can be Jasper, straight after his own pages. Doug's brief (2026-12-25).",
+    "ENDING.report": "The report on the whole game that pops up over the sky when attack is pressed after the epilogue: each is the label of a row, with its number to the right (main.js, reportRows). Doug's brief (2026-12-26).",
+    "ENDING.report.crystal": "of the crystal there is only one of: spring, sapping, reflect, rage, phase control, and the one in Atlas's sword"
   },
   "mine": {
     "NAMES.jasper": "JASPER",

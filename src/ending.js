@@ -11,7 +11,9 @@
 //          sun, with pieces of the shell coming down as meteors and
 //          burning up in the sky: none reaches the ground. After six
 //          seconds the epilogue (text.js, ENDING) crawls up the sky to
-//          the left of the sun, and stops on its last line.
+//          the left of the sun, and stops on its last line. From two
+//          seconds later a button brings up a report on the whole game
+//          (main.js, reportRows) over the sky.
 //
 // Each part ends in white and the next comes out of it. The music is the
 // `ending` theme (music.js), written at 60 beats a minute so that a beat is
@@ -28,7 +30,7 @@ import { VIEW_W, VIEW_H } from './view.js';
 import { O } from './overworld.js';
 import { sfx } from './sfx.js';
 import { drawSphere, SPHERE_TURN, SPHERE_TILT } from './sphere.js';
-import { drawText, wrapText } from './font.js';
+import { drawText, drawCentred, textWidth, wrapText } from './font.js';
 import { ENDING } from './text.js';
 
 const TILE = 16;
@@ -49,6 +51,9 @@ const MAP_LENGTH = 28 * SECOND;
 const EPILOGUE_AFTER = 6 * SECOND; // on the hill, before the epilogue starts up
 const EPILOGUE_TICKS = 8;         // ticks it takes to climb a pixel: a line in a little over a second
 const CRAWL_TOP = 6, CRAWL_BOTTOM = 114, CRAWL_LINE = 8; // the strip of sky the epilogue climbs, and its line spacing
+const REPORT_AFTER = 2 * SECOND;  // the epilogue stopped, before a button brings the report up
+const REPORT_OPENS = 10;          // ticks it takes to open
+const REPORT = { x: 40, y: 22, w: 176, h: 88, line: 11 };
 const FROM_WHITE = 80;            // ticks a part takes to come out of the white before it
 
 // ---- small helpers ----
@@ -362,9 +367,12 @@ export class Ending {
   }
 
   // Play from `part` (0 to 2). `party` is who stands on the hill: everyone who got away, which can be nobody.
-  start(part = 0, party = []) {
+  // `report` is the rows of the report at the end: [label, value] each.
+  start(part = 0, party = [], report = []) {
     this.bake();
     this.party = party;
+    this.report = report;
+    this.reportAt = null; // the tick on the hill at which it was asked for
     // The epilogue's lines, how far it climbs before its last line is half
     // way up, and the tick on the hill at which it gets there.
     this.epilogue = ENDING.epilogue.flatMap((text, i) => [...(i ? [''] : []), ...wrapText(text, ENDING.wrap)]);
@@ -384,9 +392,15 @@ export class Ending {
   }
 
   get name() { return ENDING_PARTS[this.part]; }
-  // Whether it is over: on the hill, with the epilogue stopped on its last
-  // line and a couple of seconds gone by. Until then it cannot be left.
-  get finished() { return this.name === 'hill' && this.t >= this.epilogueStops + 2 * SECOND; }
+  // Ticks since the report started to open, on the hill: under 0 until it does.
+  get reportTicks() { return this.reportAt === null ? -1 : this.t - this.reportAt; }
+  // Whether the report can be asked for: the epilogue has stopped on its
+  // last line and a couple of seconds have gone by.
+  get readyToReport() { return this.name === 'hill' && this.reportAt === null && this.t >= this.epilogueStops + REPORT_AFTER; }
+  showReport() { if (this.readyToReport) this.reportAt = this.t; }
+  // Whether it is over: the report is up, and has been for a moment, so that
+  // a press meant for nothing does not lose it. Until then it cannot be left.
+  get finished() { return this.reportTicks >= REPORT_OPENS + SECOND / 2; }
 
   // Cut to the next part. False if this is the last. Only the cutscene
   // itself does this: no button skips any of it.
@@ -652,8 +666,29 @@ export class Ending {
       } else ctx.drawImage(sheet, 0, 0, 16, 32, x - 8, feet - 32, 16, 32);
     });
 
-    this.drawEpilogue(ctx);
+    if (this.reportTicks < 0) this.drawEpilogue(ctx);
+    else this.drawReport(ctx);
     white(ctx, 1 - t / (FROM_WHITE * 1.5));
+  }
+
+  // The report: a dark panel over the sky, clear of everyone on the hill. It
+  // opens from a line across its middle, and what it says comes with the
+  // last of it. The epilogue's last lines go as it comes.
+  drawReport(ctx) {
+    const t = this.reportTicks;
+    const { x, y, w, h, line } = REPORT, open = Math.min(1, (t + 1) / REPORT_OPENS);
+    const tall = Math.max(2, Math.round(h * open)), top = y + Math.round((h - tall) / 2);
+    ctx.fillStyle = '#fff6dc';
+    ctx.fillRect(x, top, w, tall);
+    ctx.fillStyle = '#16183c';
+    if (tall > 2) ctx.fillRect(x + 1, top + 1, w - 2, tall - 2);
+    if (open < 1) return;
+    drawCentred(ctx, ENDING.report.title, x + w / 2, y + 7, '#fce2a2');
+    this.report.forEach(([label, value], i) => {
+      const at = y + 20 + i * line;
+      drawText(ctx, label, x + 10, at, '#9a98c4');
+      drawText(ctx, value, x + w - 10 - textWidth(value), at, '#fff6dc');
+    });
   }
 
   // The epilogue: a column of text climbing the sky to the left of the sun,

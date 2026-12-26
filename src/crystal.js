@@ -99,6 +99,11 @@ export const POWERS = {
 };
 export const POWER_IDS = Object.keys(POWERS);
 
+// Crystal there is only one of, which a party can finish the game without:
+// the kinds found in one place, and what goes into Atlas's sword (HONED).
+// The report after the ending counts them (main.js, reportRows).
+export const SECRETS = [...POWER_IDS.filter((k) => POWERS[k].found), 'honed'];
+
 // How factors on the same number combine (Doug, 2026-12-21): the ones that
 // raise it add their raises (x1.5 and x1.75 make x2.25, not x2.625), and the ones
 // that lower it multiply (x0.5 and x0.5 make x0.25, never nothing). The

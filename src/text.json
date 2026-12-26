@@ -909,7 +909,16 @@
       "THE VILLAGE STILL TRAVELS. IT STOPS MORE OFTEN NOW, AND FOR LONGER.",
       "IN THE SODAM, WHERE NOTHING HAD GROWN IN LIVING MEMORY, SOMETHING GREEN HAS COME UP THROUGH THE SAND.",
       "THE END"
-    ]
+    ],
+    "report": {
+      "title": "ACTION REPORT",
+      "taken": "DAMAGE TAKEN",
+      "dealt": "DAMAGE DEALT",
+      "destroyed": "ENEMIES DESTROYED",
+      "recruited": "PARTY MEMBERS RECRUITED",
+      "survived": "PARTY MEMBERS SURVIVED",
+      "crystal": "SECRET CRYSTAL OBTAINED"
+    }
   },
   "GAME_OVER": {
     "title": "GAME OVER",

@@ -10,6 +10,7 @@
 import { drawText, textWidth } from './font.js';
 import { VIEW_H } from './view.js';
 import { outOfSight } from './world.js';
+import { tally } from './tally.js';
 
 export const NUMBER_TICKS = 180; // how long one stays after the last thing to change it
 const SLAIN_TICKS = 40;          // how long one flickers for once its target is dead, before it goes
@@ -26,7 +27,11 @@ class Numbers {
   clear() { this.list = []; }
 
   // `target` has lost `amount` of its health: 0 if the hit was stopped.
-  hurt(target, amount) { this.add(target, 'hurt', amount); }
+  // The party's targets have a `character`; anything else is what they fight.
+  hurt(target, amount) {
+    tally[target.character ? 'taken' : 'dealt'] += amount;
+    this.add(target, 'hurt', amount);
+  }
 
   // `target` has got `amount` back. Nothing is shown if it had none to get back.
   heal(target, amount) { if (amount > 0) this.add(target, 'heal', amount); }

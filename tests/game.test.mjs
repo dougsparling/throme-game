@@ -706,13 +706,22 @@ test('the ending plays through unskipped, with everyone alive on the hill', asyn
     const onHill = { who: t.ending.party.map((c) => c.id), meteors: t.ending.meteors.length };
     const press = () => { for (const b of ['attack', 'jump', 'cancel', 'menu']) { t.input.pressed = { [b]: true }; t.step(2); } return t.mode; };
     const early = press(); // nothing skips it or leaves it
-    for (let i = 0; i < 6000 && !t.ending.finished; i += 20) t.step(20);
+    for (let i = 0; i < 6000 && !t.ending.readyToReport; i += 20) t.step(20);
+    t.step(300);
+    const waits = t.ending.reportTicks < 0 && !t.ending.finished; // the report does not come by itself
+    t.input.pressed = { attack: true };
+    t.step(2);
+    const shown = t.mode === 'ending' && t.ending.reportTicks >= 0;
+    t.input.pressed = { attack: true }; // too soon to leave it
+    t.step(2);
+    const held = t.mode;
+    t.step(60);
     t.input.pressed = { jump: true };
     t.step(2);
     const jumped = t.mode;
-    t.input.pressed = { attack: true }; // the epilogue has stopped: the primary button goes on
+    t.input.pressed = { attack: true }; // the report is up: the primary button goes on
     t.step(2);
-    return { from, seen, onHill, early, part: t.ending.name, jumped, after: t.mode, alive: [...t.recruited].filter((c) => !t.fallen.has(c)).map((c) => c.id).sort() };
+    return { waits, shown, held, from, seen, onHill, early, part: t.ending.name, jumped, after: t.mode, alive: [...t.recruited].filter((c) => !t.fallen.has(c)).map((c) => c.id).sort() };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -721,6 +730,9 @@ test('the ending plays through unskipped, with everyone alive on the hill', asyn
   assert.deepEqual([...r.onHill.who].sort(), r.alive, 'not everyone alive is on the hill');
   assert.ok(r.onHill.who.length > 4, 'nobody from outside the party to test with');
   assert.equal(r.early, 'ending', 'a button left it early');
+  assert.ok(r.waits, 'the report came up by itself');
+  assert.ok(r.shown, 'the button did not bring the report up');
+  assert.equal(r.held, 'ending', 'the report was left as soon as it opened');
   assert.equal(r.part, 'hill');
   assert.equal(r.jumped, 'ending', 'the secondary button left it');
   assert.equal(r.after, r.from, 'leaving did not go back to where it was started from');
@@ -2518,6 +2530,67 @@ test('a bear leaps a pit two tiles across to get at the party, and stops at a wi
   assert.deepEqual(errors, []);
   assert.deepEqual(r[2], { crossed: true, alive: true }, 'the bear did not leap a pit two tiles across');
   assert.deepEqual(r[3], { crossed: false, alive: true }, 'the bear went over or into a pit three tiles across');
+});
+
+test('the report after the ending: damage and enemies are counted as they happen and saved, and secret crystal once it is held', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = {};
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    skip();
+    t.dev.hooks.jumpTo(0);
+    skip();
+    out.fresh = { ...t.tally };
+    const w = t.world, b = w.beasts.find((o) => o.kind === 'hunter') || w.beasts[0];
+    b.armour = 0;
+    const hp = b.hp;
+    w.damageHunter(b, 1, true, 'arrow');
+    out.one = { ...t.tally };
+    w.damageHunter(b, 999, true, 'arrow');
+    w.damageHunter(b, 999, true, 'arrow'); // dead already
+    out.killed = { ...t.tally, hp };
+    w.count({ kind: 'cabinet' });
+    out.scenery = t.tally.destroyed;
+    // An assembler that falls broken first only counts when it is finished.
+    const m = { ...b, kind: 'builder', hp: 5, maxHp: 5, state: 'chase', counted: false, crystal: false };
+    w.damageHunter(m, 9, true, 'arrow');
+    out.broken = t.tally.destroyed;
+    w.breakDown(m);
+    w.damageHunter(m, 9, true, 'arrow');
+    out.finished = t.tally.destroyed;
+    t.player.damage(2);
+    out.taken = t.tally.taken;
+    t.crystal.powers.spring = 1;
+    t.crystal.equipped.malloc = ['sapping'];
+    t.crystal.honed = true;
+    t.save();
+    out.saved = { ...t.tally };
+    t.playEnding(2, [...t.recruited].slice(1));
+    out.report = t.ending.report.map(([, value]) => value);
+    return out;
+  });
+  await page.evaluate(() => sessionStorage.setItem('keepSave', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const back = await page.evaluate(() => {
+    const t = window.throme, before = { ...t.tally };
+    t.input.pressed.attack = true;
+    t.step(2);
+    return { before, after: { ...t.tally } };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.fresh, { taken: 0, dealt: 0, destroyed: 0 });
+  assert.deepEqual(r.one, { taken: 0, dealt: 1, destroyed: 0 });
+  assert.equal(r.killed.destroyed, 1, 'not counted, or counted twice');
+  assert.equal(r.killed.dealt, r.killed.hp, 'more was dealt than it had');
+  assert.equal(r.scenery, 1);
+  assert.equal(r.broken, 1, 'an assembler counted before it was finished');
+  assert.equal(r.finished, 2);
+  assert.ok(r.taken > 0);
+  assert.deepEqual(r.report, [String(Math.round(r.saved.taken)), String(Math.round(r.saved.dealt)), '2', '3/8', '2/8', '3/6']);
+  assert.deepEqual(back.after, r.saved, 'the tally was not saved');
+  assert.deepEqual(back.before, { taken: 0, dealt: 0, destroyed: 0 }, 'a new game starts with the last one\'s');
 });
 
 test('a saved game comes back as it was', async () => {

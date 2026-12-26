@@ -18,13 +18,14 @@ import { loadGame, saveGame, clearGame } from './save.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
 import { numbers } from './numbers.js';
+import { tally } from './tally.js';
 import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
-import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn } from './crystal.js';
+import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn, SECRETS } from './crystal.js';
 import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL } from './text.js';
+import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL, ENDING } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen, and in full screen on anything,
@@ -300,6 +301,7 @@ async function start() {
   const recruited = new Set(STARTING_PARTY.map(byId));
   let party = STARTING_PARTY.map(byId);
   const fallen = new Set();       // characters who have died
+  tally.set();                    // a new game: nothing done yet
   const player = new Player(party[0], sprites, scrap, { x: 0, y: 0 });
   player.fallen = falls;
   const menu = new SwapMenu(() => standing());
@@ -606,6 +608,7 @@ async function start() {
       orionUpgraded: upgraded,
       visitForfeited,
       difficulty: difficulty.id,
+      tally: { ...tally },
       port: overworld.portState(), // the ships at the port: which the worm took, which was rammed, whether it has flown
     });
   }
@@ -614,6 +617,7 @@ async function start() {
     story.index = data.beat;
     pagesRead = data.pagesRead;
     setDifficulty(data.difficulty);
+    tally.set(data.tally);
     for (const saved of data.cities) {
       const c = overworld.cityFor(saved.area);
       if (c.hub) overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves; nothing else does
@@ -2584,7 +2588,9 @@ async function start() {
   // a point of health, but it never kills: nobody dies on the map.
   function flashfire() {
     for (const c of party) {
-      player.health[c.id] = Math.max(1, healthOf(c) - FLASHFIRE_DAMAGE);
+      const left = Math.max(1, healthOf(c) - FLASHFIRE_DAMAGE);
+      tally.taken += healthOf(c) - left;
+      player.health[c.id] = left;
     }
     notice = { text: MAP.flashfire, ticks: NOTICE_TICKS };
   }
@@ -2838,9 +2844,10 @@ async function start() {
 
     if (mode === 'ending') {
       // It cannot be skipped or left. Once the epilogue has stopped on its
-      // last line, the primary button goes on.
+      // last line the primary button brings up the report, and then goes on.
       ending.update();
-      if (ok && ending.finished) {
+      if (ok && ending.readyToReport) ending.showReport();
+      else if (ok && ending.finished) {
         if (endingFrom === 'start') { dev.dispose(); letGoOfEverything(); start(); } // the story is over: back to the title
         else setMode(endingFrom);
       }
@@ -4487,12 +4494,27 @@ async function start() {
   // hill: from the dev panel, everyone alive, in the party or not.
   const ending = new Ending({ map: overworld, tiles: owTiles, sprites, plate: scrap });
   let endingFrom = 'overworld';
+  // The report that comes up once the epilogue has stopped: what the game
+  // added up to (tally.js). Whoever stayed behind did not survive. Crystal
+  // counts once it is known for what it is, whoever has it, the fallen too.
+  function reportRows(survivors) {
+    const has = (k) => (k === 'honed' ? crystal.honed : crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k)));
+    const words = ENDING.report, all = CHARACTERS.length;
+    return [
+      [words.taken, Math.round(tally.taken)],
+      [words.dealt, Math.round(tally.dealt)],
+      [words.destroyed, tally.destroyed],
+      [words.recruited, `${recruited.size}/${all}`],
+      [words.survived, `${survivors.length}/${all}`],
+      [words.crystal, `${SECRETS.filter(has).length}/${SECRETS.length}`],
+    ].map(([label, value]) => [label, String(value)]);
+  }
   function playEnding(part = 0, survivors = living()) {
     if (mode !== 'ending') endingFrom = mode;
     fade = null;
     helpOpen = false;
     letGoOfEverything();
-    ending.start(part, survivors);
+    ending.start(part, survivors, reportRows(survivors));
     setMode('ending');
   }
 
@@ -4580,7 +4602,7 @@ async function start() {
     get assignKinds() { return assignPicking ? kindsFor(assignList()[assignChoice]) : []; },
     assignChoose: (kind = null) => { if (assignPicking) chooseCrystal(kind); },
     openAssign,
-    ending, playEnding,
+    ending, playEnding, tally,
     get pageCount() { return pages.length; }, // pages in the set being shown
     get pageWords() { return pages.map((lines) => lines.join(' ')); }, // and what they say
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
