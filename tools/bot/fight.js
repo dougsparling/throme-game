@@ -46,7 +46,7 @@ const SPECS = {
 };
 const HARMLESS = new Set(['panel', 'plate', 'mender', 'membrane', 'beam', 'node', 'cabinet', 'nodule']);
 // How far off each weapon likes to be, nearest and farthest.
-const RANGE = { arrow: [60, 150], needles: [40, 170], rifle: [60, 200], shotgun: [0, 56], sword: [0, 24], telekinesis: [40, 120], wrench: [20, 84], null: [50, 130] };
+const RANGE = { arrow: [60, 150], needles: [30, 85], rifle: [60, 200], shotgun: [0, 56], sword: [0, 24], telekinesis: [40, 120], wrench: [20, 84], null: [50, 130] };
 
 const mid = (o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
 const sign = Math.sign;
@@ -588,7 +588,7 @@ export class Fighter {
     const lead = (speed) => { const T = dist / speed, v = b.thrown ? 0 : 1; return { x: c.x + b.vx * T * v, y: c.y + (SPECS[b.kind]?.flies ? b.vy * T : 0) }; };
     const at = (attack, p = c) => ({ attack, x: p.x, y: p.y });
     switch (kind) {
-      case 'needles': { const p = lead(6); return at(dist < 235 && player.ammo.needles > 0 && this.clearShot(t, m.x, m.y, p.x, p.y), p); }
+      case 'needles': { const p = lead(6); return at(dist < 100 && player.ammo.needles > 0 && this.clearShot(t, m.x, m.y, p.x, p.y), p); }
       case 'arrow': {
         const arrow = world.shots.find((s) => s.kind === 'arrow');
         const from = arrow || m;
@@ -647,8 +647,8 @@ export class Fighter {
     const dist = b ? Math.hypot(b.x - t.player.x, b.y - t.player.y) : 999;
     let v = { arrow: 5, needles: 6.5, rifle: 5, shotgun: 4.5, sword: 3.5, telekinesis: 1, wrench: 4, null: 4 }[c.attack];
     if (c.attack === 'shotgun') v += b && dist < 90 ? 3.5 : 0;
-    if (c.attack === 'shotgun' && (t.player.reload.shotgun > 0 || t.player.ammo.shotgun === 0)) v -= 5;
-    if (c.attack === 'needles' && t.player.ammo.needles < 3) v -= 4;
+    if (c.attack === 'shotgun' && (t.player.reload.shotgun > 0 || t.player.ammo.shotgun === 0)) v -= 1.5;
+    if (c.attack === 'needles' && t.player.ammo.needles < 3) v -= 1;
     if (c.attack === 'sword') v += b && dist < 60 ? 1.5 : -0.5;
     if (b && ['rat', 'insect'].includes(b.kind)) v += { arrow: -2.5, needles: 2, sword: 1.5, shotgun: 2, rifle: -2 }[c.attack] || 0;
     // Nobody has a line on it: an arrowhead can be steered to it, and Jasper can fly up.
@@ -665,7 +665,7 @@ export class Fighter {
     if (this.options.reckless === c.id && t.story.index < 22) v += 8; // he is not let die yet
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Past a laser wall there is only shooting.
-    if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: -9, null: -9, wrench: -9 }[c.attack] || 0;
+    if (b && b.kind === 'node') v += { sword: -9, telekinesis: 2, shotgun: 1, null: -9, wrench: 1 }[c.attack] || 0;
     // Health: whoever has little of it keeps out of it.
     // (Burke has only four to begin with, and stands well back.)
     v -= c.golem ? (hp <= 1 ? 9 : hp <= 2 ? 3 : 0) : hp <= 2 ? 9 : hp <= 4 ? 5 : hp <= 5 ? 1.5 : 0;
