@@ -27,23 +27,32 @@ import { drawLogo, LOGO_W } from './title.js';
 import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
-// by whole numbers in CSS. On a touch screen it fills the height of the page
-// (or the width, if that runs out first), whole number or not: a phone's
-// pixels are small enough that the uneven ones do not show, and the height
-// is too scarce to leave any of it unused.
+// by whole numbers in CSS. On a touch screen, and in full screen on anything,
+// it fills the height of the page (or the width, if that runs out first),
+// whole number or not. A phone's pixels are small enough that the uneven ones
+// do not show, and its height is too scarce to leave any of it unused; in full
+// screen Doug wants the picture right up to the edge (2026-12-25).
 const STEP = 1000 / 60;
 
 const canvas = document.getElementById('screen');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
+// Full screen from the game's menu, or the browser's own.
+const browserFull = window.matchMedia('(display-mode: fullscreen)');
+
 function fitCanvas() {
-  const fit = Math.min(window.innerWidth / VIEW_W, (window.innerHeight - (touch.used ? 0 : 40)) / VIEW_H);
-  const scale = touch.used ? fit : Math.max(1, Math.floor(fit));
+  const full = !!document.fullscreenElement || browserFull.matches;
+  document.body.classList.toggle('full', full);
+  const fill = touch.used || full;
+  // In a window, room is left under the canvas for the line of controls.
+  const fit = Math.min(window.innerWidth / VIEW_W, (window.innerHeight - (fill ? 0 : 40)) / VIEW_H);
+  const scale = fill ? fit : Math.max(1, Math.floor(fit));
   canvas.style.width = `${VIEW_W * scale}px`;
   canvas.style.height = `${VIEW_H * scale}px`;
 }
 window.addEventListener('resize', fitCanvas);
+browserFull.addEventListener('change', fitCanvas);
 fitCanvas();
 
 function loadImage(src) {

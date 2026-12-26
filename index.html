@@ -7,12 +7,13 @@
 <style>
   html, body { margin: 0; height: 100%; background: #07080f; color: #8a8fb0; font: 12px/1.4 ui-monospace, Menlo, monospace; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  body.full { overflow: hidden; }
   canvas { image-rendering: pixelated; image-rendering: crisp-edges; background: #000; cursor: none; }
 
   /* Touch controls (src/input.js). Hidden until the page is used by touch. */
   #touch { display: none; }
   body.touch #touch { display: block; }
-  body.touch #hint { display: none; }
+  body.touch #hint, body.full #hint { display: none; }
   body.touch { position: fixed; inset: 0; overflow: hidden; touch-action: none; overscroll-behavior: none;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   #touch > * { position: fixed; touch-action: none; }

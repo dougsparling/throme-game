@@ -42,7 +42,7 @@ node tools/text/text.mjs get|find|set|note|check   # the game's text
 python3 tools/gen_assets.py                        # the art that is drawn in code
 ```
 
-- 256x240, scaled up by whole numbers. Tiles are 16x16, character frames 16x32. Fixed 60 Hz update; movement is in pixels per tick.
+- 256x240, scaled up by whole numbers in a window, and to fill the screen in full screen or by touch. Tiles are 16x16, character frames 16x32. Fixed 60 Hz update; movement is in pixels per tick.
 - Text on the canvas uses the pixel font in `src/font.js`.
 - `assets/` is generated: do not edit it by hand. Sound is synthesised, with no samples.
 - To try a change, drive the game through `window.throme` (README.md, "Debugging"); `throme.dev.hooks.jumpTo(n)` goes to any beat.
