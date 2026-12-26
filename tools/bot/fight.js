@@ -701,7 +701,7 @@ export class Fighter {
       }
       if (this.cancelled === this.tick - 1 || near < 90 || who.attack === 'rifle') return who.attack === 'shotgun' && (player.reload.shotgun > 0 || player.ammo.shotgun === 0) ? undefined : who;
     }
-    if (this.options.cheese) {
+    if (this.options.cheese && !this.blind && !(this.tick < this.blindUntil)) {
       // Michael's arrowhead flies on without him: loose it, and bring on somebody who can shoot as well.
       const m = with_('michael'), arrow = t.world.shots.some((s) => s.kind === 'arrow');
       if (!m || hp(m) <= 2) return undefined;

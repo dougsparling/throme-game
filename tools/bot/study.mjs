@@ -36,6 +36,25 @@ const PLANS = {
   'burke for soldiers': { errands: WITH_BURKE, always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', ship: 'burke' }, wear: BURKES },
   'burke where he shines': { errands: WITH_BURKE, always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', CISGUARD: 'burke', 'THE RED ROBES': 'burke' }, wear: BURKES },
   'burke and every errand': { errands: 'all', always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', CISGUARD: 'burke', 'THE RED ROBES': 'burke' }, wear: BURKES },
+  // Slower, clumsier players: ticks before they react, ticks between swaps at the least, pixels their aim wanders.
+  'react 30': { react: 30 }, 'react 45': { react: 45 }, 'react 60': { react: 60 },
+  'swap every 5s': { swapGap: 300 }, 'swap every 15s': { swapGap: 900 },
+  'aim off by 10': { shaky: 10 }, 'aim off by 25': { shaky: 25 },
+  'good player': { react: 25, swapGap: 180, shaky: 8 },
+  'average player': { react: 35, swapGap: 420, shaky: 14 },
+  'weak player': { react: 50, swapGap: 900, shaky: 22 },
+  'average on easy': { react: 35, swapGap: 420, shaky: 14, difficulty: 'easy' },
+  'weak on easy': { react: 50, swapGap: 900, shaky: 22, difficulty: 'easy' },
+  'average with every errand': { react: 35, swapGap: 420, shaky: 14, errands: 'all' },
+  // Tricks, and what to do with crystal.
+  'arrow dies': { arrowDies: true }, 'cheese arrow': { cheese: true },
+  'reckless thomas': { reckless: 'thomas' }, 'no healing': { noMend: true },
+  'forge wards': { forge: ['ward', 'ward', 'ward'] }, 'forge reanimation': { forge: ['reanimation', 'reanimation', 'reanimation'] },
+  'forge biomedical': { forge: ['biomedical', 'biomedical', 'biomedical'] }, 'forge vitality': { forge: ['vitality', 'vitality', 'vitality'] },
+  'punch on malloc': { abilities: true, wear: { punch: ['malloc', 'atlas'] } },
+  'best crystal': { abilities: true, errands: 'all', forge: ['ward', 'ward', 'ward'], wear: { punch: ['malloc', 'atlas'], ward: ['atlas', 'michael', 'judas', 'alan', 'malloc'], quiver: ['thomas'], haste: ['thomas'], timesense: ['thomas'] } },
+  'truly everything': { errands: 'all', offices: true, abilities: true, wear: { punch: ['malloc', 'atlas'] }, always: ['malloc'] },
+  'ward dance': { wards: true, forge: ['ward', 'ward', 'ward'] },
   'lean on burke': { errands: { ...{ toSaigon: ['ruin5'], toCisguard: ['ruin6'], forge: ['lab'] } }, lean: 'burke', rank: { burke: 20 } },
   'lean on thomas': { lean: 'thomas', rank: { thomas: 20 } },
   'lean on atlas': { lean: 'atlas', rank: { atlas: 20 } },
@@ -44,7 +63,12 @@ const PLANS = {
 void only;
 const s = await serve(), b = await launch(), jobs = [], out = [];
 if (arg('plans')) { const names = arg('plans') === 'all' ? Object.keys(PLANS) : arg('plans').split(','); for (let i = 0; i < seeds; i++) for (const name of names) if (!PLANS[name]) throw new Error(`no plan ${name}`); else jobs.push({ seed: first + i, bench: name, options: PLANS[name] }); }
-else if (what === 'games') { for (const bench of (arg('bench') || 'nobody').split(',')) for (let i = 0; i < (bench === 'nobody' ? seeds : Number(arg('each', seeds))); i++) jobs.push({ seed: first + i, bench, options: { bench, after: Number(arg('after', 0)) } }); jobs.sort((a, c) => a.seed - c.seed); }
+else if (what === 'parties') {
+  // Every four of the eight, wanted along from when they can be, with every errand done.
+  const four = []; const go = (at, list) => { if (list.length === 4) four.push(list); else for (let i = at; i < WHO.length; i++) go(i + 1, [...list, WHO[i]]); };
+  go(0, []);
+  for (let i = 0; i < seeds; i++) for (const p of four) jobs.push({ seed: first + i, bench: p.join('+'), options: { errands: 'all', always: p } });
+} else if (what === 'games') { for (const bench of (arg('bench') || 'nobody').split(',')) for (let i = 0; i < (bench === 'nobody' ? seeds : Number(arg('each', seeds))); i++) jobs.push({ seed: first + i, bench, options: { bench, after: Number(arg('after', 0)) } }); jobs.sort((a, c) => a.seed - c.seed); }
 else if (what === 'bosses') {
   // Each of them alone against each boss, with one kind of crystal on besides what they come with.
   for (const [name, beat, area] of AREAS.filter(([n]) => ['Gan', 'Walter', 'Genesis'].includes(n))) for (const who of WHO) for (const kind of (arg('kinds') || 'none,vitality,haste,ward,armour,evasion,reflect,timesense,rage').split(',')) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, kind, options: { abilities: true } });

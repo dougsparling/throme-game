@@ -38,7 +38,7 @@ export const unknown = (t) => t.crystal.raw - ([...t.fallen].some((c) => c.id ==
 
 // The optional places worth going to on the way, by beat.
 // With `errands: 'all'`, everything optional that the bot can do; 'none', nothing.
-const EVERYTHING = { toSaigon: ['ruin5', 'ruin1', 'ruin2'], toCisguard: ['ruin6', 'ruin3', 'ruin4'], forge: ['lab', 'barracks', 'greenhouse'] };
+const EVERYTHING = { beaconFound: ['ruin7'], gan: ['mlab'], toSaigon: ['ruin5', 'ruin1', 'ruin2'], toCisguard: ['ruin6', 'ruin3', 'ruin4'], forge: ['lab', 'barracks', 'greenhouse'] };
 const errandsOf = (bot, t) => { const e = bot.options.errands, id = t.story.beat.id; return (e === 'none' ? [] : e === 'all' ? EVERYTHING[id] : e ? e[id] : ERRANDS[id]) || []; };
 const ERRANDS = {
   toSaigon: ['ruin5'],
@@ -58,7 +58,8 @@ function throme(bot, t) {
   if (at === 'port' && !t.orionUpgraded) return goTo(bot, t, 'village'); // Thomas has something for the Orion
   for (const area of errandsOf(bot, t)) {
     const c = map.cityFor(area);
-    if (c && c.revealed && !c.cleared) return goTo(bot, t, area);
+    if (area === 'mlab' && (!t.party.some((q) => q.id === 'malloc') || (bot.memo.hatch || 0) > 3)) continue; // only he can open it
+    if (c && c.revealed && !c.cleared) { const o = goTo(bot, t, area, map.desertOpen ? worm(t) : null); if (area === 'mlab' && o.attack) bot.memo.hatch = (bot.memo.hatch || 0) + 1; return o; }
   }
   const extra = map.desertOpen ? worm(t) : null;
   if (at === 'gate' || at === 'hall') return goTo(bot, t, 'saigon');
@@ -165,6 +166,8 @@ function soltaris(bot, t) {
   if (t.story.beat.at === 'core') return goTo(bot, t, `entry_${half}`, lights(map));
   const mine = (c) => (c.y < map.height / 2 ? 'b' : 'a') === half && c.revealed && !c.cleared && !!bot.driver.look(map).flags[c.y * map.width + c.x];
   const goals = map.cities.filter((c) => mine(c) && c.flips);
+  // The offices, for whoever wants them: what can be walked to from here.
+  if (bot.options.offices) { const near = bot.driver.spread(map, [at]), office = map.cities.find((c) => mine(c) && c.office && near[c.y * map.width + c.x] >= 0 && !(bot.memo.offices ||= {})[c.area]?.over); if (office) { const m = bot.memo.offices[office.area] ||= { n: 0 }; if (at.x === office.x && at.y === office.y && ++m.n > 60) m.over = true; return goTo(bot, t, office.area, lights(map)); } }
   const entry = map.cityFor(`entry_${half}`);
   const other = half === 'a' ? 'b' : 'a';
   // The override, once everything on this side has been pulled for the others.
@@ -246,7 +249,7 @@ export function nextMove(bot, t, ui) {
     return bot.menuTo(wrong >= 0 && sizes[0] && sizes[1] ? wrong : ui.items.length - 1, ui);
   }
   if (ui.menu === 'forge') {
-    if (ui.left > 0 && bot.options.forge) return bot.menuTo(Math.max(0, ui.items.indexOf(bot.options.forge[ui.left - 1])), ui);
+    if (ui.left > 0 && bot.options.forge && ui.items.includes(bot.options.forge[ui.left - 1])) return bot.menuTo(Math.max(0, ui.items.indexOf(bot.options.forge[ui.left - 1])), ui);
     if (ui.left > 0) {
       const down = t.fallen.size, had = t.crystal.reanimation + (t.forgeMix.reanimation || 0);
       const want = down > had ? 'reanimation' : ['ward', 'vitality', 'armour', 'biomedical'].find((k) => ui.items.includes(k) && !t.forgeMix[k]) || 'biomedical';
