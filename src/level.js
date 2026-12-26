@@ -857,7 +857,7 @@ function buildConcourseHall() {
 // Generic ruins: optional places off the main path, with no story. A cache of
 // crystal sits toward the far end, well short of the way out, and animals live in between: bears on the
 // ground, insects in the air. Either end is a way out, so the party can turn
-// back. Invented for the game; see AGENTS.md, "Ruins".
+// back. Invented for the game; see docs/design/throme.md, "Ruins".
 //
 // There are two layouts. Each builds its ground and says where its animals
 // and its cache go.

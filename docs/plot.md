@@ -1,11 +1,11 @@
 # Plot
 
-The campaign's story, pieced together from the notes, and what the game changed from it. It stays as close to what happened at the table as the notes allow. What the game actually does, beat by beat, is `TRACK` in `src/story.js` and the design in [AGENTS.md](../AGENTS.md).
+The campaign's story, pieced together from the notes, and what the game changed from it. It stays as close to what happened at the table as the notes allow. What the game actually does, beat by beat, is `TRACK` in `src/story.js` and the design in [design/](design/).
 
 Two deliberate departures, both Doug's call:
 
 - **One party.** The campaign ran two parties in parallel. The game starts with the first party, Jasper, Michael and Atlas (Herald is left out), and the second party's separate adventures are dropped. Malloc and Judas can be rescued from ruins along the way, Burke is found on Molunis (where the second party joined in the campaign), and Alan in the Epsilon's jail after the time skip, all optional and in invented situations. Thomas is sent through the gate by Ryman. See [What was changed](#what-was-changed) and [the roster](roster.md).
-- **No ending yet.** The campaign stopped mid-story, and this doc stops where the notes do. The game goes on past that point (the Epsilon, Gan, Walter at the ancient port, taking a Returner ship and the voyage to Soltaris); that part is mostly invented, from Doug's briefs, and is in AGENTS.md. The ending's cutscene is built, but not the story that leads to it.
+- **No ending yet.** The campaign stopped mid-story, and this doc stops where the notes do. The game goes on past that point (the Epsilon, Gan, Walter at the ancient port, taking a Returner ship and the voyage to Soltaris); that part is mostly invented, from Doug's briefs, and is in [design/](design/). The ending's cutscene is built, but not the story that leads to it.
 
 Sources are named per chapter: "summary" is the recap written for new players, "log" is the session log, and "chapter N notes" are the GM prep notes.
 

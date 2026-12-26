@@ -1,6 +1,6 @@
 // The story track: an ordered list of beats. Each beat has one objective.
 // Starting a beat shows its pages of text and puts its places on the map;
-// reaching its objective starts the next beat. See AGENTS.md, "Flow".
+// reaching its objective starts the next beat. See docs/design/systems.md, "Flow".
 //
 // This file holds the structure. The words (each beat's title, pages, the
 // objective shown on the map and, while Ryman is there to give it, his
