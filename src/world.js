@@ -349,8 +349,9 @@ const HAZARDS = {
 //   turret   A gun on top of a tower at planetary defence, or on a bracket in
 //            Cisguard. It does not move.
 //   buggy    A raiding party's buggy, stopped for the fight. It does not
-//            move either. Its roof gun covers both sides; destroying the
-//            buggy wins the fight (main.js), and it takes a lot of hitting.
+//            move either. Its roof gun covers both sides; the fight
+//            is won once it and every soldier are gone (main.js), and it
+//            takes a lot of hitting.
 // A soldier has a force field (`shield`): it stops one hit of any kind
 // outright, then is down for that many ticks before it comes back, however
 // often he is hit meanwhile. So the first hit of an attack is wasted, and

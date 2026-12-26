@@ -2222,9 +2222,10 @@ async function start() {
 
   // The hauler ran into a raiding party's buggy on the Molunis map (see
   // "the raid" in overworld.js). The fight is on foot; it is won by
-  // destroying the buggy, which takes it off the map and brings the next out
-  // of its ship. Walking out of either end leaves it on the map, still
-  // going, and it cannot be caught again for a moment. When the last one is
+  // destroying the buggy and killing every soldier with it, which takes it off
+  // the map and brings the next out of its ship. Walking out of either end
+  // before then leaves it on the map, still going (whole again, whatever
+  // was done to it), and it cannot be caught again for a moment. When the last one is
   // destroyed the story moves on. A buggy can run into the other party too:
   // the player goes over to them for the fight, and back after it (pullIn).
   let raidBuggy = null; // the one being fought
@@ -3108,8 +3109,8 @@ async function start() {
     // Dropping into the way down to the next stage, before it counts as a fall.
     const down = level.drop && centre >= level.drop.x0 && centre < level.drop.x1
       && player.y + player.h >= level.pixelHeight - 4;
-    // A raiding party is beaten when its buggy is destroyed.
-    const raidWon = level.kind === 'raid' && !world.beasts.some((b) => b.kind === 'buggy');
+    // A raiding party is beaten when its buggy is destroyed and its soldiers are all dead.
+    const raidWon = level.kind === 'raid' && world.left('buggy') + world.left('soldier') === 0;
     // A launch tower's fight is won when both its support beams are down.
     const toppled = level.kind === 'launch' && world.left('beam') === 0;
     if (down) startLevel(AREAS[level.next]());
@@ -3429,6 +3430,11 @@ async function start() {
     const heldShut = level.mustKillAll || (world.rescue && world.rescue.needsClear && !world.rescue.done);
     if ((level.lastKneels || heldShut) && mode === 'level' && !world.boss() && world.epsilonLeft() > 0) {
       const text = AREA.epsilonLeft(world.epsilonLeft());
+      drawText(ctx, text, VIEW_W - 8 - textWidth(text), 26, '#ff8a6a');
+    }
+    // And of a raiding party's soldiers, who all have to die as well as the buggy going.
+    if (level.kind === 'raid' && mode === 'level' && world.left('soldier') > 0) {
+      const text = AREA.soldiersLeft(world.left('soldier'));
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 26, '#ff8a6a');
     }
     if (mode === 'clear') {

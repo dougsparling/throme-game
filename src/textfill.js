@@ -31,6 +31,7 @@ export const SLOTS = {
   'GENESIS.held': { slots: NAME, loose: true },
   'AREA.protomacLeft': { slots: ['n'] },
   'AREA.epsilonLeft': { slots: ['n'] },
+  'AREA.soldiersLeft': { slots: ['n'] },
   'SWAP.fallen': { slots: NAME },
   'SWAP.down': { slots: NAME },
   'PAUSE.kit': { slots: NAME },

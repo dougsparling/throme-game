@@ -1819,7 +1819,7 @@ function buildSpaceport() {
 // A raiding party, caught out on the sand by the hauler. Their buggy is
 // stopped in the middle of a stretch of open ground, its gun covering the
 // way the party comes from, and its soldiers are on foot round it. The
-// fight is won by destroying the buggy; the soldiers do not have to die.
+// fight is won by destroying the buggy and killing every soldier.
 // Either end is a way out, and leaving puts the buggy back on the map,
 // still on its way to the concourse. Invented for the game.
 //

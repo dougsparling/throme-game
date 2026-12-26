@@ -2661,6 +2661,9 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
     t.player.x = 4; t.input.left = true; t.step(120); t.input.left = false;
     fight.stillIn = t.mode === 'level';
     for (const x of t.world.beasts) if (x.kind === 'buggy') x.hp = 0;
+    t.player.invulnerable = 1e6; t.step(5);
+    fight.soldiersLeft = t.mode === 'level' && t.world.left('soldier') > 0; // the bike alone is not enough
+    for (const x of t.world.beasts) if (x.kind === 'soldier') x.hp = 0;
     for (let i = 0; i < 400 && t.mode !== 'overworld'; i++) t.step(1);
     fight.back = t.mode;
     fight.gone = !o.raid.buggies.includes(b);
@@ -2682,7 +2685,7 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
   assert.ok(r.hunt.out >= 3 && r.hunt.parts >= 3 && r.hunt.goals >= 3, JSON.stringify(r.hunt));
   assert.equal(r.hunt.home, 0, JSON.stringify(r.hunt));
   assert.deepEqual(r.eaten, { gone: true, wait: true, notice: 'THE WORM HAS TAKEN A GRAV BIKE' });
-  assert.deepEqual(r.fight, { caught: 'level', mode: 'level', kind: 'raid', near: null, far: Infinity, backdrop: 'burning', stillIn: true, back: 'overworld', gone: true, wait: 300 });
+  assert.deepEqual(r.fight, { caught: 'level', mode: 'level', kind: 'raid', near: null, far: Infinity, backdrop: 'burning', stillIn: true, soldiersLeft: true, back: 'overworld', gone: true, wait: 300 });
 });
 
 test('a launch tower falls once both its beams are down and a worm takes its ship; the last ship is rammed, fought through to the bridge, and flown to the Village for everyone', async () => {
@@ -5082,7 +5085,7 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
       m.startRaid(); m.landNow();
       t.step(3);
     };
-    const win = () => { t.world.beasts = t.world.beasts.filter((b) => b.kind !== 'buggy'); until(() => t.mode === 'overworld'); t.step(2); };
+    const win = () => { t.world.beasts = t.world.beasts.filter((b) => b.kind !== 'buggy' && b.kind !== 'soldier'); until(() => t.mode === 'overworld'); t.step(2); };
     t.dev.hooks.fillRoster();
     begin();
     const mine = ids();
@@ -5095,6 +5098,10 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
     toDoor(b);
     until(() => t.mode === 'level');
     out.pulled = [t.mode, t.level.kind, t.party.some((c) => c.id === 'thomas'), t.raidBuggy === b];
+    // The soldiers dead and the buggy whole is not a win, nor the buggy gone with a soldier standing.
+    const all = t.world.beasts, only = (kind) => { t.world.beasts = all.filter((x) => x.kind === kind).slice(0, 1); t.player.invulnerable = 1e6; t.step(3); return t.mode; };
+    out.half = [only('buggy'), only('soldier')];
+    t.world.beasts = all;
     // Walking out leaves it outside, and it comes at them again.
     t.player.x = t.level.exitLeftX - 20; t.input.left = true;
     until(() => t.mode === 'overworld'); t.input.left = false;
@@ -5125,6 +5132,7 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
   assert.deepEqual(r.sent, [true, 4, 11, 27, 'idle'], 'no second party in the door');
   assert.deepEqual(r.first, [4, 8]);
   assert.deepEqual(r.pulled, ['level', 'raid', true, true], 'the buggy at the door was not the second party\'s fight');
+  assert.deepEqual(r.half, ['level', 'level'], 'won with some of the raiding party left');
   assert.deepEqual(r.fled, [true, true, 'overworld'], 'the player was not put back with their own party');
   assert.deepEqual(r.waits, ['overworld', true], 'it got past them, or did not wait');
   assert.ok(r.again, 'it did not come at them again');
