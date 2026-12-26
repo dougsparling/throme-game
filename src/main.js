@@ -4689,7 +4689,7 @@ async function start(carryOn = false) {
     get ui() {
       if (fade || swap) return { busy: true };
       if (helpOpen) return { menu: 'help' };
-      if (pauseOpen) return { menu: 'pause', at: pauseChoice, items: pauseMenu().map((i) => i.label) };
+      if (pauseOpen) return { menu: 'pause', at: pauseChoice, items: pauseMenu().map((i) => (i.label === PAUSE.crystal ? 'crystal' : kitHolder && i.label === PAUSE.kit(kitHolder.name) ? 'kit' : i.label)) };
       if (menu.open) return { menu: 'swap', at: menu.cursor, items: menu.characters.map((c) => c.id), forced: menu.forced };
       if (mode === 'title') return { menu: titleDifficulty ? 'difficulty' : titleOptions ? 'options' : 'title', at: titleChoice, items: titleMenu().map((i) => i.label), ids: titleDifficulty ? DIFFICULTY_IDS : null };
       if (mode === 'choice') return { menu: 'choice', at: choice.at, items: choice.items.map((i) => i.label) };

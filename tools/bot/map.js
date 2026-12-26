@@ -29,7 +29,9 @@ export class Driver {
     const { map } = t, o = map.vehicle;
     if (o.moving && this.last) return this.last;
     const at = map.vehicleTile(), W = map.width, H = map.height;
-    const key = `${map.spec === this.spec}${goals.map((g) => `${g.x},${g.y}`).join(' ')}${this.solidHash(map)}`;
+    // The tiles seldom change: look every so often.
+    if (!this.hash || this.hashOf !== map || map.tick - this.hashAt > 60 || map.tick < this.hashAt) { this.hash = this.solidHash(map); this.hashOf = map; this.hashAt = map.tick; }
+    const key = `${map.spec === this.spec}${goals.map((g) => `${g.x},${g.y}`).join(' ')}${this.hash}`;
     if (key !== this.key) { this.key = key; this.spec = map.spec; this.dist = this.spread(map, goals); }
     const dist = this.dist;
     if (goals.some((g) => g.x === at.x && g.y === at.y)) return (this.last = null);
@@ -90,8 +92,8 @@ export class Driver {
         }
       }
       front = next;
-      if (front.size > 1500) { // keep the most promising
-        front = new Map([...front].sort((a, b) => a[1].cost + dist[a[0]] - b[1].cost - dist[b[0]]).slice(0, 900));
+      if (front.size > 420) { // keep the most promising
+        front = new Map([...front].sort((a, b) => a[1].cost + dist[a[0]] - b[1].cost - dist[b[0]]).slice(0, 260));
       }
     }
     for (const [k, s] of front) { const score = s.cost + dist[k] * 1.02; if (!best || score < best.score) best = { score, first: s.first }; }

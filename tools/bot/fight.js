@@ -127,6 +127,13 @@ export class Fighter {
   goal(t) {
     const { level, world } = t, opt = this.options;
     if (opt.flee && level.exitLeftX !== null) return { key: 'flee', at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
+    // The ship's bridge: whatever has not been read yet.
+    if (level.peaceful) {
+      const k = (level.consoles || []).find((c) => !c.read);
+      if (k) { const tx = Math.floor((k.x + 8) / TILE), ty = Math.round(k.y / TILE); return { key: `console${tx}`, at: (x, y) => x === tx && y === ty, px: k.x + 8, py: k.y, use: true }; }
+    }
+    // A passage is crossed from whichever end it was come into by.
+    if (level.kind === 'passage' && level.spawn.x > level.pixelWidth / 2) return { key: 'back', at: (tx) => tx * TILE + 8 <= level.exitLeftX, left: true };
     // Vials lying about, if near and nothing is going on.
     const vial = world.crystals.find((c) => c.t > 12 && Math.abs(c.x - t.player.x) < 150 && c.y > 0 && !(c.skip > this.tick));
     if (vial && !this.foes.some((b) => this.wary(b))) {
@@ -164,7 +171,7 @@ export class Fighter {
     if (level.terminal) { const tx = Math.floor((level.terminal.x + 8) / TILE), ty = Math.round(level.terminal.y / TILE); return { key: 'terminal', px: level.terminal.x + 8, py: level.terminal.y, at: (x, y) => Math.abs(x - tx) <= 0 && Math.abs(y - ty) <= 1 }; }
     if (level.drop) return { key: 'drop', drop: level.drop, at: (x) => x === Math.floor(level.drop.x0 / TILE) - 1 };
     if (level.exitRect) { const r = level.exitRect; return { key: 'exitRect', at: (x, y) => x * TILE + 8 >= r.x0 && x * TILE + 8 < r.x1 && y * TILE > r.y0 && y * TILE - 28 < r.y1 }; }
-    return { key: 'exit', at: (x) => x * TILE + 8 >= level.exitX || (level.exitX > level.pixelWidth && x >= level.width - 2) };
+    return { key: 'exit', at: (x) => x * TILE + 8 >= level.exitX || (level.exitX > level.pixelWidth && x >= level.width - 2), right: true };
   }
 
   // The costs to the goal for whoever is on screen, worked out again when either changes.
@@ -633,6 +640,8 @@ export class Fighter {
       this.holding = !!out.jump;
     }
     if (this.landing === this.tick && player.mode === 'hover') { out.up = false; out.down = true; }
+    if (this.g.right && player.x + 5 >= t.level.exitX - 4) { out.right = true; out.left = false; } // some ways out take walking out of
+    if (this.g.left && player.x + 5 <= t.level.exitLeftX + 4) { out.left = true; out.right = false; }
     if (out.left && t.level.exitLeftX !== null && !this.g.left && player.x + 5 <= t.level.exitLeftX + 8) out.left = false; // that is the way out
     const a = this.attack(t);
     (this.trail ||= []).push(`${this.tick}:${player.x | 0},${player.y | 0} v${player.vx.toFixed(1)},${player.vy.toFixed(1)} n${n} ${JSON.stringify(i)} j${+!!out.jump}${player.onGround ? 'g' : ''}${player.swing ? 'S' : ''}${player.invulnerable ? 'i' : ''}`);
@@ -640,6 +649,7 @@ export class Fighter {
     out.attack = a.attack && !(out.jump && player.character.attack === 'sword');
     if (out.attack && player.character.attack === 'sword' && i.crouch) out.down = false;
     if (i.crouch && out.attack && this.expects < 0.3) out.down = false;
+    if (this.g.use) out.attack = !!t.deckNear()?.console && this.tick % 24 < 2;
     out.mx = a.x - Math.round(t.cameraX);
     out.my = a.y - Math.round(t.cameraY);
     if (this.options.also) this.options.also(t, this, out);
@@ -669,6 +679,7 @@ function zoneHits(z, i, x, y, h) {
     const p = z.drip, T = i, yy = p.y + (p.vy || 0) * T + 0.05 * T * T, xx = p.x + (p.vx || 0) * T;
     return xx > x - 4 && xx < x + 14 && yy > y - 4 && yy < y + h + 4 ? 2 : 0;
   }
+  if (z.hits) return z.hits(i, x, y, h) ? z.damage : 0;
   if (z.box) { const b = z.box(i); return b && x < b.x + b.w && x + 10 > b.x && y < b.y + b.h && y + h > b.y ? z.damage : 0; }
   return 0;
 }

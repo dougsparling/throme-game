@@ -78,7 +78,7 @@ export function hubMove(t, ui, plan) {
       const entry = (id) => ui.items.findIndex((i) => i.id === id && !i.off);
       const pickOf = (id) => { const i = entry(id); return i >= 0 ? { at: i } : null; };
       return (crystal.raw > 0 && pickOf('identify')) || (mend && pickOf('heal')) || ((out || add) && !plan.refused && pickOf('roster'))
-        || (dress && pickOf('assign')) || pickOf(plan.then || 'leave') || pickOf('leave') || pickOf('back') || { back: true };
+        || (dress && pickOf('assign')) || pickOf(plan.then || 'leave') || (ui.hub === 'field' ? null : pickOf('leave')) || pickOf('back') || { back: true };
     }
     case 'roster': {
       if (!out && !add) return { back: true };

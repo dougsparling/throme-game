@@ -54,12 +54,16 @@ export class Bot {
       case 'hub': case 'roster': case 'heal': case 'assign': case 'kinds': {
         const plan = nextMove(this, t, ui), move = hubMove(t, ui, plan);
         if (move.back) return this.press('cancel');
-        return this.menuTo(move.at, ui);
+        const out = this.menuTo(move.at, ui);
+        // Somebody who will not come after all: asked twice and no more.
+        if (move.toggles && out.attack && (this.memo.tries[move.toggles] = (this.memo.tries[move.toggles] || 0) + 1) > 2) this.memo.barred.add(move.toggles);
+        return out;
       }
     }
     switch (t.mode) {
       case 'story': return this.press('attack', this.options.page);
-      case 'gameover': case 'ending': return t.mode === 'ending' ? this.press('attack', 60) : {};
+      case 'ending': return this.press('attack', 60);
+      case 'voyage': case 'gate': case 'liftoff': case 'gameover': return {}; // there to be watched
       case 'level': return t.kneeling || t.wiping || (t.world && t.world.finale) ? {} : (Object.assign(this.fighter.options, fightOptions(this, t)), this.fighter.act(t));
       case 'overworld': return nextMove(this, t, ui) || {};
     }
@@ -92,7 +96,7 @@ export function play(bot, until, limit = 200000) {
     const hurt = t.mode === 'level' && t.world ? t.world.beasts.reduce((n, b) => n + b.hp, 0) : 0;
     if (!seen.has(spot) || hurt < least) { if (seen.size > 2 && !seen.has(spot)) seen.clear(); seen.add(spot); least = hurt; fresh = H.ticks; }
     if (mode !== was) { was = mode; seen.clear(); least = Infinity; fresh = H.ticks; }
-    if (H.ticks - fresh > 5000) { result = 'stuck'; break; }
+    if (H.ticks - fresh > 5000 && t.mode !== 'ending') { result = 'stuck'; break; }
     const health = { ...t.player.health }, about = t.mode === 'level' ? why() : '', dead = t.fallen.size;
     const o = bot.think(t);
     let mask = 0;

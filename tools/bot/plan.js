@@ -1,53 +1,248 @@
 // What to do next: where the story is, and what that wants of the bot on
-// the map, in the menus along the way, and in the areas that need more than
+// the maps, in the menus along the way, and in the areas that need more than
 // going through and fighting.
 import { hpOf, alive } from './hub.js';
 
-const reached = (t, area) => { const c = t.map.cityFor(area), at = t.map.vehicleTile(); return c && c.x === at.x && c.y === at.y; };
+const TILE = 16;
+const DIRS = [[0, -1, 'up'], [1, 0, 'right'], [0, 1, 'down'], [-1, 0, 'left']];
+const missing = (t, among = alive(t)) => among.reduce((n, c) => n + c.maxHealth - hpOf(t, c), 0);
+const here = (t) => t.party.filter((c) => !t.fallen.has(c));
+const strength = (t) => here(t).reduce((n, c) => n + hpOf(t, c), 0);
 
 // Drive to a place and go in.
-function goTo(bot, t, area) {
-  const c = t.map.cityFor(area);
-  if (reached(t, area) && !t.map.vehicle.moving) return bot.press('attack', 12);
-  const dir = bot.driver.steer(t, [{ x: c.x, y: c.y }]);
-  return dir ? { [dir]: true } : {};
+function goTo(bot, t, area, extra = null) {
+  const c = t.map.cityFor(area), at = t.map.vehicleTile();
+  if (c.x === at.x && c.y === at.y && !t.map.vehicle.moving) return bot.press('attack', 12);
+  return hold(bot.driver.steer(t, [{ x: c.x, y: c.y }], extra));
+}
+const hold = (dir) => (dir ? { [dir]: true } : {});
+
+// Out on the map with somebody who can see to crystal (Thomas, or the field
+// kit), and with crystal to use: into the map's menu for it. Null if not.
+function mendHere(bot, t) {
+  const { crystal } = t, ids = (t.party.some((c) => c.id === 'thomas') && 'crystal') || (t.kitHolder && t.party.some((c) => c.id === t.kitHolder) && 'kit');
+  if (!ids || t.map.vehicle.moving || t.map.scene || t.map.watching) return null;
+  const worst = Math.max(0, ...here(t).map((c) => c.maxHealth - hpOf(t, c)));
+  const wants = (crystal.raw > 0 && ids === 'crystal') || (crystal.biomedical > 0 && worst >= 6) || (crystal.reanimation > 0 && t.party.some((c) => t.fallen.has(c)));
+  const mark = `${crystal.raw},${crystal.biomedical},${crystal.reanimation},${strength(t)}`;
+  if (!wants || bot.memo.mended === mark) return null;
+  bot.memo.mending = ids;
+  bot.memo.mended = mark;
+  return bot.press('menu', 8);
 }
 
-// How much healing the party could do with, and has.
-const missing = (t) => alive(t).reduce((n, c) => n + c.maxHealth - hpOf(t, c), 0);
-const weak = (t) => t.party.filter((c) => !t.fallen.has(c)).reduce((n, c) => n + hpOf(t, c), 0) < 14;
-
-// The optional places worth going to on the way, by beat: [area, once it is on the map].
+// The optional places worth going to on the way, by beat.
 const ERRANDS = {
-  toSaigon: ['ruin5', 'ruin1', 'ruin2'],
-  saigon: [],
+  toSaigon: ['ruin5'],
   toCisguard: ['ruin6'],
 };
 
 function throme(bot, t) {
   const at = t.story.beat.at, map = t.overworld;
-  const vials = t.crystal.raw + t.crystal.biomedical;
-  if (vials > 0 && (weak(t) || t.party.length < Math.min(4, alive(t).length)) && missing(t) > 8 && !bot.memo.tried) return goTo(bot, t, 'village');
-  for (const area of bot.options.errands ?? ERRANDS[t.story.beat.id] ?? []) {
+  const mend = mendHere(bot, t);
+  if (mend) return mend;
+  if (at === 'ship') return ships(bot, t);
+  // Back to the Village when it would do some good.
+  const { raw, biomedical, reanimation } = t.crystal, vials = raw + biomedical;
+  const helps = (vials >= 2 && missing(t) >= 10 && strength(t) < 22) || (reanimation && t.fallen.size) || (raw >= 4 && missing(t) >= 8);
+  const mark = `${vials},${reanimation},${missing(t)}`;
+  if (helps && bot.memo.visited !== mark && at !== 'home') { bot.memo.visiting = mark; return goTo(bot, t, 'village'); }
+  if (at === 'port' && !t.orionUpgraded) return goTo(bot, t, 'village'); // Thomas has something for the Orion
+  for (const area of bot.options.errands?.[t.story.beat.id] ?? ERRANDS[t.story.beat.id] ?? []) {
     const c = map.cityFor(area);
     if (c && c.revealed && !c.cleared) return goTo(bot, t, area);
   }
-  if (at === 'gate') return goTo(bot, t, 'saigon');
+  const extra = map.desertOpen ? worm(t) : null;
+  if (at === 'gate' || at === 'hall') return goTo(bot, t, 'saigon');
   if (at === 'caught' || at === 'identify') return goTo(bot, t, 'village');
-  return goTo(bot, t, map.cityFor(at) ? at : 'village');
+  if (at === 'tower' || at === 'roof') return goTo(bot, t, 'port', extra);
+  if (at === 'tent' || at === 'command') return goTo(bot, t, 'camp');
+  return goTo(bot, t, map.cityFor(at) ? at : 'village', extra);
 }
 
+// Keep off the sign of the worm in the sand, and where it is about to come up.
+function worm(t) {
+  const w = t.map.worm;
+  if (!w) return null;
+  const wx = Math.floor(w.x / TILE), wy = Math.floor(w.y / TILE);
+  return (x, y, ticks) => {
+    const d = Math.max(Math.abs(x - wx), Math.abs(y - wy));
+    return d > 4 || ticks > 170 ? 0 : [40, 40, 34, 14, 5][d] * (t.map.burrows(x, y) ? 1 : 0.4);
+  };
+}
+
+// ---- the raid on Molunis ----
+function raid(bot, t) {
+  const map = t.molunis;
+  if (map.watching) return bot.press('attack', 20);
+  const mend = mendHere(bot, t);
+  if (mend) return mend;
+  const door = map.cities.find((c) => c.hub);
+  if (!map.raid) return goTo(bot, t, door.area);
+  // Whichever buggy is nearest to getting in. The arrows point to them.
+  const list = map.raid.buggies.filter((b) => !(b.cool > 30)).sort((a, b) => a.route.length - b.route.length);
+  if (!list.length || strength(t) < 9) return hold(bot.driver.steer(t, [{ x: door.x, y: door.y + 1 }].filter((p) => !map.solidAt(p.x, p.y))));
+  const at = map.vehicleTile(), b = list[0], tile = { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) };
+  if (tile.x === at.x && tile.y === at.y) return {};
+  // Meet it on its way: the first tile of its route that can be got to first.
+  const dist = bot.driver.spread(map, [at]);
+  let meet = tile;
+  b.route.some((p, i) => { if (dist[p.y * map.width + p.x] * 13 <= (i + 1) * 61) { meet = p; return true; } return false; });
+  return hold(bot.driver.steer(t, [meet.x === at.x && meet.y === at.y ? tile : meet]));
+}
+
+// ---- the ships at the port ----
+function ships(bot, t) {
+  const map = t.overworld;
+  if (map.scene || map.watching) return bot.press('attack', 20);
+  if (!map.raid) return goTo(bot, t, 'port', worm(t));
+  const left = map.standing(), at = map.vehicleTile();
+  // The nearest launch tower with its ship still by it; the last ship itself once it is rammed.
+  const spots = [];
+  for (const s of left) {
+    const into = s.rammed ? s : s.tower || s;
+    for (const [dx, dy, name] of DIRS) if (!map.solidAt(into.x - dx, into.y - dy)) spots.push({ x: into.x - dx, y: into.y - dy, name });
+  }
+  const on = spots.find((p) => p.x === at.x && p.y === at.y);
+  if (on && !map.vehicle.moving) return { [on.name]: true };
+  const under = worm(t);
+  return hold(bot.driver.steer(t, spots, (x, y, ticks) => {
+    let c = under ? under(x, y, ticks) : 0;
+    for (const b of map.raid.buggies) {
+      if (ticks > 80 || b === map.engaged) continue;
+      const d = Math.max(Math.abs(x - b.x / TILE + 0.5), Math.abs(y - b.y / TILE + 0.5)) - ticks * 1.15 / TILE * 0.5;
+      if (d < 1.6) c += (2 - Math.max(0, d)) * 4;
+    }
+    return c;
+  }));
+}
+
+// ---- the encampment ----
+function camp(bot, t) {
+  const map = t.campMap;
+  const mend = mendHere(bot, t);
+  if (mend) return mend;
+  if (map.cityFor('command').cleared) return goTo(bot, t, 'campOut');
+  for (const area of bot.options.campStops ?? ['infirmary', 'jail', 'armoury']) {
+    const c = map.cityFor(area);
+    if (c && !c.cleared) return goTo(bot, t, area);
+  }
+  return goTo(bot, t, 'command');
+}
+
+// ---- Soltaris ----
+function soltaris(bot, t) {
+  const map = t.soltaris;
+  if (map.scene) return bot.press('attack', 20);
+  const mend = mendHere(bot, t);
+  if (mend) return mend;
+  const at = map.vehicleTile(), half = at.y < map.height / 2 ? 'b' : 'a';
+  if (t.story.beat.at === 'core') return goTo(bot, t, `entry_${half}`, lights(map));
+  const mine = (c) => (c.y < map.height / 2 ? 'b' : 'a') === half && c.revealed && !c.cleared;
+  const goals = map.cities.filter((c) => mine(c) && c.flips);
+  const entry = map.cityFor(`entry_${half}`);
+  const other = half === 'a' ? 'b' : 'a';
+  // The override, once everything on this side has been pulled for the others.
+  const pulled = map.thrown.filter((s) => s[0] === half).length === 3;
+  if (!goals.length && entry.revealed && !entry.cleared && pulled) goals.push(entry);
+  if (!goals.length) {
+    if (map.overrides.includes(other)) return {};
+    return map.vehicle.moving ? hold(bot.driver.last) : bot.press('squad', 30);
+  }
+  return through(bot, t, goals[0]);
+}
+
+// To a place on Soltaris, by the passages if there is no way round.
+function through(bot, t, goal) {
+  const map = t.map, at = map.vehicleTile(), W = map.width, extra = lights(map);
+  const reach = (from) => bot.driver.spread(map, [from]);
+  const near = reach(at);
+  if (near[goal.y * W + goal.x] >= 0) return goTo(bot, t, goal.area, extra);
+  const far = reach(goal);
+  const doors = map.cities.filter((c) => c.passage && c.revealed && near[c.y * W + c.x] >= 0);
+  let best = null;
+  for (const d of doors) {
+    const end = map.cityFor(d.far), n = far[end.y * W + end.x];
+    if (n >= 0 && (!best || n + near[d.y * W + d.x] < best.n)) best = { n: n + near[d.y * W + d.x], d };
+  }
+  return best ? goTo(bot, t, best.d.area, extra) : {};
+}
+// Searchlights go about at random: keep out of where they could be.
+function lights(map) {
+  const list = map.lights.filter((l) => map.lit.has(l.section));
+  return (x, y, ticks) => {
+    let c = 0;
+    if (map.cities.some((k) => k.nook && k.x === x && k.y === y)) return 0;
+    for (const l of list) {
+      const d = Math.hypot(x * TILE + 8 - l.x, y * TILE + 8 - l.y) - l.r - 6;
+      const toward = ((l.to.x - l.x) * (x * TILE + 8 - l.x) + (l.to.y - l.y) * (y * TILE + 8 - l.y)) >= 0 ? 1 : 0.5;
+      const spread = Math.min(ticks, 90) * 1.08;
+      if (d < 4) c += 30 * Math.max(0.25, 1 - ticks / 60);
+      else if (d < spread) c += 9 * toward * (1 - Math.min(0.85, ticks / 110));
+    }
+    return c;
+  };
+}
+
+// ---- what to do on a map, or in a menu ----
 export function nextMove(bot, t, ui) {
-  if (ui.menu === 'pause') return bot.press('cancel');
+  const at = t.story.beat.at;
+  if (ui.menu === 'pause') {
+    const i = bot.memo.mending ? ui.items.indexOf(bot.memo.mending) : -1;
+    bot.memo.field = true;
+    return i >= 0 ? bot.menuTo(i, ui) : bot.press('cancel');
+  }
+  if (ui.menu === 'choice') return bot.menuTo(0, ui); // raid; hold; go on
+  if (ui.menu === 'split') return bot.menuTo(ui.items.length - 1, ui);
+  if (ui.menu === 'forge') {
+    if (ui.left > 0) {
+      const down = t.fallen.size, had = t.crystal.reanimation + (t.forgeMix.reanimation || 0);
+      const want = down > had ? 'reanimation' : ['ward', 'vitality', 'armour', 'biomedical'].find((k) => ui.items.includes(k) && !t.forgeMix[k]) || 'biomedical';
+      return bot.menuTo(ui.items.indexOf(want), ui);
+    }
+    return bot.menuTo(ui.items.indexOf('commit'), ui);
+  }
   if (ui.hub || ['roster', 'heal', 'assign', 'kinds'].includes(ui.menu)) {
-    const at = t.story.beat.at;
-    return { then: at === 'village' ? 'speak' : at === 'hall' ? 'toForge' : 'leave' };
+    if (ui.hub !== 'field') bot.memo.visited = `${t.crystal.raw + t.crystal.biomedical},${t.crystal.reanimation},${missing(t)}`;
+    if (bot.memo.beat !== t.story.index) { bot.memo.beat = t.story.index; bot.memo.barred = new Set(); bot.memo.tries = {}; }
+    const generous = ['outer', 'dock'].includes(ui.hub) || (bot.memo.generous && !ui.hub);
+    if (ui.hub) bot.memo.generous = generous;
+    return {
+      then: at === 'village' ? 'speak' : at === 'hall' ? 'toForge' : ui.hub === 'outer' ? 'toCore' : at === 'identify' ? 'identify' : 'leave',
+      bar: [...bot.memo.barred], generous, need: bot.options.need?.[t.story.beat.id],
+      rank: at === 'core' ? { thomas: 12, malloc: 9, michael: 8, jasper: 1, burke: 1 } : bot.options.rank,
+    };
   }
   if (t.mode === 'overworld') {
+    if (t.map.scene || t.map.watching) return bot.press('attack', 20);
     if (t.map === t.overworld) return throme(bot, t);
-    return goTo(bot, t, t.story.beat.at);
+    if (t.map === t.campMap) return camp(bot, t);
+    if (t.map === t.soltaris) return soltaris(bot, t);
+    if (at === 'defend') return raid(bot, t);
+    const mend = mendHere(bot, t);
+    if (mend) return mend;
+    for (const area of bot.options.errands?.[t.story.beat.id] ?? []) { const c = t.map.cityFor(area); if (c && c.revealed && !c.cleared) return goTo(bot, t, area); }
+    return goTo(bot, t, t.map.cityFor(at) ? at : t.map.cities.find((c) => c.hub).area);
   }
   return {};
 }
 
-export function fightOptions() { return {}; }
+export function fightOptions(bot, t) {
+  return { zones: t.level?.kind === 'core' ? coreZones : null };
+}
+
+// Genesis's beams and its floor.
+function coreZones(t, out) {
+  const w = t.world, core = w.beasts.find((b) => b.kind === 'core');
+  if (!core) return;
+  const cx = core.x + 16, cy = core.y + 16, floor = (t.level.height - 2) * TILE;
+  for (const l of w.beams) {
+    out.zones.push({ damage: 2, hits: (i, x, y, h) => {
+      const at = l.t + i;
+      if (at < l.warn || at > l.warn + l.ticks) return false;
+      const a = l.a + l.turn * (at - Math.max(l.t, l.warn) + 1), ux = Math.cos(a), uy = Math.sin(a), px = x + 5 - cx;
+      return [y + 4, y + h / 2, y + h - 4].some((yy) => { const py = yy - cy; return px * ux + py * uy > 17 && Math.abs(px * uy - py * ux) < 9; });
+    } });
+  }
+  if (w.live) out.zones.push({ damage: 2, hits: (i, x, y, h) => w.live && w.live.t + i >= 78 && w.live.t + i < 212 && y + h > floor - 9 });
+}
