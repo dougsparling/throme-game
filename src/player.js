@@ -165,6 +165,16 @@ const RIDE = 13;               // Jasper's sheet only: riding the plate
 const CLING = 13, CLING_ATTACK = 14; // Judas's sheet only: on a wall, and the same with the rifle levelled
 const SHIMMY = [15, 16];       // and going up or down it, hand over hand
 const SHIMMY_STRIDE = 8;       // pixels climbed per shimmy frame
+// Knocked down for good (NAME_fall.png, three wider frames): thrown back off
+// their feet, nearly flat in the air, and lying where they came down.
+const FALLEN_W = 40;
+const FALL_THROWN = 9;         // ticks the first frame shows
+const FALL_LEAST = 16;         // and the least before they are lying down, for whoever hardly leaves the ground
+const FALL_LIFT = -2.6;        // the least a killing blow throws them up
+const FALL_SLIDE = 0.12;       // how fast they slide to a stop once down
+const FALL_LINGER = 120;       // ticks they lie there before the swap menu opens (Doug, 2026-12-25: two seconds)
+const FALL_MOST = 480;         // however long the way down is, no longer than this
+const LOFT_DRIFT = 0.22, LOFT_DRAG = 0.2, LOFT_RISE = 2.6; // on a carrier's column of air: how fast they can edge sideways, how soon a shove wears off, and how fast they go up
 const ATTACK_OFFSET = 6;      // frames 6-11 repeat 0-5 with the attack arm out
 const STRIDE = 9;             // pixels travelled per walk frame
 
@@ -184,6 +194,7 @@ export class Player {
   constructor(character, sprites, plateSprite, spawn) {
     this.character = character;
     this.sprites = sprites;
+    this.fallen = {};         // character id to their three frames of being knocked down; main.js fills it in
     this.plateSprite = plateSprite;
     this.w = BODY_W;
     this.spawn = spawn;
@@ -203,6 +214,9 @@ export class Player {
     // { x, y, speed }, the point they are dragged toward. The world sets it
     // afresh every tick it lasts; while it is set they cannot move themselves.
     this.reeled = null;
+    // Held up on an Epsilon carrier's column of air (world.js, LOFT): { feet },
+    // the height their feet are kept at. Set afresh every tick, as `reeled` is.
+    this.lofted = null;
     this.evaded = false;      // the last hit missed them (the evasion crystal)
     // Abilities (crystal.js). The waits are the party's, not each character's:
     // swapping does not get round them.
@@ -217,6 +231,7 @@ export class Player {
     this.spent = 0;           // ticks left of resting after it, crouched and helpless
     this.invulnerable = 0;
     this.dead = null;         // 'health' or 'pit' once whoever is on screen has died
+    this.fall = null;         // the body going down and lying there: { t, down } (startFall)
     this.ammo = {};           // by attack (MAGAZINES): shots left in the magazine
     this.regrown = {};        // ticks toward the next shot of one that grows back
     this.reload = {};         // and ticks of reloading left; there is no firing meanwhile
@@ -259,6 +274,7 @@ export class Player {
   }
 
   respawn() {
+    this.fall = null;
     this.x = this.spawn.x;
     this.y = this.spawn.y;
     this.vx = 0;
@@ -494,6 +510,7 @@ export class Player {
   revive(character, world) {
     const cause = this.dead;
     this.dead = null;
+    this.fall = null;
     this.rage = this.spent = 0;
     this.setCharacter(character, world);
     if (cause === 'pit') {
@@ -502,6 +519,66 @@ export class Player {
     }
     this.vx = this.vy = 0;
     this.invulnerable = REVIVE_INVULNERABLE;
+  }
+
+  // Whoever is on screen has just died: the body is knocked down, and falls
+  // to the ground if it was in the air (Doug, 2026-12-25: so that it can be
+  // seen what did it, before the swap menu covers it). The world goes on
+  // meanwhile, and what is in it leaves the dead alone. main.js starts it,
+  // and waits for `fallOver`.
+  startFall() {
+    this.fall = { t: 0, down: 0 };
+    this.resetAttack();
+    if (this.phased > 0) this.endPhase();
+    if (this.mode === 'hover') { this.stand(this.level); this.dropPlate(); if (this.crouched) this.h = CROUCH_H; } // the plate drops out from under him
+    this.barrierUp = false;
+    this.rage = this.spent = 0;
+    this.reeled = this.lofted = null;
+    this.cling = 0;
+    this.climbing = this.springing = this.springReady = false;
+    this.springPuff = null;
+    this.invulnerable = 0;
+    this.suppressedFor = 0;
+    if (Math.abs(this.vx) > 0.3) this.facing = -Math.sign(this.vx); // over backward, away from the blow
+    this.vy = Math.min(this.vy, FALL_LIFT * (this.character.heavy ? 0.7 : 1));
+    this.onGround = false;
+  }
+
+  // Nothing more to see: they have lain there long enough, or gone down a pit.
+  get fallOver() {
+    return this.dead === 'pit' || (!!this.fall && (this.fall.down >= FALL_LINGER || this.fall.t >= FALL_MOST));
+  }
+
+  updateFall(world) {
+    const f = this.fall, level = world.level;
+    if (!f) return;
+    f.t++;
+    this.tick++;
+    if (this.slow > 0) this.slow--;
+    this.vy = Math.min(MAX_FALL, this.vy + GRAVITY);
+    this.moveX(level);
+    this.moveY(level);
+    if (this.onGround) {
+      this.vx = approach(this.vx, 0, FALL_SLIDE);
+      if (f.t >= FALL_LEAST && ++f.down === 1) {
+        world.spark(this.x + this.w / 2, this.y + this.h, '#c2c8d6', 5);
+        sfx.play('punch');
+      }
+    }
+    if (this.character.ridesPlate) this.updatePlate({ attack: true }, level); // held as if by the button: it falls, and is not called back
+    if (this.y > level.pixelHeight + 32) this.dead = 'pit';
+  }
+
+  drawFallen(ctx, camX) {
+    const f = this.fall, sheet = this.fallen[this.character.id];
+    if (!f || !sheet) return;
+    if (this.character.ridesPlate && this.plate.state !== 'ridden') ctx.drawImage(this.plateSprite, Math.round(this.plate.x - camX), Math.round(this.plate.y));
+    const frame = f.down ? 2 : f.t < FALL_THROWN ? 0 : 1;
+    ctx.save();
+    ctx.translate(Math.round(this.x + this.w / 2 - camX), Math.round(this.y + this.h) - FRAME_H);
+    if (this.facing < 0) ctx.scale(-1, 1);
+    ctx.drawImage(sheet, frame * FALLEN_W, 0, FALLEN_W, FRAME_H, -FALLEN_W / 2, 0, FALLEN_W, FRAME_H);
+    ctx.restore();
   }
 
   resetAttack() {
@@ -588,6 +665,7 @@ export class Player {
   }
 
   update(input, world) {
+    if (this.dead) { this.updateFall(world); return; }
     const level = world.level;
     const c = this.character;
     const pressed = input.attack && !this.attackHeld;
@@ -639,9 +717,11 @@ export class Player {
       this.facing = input.aim.x >= this.x + this.w / 2 ? 1 : -1;
     }
 
-    if (this.mode === 'hover' && (this.focusing || this.reeled)) this.dropPlate();
+    if (this.lofted) this.stand(level);
+    if (this.mode === 'hover' && (this.focusing || this.reeled || this.lofted)) this.dropPlate();
 
     if (this.reeled) this.updateReeled(level);
+    else if (this.lofted) this.updateLofted(dir, level);
     else if (this.mode === 'hover') this.updateHover(input, dir, level);
     else {
       // Judas lining up a shot stays where he is: no walking, climbing or
@@ -653,7 +733,7 @@ export class Player {
       else this.updateFoot(input, dir, level);
     }
 
-    if (c.ridesPlate && this.mode === 'foot' && !this.reeled) this.updatePlate(input, level); // off the plate while a vine has him
+    if (c.ridesPlate && this.mode === 'foot' && !this.reeled) this.updatePlate(this.lofted ? { attack: true } : input, level); // off the plate while a vine or a column of air has him
 
     this.updateAttack(input, world);
 
@@ -1043,6 +1123,21 @@ export class Player {
   }
 
   // ---- on foot ------------------------------------------------------------
+
+  // Hanging on a carrier's column of air: up to its height and swaying with
+  // it, whatever they do. They can edge sideways, very slowly, and out of
+  // it; the world lets go of them then.
+  updateLofted(dir, level) {
+    this.cling = 0;
+    this.climbing = this.springing = this.springReady = false;
+    this.steady = false;
+    this.coyote = this.jumpBuffer = 0;
+    this.vx = approach(this.vx, dir * LOFT_DRIFT * this.speedUp, LOFT_DRAG);
+    this.vy = Math.max(-LOFT_RISE, Math.min(LOFT_RISE, (this.lofted.feet - (this.y + this.h)) * 0.12));
+    this.moveX(level);
+    this.moveY(level);
+    this.onGround = false;
+  }
 
   // Dragged in on a vine: straight at the point, through the air. Whatever
   // is in the way sideways they are hauled up and over.

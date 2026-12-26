@@ -1117,7 +1117,7 @@ function buildRoadNorth() {
 // silver crystal robots; this replaces that. The layout is invented. No
 // pits: none of the machines looks where it is going.
 // `after` is Cisguard after the time skip: the same halls with nothing
-// lit, the machines gone but for crazed robots, arcs and jets of fire to be
+// lit, the machines gone but for crazed robots and poppers, arcs and jets of fire to be
 // timed, and nearly every tank in the last room broken. Invented.
 function buildCisguard(after = false) {
   const W = 150;
@@ -1188,6 +1188,8 @@ function buildCisguard(after = false) {
   if (after) {
     // What is left walking: crazed robots, alone and in pairs.
     for (const tx of [18, 36, 43, 51, 60, 61, 70, 77, 84, 92, 99, 102, 110, 116, 120]) machine('crazed', tx);
+    // And poppers, up where the toasters were: for whoever would fly over it all.
+    for (const [tx, up] of [[28, 2], [47.5, 2], [64, 4], [82.5, 2], [89.5, 4], [108.5, 2]]) machine('popper', tx, up);
     // Arcs across the whole height of the hall, clear of the dead machines,
     // and vents in the floor and the ceiling. A pair of vents a tile apart
     // (floor, then ceiling) goes off together, so the one in the floor

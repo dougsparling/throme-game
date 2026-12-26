@@ -237,6 +237,9 @@ async function start() {
     CHARACTERS.map((c) => loadImage(`assets/${c.id}_top.png`).then((img) => [c.id, img], () => [c.id, null])),
   ));
 
+  // Each of them knocked down for good (player.js, drawFallen).
+  const falls = Object.fromEntries(await Promise.all(CHARACTERS.map((c) => loadImage(`assets/${c.id}_fall.png`).then((img) => [c.id, img]))));
+
   // The game is in one of these modes:
   //   title      the title screen: continue, new game, options
   //   story      pages of text between beats of the story
@@ -287,6 +290,7 @@ async function start() {
   let party = STARTING_PARTY.map(byId);
   const fallen = new Set();       // characters who have died
   const player = new Player(party[0], sprites, scrap, { x: 0, y: 0 });
+  player.fallen = falls;
   const menu = new SwapMenu(() => standing());
   const living = () => [...recruited].filter((c) => !fallen.has(c));
   // During a raid on Molunis a second party can be out as well, in a second
@@ -2457,7 +2461,7 @@ async function start() {
     const to = Math.max(0, Math.min(level.pixelWidth - VIEW_W, b.x + b.w / 2 - VIEW_W / 2));
     cameraX += (to - cameraX) * 0.06;
     tick++;
-    if (player.dead) { kneel = null; characterDied(); return; } // it cannot happen, but nothing should hang on that
+    if (player.dead) { kneel = null; return; } // it cannot happen, but nothing should hang on that
     if (kneel.t < KNEEL_SWEEP + KNEEL_HOLD + KNEEL_FADE) return;
     crystal.raw += world.crystals.length;
     world.crystals = [];
@@ -2516,10 +2520,14 @@ async function start() {
     setMode('gate');
   }
 
-  // Whoever was on screen is gone for good. The player picks who carries on,
-  // or the game ends if nobody is left.
+  // Whoever was on screen is gone for good. It counts, and is saved, at
+  // once; then the body goes down and lies there for two seconds, with
+  // everything else going on round it, before anything covers the screen
+  // (player.js, startFall; Doug, 2026-12-25). Down a pit there is nothing to
+  // see, and no wait.
   function characterDied() {
     const dead = player.character;
+    player.startFall();
     if (guarded(dead)) {
       player.health[dead.id] = 1;
       downed.add(dead);
@@ -2528,9 +2536,16 @@ async function start() {
       party = party.filter((c) => c !== dead);
       fellOnTheWay.push(dead);
     }
+    if (standing().length) save();
+    if (level.kind === 'walter') world.walterLaughs(); // see "Walter"
+  }
+
+  // They have lain there long enough. The player picks who carries on, or
+  // the party is lost if nobody is left.
+  function afterTheFall() {
+    const dead = player.character;
     if (standing().length) {
-      save();
-      if (level && level.kind === 'walter' && mode === 'level') world.walterLaughs(); // see "Walter"
+      if (level && level.kind === 'walter' && mode === 'level') world.walterLaughs(); // and goes on laughing as the next steps in
       menu.show(dead, true, !fallen.has(dead));
     } else if (level && level.kind === 'walter' && mode === 'level' && !wipe) {
       // The last of them, on the roof: see "Walter".
@@ -2881,7 +2896,7 @@ async function start() {
     }
     // Walter: the last of the party dead on the roof, or the last of him.
     if (wipe) { updateWipe(); input.jumpPressed = false; return; }
-    if (world && world.finale && mode === 'level') { updateFinale(); input.jumpPressed = false; return; }
+    if (world && world.finale && mode === 'level' && !player.dead) { updateFinale(); input.jumpPressed = false; return; }
     // The last of the Epsilon is on his knees: nobody is in control.
     if (kneel) {
       updateKneel();
@@ -2907,7 +2922,7 @@ async function start() {
     // Start in an area: the swap, and only for someone standing on the ground.
     // Not on the ship's bridge: Jasper has it to himself.
     if (pressed.menu && mode === 'level' && level.peaceful) { input.jumpPressed = false; return; }
-    if (pressed.menu && mode === 'level') {
+    if (pressed.menu && mode === 'level' && !player.dead) { // (the dead are replaced in a moment anyway)
       if (!canSwap()) swapRefused = SWAP_REFUSED_TICKS;
       else menu.show(player.character);
       input.jumpPressed = false;
@@ -3019,7 +3034,7 @@ async function start() {
       if (world.freeDown > 80) { input.jumpPressed = false; freeBeaten(); return; }
     }
     genesisTalks();
-    if (world.coreDown > CORE.last) {
+    if (world.coreDown > CORE.last && !player.dead) {
       const next = story.reached('core');
       input.jumpPressed = false;
       if (next) beginBeat(next); else setMode('overworld');
@@ -3113,8 +3128,10 @@ async function start() {
     const raidWon = level.kind === 'raid' && world.left('buggy') + world.left('soldier') === 0;
     // A launch tower's fight is won when both its support beams are down.
     const toppled = level.kind === 'launch' && world.left('beam') === 0;
-    if (down) startLevel(AREAS[level.next]());
-    else if (player.dead) characterDied();
+    if (player.dead) {
+      if (!player.fall) characterDied();
+      if (player.fallOver) afterTheFall();
+    } else if (down) startLevel(AREAS[level.next]());
     else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
     else if (world.finale) letGoOfEverything(); // Walter's last blow (see "Walter")
     else if (raidWon || toppled) setMode('clear');
@@ -3364,6 +3381,7 @@ async function start() {
     world.drawDebris(ctx, camX);
     if (swap) drawSwap(camX);
     else if (!player.dead) player.draw(ctx, camX);
+    else player.drawFallen(ctx, camX);
     if (swapRefused > 0 && !swap) {
       const label = player.rage > 0 || player.spent > 0 ? AREA.raging : AREA.landFirst;
       drawText(ctx, label, Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2), Math.round(player.y) - 12, '#ffd866');

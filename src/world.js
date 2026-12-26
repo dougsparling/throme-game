@@ -276,6 +276,16 @@ const REFLECT_THROW_X = 4.5, REFLECT_THROW_Y = -3.2;
 //            apart: that hurts anyone near. Destroyed first, it only falls
 //            to bits. It can be knocked back, and Jasper can throw it. It
 //            leaps barriers up to two tiles high without breaking stride.
+//   popper   The toaster after the time skip, gone the same way: its armour
+//            off, and a bomb. It primes and bounds as the toaster does, but
+//            as high as its target is, so flying over it is no way past;
+//            and it leads them, more or less. Before each bound it stops
+//            and flashes, its aim already fixed: the bound itself is too
+//            quick to dodge, so changing course then is the way out of it.
+//            Whatever it is doing, it blows
+//            itself apart the moment it touches them. If it misses it cools
+//            and goes again. Destroyed first, it only falls to bits. Doug's
+//            brief (2026-12-25); the name and the numbers are invented.
 const MACHINES = {
   toaster: {
     w: 14, h: 14, spriteW: 16, spriteH: 16, hp: 10, armour: 1,
@@ -313,12 +323,23 @@ const MACHINES = {
     chargeRest: 70,                // ticks before it will charge again
   },
   crazed: {
-    w: 14, h: 28, spriteW: 20, spriteH: 30, hp: 8, armour: 0, sprite: 'robot',
+    w: 14, h: 28, spriteW: 20, spriteH: 30, armour: 0, sprite: 'robot',
+    hp: 11,                        // it lives through one stroke of Atlas's sword (10), until that is honed (Doug, 2026-12-25; it was 8)
     notice: 170,
     speed: 1.7, accel: 0.12,       // faster than anyone but Jasper in the air
     hop: -4.6, climb: 2,           // it leaps what is in its way at a run, up to this many tiles high (Doug, 2026-12-23; it was one)
     near: 20, fuse: 18,            // this close it lights up, and this many ticks later it goes off
     radius: 34, damage: 5,         // the blast, from its middle to the middle of whoever it catches
+  },
+  popper: {
+    w: 14, h: 14, spriteW: 16, spriteH: 16, hp: 5, armour: 0, sprite: 'toaster',
+    bounces: 3, bounce: -3.2, again: 1, jitter: 0.7, // as the toaster's, down to `cool`
+    leap: -7.2, leapSpread: 0.25,  // this, or as much more as it takes to get up to its target
+    maxLeap: 5.5,
+    wild: 24,                      // closer than the toaster: it has to touch them
+    lock: 34,                      // ticks it stops and flashes before a bound, its aim fixed: somewhere between where they are and where they are going
+    cool: 26,
+    radius: 34, damage: 6,         // the blast: more than the slam (4) or a crazed robot's (5)
   },
 };
 
@@ -416,7 +437,9 @@ const SHELL_BOOM = 14;        // ticks the blast is drawn for
 //   carrier  Armour under the robe and a quarterstaff. He walks straight
 //            in, and in reach raises the staff for `windup` ticks and
 //            brings it down on whatever is in front of him, then needs
-//            `recover` before he comes on again.
+//            `recover` before he comes on again. From further off, with
+//            others there to make use of it, he lifts his target instead
+//            (LOFT).
 //   scout    Keeps a middle distance (`near` to `far`) and casts: his hand
 //            glows for `tell` ticks, then a slow red bolt goes where his
 //            target was standing. The gun code is the Returners' (one shot
@@ -430,7 +453,7 @@ const EPSILON = {
   carrier: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 20, armour: 1,
     notice: 400, speed: 1.25, accel: 0.12, hop: -5.2, climb: 2,
-    reach: 20, windup: 22, recover: 45, damage: 3,
+    reach: 20, windup: 22, recover: 45, damage: 3, lofts: true,
   },
   scout: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 9, armour: 0,
@@ -468,6 +491,21 @@ const EPSILON = {
     swoopEvery: 300, swoopTell: 42, swoopSpeed: 5, swoopDamage: 4, theft: 3, swoopSlide: 24, spent: 60,
     rage: 0.5, rageBoltEvery: 56, rageFan: 3, rageSwoops: 2, rageSwoopEvery: 240,
   },
+};
+// A carrier's column of air. From `from` to `to` pixels off, with a clear
+// line and another of the Epsilon on their feet, he stops and holds up a
+// hand. The air stirs round his target's feet for `tell` ticks, and for the
+// last `fixed` of them stays where it is: whoever has got more than `half`
+// from its middle by then is missed. Whoever has not is lifted, and hangs
+// `low` to `high` pixels over the floor, up and down every `sway` ticks, a
+// clean target for the rest. They can attack from up there, and edge
+// sideways very slowly (player.js, updateLofted) until they are out of the
+// column and drop. Any hit on him ends it, and it lasts `most` ticks. One
+// carrier does it at a time, `rest` ticks at least after the last. Doug's
+// brief (2026-12-25); the tell, the numbers and its needing others are invented.
+const LOFT = {
+  from: 56, to: 170, tell: 44, fixed: 20, half: 18, most: 260, rest: 260, first: 70, recover: 40,
+  low: 3 * TILE, high: 4 * TILE, sway: 110, floor: 7, // tiles down to look for the floor: there is none over a pit
 };
 // How many of the Epsilon in a fight carry crystal, at least and at most.
 // Where the last of them kneels, he drops his as he does, so the party
@@ -837,6 +875,7 @@ const MAGNETIC = {
   toaster: { hits: COVER_DAMAGE },
   robot: { heavy: true },
   crazed: { hits: COVER_DAMAGE },
+  popper: { hits: COVER_DAMAGE },
   builder: { hits: DEBRIS_DAMAGE },
   mender: { hits: DEBRIS_DAMAGE },
   rigger: { hits: COVER_DAMAGE },
@@ -889,7 +928,7 @@ const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, b
 // takes. LANDING is what is left of the sideways speed when anything thrown
 // or knocked comes down (see updateThrown).
 const KNOCK_X = 0.75, KNOCK_Y = 1.25, KNOCK_HEAVY = 0.5, LANDING = 0.4;
-const KNOCKED_MACHINES = new Set(['builder', 'mender', 'rigger', 'sibling', 'toaster', 'roller', 'soldier', 'crazed', 'carrier', 'scout', 'blade']);
+const KNOCKED_MACHINES = new Set(['builder', 'mender', 'rigger', 'sibling', 'toaster', 'roller', 'soldier', 'crazed', 'popper', 'carrier', 'scout', 'blade']);
 const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 
 // Two things can take an enemy out of its own control.
@@ -974,6 +1013,7 @@ const BEHAVIOUR = {
   roller: (w, b, p) => w.updateRoller(b, p),
   robot: (w, b, p) => w.updateRobot(b, p),
   crazed: (w, b, p) => w.updateCrazed(b, p),
+  popper: (w, b, p) => w.updateToaster(b, p),
   soldier: (w, b, p) => w.updateSoldier(b, p),
   turret: (w, b, p) => w.updateTurret(b, p),
   buggy: (w, b, p) => w.updateBuggy(b, p),
@@ -1001,7 +1041,7 @@ const BEHAVIOUR = {
 
 // The kinds that wait to notice the party and come in numbers: hitting one
 // sets every other one of its kind on the screen on the party (damageHunter).
-const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
+const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'popper', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
 
 // A Protomac blade's steel from the hand at (hx, hy), at angle `a`. The gate's cutscene draws it too (gatescene.js).
 export function drawSteel(ctx, hx, hy, a) {
@@ -1053,6 +1093,7 @@ export class World {
     this.waves = [];     // { x, dir, speed, h, wait }
     this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
     this.finale = null;
+    this.loftRest = LOFT.first; // ticks until a carrier can lift someone
     this.conduits = level.conduits.map((c) => ({ ...c, state: 'quiet', t: 0 })); // quiet | fuse | spent (CONDUIT)
     this.bolts = [];     // builders' bolts, for the moment they show: { x0, y0, x1, y1, t }
     this.hatches = [];   // access panels done with, standing open: { x, y, roof }
@@ -1413,6 +1454,7 @@ export class World {
       numbers.hurt(hunter, 0);
       return 0;
     }
+    if (hunter.state === 'raise' || hunter.state === 'loft') this.endLoft(hunter); // any hit at all breaks a carrier's hold
     let dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
     // Walter's field, while it is up, lets only a part of any hit through.
     if (hunter.kind === 'walter' && dealt > 0 && !WALTER_OPEN.has(hunter.state)) {
@@ -1510,6 +1552,8 @@ export class World {
     this.tick++;
     this.player = player; // for what happens when an enemy is hit (Walter's staff), and what notices the party in the tower
     this.view = view; // the stretch of the level on screen, { x, w }, if the game said
+    player.lofted = null; // and so does a carrier lifting them (updateLoft)
+    if (this.loftRest > 0) this.loftRest--;
     player.reeled = null; // a plant thing reeling them in sets it again (whip)
     const level = this.level;
 
@@ -2051,7 +2095,7 @@ export class World {
       b.thrown = null;
       b.launched = undefined;
       b.vx *= LANDING;
-      b.state = RUNNERS[b.kind] ? 'charge' : b.kind === 'toaster' ? 'idle' : 'chase'; // a toaster starts priming again
+      b.state = RUNNERS[b.kind] ? 'charge' : MACHINES[b.kind]?.bounces ? 'idle' : 'chase'; // a toaster or a popper starts priming again
       b.timer = 0;
       if (b.onGround) this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 3);
     }
@@ -2094,7 +2138,7 @@ export class World {
   // Set an animal or a drone that was waiting onto the party.
   rouse(b) {
     if (RUNNERS[b.kind]) b.state = 'charge';
-    else if (b.kind === 'toaster') { b.state = 'prime'; b.bounced = b.leapt ? MACHINES.toaster.bounces - MACHINES.toaster.again : 0; }
+    else if (MACHINES[b.kind]?.bounces) { b.state = 'prime'; b.bounced = b.leapt ? MACHINES[b.kind].bounces - MACHINES[b.kind].again : 0; }
     else {
       b.state = 'chase';
       if (b.kind === 'soldier') b.gunTimer = Math.min(b.gunTimer, Math.floor(Math.random() * RETURNERS.soldier.firstShot));
@@ -2523,10 +2567,38 @@ export class World {
     return { dx: player.x + player.w / 2 - (b.x + b.w / 2), dy: player.y + player.h / 2 - (b.y + b.h / 2) };
   }
 
+  // A toaster's or a popper's bound: one arc aimed somewhere round a place
+  // (dx, dy) from its middle, short of it or past it, and never quite the
+  // same height twice. `feet` is the height it comes down to, and `lead` how
+  // fast the place is taken to have been moving since the aim was fixed.
+  bound(b, m, dx, dy, feet, lead = 0) {
+    let up = m.leap * (1 + (Math.random() * 2 - 1) * m.leapSpread);
+    // A popper goes as high as its target is: the top of the arc is level with them.
+    if (m.radius && dy < 0) up = Math.min(up, -Math.sqrt(2 * BEAST_GRAVITY * -dy) - BEAST_GRAVITY);
+    // How long the arc takes to come down to `feet`, which may be well below
+    // where it starts: it bounds off whatever it is standing on.
+    const drop = feet - (b.y + b.h);
+    let ticks = 0;
+    for (let y = 0, vy = up; ticks < 240; ticks++) {
+      vy = Math.min(MAX_FALL, vy + BEAST_GRAVITY);
+      y += vy;
+      if (vy > 0 && y >= drop) break;
+    }
+    ticks = Math.max(1, ticks);
+    const aim = dx + lead * ((m.lock || 0) + ticks) + (Math.random() * 2 - 1) * m.wild;
+    b.vy = up;
+    b.leapVx = Math.max(-m.maxLeap, Math.min(m.maxLeap, aim / ticks));
+    b.state = 'leap';
+    b.flown = false;
+    b.leapt = true;
+    sfx.play('charge');
+  }
+
+  // A toaster, or a popper: the same but for how it aims, and what it does when it gets there.
   updateToaster(b, player) {
-    const m = MACHINES.toaster;
-    const { dx } = this.offset(b, player);
-    if (b.state !== 'leap' && b.state !== 'cool' && dx) b.facing = Math.sign(dx);
+    const m = MACHINES[b.kind];
+    const { dx, dy } = this.offset(b, player);
+    if (b.state !== 'leap' && b.state !== 'lock' && b.state !== 'cool' && dx) b.facing = Math.sign(dx);
 
     if (b.state === 'idle') {
       if (this.view && this.onScreen(b) && this.inSight(b) && !player.dead) this.rouse(b);
@@ -2535,29 +2607,15 @@ export class World {
         b.vy = m.bounce * (0.8 + Math.random() * 0.5);
         b.vx = (Math.random() < 0.5 ? -1 : 1) * m.jitter;
         b.bounced++;
-      } else {
-        // The bound: one arc aimed somewhere round its target, short of
-        // them or past them, and never quite the same height twice.
-        const up = m.leap * (1 + (Math.random() * 2 - 1) * m.leapSpread);
-        // How long the arc takes to come down to the height of its target's
-        // feet, which may be well below where it starts: it bounds off
-        // whatever it is standing on.
-        const drop = player.y + player.h - (b.y + b.h);
-        let ticks = 0;
-        for (let y = 0, vy = up; ticks < 240; ticks++) {
-          vy = Math.min(MAX_FALL, vy + BEAST_GRAVITY);
-          y += vy;
-          if (vy > 0 && y >= drop) break;
-        }
-        ticks = Math.max(1, ticks);
-        const aim = dx + (Math.random() * 2 - 1) * m.wild;
-        b.vy = up;
-        b.leapVx = Math.max(-m.maxLeap, Math.min(m.maxLeap, aim / ticks));
-        b.state = 'leap';
-        b.flown = false;
-        b.leapt = true;
+      } else if (m.lock) {
+        b.state = 'lock';
+        b.timer = m.lock;
+        b.vx = 0;
+        b.aim = { x: player.x + player.w / 2, y: player.y + player.h / 2, feet: player.y + player.h, vx: player.vx * Math.random() };
         sfx.play('charge');
-      }
+      } else this.bound(b, m, dx, dy, player.y + player.h);
+    } else if (b.state === 'lock') {
+      if (--b.timer <= 0) this.bound(b, m, b.aim.x - (b.x + b.w / 2), b.aim.y - (b.y + b.h / 2), b.aim.feet, b.aim.vx);
     } else if (b.state === 'cool') {
       if (this.tick % 9 === 0) this.sparks.push({ x: b.x + 3 + Math.random() * 8, y: b.y, vx: 0, vy: -0.5, life: 16, color: '#8a9098' }); // steam
       if (--b.timer <= 0) b.state = 'idle';
@@ -2567,14 +2625,18 @@ export class World {
     if (b.state === 'leap') b.vx = b.leapVx;
     this.moveBeast(b);
 
+    if (m.radius && b.state !== 'idle' && this.touches(b, player)) {
+      this.blowApart(b, player, m);
+      return;
+    }
     if (b.state === 'leap') {
       if (!b.onGround) b.flown = true;
-      // Landing on someone is the slam too.
+      // Landing on someone is the slam too (a popper has no slam).
       const landed = b.onGround && b.flown;
-      const onTop = this.touches(b, player);
+      const onTop = !m.radius && this.touches(b, player);
       if (landed || onTop) {
         const cx = b.x + b.w / 2, feet = b.y + b.h;
-        const caught = onTop || (Math.abs(dx) < m.slamReach && Math.abs(player.y + player.h - feet) < 10);
+        const caught = onTop || (m.slamReach && Math.abs(dx) < m.slamReach && Math.abs(player.y + player.h - feet) < 10);
         if (caught) this.hurtPlayer(player, m.damage, Math.sign(dx) || 1, b);
         if (landed) {
           this.spark(cx - 8, feet, '#c2c8d6', 5);
@@ -2720,6 +2782,21 @@ export class World {
     }
   }
 
+  // A crazed robot or a popper going off: `m` has the blast's radius and damage.
+  blowApart(b, player, m) {
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) player.hurt(m.damage, Math.sign(px - cx) || 1);
+    for (let i = 0; i < 4; i++) {
+      const ex = cx + (Math.random() * 2 - 1) * m.radius * 0.6, ey = cy + (Math.random() * 2 - 1) * m.radius * 0.6;
+      this.spark(ex, ey, '#ffffff', 6);
+      this.spark(ex, ey, '#ffb040', 12);
+      this.spark(ex, ey, '#c8302a', 8);
+    }
+    sfx.play('boom');
+    b.hp = 0;
+  }
+
   // A crazed robot: straight at the party, and when it is on them it lights
   // up and, a moment later, blows itself apart.
   updateCrazed(b, player) {
@@ -2736,17 +2813,7 @@ export class World {
         b.timer = m.fuse;
         sfx.play('charge');
       } else if (b.state === 'fuse' && --b.timer <= 0) {
-        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-        const px = player.x + player.w / 2, py = player.y + player.h / 2;
-        if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) player.hurt(m.damage, Math.sign(px - cx) || 1);
-        for (let i = 0; i < 4; i++) {
-          const ex = cx + (Math.random() * 2 - 1) * m.radius * 0.6, ey = cy + (Math.random() * 2 - 1) * m.radius * 0.6;
-          this.spark(ex, ey, '#ffffff', 6);
-          this.spark(ex, ey, '#ffb040', 12);
-          this.spark(ex, ey, '#c8302a', 8);
-        }
-        sfx.play('boom');
-        b.hp = 0;
+        this.blowApart(b, player, m);
         return;
       }
     }
@@ -3627,7 +3694,9 @@ export class World {
     if (b.swing > 0) b.swing--;
     const step = b.climb && b.climb.step;
     if (step && (step.how === 'leap' || step.how === 'drop')) { this.followClimb(b, player, m); return; } // in the air
+    if (b.state === 'raise' || b.state === 'loft') { this.updateLoft(b, player); return; }
     const { dx, dy } = this.offset(b, player);
+    if (m.lofts && b.state === 'chase' && this.canLoft(b, player, dx)) { this.beginLoft(b, player); return; }
     let want = 0;
     if (b.state === 'idle') {
       if (Math.abs(dx) < m.notice && !player.dead) this.rouse(b);
@@ -3676,6 +3745,78 @@ export class World {
     }
     if (edge) want = 0;
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
+  }
+
+  // ---- a carrier's column of air (LOFT) ----
+
+  // The floor under whoever is on screen, or null if it is too far down.
+  floorUnder(player) {
+    const tx = Math.floor((player.x + player.w / 2) / TILE), ty = Math.floor((player.y + player.h - 1) / TILE);
+    for (let y = ty; y <= ty + LOFT.floor; y++) if (this.level.solidAt(tx, y)) return y * TILE;
+    return null;
+  }
+
+  canLoft(b, player, dx) {
+    if (this.loftRest > 0 || player.dead || player.phased > 0 || !b.onGround || !this.onScreen(b)) return false;
+    if (Math.abs(dx) < LOFT.from || Math.abs(dx) > LOFT.to) return false;
+    if (this.beasts.some((o) => o !== b && (o.state === 'raise' || o.state === 'loft'))) return false;
+    if (!this.beasts.some((o) => o !== b && EPSILON[o.kind] && o.hp > 0 && !o.kneeling && o.state !== 'idle')) return false;
+    return this.floorUnder(player) !== null && this.lineOfSight(b.x + b.w / 2, b.y + 8, player.x + player.w / 2, player.y + 8);
+  }
+
+  beginLoft(b, player) {
+    b.state = 'raise';
+    b.timer = LOFT.tell;
+    b.vx = 0;
+    b.column = { x: player.x + player.w / 2, floor: this.floorUnder(player), t: 0 };
+    sfx.play('charge');
+  }
+
+  endLoft(b) {
+    b.state = 'recover';
+    b.timer = LOFT.recover;
+    b.column = null;
+    this.loftRest = LOFT.rest;
+  }
+
+  updateLoft(b, player) {
+    const c = b.column, x = player.x + player.w / 2;
+    b.facing = Math.sign(c.x - (b.x + b.w / 2)) || b.facing;
+    this.walk(b, 0, EPSILON.carrier.speed, EPSILON.carrier.accel, {});
+    if (player.dead || player.phased > 0) { this.endLoft(b); return; }
+    if (b.state === 'raise') {
+      if (b.timer > LOFT.fixed) {
+        const floor = this.floorUnder(player);
+        if (floor !== null) { c.x = x; c.floor = floor; }
+      }
+      if (--b.timer > 0) return;
+      if (Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; } // they got out of it
+      b.state = 'loft';
+      sfx.play('whoosh');
+    }
+    c.t++;
+    if (c.t > LOFT.most || Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; }
+    if (c.t % 45 === 0) sfx.play('whoosh');
+    const mid = (LOFT.low + LOFT.high) / 2, swing = (LOFT.high - LOFT.low) / 2;
+    player.lofted = { feet: c.floor - mid - swing * Math.sin((c.t / LOFT.sway) * Math.PI * 2) };
+  }
+
+  // The column: dust stirring at its foot while his hand goes up, then
+  // streaks of air running up it.
+  drawColumn(ctx, camX, b) {
+    const c = b.column, x = Math.round(c.x - camX), up = b.state === 'loft';
+    const tall = up ? Math.min(LOFT.high + 34, c.t * 9) : 10, half = LOFT.half - 2;
+    if (up) {
+      ctx.fillStyle = 'rgba(170, 220, 255, 0.10)';
+      ctx.fillRect(x - half, c.floor - tall, half * 2, tall);
+    }
+    for (let i = 0; i < (up ? 16 : 9); i++) {
+      const turn = this.tick / (up ? 9 : 13) + i * 2.4, front = Math.cos(turn) > 0;
+      const y = c.floor - ((this.tick * (up ? 2.6 : 0.5) + i * 23) % tall);
+      ctx.fillStyle = front ? 'rgba(225, 245, 255, 0.75)' : 'rgba(150, 195, 230, 0.35)';
+      const h = up ? 7 : 2, top = Math.max(c.floor - tall, y - h);
+      ctx.fillRect(Math.round(x + Math.sin(turn) * half), Math.round(top), up ? 1 : 2, Math.max(1, Math.round(y - top)));
+    }
   }
 
   // What holds a climber up with his feet in tile `x`, `y` (he is two tiles
@@ -5898,6 +6039,7 @@ export class World {
         ctx.fillRect(x + b.w + 2, y - 2, 2, b.h + 2);
         continue;
       }
+      if (b.column) this.drawColumn(ctx, camX, b);
       const r = RUNNERS[b.kind];
       const bear = b.kind === 'bear';
       const drone = b.kind === 'drone';
@@ -5919,10 +6061,11 @@ export class World {
         : b.kind === 'mender' ? (b.state === 'mend' ? 2 : Math.floor(b.stride / 5) % 2)
         : b.kind === 'builder' ? (b.state === 'windup' || b.state === 'charging' ? 2 : Math.floor(b.stride / 6) % 2)
         : b.kind === 'fabricator' ? (b.state === 'tell' ? 2 : b.state === 'shock' ? 0 : Math.floor(b.stride / 4) % 2)
-        : b.kind === 'toaster' ? (b.state === 'prime' || b.state === 'leap' ? 1 : 0)
+        : b.kind === 'toaster' || b.kind === 'popper' ? (b.state === 'prime' || b.state === 'lock' || b.state === 'leap' ? 1 : 0)
         : b.kind === 'roller' ? Math.floor(this.tick / 4) % 2
         : b.kind === 'robot' ? (b.state === 'windup' ? 2 : b.state === 'brace' || b.state === 'stunned' ? 0 : Math.floor(b.stride / (b.state === 'charge' ? 7 : 5)) % 2)
         : b.kind === 'crazed' ? (b.state === 'fuse' ? 2 : Math.floor(b.stride / 5) % 2)
+        : b.column ? 12 // a carrier with his hand up
         : b.kind === 'soldier' && firing && b.onGround && !b.jet ? 12 // kneeling to fire
         : b.kind === 'soldier' || robed ? (b.jet > 0 || !b.onGround ? 5 : Math.abs(b.vx) > 0.2 ? 1 + Math.floor(b.stride / 7) % 4 : 0) + (firing || b.hosing ? 6 : 0)
         : PROTOMAC[b.kind] && b.climb && !b.onGround && b.state === 'chase' ? (Math.floor(b.stride / 9) % 2 ? 11 : 5) // hand over hand
@@ -5959,15 +6102,21 @@ export class World {
       }
       ctx.globalAlpha = 1;
       if (PROTOMAC[b.kind]) this.drawBladeOf(ctx, b);
+      if (b.column) {
+        // His raised hand, lit.
+        ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#aae0ff';
+        ctx.fillRect(10, 4, 3, 3);
+      }
       if (robed && firing) {
         // The scout's hand, or the head of the carrier's staff, lit.
         ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : m.color || '#ffd27a';
         if (b.kind === 'scout' || b.kind === 'gan') ctx.fillRect(sw - 4, 13, 3, 3); else ctx.fillRect(sw - 4, 2, 3, 3);
       }
-      if (b.kind === 'crazed' && (b.state === 'fuse' ? Math.floor(this.tick / 2) % 2 : Math.floor(this.tick / 9 + b.x) % 3 === 0)) {
+      const goingOff = b.state === 'fuse' || (b.kind === 'popper' && (b.state === 'lock' || b.state === 'leap'));
+      if ((b.kind === 'crazed' || b.kind === 'popper') && (goingOff ? Math.floor(this.tick / 2) % 2 : Math.floor(this.tick / 9 + b.x) % 3 === 0)) {
         // Something in it is burning: it flickers red, and flashes as it goes off.
-        ctx.globalAlpha = b.state === 'fuse' ? 0.75 : 0.4;
-        ctx.fillStyle = b.state === 'fuse' ? '#ffe27a' : '#ff3a20';
+        ctx.globalAlpha = goingOff ? 0.75 : 0.4;
+        ctx.fillStyle = goingOff ? '#ffe27a' : '#ff3a20';
         ctx.fillRect(4, sh - b.h + 1, sw - 8, b.h - 6);
         ctx.globalAlpha = 1;
       }

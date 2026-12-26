@@ -3,12 +3,18 @@
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png [--w 48 --h 80 --px 66 --scale 4 --shift 0 --yaw 35]
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --portrait [--span 0.62 --yaw 55]
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --top --nes [--w 16 --h 16 --px 36]
+  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --fall --nes --w 40 --h 32 --px 30 --scale 8
 
 --top renders the figure from straight overhead instead, facing the top of
 the frame: the idle pose and the four walk frames, for the walkers on the
 maps crossed on foot (the game turns the frame to face the way it walks).
 Nothing is drawn as near or far (there is no near side from above), and the
 "dots" are left out (they are placed for the side view).
+
+--fall renders three frames instead, for the party: thrown back off the feet
+by a blow, nearly flat in the air, and lying on the back, the head at screen
+left. Each is centred in its frame, which has to be wider than the others
+(--w 40): a body lying down is as long as it was tall.
 
 --portrait renders one picture instead of the frames: the idle pose, head and
 shoulders, for the swap menu (48x42 by default: the size the game draws a
@@ -42,6 +48,7 @@ SPEC = json.load(open(spec))
 opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
 PORTRAIT = "--portrait" in a
 TOP = "--top" in a  # from overhead: see above
+FALL = "--fall" in a  # knocked down: see above
 W, H, PX, S = opt("--w", 48), opt("--h", 42 if PORTRAIT else 80), opt("--px", 66.0), opt("--scale", 4)
 SPAN = opt("--span", 0.62)  # (--portrait) metres of the figure the frame is high
 # (--portrait) the spec's "portrait" block: "palette" entries changed or added,
@@ -202,6 +209,10 @@ def static_pose(legs=None, arms=None, reach=False, lift=0.0, special=None):
     drop(lift)
 
 
+# Knocked down (--fall): how far over backward each frame is, in degrees.
+FALL_TILT = {"fall1": 38, "fall2": 72, "fall3": 90}
+
+
 def pose(legs, arms, reach=False, lift=0.0, special=None):
     """legs/arms: {side: (upper swing, lower swing)} in degrees, forward positive."""
     if STATIC:
@@ -277,12 +288,20 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
         fwd("spine_01", -20); fwd("spine_02", -15); fwd("spine_03", -10); fwd("neck_01", -15)
     # Calling fire, with the far arm: it comes up in front of the face, against the sky.
     # (The near arm can only cross the hood, red on red, in a frame 16 pixels wide.)
+    if special == "raise":  # the near arm, up and out in front
+        aim(f"upperarm_{NEAR}", r + Vector((0, 0, 0.45)))
+        aim(f"lowerarm_{NEAR}", r + Vector((0, 0, 1.1)))
     if special == "call1":  # half raised, the hand open at the chest
         aim(f"upperarm_{FAR}", r - Vector((0, 0, 1)))
         aim(f"lowerarm_{FAR}", Vector((0, 0, 1)) + r * 0.2)
     elif special == "call2":  # thrust up past the brow
         aim(f"upperarm_{FAR}", Vector((0, 0, 1)) + r * 0.6)
         aim(f"lowerarm_{FAR}", Vector((0, 0, 1)) + r * 0.1)
+    if special in FALL_TILT:
+        # over backward, in the plane of the picture: the head goes to screen left
+        TIPPED[0] = rig.matrix_world.copy()
+        rig.matrix_world = Matrix.Rotation(math.radians(FALL_TILT[special]), 4, Vector(VIEW)) @ rig.matrix_world
+        bpy.context.view_layer.update()
     nes_wide()
     # stand on the ground: drop the figure so its lowest point touches z = 0
     dg = bpy.context.evaluated_depsgraph_get()
@@ -290,6 +309,12 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
     low = min((body.matrix_world @ v.co).z for v in m.vertices)
     body.evaluated_get(dg).to_mesh_clear()
     rig.location.z -= low - lift
+    if special in FALL_TILT:  # centred in the frame
+        bpy.context.view_layer.update()
+        m = body.evaluated_get(dg).to_mesh()
+        across = [(body.matrix_world @ v.co).dot(r) for v in m.vertices]
+        body.evaluated_get(dg).to_mesh_clear()
+        rig.location -= r * (min(across) + max(across)) / 2
     if special == "ride":  # the far arm out behind: brought forward so his back is in the frame
         rig.location += r * NUDGE_RIDE
     bpy.context.view_layer.update()
@@ -348,6 +373,9 @@ EXTRA_POSES = {
     # down on one knee with the rifle levelled (a Returner soldier lining up a
     # burst, Doug 2026-12-20): the crouch's legs, the attack's arms
     "crouch_aim": dict(legs={"r": (100, -130), "l": (40, -165)}, arms={"r": (0, 0), "l": (0, 0)}, reach=True),
+    # one hand held up, open, the staff in the other (an Epsilon carrier raising
+    # someone on a column of air, Doug 2026-12-25)
+    "raise": dict(legs={"r": (10, -5), "l": (-10, -5)}, arms={"r": (0, 0), "l": (4, 8)}, special="raise"),
     # retching (a shambler bringing up goo, Doug 2026-12-20): feet braced,
     # doubled over with the head thrust out low, the arms flung back
     "retch": dict(legs={"r": (25, -15), "l": (-20, -10)}, arms={"r": (-45, 10), "l": (-35, 10)}, special="retch"),
@@ -356,6 +384,15 @@ EXTRA_POSES = {
     # hanging, arms limp to the ground in front
     "slump": dict(legs={"r": (95, -150), "l": (85, -150)}, arms={"r": (25, 10), "l": (15, 10)}, special="slump"),
 }
+# Knocked down (Doug, 2026-12-25): off the feet with the arms thrown forward,
+# nearly flat with the legs up, then on the back, a knee up and an arm flung out.
+FALL_POSES = [
+    dict(legs={"r": (40, -30), "l": (15, -45)}, arms={"r": (75, 15), "l": (50, 20)}, special="fall1"),
+    dict(legs={"r": (60, -35), "l": (35, -40)}, arms={"r": (105, 15), "l": (70, 20)}, special="fall2"),
+    dict(legs={"r": (4, -6), "l": (35, -65)}, arms={"r": (165, 5), "l": (-25, 5)}, special="fall3"),
+]
+
+
 def quad_gait(t):
     """A diagonal-pair walk, t in [0, 1): the near front and far back legs together."""
     legs = {}
@@ -832,9 +869,11 @@ frames = []
 JOBS = [(p, reach, NESP.get("lift", 0.04 if NES else 0.25) if not WALK and p is POSES[5] else 0.0) for reach in (False, True) for p in POSES]
 if TOP:
     JOBS = [(p, False, 0.0) for p in POSES[:5]]  # idle and the walk
+if FALL:
+    JOBS = [(p, False, 0.0) for p in FALL_POSES]
 if PORTRAIT:
     JOBS = [(POSES[0], False, 0.0)]  # the idle pose only
-for name in ([] if WALK or PORTRAIT or TOP else SPEC.get("extras", [])):
+for name in ([] if WALK or PORTRAIT or TOP or FALL else SPEC.get("extras", [])):
     e = dict(EXTRA_POSES[name])
     JOBS.append((dict(legs=e["legs"], arms=e["arms"], special=e.get("special")), e.get("reach", False), e.get("lift", 0.0)))
 for p, reach, lift in JOBS:

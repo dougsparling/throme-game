@@ -46,6 +46,12 @@ async function open({ touch = false } = {}) {
     let seed = 2008;
     Math.random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     window.requestAnimationFrame = () => 0; // only step() moves the game
+    // Whoever was just killed goes down and lies there a while: on to the swap menu, or whatever comes of it.
+    window.afterDeath = () => {
+      const t = window.throme;
+      t.step(1);
+      for (let i = 0; i < 600 && t.mode === 'level' && t.player.dead && !t.menu.open && !t.wiping; i++) t.step(1);
+    };
     if (!sessionStorage.getItem('keepSave')) localStorage.clear(); // a fresh game, unless a test is reloading on purpose
   });
   await page.goto(URL_);
@@ -533,7 +539,7 @@ test('Thomas cannot be killed until he comes aboard the ship: someone else takes
     t.dev.hooks.jumpTo(6);
     skip();
     setOut('thomas', 'michael');
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1);
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath();
     out.menu = [t.menu.open, t.menu.forced, t.menu.characters.map((c) => c.id).join()];
     pick();
     out.hit = state();
@@ -542,34 +548,34 @@ test('Thomas cannot be killed until he comes aboard the ship: someone else takes
     t.menu.show(p.character); out.rested = t.menu.characters.length; t.menu.open = false;
     // Down, and then the other one falls: the party is lost, and he is not.
     setOut('thomas', 'michael');
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1); pick();
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1);
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath(); pick();
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath();
     out.both = [t.mode, t.fallen.has(who('michael')), t.fallen.has(thomas), t.party.includes(thomas)];
     t.fallen.clear(); p.health.michael = 10;
     setOut('michael', 'thomas');
     p.y = t.level.pixelHeight + 60; t.step(1); pick();
     out.pit = state();
     setOut('thomas'); // the last of the party, with others waiting
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1);
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath();
     out.last = state();
     out.without = !t.party.includes(thomas) && t.party.length > 0;
     for (const c of t.recruited) if (c !== thomas) t.fallen.add(c); // and with nobody
     setOut('thomas');
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1);
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath();
     out.alone = t.mode;
     // The last one alive at the abandoned Village cannot stay behind; with somebody raised to go with him he is still safe.
     t.dev.hooks.healAll();
     t.dev.hooks.jumpTo(14);
     skip();
     setOut('thomas', 'michael');
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1);
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath();
     out.salvaging = [t.fallen.has(thomas), t.menu.characters.map((c) => c.id).join()];
     // Once he has come aboard the ship he can fall like anyone.
     t.dev.hooks.healAll();
     t.dev.hooks.jumpTo(25);
     skip();
     setOut('thomas', 'michael');
-    p.invulnerable = 0; p.hurt(99, 1); t.step(1);
+    p.invulnerable = 0; p.hurt(99, 1); afterDeath();
     out.later = t.fallen.has(thomas);
     return out;
   });
@@ -1048,7 +1054,7 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.open, { goal: 'cisguard', cleared: false, line: false }, 'Cisguard cannot be gone into again');
-  assert.deepEqual(Object.keys(r.kinds), ['crazed'], 'the old machines are still there');
+  assert.deepEqual(Object.keys(r.kinds).sort(), ['crazed', 'popper'], 'the old machines are still there');
   assert.ok(r.hazards.arcs >= 5 && r.hazards.floor >= 5 && r.hazards.ceiling >= 5, `too few hazards: ${JSON.stringify(r.hazards)}`);
   assert.deepEqual({ safe: r.arc.safe, hurtWhen: r.arc.hurtWhen }, { safe: true, hurtWhen: 'live' }, 'an arc does not go by its cycle');
   assert.ok(r.arc.lost > 0);
@@ -1101,6 +1107,218 @@ test('crazed robots leap every dead machine up to two tiles high in Cisguard, fr
   assert.deepEqual(r, { bad: [], three: false });
 });
 
+test('whoever is killed is knocked down, falls to the ground and lies there two seconds before the menu; it is saved at once, and a pit is not waited for', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = { all: [] };
+    t.dev.hooks.fillRoster();
+    const p = t.player, everyone = [...t.recruited];
+    const set = (c) => {
+      t.dev.hooks.healAll();
+      t.fallen.clear();
+      t.party.splice(0, t.party.length, c, ...everyone.filter((o) => o !== c).slice(0, 3));
+      t.enterCity(t.overworld.cityFor('cisguard')); // open floor just inside
+      p.revive(c, t.world);
+      t.world.beasts = []; t.level.hazards = [];
+      p.x = 88;
+      t.step(60);
+    };
+    for (const c of everyone) {
+      set(c);
+      // Killed well off the ground, by a blow going right.
+      p.y -= 40; p.onGround = false; p.invulnerable = 0;
+      const x = p.x, y = p.y;
+      p.hurt(999, 1);
+      t.step(1);
+      const saved = JSON.parse(Object.values(localStorage)[0]).fallen.includes(c.id);
+      t.input.pressed.menu = true; t.step(1); // no getting round it
+      const early = t.menu.open;
+      let ticks = 2, landed = 0, hurt = false;
+      const facing = p.facing;
+      for (; ticks < 600 && !t.menu.open; ticks++) { hurt = p.hurt(1, 1) || hurt; t.step(1); if (p.fall.down && !landed) landed = ticks; }
+      out.all.push({ id: c.id, sheet: [p.fallen[c.id].width, p.fallen[c.id].height].join('x'), saved, early, facing, hurt, thrown: p.x > x, dropped: p.y > y + 20, grounded: p.onGround, lay: ticks - landed, forced: t.menu.forced });
+      t.input.pressed.attack = true; t.step(150);
+      if (p.dead || p.fall || p.character === c) out.stuck = c.id;
+    }
+    set(everyone[0]);
+    p.dead = 'pit';
+    t.step(2);
+    out.pit = t.menu.open;
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.all.length, 8);
+  for (const g of r.all) {
+    assert.deepEqual({ ...g, lay: g.lay >= 118 && g.lay <= 123 }, { id: g.id, sheet: '120x32', saved: g.id !== 'thomas', early: false, facing: -1, hurt: false, thrown: true, dropped: true, grounded: true, lay: true, forced: true }, JSON.stringify(g));
+  }
+  assert.equal(r.stuck, undefined);
+  assert.ok(r.pit, 'a fall down a pit is waited for');
+});
+
+test('an Epsilon carrier lifts whoever is on screen on a column of air, three to four tiles up; edging out or hitting him ends it, it can be sidestepped, and alone he does not try', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16, floor = 13 * TILE;
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.jumpTo(12);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(20);
+    const w = t.world, p = t.player, out = {};
+    t.level.hazards = [];
+    const who = (id) => t.characters.find((c) => c.id === id);
+    const set = (id, friend = true) => {
+      p.setCharacter(who(id), w);
+      w.beasts = []; w.shots = [];
+      w.addBeast('carrier', 190, floor);
+      const b = w.beasts[0];
+      b.state = 'chase';
+      if (friend) { w.addBeast('scout', 1200, floor); w.beasts[1].state = 'chase'; w.beasts[1].grip = 'pinned'; }
+      p.x = 88; p.y = floor - p.h; p.vx = p.vy = 0;
+      p.health[id] = p.character.maxHealth; p.invulnerable = 0;
+      w.loftRest = 0;
+      t.input.left = t.input.right = t.input.attack = false;
+      return b;
+    };
+    const until = (f, n = 400) => { let i = 0; while (i < n && !f()) { t.step(1); i++; } return i; };
+    // Everyone is lifted, Jasper off his plate, and swings between three tiles and four.
+    out.heights = {};
+    for (const c of t.characters) {
+      const b = set(c.id);
+      until(() => b.state === 'loft');
+      t.step(60);
+      let lo = 1e9, hi = 0;
+      for (let i = 0; i < 120; i++) { t.step(1); const up = floor - (p.y + p.h); lo = Math.min(lo, up); hi = Math.max(hi, up); }
+      out.heights[c.id] = [lo, hi, b.state, p.mode];
+    }
+    // Edging out of it: slow, and then they drop.
+    let b = set('michael');
+    until(() => b.state === 'loft'); t.step(30);
+    t.input.right = true;
+    out.escape = until(() => b.state !== 'loft');
+    t.input.right = false; t.step(60);
+    out.landed = p.onGround;
+    // Any hit on him ends it, and so does one while his hand is still going up.
+    for (const state of ['raise', 'loft']) {
+      b = set('michael');
+      until(() => b.state === state); t.step(5);
+      const was = b.state;
+      w.damageHunter(b, 1); // all of it stopped by his armour
+      t.step(1);
+      out[state] = [was, b.state, !!p.lofted];
+    }
+    // Walking on once the air has settled in one place is out of it.
+    b = set('michael');
+    until(() => b.state === 'raise'); t.step(20);
+    t.input.left = true; p.x = 100;
+    until(() => b.state !== 'raise'); t.input.left = false;
+    out.dodged = b.state;
+    // It runs out by itself, and he is not at it again at once.
+    b = set('michael');
+    until(() => b.state === 'loft');
+    out.lasts = until(() => b.state !== 'loft', 1000);
+    out.rests = w.loftRest > 100;
+    b = set('michael', false);
+    out.alone = until(() => b.state === 'raise', 60);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(Object.keys(r.heights).length, 8);
+  for (const [id, [lo, hi, state, mode]] of Object.entries(r.heights)) {
+    assert.ok(state === 'loft' && mode === 'foot' && lo > 44 && lo < 54 && hi > 58 && hi < 68, `${id}: ${lo} to ${hi} ${state} ${mode}`);
+  }
+  assert.ok(r.escape > 50 && r.escape < 200, `out after ${r.escape}`);
+  assert.ok(r.landed);
+  assert.deepEqual([r.raise, r.loft], [['raise', 'recover', false], ['loft', 'recover', false]]);
+  assert.equal(r.dodged, 'recover');
+  assert.ok(r.lasts > 200 && r.lasts < 400 && r.rests, `${r.lasts}`);
+  assert.equal(r.alone, 60);
+});
+
+test('one stroke of Atlas\'s sword does not finish a crazed robot, and two do', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(12);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(20);
+    const w = t.world, p = t.player;
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    const bot = w.beasts.find((b) => b.kind === 'crazed');
+    w.beasts = [bot]; t.level.hazards = [];
+    const alive = [];
+    for (let n = 0; n < 2; n++) {
+      p.x = 88; p.y = 13 * 16 - p.h; p.vx = p.vy = 0; p.facing = 1; p.invulnerable = 1e6;
+      Object.assign(bot, { x: p.x + 16, y: 13 * 16 - bot.h, vx: 0, vy: 0, state: 'idle' });
+      t.input.attack = true; t.step(1); t.input.attack = false;
+      for (let i = 0; i < 45; i++) { t.step(1); if (w.beasts.includes(bot)) bot.state = 'chase'; }
+      alive.push(w.beasts.includes(bot) ? bot.hp : 0);
+    }
+    return alive;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r[0] > 0 && r[0] < 11 && r[1] === 0, `left after each stroke: ${r}`);
+});
+
+test('poppers in Cisguard after the time skip: they reach someone flying at any height, go off on contact only, and only fall to bits if destroyed first', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16;
+    t.dev.hooks.jumpTo(12);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(20);
+    const w = t.world, lv = t.level, p = t.player, floor = 13 * TILE;
+    lv.hazards = [];
+    const bot = w.beasts.find((b) => b.kind === 'popper');
+    const up = w.beasts.filter((b) => b.kind === 'popper').map((b) => floor - (b.y + b.h));
+    const full = () => { p.health[p.character.id] = p.character.maxHealth; p.invulnerable = 0; };
+    // At someone held still at (x, y), or moving `vx` a tick: how many bounds until it goes off, and what it did.
+    const go = (y, vx = 0) => {
+      Object.assign(bot, { x: 28 * TILE, y: floor - 2 * TILE - bot.h, vx: 0, vy: 0, state: 'idle', hp: 5, leapt: false });
+      w.beasts = [bot];
+      full();
+      let x = 24 * TILE, bounds = 0, was = '', early = 0;
+      for (let i = 0; i < 1500; i++) {
+        if (vx && (x < 20 * TILE || x > 36 * TILE)) vx = -vx;
+        x += vx;
+        p.x = x; p.y = y; p.vx = vx; p.vy = 0;
+        t.step(1);
+        if (bot.state === 'leap' && was !== 'leap') bounds++;
+        was = bot.state;
+        if (!w.beasts.includes(bot)) return { bounds, lost: p.character.maxHealth - p.hp, early };
+        if (p.hp < p.character.maxHealth) early++;
+      }
+      return { bounds, lost: null, early };
+    };
+    const runs = {};
+    for (const [name, y] of [['roof', 2 * TILE + 2], ['middle', 6 * TILE], ['floor', floor - p.h]]) runs[name] = Array.from({ length: 8 }, () => go(y));
+    runs.moving = Array.from({ length: 8 }, () => go(4 * TILE, 1.5));
+    // Destroyed right beside someone: nothing.
+    Object.assign(bot, { x: 28 * TILE, y: floor - 2 * TILE - bot.h, vx: 0, vy: 0, state: 'cool', timer: 50, hp: 5 });
+    w.beasts = [bot];
+    full();
+    p.x = 28 * TILE - p.w - 6; p.y = bot.y - 8; p.vx = p.vy = 0;
+    w.damageHunter(bot, 5);
+    t.step(2);
+    const shot = { gone: !w.beasts.includes(bot), lost: p.character.maxHealth - p.hp };
+    return { up, runs, shot, who: p.character.id };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.up.length >= 5 && r.up.every((y) => y >= 32), `poppers are not up on things: ${r.up}`);
+  for (const [name, runs] of Object.entries(r.runs)) {
+    assert.ok(runs.every((g) => g.lost > 0 && g.early === 0), `${name}: ${JSON.stringify(runs)}`);
+    const mean = runs.reduce((n, g) => n + g.bounds, 0) / runs.length;
+    assert.ok(mean <= 4, `${name}: it takes ${mean} bounds to touch them`);
+  }
+  assert.deepEqual(r.shot, { gone: true, lost: 0 });
+});
+
 test('the Epsilon run the Orion down: a fight with no way out, the last of them kneels, and a beacon leads to their encampment', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
@@ -1141,6 +1359,7 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
     t.fallen.delete(other);
     for (const c of t.party.slice(1)) t.fallen.add(c);
     t.party.splice(1);
+    p.invulnerable = 0; // they may just have been hit
     p.hurt(99, 1);
     until(() => t.mode === 'village', 400);
     const lost = { mode: t.mode, party: t.party.map((c) => c.id), other: other.id };
@@ -1288,7 +1507,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
     const shut = t.mode;
     t.player.x = 20 * 16; // off the way out, which opens when the guards are down
     const lost = t.party[t.party.length - 1];
-    t.player.setCharacter(lost, w); t.player.hurt(99, 1); t.step(5);
+    t.player.setCharacter(lost, w); t.player.hurt(99, 1); afterDeath();
     t.input.pressed.attack = true; t.step(80); // pick who carries on
     for (const b of [...w.beasts]) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
     t.step(3);
@@ -2453,7 +2672,7 @@ test("Walter's field lets only part of a hit through until he attacks; he steals
     t.input.pressed = { attack: true }; t.step(2); t.step(40);
     // Someone falls: he stops to laugh, and goes on laughing for a while once the next is in.
     p.damage(99);
-    t.step(2);
+    afterDeath();
     const fell = { menu: t.menu.open, laughing: walter.state === 'laugh' };
     t.input.pressed = { attack: true }; t.step(2);
     put(p, 14); // off the last tile: his ring knocks whoever stands there over the edge
@@ -2559,9 +2778,9 @@ test('losing the whole party on the roof: Walter laughs on while the screen fade
     skip();
     t.step(40);
     const out = t.party.length;
-    for (let n = 0; n < out - 1; n++) { t.player.damage(99); t.step(2); t.input.pressed = { attack: true }; t.step(2); t.step(40); }
+    for (let n = 0; n < out - 1; n++) { t.player.damage(99); afterDeath(); t.input.pressed = { attack: true }; t.step(2); t.step(40); }
     t.player.damage(99);
-    t.step(2);
+    afterDeath();
     const wipe = { wiping: t.wiping, mode: t.mode, laughing: t.world.boss().state === 'laugh' };
     t.step(200);
     wipe.stillWiping = t.wiping;
@@ -3993,7 +4212,7 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
     for (let i = 0; i < 8 && t.party.some((c) => first.includes(c.id)); i++) {
       core.wait = 999; p.warded = false;
       p.invulnerable = 0; p.health[p.character.id] = 1; p.hurt(99, 1);
-      for (let k = 0; k < 200; k++) { if (t.menu.open) t.input.pressed.attack = true; t.step(1); if (!t.party.some((c) => first.includes(c.id))) break; }
+      for (let k = 0; k < 400; k++) { if (t.menu.open) t.input.pressed.attack = true; t.step(1); if (t.party.length && !t.party.some((c) => first.includes(c.id))) break; }
     }
     t.step(100);
     out.next = [t.mode, t.party.length, t.party.some((c) => first.includes(c.id)), t.world === w, core.hp === 100 + (core.maxHp - 100) / 2];
@@ -5237,9 +5456,9 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     p.health[p.character.id] = 3;
     p.damage(100);
     const first = p.character;
-    t.step(1); // dead: the pick of who carries on
+    t.step(1); // dead
     const last = numbers.list.find((o) => o.target === p);
-    out.pick = [t.menu.open, last.slain, numbers.text(last)];
+    out.pick = [!!p.dead, last.slain, numbers.text(last)];
     t.menu.open = false;
     p.revive(t.party[0], w);
     p.invulnerable = 0;
