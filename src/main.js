@@ -4682,7 +4682,26 @@ async function start(carryOn = false) {
     enterCore, regroup, get voice() { return voice ? voice.text : null; },
     enterPassage: (area) => enterPassage(soltaris.cityFor(area)), // straight into a passage by one of its ends ('pass_b_p')
     openField,
-    step: (n = 1) => { for (let i = 0; i < n; i++) update(); render(); },
+    // Without `draw` nothing is drawn, for running as fast as the machine will go (tools/bot).
+    step: (n = 1, draw = true) => { for (let i = 0; i < n; i++) update(); if (draw) render(); },
+    render,
+    // The menu that is up and where its cursor is: what a player can see of it (tools/bot works them by the buttons).
+    get ui() {
+      if (fade || swap) return { busy: true };
+      if (helpOpen) return { menu: 'help' };
+      if (pauseOpen) return { menu: 'pause', at: pauseChoice, items: pauseMenu().map((i) => i.label) };
+      if (menu.open) return { menu: 'swap', at: menu.cursor, items: menu.characters.map((c) => c.id), forced: menu.forced };
+      if (mode === 'title') return { menu: titleDifficulty ? 'difficulty' : titleOptions ? 'options' : 'title', at: titleChoice, items: titleMenu().map((i) => i.label), ids: titleDifficulty ? DIFFICULTY_IDS : null };
+      if (mode === 'choice') return { menu: 'choice', at: choice.at, items: choice.items.map((i) => i.label) };
+      if (mode === 'forge') return { menu: 'forge', at: forgeChoice, items: [...forgeRows], left: forgeLeft() };
+      if (mode === 'split') return { menu: 'split', at: split.at, items: [...splitList().map((c) => c.id), 'go'], sides: splitList().map((c) => split.side.get(c)) };
+      if (mode !== 'village') return {};
+      if (rosterOpen) return { menu: 'roster', at: rosterChoice, items: rosterList().map((c) => c.id) };
+      if (healOpen) return { menu: 'heal', at: healChoice, items: healList().map((c) => c.id) };
+      if (assignOpen && assignPicking) return { menu: 'kinds', at: assignKind, items: kindsFor(assignList()[assignChoice]) };
+      if (assignOpen) return { menu: 'assign', at: assignChoice, items: assignList().map((c) => c.id) };
+      return { menu: 'hub', hub: hub.area, at: villageChoice, items: villageMenu().map((i) => ({ id: Object.keys(VILLAGE).find((k) => VILLAGE[k] === i.label), off: !!i.off })) };
+    },
   };
 
   let last = performance.now();
