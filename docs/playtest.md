@@ -2,7 +2,7 @@
 
 What the playtest bot has turned up, for follow-up. Nothing here has been acted on: these are findings, not decisions. How the bot works and what it may know is in [its README](../tools/bot/README.md).
 
-All of it is on normal unless it says otherwise, as of 2026-12-26, from about 1,500 whole games, plus everyone alone in every area ten times over. The game's code is that of `917e5e5` on `main`, with save slots added.
+All of it is on normal unless it says otherwise, as of 2026-12-26, from about 3,900 whole games and 48,000 single fights. The game's code is that of `917e5e5` on `main`, with save slots added.
 
 **How far to trust it.** The bot aims perfectly, reacts in a quarter of a second and swaps more than any person would. It is poor with Jasper's telekinesis and with anything perched out of a line of sight. So read the comparisons more than the absolute numbers, and be wary of anything that rests on Jasper, or on a game without Michael. Each finding says how sure it is.
 
@@ -20,7 +20,13 @@ All of it is on normal unless it says otherwise, as of 2026-12-26, from about 1,
 | 8 | Shamblers get stuck for good behind a two-tile block | Yes, watched in 3 games | Probably a fix |
 | 9 | A ward makes Gan easy for people who otherwise cannot beat him | Yes, 0 of 12 to 12 of 12 | Decide if it matters |
 | 10 | The greenhouse's vial can be asked about for ever while Atlas is dead | Yes | Small: take it off the count, or the menu |
-| 11 | The last third is long and samey | The times, yes; that it drags is a guess | Your call |
+| 11 | Michael's arrowhead goes on without him when he is swapped out | Yes: Doug saw it, and it is in the code | Fix |
+| 12 | Four wards and a swap each time make the party all but untouchable | Yes, 280 fights with no damage at all | Decide if it matters |
+| 13 | Swapping out and back forgets the wait between shots | Yes | Probably a fix |
+| 14 | The first camp is the hardest place to be slow in | Likely, but it is a bot being slow | Watch somebody new play it |
+| 15 | The punch is wasted on Thomas, who comes wearing it | Yes, in single fights | Decide if it matters |
+| 16 | Jasper can wait at the top of the screen, out of reach | Yes, in 8 of 12 places | Decide if it matters |
+| 17 | The last third is long and samey | The times, yes; that it drags is a guess | Your call |
 
 ### 1. Saigon can be farmed for vials
 
@@ -87,7 +93,59 @@ Against Walter no crystal stands out: haste on Thomas came nearest (10 of 12, fr
 
 While Atlas is dead the vial cannot be identified, but it stays in the count and IDENTIFY CRYSTAL stays on offer, with the same answer each time.
 
-### 11. Where the time goes
+### 11. Michael's arrowhead outlives him
+
+Loose it, swap him out, and it flies on: letting go of attack is what burns it out, and only while he is on screen. It then steers by the mouse of whoever came on. So the party shoots twice at once, and he need never wait or be in danger.
+
+- The bot does this without meaning to: about 29 a game are left flying, and 21 of those hit something.
+- Done on purpose at every chance, 35 of 40 games were finished with a third less damage taken (111 against 167) and half the falls (0.8 against 1.6). It takes 15 minutes longer, with all the menus.
+- With the arrowhead taken away at the swap, the bot did about as well as ever (33 of 40 against 37, which is within luck). Fixing it should cost an ordinary player nothing.
+
+`setCharacter` in `src/player.js` is where he goes; `dropArrow` there is what burns it out.
+
+### 12. Four wards
+
+A ward stops one hit outright and is back in five seconds, whoever is on screen. With one on each of the four, and a swap to whoever's is up, the party took no damage at all in 40 tries each at a raid, a launch tower, ruined Cisguard, Gan, a passage on Soltaris, the tower and the road north. Walter and Genesis did about 1.
+
+- Given four wards at the start, which cannot happen in play, 39 of 40 games were finished, all 39 without losing anybody, on about 9 health for the whole game (the usual is 167).
+- It can be had in play: the Forge makes three of any kind already identified. A ward had turned up by then in 8 of the 39 games that got that far. All 8 then made three more, and finished with nobody lost.
+- Farming Saigon (finding 1) makes it a matter of patience.
+- Even one or two are the best thing to wear. Alone, on 40 tries at each of seven fights, a ward takes Atlas from winning 29% to 74%, Judas 45 to 78, Malloc 28 to 62, Michael 63 to 80 and Thomas 76 to 90.
+
+Ways out, if it wants one: one ward in the party at a time, a wait shared between them, or a ward that only recharges on screen.
+
+### 13. Swapping forgets the wait
+
+A swap clears whatever wait there was before the next attack (`resetAttack` in `src/player.js`), and the world stands still for a swap. So Judas need not work his bolt, nor Atlas recover from a stroke. Against Gan it halves the time he is given (5.9 seconds for Judas's party against 10.4), but takes longer on the clock, and no less damage. Tedious more than strong.
+
+### 14. The first camp on slow reactions
+
+The bot usually notices things in a quarter of a second. Slower than that, whole games go wrong early:
+
+| Notices in | First camp costs | Dead before the road north | Finished |
+|---|---|---|---|
+| 0.25 seconds | 0.9 health | 0.07 | 37 of 40 |
+| 0.33 | 1.3 | 0.15 | 33 |
+| 0.42 | 21 | 1.0 | 6 |
+| 0.5 | 11 | 0.5 | 13 |
+| 0.75 | 11 | 0.5 | 3 |
+| 1 | 29 | 1.9 | 0 |
+
+It is not the later fights: a healthy party of four won every one of 440 fights even at a second. It is the snipers in the Regan camp, with three people and nothing to heal them with, and then never getting those people back.
+
+**Be careful with this one.** The slow bot also gets stuck a lot (20 of 40 at 0.42 seconds), and a person sees a shot coming in ways it does not. The finishing rates are not a forecast for people. That the first area is the least forgiving is worth checking with somebody who has never played.
+
+An "average player" (0.58 seconds, a swap every 7 seconds at most, unsteady aim) finished none of 40 on normal, and 34 of 40 on easy.
+
+### 15. The punch
+
+Thomas comes wearing it and gains nothing from it. On anybody weaker up close it is second only to a ward: Malloc and Atlas go from never beating Gan alone to always (40 of 40), and Atlas from winning 29% of the test fights to 62%. In whole games moving it to Malloc made no difference that shows (38 of 40).
+
+### 16. Out of reach
+
+With up held, Jasper sat at the top of the screen for 90 seconds and was never touched in the Regan camp, Saigon, a ruin, the road north, Cisguard before and after the time skip, a raid and the tower. The launch tower and the Epsilon cost him a little, and Gan and Walter killed him. Nothing heals up there, but wards come back.
+
+### 17. Where the time goes
 
 A finished game is about 43 minutes, with the story pages turned at once: 27 in fights, 8 on the maps, 5 on pages, 2 in menus. Over 40% of it is three stretches:
 
@@ -101,21 +159,21 @@ The bosses are short beside them: Gan about 24 seconds, Walter and Genesis about
 
 ## Who does the work
 
-From 48 games. Damage per minute is of time on screen, in areas.
+From 40 games. Damage per minute is of time on screen, in areas. What Michael's arrowhead hits after he has gone (finding 11) is counted as his.
 
 | | Time on screen | Damage | Per minute | Falls a game |
 |---|---|---|---|---|
-| Malloc | 33% | 35% | 252 | 0.27 |
-| Michael | 36% | 27% | 178 | 0.31 |
-| Thomas | 6% | 17% | 642 | cannot, until aboard the ship |
-| Atlas | 14% | 12% | 206 | 0.27 |
-| Judas | 7% | 8% | 249 | 0.33 |
-| Alan | 1% | 1% | 304 | 0 |
-| Jasper | 3% | 0% | 16 | 0.12 |
+| Malloc | 30% | 30% | 246 | 0.33 |
+| Michael | 34% | 29% | 215 | 0.38 |
+| Thomas | 7% | 19% | 631 | cannot, until aboard the ship |
+| Atlas | 16% | 12% | 185 | 0.45 |
+| Judas | 8% | 8% | 240 | 0.35 |
+| Alan | 1% | 1% | 334 | 0.03 |
+| Jasper | 4% | 0% | 18 | 0.05 |
 
-- **Malloc matters most.** With him in the party but kept off the screen the others fall 6.1 times a game, against 1.3. The game still gets finished about as often (27 of 32 either way), on reanimation crystal.
+- **Malloc matters most.** With him in the party but kept off the screen the others fall 6.1 times a game, against 1.3. The game still gets finished about as often (27 of 32 either way), on reanimation crystal. That is in the bot's usual party. Over every party there is, Thomas makes the most difference (see [Parties](#parties)).
 - **Then Thomas:** 3.9 falls a game without him. Alone, he beats Gan in about 9 seconds, 10 times out of 10. Only Michael can also do it alone.
-- **Alan comes too late to be used.** The party is full by then, and he is not better than anyone in it.
+- **Alan is better than he looks.** The bot leaves him out because he comes late and the party is full. But alone, with a ward and vitality, he won 95% of the test fights, the most of anyone, and parties with him along lose fewer people (2.4 a game against 3.5).
 - **Jasper cannot be judged by this** (see above).
 - Burke was never fetched in these games.
 
@@ -174,7 +232,41 @@ Every errand helps a little by itself, and he leads only when he is fit, so the 
 
 - **Why it works:** the soldiers shoot, and Squishy soaks up shots. The way to play him is to stand well back and point.
 - **What kills him:** one hit. He has 4 health, a crazed robot's blast does 5 and Gan's swoop 4. In front everywhere he fell to Gan in 31 of 40 games.
-- **Nearly every one of those fights is one of the two longest stretches of the game** (finding 11), so he is also the best cure for them so far. He is optional, in a corner of Molunis, and nothing says what he is good for.
+- **Nearly every one of those fights is one of the two longest stretches of the game** (finding 17), so he is also the best cure for them so far. He is optional, in a corner of Molunis, and nothing says what he is good for.
+
+## Crystal
+
+Every pair that can be worn, on everybody but Jasper, alone in seven fights (the raid's, a launch tower, ruined Cisguard, Gan, Walter, Genesis, a passage). The best were tried again 40 times each on new seeds:
+
+| | Bare | Best found | |
+|---|---|---|---|
+| Alan | 54% | 95% | ward and vitality |
+| Thomas | 76% | 93% | ward and time sense; haste and quiver is as good, and quicker |
+| Judas | 45% | 83% | ward and vitality |
+| Michael | 63% | 82% | ward and vitality |
+| Atlas | 29% | 81% | ward and evasion |
+| Burke | 45% | 78% | vitality and the punch, or ward and rage |
+| Malloc | 28% | 75% | vitality and the punch |
+
+- **No pair is broken by itself.** What is broken is many wards (finding 12).
+- **Ward, then the punch, then vitality** are worth having on nearly anybody.
+- **Armour does little:** most hits do 1 already, and it never takes one below 1.
+- **Haste makes everybody but Thomas a little worse,** though that may be the bot overrunning.
+- **Rage:** Thomas ends Gan in 4 seconds with it, and Burke in 7 with a ward beside it. Four of them in one party cost more health than none, for the rest after each.
+- **Healing is not optional:** never using a vial, 6 of 40 games were finished.
+
+## Parties
+
+Every four of the eight, 14 games each, with every errand done: 89% of 980 games were finished, and no party did worse than half. That seems a very good sign.
+
+- **Thomas makes the most difference:** 1.8 falls a game with him along, 4.1 without.
+- **The best:** Michael, Atlas, Thomas and Alan (93% finished, half of them with nobody lost).
+- **The worst:** Jasper, Thomas, Malloc and Judas (50%). Jasper and Judas together, or either with Burke, lose about 5 people a game.
+- 14 games is few for any one party. The order among them is mostly luck.
+
+## Everything in one game
+
+With every optional place done as well, Malloc's lab, FREE and the offices on Soltaris included, 34 of 40 games were finished, 17 of them with nobody lost, in about 54 minutes. One of them is kept: `tools/bot/runs/everything.json`.
 
 ## Not tested
 

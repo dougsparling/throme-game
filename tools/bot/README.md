@@ -34,7 +34,7 @@ Doug's brief (2026-12-25): the same inputs as a player, the mouse may snap to ta
 - It presses buttons and moves the mouse, and nothing else. It never calls anything in the game that does something.
 - It goes by enemies and shots that are on the screen, and only once they have been there for a quarter of a second (`react` in `fight.js`).
 - It knows the tiles of an area or a map only once they have been on the screen. It does know, as a player does on a second game, what each kind of enemy does (`SPECS`), how long each warning lasts, which way the way out is, and where on the map a place the story has revealed is.
-- It ignores the dark in the buried lab. (It does not go there at present.)
+- It ignores the dark in the buried lab.
 
 ## Two ways of playing
 
@@ -55,3 +55,14 @@ Doug's brief (2026-12-25): the same inputs as a player, the mouse may snap to ta
 | `player.js`, `replay.html`, `replay.js` | Playing a recording back. |
 
 A recording holds seeds and buttons only, so it lasts until something in the game that matters to it changes: then the replay strays, says so, and has to be made again.
+
+## Trying one fight many times
+
+`arena.mjs` runs a list of fights, a couple of thousand a minute: who is in the party, what each wears, which fight, and any of the bot's options (`fight.js` and `plan.js`, `this.options` and `bot.options`). `study.mjs parties` plays whole games with every party of four.
+
+```sh
+echo '[{"party":["atlas"],"wear":{"atlas":["ward","evasion"]},"fight":"gan","seeds":40,"first":1}]' > jobs.json
+node tools/bot/arena.mjs --jobs jobs.json --out out.json     # raid, launch, ruined, gan, walter, genesis, epsilon, passage, road, metro, tower
+```
+
+Two runs are kept: `runs/best.json` (the story, nobody lost) and `runs/everything.json` (every optional place as well, nobody lost).

@@ -1,5 +1,5 @@
 // Play the whole game and keep a recording of it that can be played back.
-//   node tools/bot/record.mjs --seed 1 [--out tools/bot/runs/run.json] [--difficulty normal] [--retry 8]
+//   node tools/bot/record.mjs --seed 1 [--out tools/bot/runs/run.json] [--difficulty normal] [--retry 8] [--options '{"errands":"all"}']
 //
 // Honest by default: one go from the title screen to the ending. With
 // --retry N, each beat of the story is tried on up to N seeds from a save slot
@@ -22,7 +22,7 @@ const s = await serve(), b = await launch();
 // One stretch, in a page of its own: from the title screen, or from `save`.
 async function stretch({ seed, save, to }) {
   const page = await open(b, s.url);
-  const r = await page.evaluate(async ({ seed, save, to, difficulty, every }) => {
+  const r = await page.evaluate(async ({ seed, save, to, difficulty, every, options }) => {
     const { Bot, play } = await import('/tools/bot/brain.js');
     const H = window.harness, checks = [], tick = H.raw;
     H.raw = (...a) => { tick(...a); if (H.ticks % every === 0) checks.push([H.ticks, H.hash()]); };
@@ -32,13 +32,13 @@ async function stretch({ seed, save, to }) {
     let over = 0;
     const until = (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? (t.ending.finished && ++over > 240 ? 'ENDING' : null)
       : t.story.index >= to && t.mode === 'overworld' && !t.map.scene && !t.map.watching && !t.map.vehicle.moving && t.ui.busy !== true ? 'done' : null);
-    const r = play(new Bot({ difficulty }), until, 700000);
+    const r = play(new Bot({ ...options, difficulty }), until, 700000);
     checks.push([H.ticks, H.hash()]);
     const t = window.throme;
     let saved = null;
     if (r.result === 'done') { t.save(); t.slots.save(0); saved = localStorage.getItem('throme-slot-0'); }
     return { ...r, ...H.recording(), checks, saved };
-  }, { seed, save, to, difficulty, every: CHECK_EVERY });
+  }, { seed, save, to, difficulty, every: CHECK_EVERY, options: JSON.parse(arg('options', '{}')) });
   await page.context().close();
   return r;
 }
@@ -51,7 +51,7 @@ const stretches = [];
 let save = null, tries = 0, n = 0, failed = 0;
 for (;;) {
   const to = retry ? (stretches.length ? stretches[stretches.length - 1].state.beat + 1 : 1) : 999;
-  const seeds = Array.from({ length: retry || 1 }, () => seed * 1000 + n++);
+  const seeds = arg('exact') ? [seed] : Array.from({ length: retry || 1 }, () => seed * 1000 + n++); // --exact 1: this very seed, as study.mjs counts them
   const all = await Promise.all(seeds.map((k) => stretch({ seed: k, save, to }).then((r) => ({ ...r, seed: k }))));
   tries += all.length;
   all.sort((a, c) => worth(c) - worth(a));

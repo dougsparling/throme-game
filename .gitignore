@@ -22,6 +22,7 @@ art/review/
 art/hd/
 art/index.html
 
-# The playtest bot: its recordings, but for the best, and videos of them.
+# The playtest bot: its recordings, but for two, and videos of them.
 tools/bot/runs/*
 !tools/bot/runs/best.json
+!tools/bot/runs/everything.json
