@@ -2397,6 +2397,42 @@ test('shamblers: hitting one sets the others on screen on the party; after walki
   assert.deepEqual({ retched: r.retched, arc: r.arc, hit: r.hit }, { retched: true, arc: true, hit: true });
 });
 
+test('shamblers held up by a block two tiles high queue behind it rather than on one spot, and bring goo up over it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.enterCity(t.molunis.cityFor('lab'));
+    window.requestAnimationFrame = () => 0;
+    const w = t.world;
+    const group = w.beasts.filter((b) => b.swarm === 'shamblers34');
+    w.beasts = [];
+    t.step(60);
+    w.beasts = group;
+    // Behind the block at tile 31, with the shamblers on the far side of it.
+    const floorY = group[0].y + group[0].h;
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    const at = { x: 27 * 16 - p.w - 2, y: floorY - p.h };
+    for (const b of group) b.state = 'charge';
+    let goo = 0, near = false;
+    const seen = new Set(), before = p.hp;
+    for (let i = 0; i < 1200; i++) {
+      p.x = at.x; p.y = at.y; p.vx = p.vy = 0;
+      if (p.hp < before) near = true;
+      p.hp = before; p.invulnerable = 0;
+      t.step(1);
+      for (const s of w.shots) if (s.kind === 'goo' && !seen.has(s)) { seen.add(s); goo++; }
+    }
+    const xs = group.map((b) => Math.round(b.x)).sort((a, b) => a - b);
+    return { goo, near, over: xs[0] >= 32 * 16, apart: Math.min(xs[1] - xs[0], xs[2] - xs[1]) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.goo >= 6, `brought up goo ${r.goo} times`);
+  assert.ok(r.near, 'none of it reached the party');
+  assert.ok(r.over, 'one of them got over the block');
+  assert.ok(r.apart >= 6, `${r.apart} pixels apart`);
+});
+
 test('music and sound effects are turned off separately, and M does both', async () => {
   const { page, errors, close } = await open();
   const state = () => page.evaluate(() => [window.throme.music.muted, window.throme.sfx.muted]);

@@ -157,11 +157,13 @@ const HOIST = { patience: 60, tell: 26, speed: 3 };
 // air at most and at least, never into the roof). The rush goes `rushFar`
 // pixels at most and stops at a wall or an edge; it does `rushDamage`.
 // After the goo it stands retching for `retch` ticks. Doug's brief
-// (2026-12-20); the numbers are invented.
+// (2026-12-20); the numbers are invented. One held up by something too high
+// to get over goes on as if it were walking, so it brings goo up over it,
+// and the ones behind it stop `queue` pixels short of it.
 const SHAMBLE = {
   walk: [60, 150], first: [15, 45], tell: 45,
   runway: 170, rushSpeed: 1.8, rushAccel: 0.2, rushFar: 220, rushDamage: 3,
-  retch: 26,
+  retch: 26, queue: 12,
   goo: { gravity: 0.16, damage: 2, radius: 4, flight: [28, 70], color: '#9ac040' },
 };
 const BEAST_GRAVITY = 0.38;
@@ -2236,7 +2238,11 @@ export class World {
       if (b.blocked) b.vy = this.hopFor(b, b.facing, r.hop, r.climb || 1);
       else if (Math.abs(dx) < 34 && above > 6 && above < 80) b.vy = r.leap;
     }
-    this.walk(b, want, b.speed, r.accel, { brake: false });
+    const wait = r.attacks && b.state === 'charge' && want ? this.queueBehind(b, want) : null;
+    const queued = wait !== null;
+    if (queued) want = this.atEdge(b, wait) ? 0 : wait;
+    this.walk(b, want, b.speed, r.accel, { brake: queued });
+    if (r.attacks) b.heldUp = b.state === 'charge' && (queued || (b.blocked && b.onGround));
 
     if (b.state === 'charge' && this.touches(b, player) && this.hurtPlayer(player, r.damage, Math.sign(dx) || 1, b)) {
       b.state = 'recover';
@@ -2251,7 +2257,7 @@ export class World {
     const m = SHAMBLE;
     if (b.walkFor === undefined) b.walkFor = this.shambleWait(m.first);
     if (b.state === 'charge') {
-      if (b.onGround && Math.abs(b.vx) > 0.2) b.walked = (b.walked || 0) + 1;
+      if (b.onGround && (Math.abs(b.vx) > 0.2 || b.heldUp)) b.walked = (b.walked || 0) + 1;
       if (b.walked >= b.walkFor && b.onGround && !player.dead && this.onScreen(b)) {
         b.state = 'tell';
         b.timer = m.tell;
@@ -2266,6 +2272,7 @@ export class World {
         b.facing = Math.sign(dx) || b.facing;
         if (this.clearRunway(b, player)) {
           b.state = 'rush';
+          b.heldUp = false;
           b.rushed = 0;
           sfx.play('grunt');
         } else {
@@ -2550,6 +2557,21 @@ export class World {
     b.walkFor = this.shambleWait();
   }
 
+  // Whether another shambler just ahead of `b`, the way it is going, is held
+  // up by something: then it waits behind, rather than all of them standing
+  // on the same spot. Returns how it should walk: 0 to stand where it is,
+  // back a little if it is too close, or null if nobody is in its way.
+  queueBehind(b, dir) {
+    let room = Infinity;
+    for (const o of this.beasts) {
+      if (o === b || o.kind !== b.kind || !o.heldUp || o.hp <= 0 || Math.abs(o.y - b.y) > 4) continue;
+      const ahead = (o.x - b.x) * Math.sign(dir);
+      if (ahead > 0 || (ahead === 0 && this.beasts.indexOf(o) < this.beasts.indexOf(b))) room = Math.min(room, ahead);
+    }
+    if (room > SHAMBLE.queue) return null;
+    return room < SHAMBLE.queue - 2 ? -Math.sign(dir) * 0.3 : 0;
+  }
+
   // Whether `b` can rush straight along the floor at its target: on its
   // level, near enough, nothing in the way, and no drop between.
   clearRunway(b, player) {
@@ -2567,10 +2589,13 @@ export class World {
 
   // A ball of goo from the shambler's mouth, on an arc that comes down on
   // its target: as high as it can go under the roof, in at most
-  // goo.flight[1] ticks and at least goo.flight[0].
+  // goo.flight[1] ticks and at least goo.flight[0]. If that would only hit
+  // what is in front of it, it goes up more steeply, over the top.
   lobGoo(b, player) {
     const g = SHAMBLE.goo, level = this.level;
-    const mx = b.x + b.w / 2 + b.facing * 8, my = b.y + 4;
+    const my = b.y + 4;
+    let mx = b.x + b.w / 2 + b.facing * 8;
+    if (level.solidAt(Math.floor(mx / TILE), Math.floor(my / TILE))) mx = b.x + b.w / 2; // up against a wall
     const tx = player.x + player.w / 2, ty = player.y + player.h / 2;
     const dx = tx - mx, dy = ty - my;
     // Room overhead: up to the first solid row above the mouth.
@@ -2583,12 +2608,31 @@ export class World {
       T -= 2;
       vy = dy / T - (g.gravity * T) / 2;
     }
+    for (let t = T; t <= g.flight[1]; t += 2) {
+      const up = dy / t - (g.gravity * t) / 2;
+      if (up < 0 && (up * up) / (2 * g.gravity) > room) break;
+      if (!this.arcClear(mx, my, dx / t, up, t)) continue;
+      T = t;
+      vy = up;
+      break;
+    }
     this.addShot({
       kind: 'goo', hostile: true, damage: g.damage, radius: g.radius, gravity: g.gravity,
       x: mx, y: my, vx: dx / T, vy, life: T + 90, color: g.color,
     });
     this.spark(mx, my, g.color, 4);
     sfx.play('squelch');
+  }
+
+  // Whether goo sent off from (x, y) at (vx, vy) flies `ticks` ticks without hitting anything solid.
+  arcClear(x, y, vx, vy, ticks) {
+    for (let t = 0; t < ticks; t++) {
+      vy += SHAMBLE.goo.gravity;
+      x += vx;
+      y += vy;
+      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE), true)) return false;
+    }
+    return true;
   }
 
   // ---- the machines of Cisguard ---------------------------------------------
