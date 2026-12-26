@@ -21,7 +21,7 @@ All of it is on normal unless it says otherwise, as of 2026-12-26, from about 3,
 | 9 | A ward makes Gan easy for people who otherwise cannot beat him | Yes, 0 of 12 to 12 of 12 | Decide if it matters |
 | 10 | The greenhouse's vial can be asked about for ever while Atlas is dead | Yes | Small: take it off the count, or the menu |
 | 11 | Michael's arrowhead goes on without him when he is swapped out | Yes: Doug saw it, and it is in the code | Fix |
-| 12 | Four wards and a swap each time make the party all but untouchable | Yes, 280 fights with no damage at all | Decide if it matters |
+| 12 | Four wards and a swap each time make the party all but untouchable | Yes, 240 fights with no damage at all | Decide if it matters |
 | 13 | Swapping out and back forgets the wait between shots | Yes | Probably a fix |
 | 14 | The first camp is the hardest place to be slow in | Likely, but it is a bot being slow | Watch somebody new play it |
 | 15 | The punch is wasted on Thomas, who comes wearing it | Yes, in single fights | Decide if it matters |
@@ -105,7 +105,7 @@ Loose it, swap him out, and it flies on: letting go of attack is what burns it o
 
 ### 12. Four wards
 
-A ward stops one hit outright and is back in five seconds, whoever is on screen. With one on each of the four, and a swap to whoever's is up, the party took no damage at all in 40 tries each at a raid, a launch tower, ruined Cisguard, Gan, a passage on Soltaris, the tower and the road north. Walter and Genesis did about 1.
+A ward stops one hit outright and is back in five seconds, whoever is on screen. With one on each of the four, and a swap to whoever's is up, the party took no damage at all in 40 tries each at a launch tower, ruined Cisguard, Gan, a passage on Soltaris, the tower and the road north. The raid did 1 in all 40 together, and Walter and Genesis about 1 each time.
 
 - Given four wards at the start, which cannot happen in play, 39 of 40 games were finished, all 39 without losing anybody, on about 9 health for the whole game (the usual is 167).
 - It can be had in play: the Forge makes three of any kind already identified. A ward had turned up by then in 8 of the 39 games that got that far. All 8 then made three more, and finished with nobody lost.
