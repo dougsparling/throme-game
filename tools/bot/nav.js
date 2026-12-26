@@ -128,7 +128,7 @@ const MOVES = [];
 for (const d of [-1, 1]) {
   MOVES.push({ d, jump: -1 });
   for (const hold of [2, 7, 13, 40]) for (const run of [0, 1]) MOVES.push({ d, jump: 0, hold, run });
-  MOVES.push({ d, jump: 0, hold: 40, late: 10 }, { d, jump: 0, hold: 40, late: 16 }, { d, jump: 0, hold: 40, run: 1, stop: 14 }, { d, jump: 0, hold: 40, run: 1, stop: 22 });
+  MOVES.push({ d, jump: 0, hold: 40, late: 10 }, { d, jump: 0, hold: 40, late: 16 }, { d, jump: 0, hold: 40, run: 1, stop: 14 }, { d, jump: 0, hold: 40, run: 1, stop: 22 }, { d, jump: 0, hold: 40, run: 1, edge: 1 }, { d, jump: 0, hold: 13, run: 1, edge: 1 });
 }
 MOVES.push({ d: 0, jump: 0, hold: 40 }, { d: 0, jump: -1, drop: true });
 
@@ -168,7 +168,7 @@ export class Ways {
   explore(tx, ty) {
     const from = this.key(tx, ty), out = new Map(), l = this.level;
     for (const mv of MOVES) {
-      const b = { x: tx * TILE + 3, y: ty * TILE - 28, vx: mv.run ? mv.d * this.m.walk : 0, vy: 0, w: 10, h: 28, ground: true, coyote: 6, dropping: 0, dead: false };
+      const b = { x: tx * TILE + 3 + (mv.edge ? mv.d * 9 : 0), y: ty * TILE - 28, vx: mv.run ? mv.d * this.m.walk : 0, vy: 0, w: 10, h: 28, ground: true, coyote: 6, dropping: 0, dead: false };
       for (let t = 0; t < 110; t++) {
         const dir = t < (mv.late || 0) || (mv.stop && t >= mv.stop) ? 0 : mv.d;
         stepFoot(b, this.m, l, dir, mv.jump === t, mv.jump >= 0 && t <= mv.hold, mv.drop && t === 0);
@@ -210,7 +210,7 @@ export function airCosts(level, goals, speed) {
   const W = level.width, H = level.height, fits = (tx, ty) => tx >= 0 && tx < W && ty >= 0 && ty + 1 < H && !level.solidAt(tx, ty) && !level.solidAt(tx, ty + 1);
   const dist = new Float64Array(W * H).fill(Infinity);
   let front = [];
-  for (const [tx, ty] of goals) for (const up of [0, 1, 2]) { const k = (ty - up) * W + tx; if (fits(tx, ty - up) && dist[k]) { dist[k] = 0; front.push(k); } }
+  for (const [tx, ty] of goals) for (const up of [0]) { const k = (ty - up) * W + tx; if (fits(tx, ty - up) && dist[k]) { dist[k] = 0; front.push(k); } }
   const cost = TILE / speed;
   while (front.length) {
     const next = [];

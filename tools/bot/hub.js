@@ -66,7 +66,7 @@ function mending(t, among, plan) {
 // `plan` may say who has to be in the party (`need`), who not (`bar`), and what
 // is done last (`then`: the id of an entry, 'leave' if not given).
 export function hubMove(t, ui, plan) {
-  const { crystal } = t, everyone = t.characters.map((c) => c.id);
+  const { crystal } = t, everyone = [...t.recruited].map((c) => c.id);
   const inField = ui.hub ? ui.hub === 'field' : this_field;
   if (ui.hub) this_field = inField;
   const among = inField ? t.party.map((c) => c.id) : everyone;
@@ -88,7 +88,7 @@ export function hubMove(t, ui, plan) {
     }
     case 'heal': return mend && ui.items.includes(mend) ? { at: ui.items.indexOf(mend) } : { back: true };
     case 'assign': return dress && ui.items.includes(dress.who) ? { at: ui.items.indexOf(dress.who) } : { back: true };
-    case 'kinds': return dress && dress.kind && ui.items.includes(dress.kind) && t.ui.items ? { at: ui.items.indexOf(dress.kind), check: dress.who } : { back: true };
+    case 'kinds': return dress && dress.kind && dress.who === ui.who && ui.items.includes(dress.kind) ? { at: ui.items.indexOf(dress.kind) } : { back: true };
   }
   return { back: true };
 }

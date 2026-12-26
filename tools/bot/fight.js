@@ -17,10 +17,10 @@ const THINK_EVERY = 3;
 // near it has to be and how long it takes. `shot`: speed and damage of what it fires after its tell.
 const SPECS = {
   hunter: { shot: 4.5, damage: 2 },
-  bear: { touch: 4, speed: 2.45 },
-  rat: { touch: 1, speed: 2.7 },
-  shambler: { touch: 2, speed: 1.1 },
-  creeper: { touch: 2, speed: 0.8 },
+  bear: { touch: 4, speed: 2.45, leaps: 56 },
+  rat: { touch: 1, speed: 2.7, leaps: 22 },
+  shambler: { touch: 2, speed: 1.1, leaps: 50 },
+  creeper: { touch: 2, speed: 0.8, leaps: 34 },
   insect: { touch: 1, speed: 1.6, flies: true },
   drone: { shot: 2.3, damage: 1, flies: true },
   blade: { speed: 1.45, reach: 22, windup: 16, damage: 3 },
@@ -54,8 +54,9 @@ const sign = Math.sign;
 // The ideas on foot: a direction, then perhaps another; and a jump or not.
 const IDEAS = [];
 for (const [a, b, at] of [[0, 0, 99], [1, 1, 99], [-1, -1, 99], [1, 0, 12], [-1, 0, 12], [1, -1, 14], [-1, 1, 14], [0, 1, 12], [0, -1, 12], [1, 0, 26], [-1, 0, 26]]) {
-  for (const [jump, hold] of [[-1, 0], [0, 30], [0, 4], [9, 30], [18, 30]]) IDEAS.push({ a, b, at, jump, hold });
+  for (const [jump, hold] of [[-1, 0], [0, 30], [0, 4], [9, 30], [18, 30], [27, 30]]) IDEAS.push({ a, b, at, jump, hold });
 }
+for (const d of [1, -1]) for (const at of [6, 18, 36]) IDEAS.push({ a: d, b: 0, at, jump: -1, hold: 0 }); // stopping short
 IDEAS.push({ a: 0, b: 0, at: 99, jump: -1, hold: 0, crouch: true });
 IDEAS.push({ a: 0, b: 0, at: 99, jump: -1, hold: 0, drop: true });
 const WAYS8 = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -67,8 +68,11 @@ export class Fighter {
     this.react = options.react ?? 15;
     this.careful = options.careful ?? 1;      // how much a point of damage weighs against getting on
     this.options = options;
+    this.dice = options.dice ?? 12345; // its own randomness: the game's is not to be touched
     this.level = null;
   }
+
+  roll() { this.dice = (Math.imul(this.dice, 1664525) + 1013904223) >>> 0; return this.dice / 4294967296; }
 
   // A new area: work out the ways round it.
   enter(t) {
@@ -90,6 +94,8 @@ export class Fighter {
     this.grid = null;
     this.fled = 0;
     this.pushUntil = 0;
+    this.shakeUntil = 0;
+    this.shakes = 0;
   }
 
   // ---- what can be seen ----
@@ -126,15 +132,15 @@ export class Fighter {
     if (vial && !this.foes.some((b) => this.wary(b))) {
       const tx = Math.floor((vial.x + 3) / TILE), ty = Math.round((vial.y + 5) / TILE);
       const key = `vial${tx},${ty}`;
-      if (this.bad !== key) return { key, at: (x, y) => x === tx && Math.abs(y - ty) <= 1, vial };
+      if (this.bad !== key) return { key, at: (x, y) => x === tx && Math.abs(y - ty) <= 1, vial, px: vial.x + 3, py: vial.y + 5 };
     }
     if (world.cache && !world.cache.open) {
       const tx = Math.floor((world.cache.x + 6) / TILE), ty = Math.round((world.cache.y + 10) / TILE);
-      return { key: 'cache', at: (x, y) => x === tx && Math.abs(y - ty) <= 1 };
+      return { key: 'cache', px: world.cache.x + 6, py: world.cache.y + 10, at: (x, y) => x === tx && Math.abs(y - ty) <= 1 };
     }
     if (world.rescue && !world.rescue.done && !(world.rescue.needsClear && world.foesLeft() > 0)) {
       const r = world.rescue, tx = Math.floor((r.x + 6 - (r.near || 0)) / TILE), ty = Math.round(r.y / TILE);
-      return { key: 'rescue', at: (x, y) => Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1 };
+      return { key: 'rescue', px: r.x + 3, py: r.y, at: (x, y) => Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1 };
     }
     const mustClear = (level.mustKillAll && world.foesLeft() > 0) || (world.rescue && !world.rescue.done && world.rescue.needsClear && world.foesLeft() > 0)
       || level.kind === 'raid' || level.lastKneels;
@@ -142,16 +148,20 @@ export class Fighter {
       // After whoever was last seen, nearest first; failing that, up and down the place.
       let near = null, d = Infinity;
       for (const [b, s] of this.lastSeen) {
-        if (HARMLESS.has(b.kind)) continue;
+        if (HARMLESS.has(b.kind) || b.skip > this.tick) continue;
         const far = Math.abs(s.x - t.player.x) + Math.abs(s.y - t.player.y);
         if (far < d) { d = far; near = { b, s }; }
       }
-      if (near) { const tx = Math.floor((near.s.x + 5) / TILE); return { key: `foe${tx >> 1}`, at: (x) => Math.abs(x - tx) <= 1, foe: near.b }; }
+      if (near) { const tx = Math.floor((near.s.x + 5) / TILE); 
+        // Somewhere with a clear line on it, as near as the weapon likes.
+        const steered = t.player.character.attack === 'arrow', c = { x: near.s.x + near.b.w / 2, y: near.s.y + near.b.h / 2 }, reach = (RANGE[t.player.character.attack] || RANGE.null)[1];
+        return { key: `foe${tx >> 1},${near.s.y >> 4},${reach}`, at: (x, y) => Math.hypot(x * TILE + 8 - c.x, y * TILE - 16 - c.y) <= Math.max(24, reach) && (steered || world.lineOfSight(x * TILE + 8, y * TILE - 20, c.x, c.y)), foe: near.b };
+      }
       const p = t.player.x / TILE;
       if (p > level.width - 7) this.sweep = -1; else if (p < 5) this.sweep = 1;
       return this.sweep > 0 ? { key: 'sweepR', at: (x) => x >= level.width - 6 } : { key: 'sweepL', at: (x) => x <= 4 };
     }
-    if (level.terminal) { const tx = Math.floor((level.terminal.x + 8) / TILE), ty = Math.round(level.terminal.y / TILE); return { key: 'terminal', at: (x, y) => Math.abs(x - tx) <= 0 && Math.abs(y - ty) <= 1 }; }
+    if (level.terminal) { const tx = Math.floor((level.terminal.x + 8) / TILE), ty = Math.round(level.terminal.y / TILE); return { key: 'terminal', px: level.terminal.x + 8, py: level.terminal.y, at: (x, y) => Math.abs(x - tx) <= 0 && Math.abs(y - ty) <= 1 }; }
     if (level.drop) return { key: 'drop', drop: level.drop, at: (x) => x === Math.floor(level.drop.x0 / TILE) - 1 };
     if (level.exitRect) { const r = level.exitRect; return { key: 'exitRect', at: (x, y) => x * TILE + 8 >= r.x0 && x * TILE + 8 < r.x1 && y * TILE > r.y0 && y * TILE - 28 < r.y1 }; }
     return { key: 'exit', at: (x) => x * TILE + 8 >= level.exitX || (level.exitX > level.pixelWidth && x >= level.width - 2) };
@@ -180,18 +190,26 @@ export class Fighter {
   }
   foldFg(level) { let h = 0; for (let i = 0; i < level.fg.length; i++) h = (h * 31 + level.fg[i]) | 0; return (this.fgHash = h); }
 
-  // How far a body is from the goal, in ticks.
+  // How far a body is from the goal, in ticks. A thing to be touched (`px`) is
+  // walked right up to.
   far(b, level) {
+    let v = this.farTile(b, level);
+    const { px, py } = this.g;
+    if (px === undefined) return v;
+    // On its tile: right up to it. Short of that, the way there is what counts.
+    const on = Math.abs(b.x + b.w / 2 - px) < 14 && (this.flying ? Math.abs(b.y + b.h - py) < 20 : v < 6);
+    return on ? Math.min(v, 1) + Math.abs(b.x + b.w / 2 - px) * 0.25 + (this.flying ? Math.abs(b.y + b.h - py) * 0.25 : 0) : v + 9;
+  }
+  farTile(b, level) {
     if (this.flying) {
-      const tx = Math.floor((b.x + b.w / 2) / TILE), ty = Math.max(0, Math.floor((b.y + 4) / TILE)), at = (x, y) => (x < 0 || x >= level.width || y < 0 || y >= level.height ? Infinity : this.air[y * level.width + x]);
-      let v = at(tx, ty);
-      if (v === Infinity) v = Math.min(at(tx, ty - 1), at(tx, ty + 1));
-      if (v === Infinity) return 4000;
-      // Between tiles: how far along towards the better neighbour.
-      const fx = (b.x + b.w / 2) / TILE - tx - 0.5, fy = (b.y + 4) / TILE - ty - 0.5;
-      const nx = at(tx + (sign(fx) || 1), ty), ny = at(tx, ty + (sign(fy) || 1));
-      if (nx < Infinity) v += (nx - v) * Math.abs(fx);
-      if (ny < Infinity) v += (ny - v) * Math.abs(fy);
+      // Spread over the tiles he is across, so that he lines himself up with a gap.
+      const at = (x, y) => (x < 0 || x >= level.width || y < 0 || y >= level.height ? Infinity : this.air[y * level.width + x]);
+      const x0 = Math.floor(b.x / TILE), x1 = Math.floor((b.x + b.w - 0.01) / TILE), y0 = Math.floor(b.y / TILE), fy = b.y / TILE - y0;
+      const right = x1 > x0 ? (b.x + b.w - x1 * TILE) / b.w : 0;
+      const four = [at(x0, y0), at(x1, y0), at(x0, y0 + 1), at(x1, y0 + 1)], low = Math.min(...four);
+      if (low === Infinity) return 4000;
+      const [p, q, r, u] = four.map((n) => (n === Infinity ? low + 10 : n));
+      const v = (p * (1 - right) + q * right) * (1 - fy) + (r * (1 - right) + u * right) * fy;
       return v;
     }
     const at = this.way.placeOf(b);
@@ -250,7 +268,7 @@ export class Fighter {
 
   // Follow an idea and add up what it would cost in health.
   // `at(i)` fills `b` with the body after tick i.
-  harm(track, n, d, level, player) {
+  harm(track, n, d, level, player, stand = false) {
     let harm = 0, safeUntil = player.invulnerable;
     const hit = (i, damage) => {
       if (i < safeUntil) return;
@@ -269,6 +287,7 @@ export class Fighter {
       let x = f.x, y = f.y, vx = f.vx, vy = f.vy, strike = f.strike, wait = f.wait || 0;
       let shot = null, fire = f.fire;
       const awake = b.state !== 'idle';
+      const parried = stand && !k.flies && !k.shot; // standing his ground, Atlas's sword meets it
       for (let i = 0; i < n; i++) {
         const o = i * 4, px = track[o], py = track[o + 1], ph = track[o + 2], dx = px + 5 - (x + f.w / 2);
         if (f.flying) { vy += 0.38; x += vx; y += vy; if (level.solidAt(Math.floor((x + f.w / 2) / TILE), Math.floor((y + f.h) / TILE)) && vy > 0) { f.flying && (vy = 0); y = Math.floor((y + f.h) / TILE) * TILE - f.h; vx = 0; } }
@@ -279,8 +298,10 @@ export class Fighter {
           if (Math.abs(dx) > 4) x += vx;
           if (k.flies) y += Math.max(-k.speed, Math.min(k.speed, (py + 10 - y) * 0.06));
         }
+        // Animals leap at whoever is over them.
+        if (k.leaps && awake && !f.flying && !wait && Math.abs(dx) < f.w / 2 + 9 && py + ph < y && py + ph > y - k.leaps && !(b.state === 'recover')) { hit(i, k.touch * 0.8); break; }
         const touching = x < px + 12 && x + f.w > px - 2 && y < py + ph + 1 && y + f.h > py - 1;
-        if (k.touch && touching && (awake || k.touch < 6)) { hit(i, k.touch); if (i >= safeUntil - 45) break; }
+        if (k.touch && touching && (awake || k.touch < 6)) { hit(i, k.touch * (parried ? (b.kind === 'bear' ? 0.02 : 0.25) : 1)); if (i >= safeUntil - 45) break; }
         if (f.runs && touching) { hit(i, 5); break; }
         if (f.flying && k.damage && Math.abs(dx) < 24 && Math.abs(py + ph - y - f.h) < 14) { hit(i, k.damage); break; }
         if (k.near && Math.hypot(dx, py + ph / 2 - y - f.h / 2) < k.near) { hit(i, k.damage); break; }
@@ -289,7 +310,7 @@ export class Fighter {
           if (strike < 0 && wait <= 0 && close) strike = i + k.windup;
           else if (strike === i) {
             const front = k.around || i > k.windup || sign(dx) === b.facing || Math.abs(dx) < 6;
-            if (close && front) { hit(i, k.damage); break; }
+            if (close && front) { hit(i, k.damage * (parried ? 0.35 : 1)); break; }
             strike = -1; wait = 40;
           }
         }
@@ -336,6 +357,7 @@ export class Fighter {
       if (i.jump >= 0 && i.jump + i.hold >= gone && !i.crouch && !i.drop) { if (on.jump < 0) { on.hold = i.hold + on.jump; on.jump = 0; on.rising = true; } ideas = [on, ...ideas]; }
     }
     const track = this.track ||= new Float64Array((HORIZON + 80) * 4);
+    const locked = player.swing ? 33 - player.swing.t : 0;
     let best = null;
     for (const idea of ideas) {
       const b = bodyOf(player);
@@ -350,8 +372,8 @@ export class Fighter {
         if (idea.crouch && !b.ground) continue;
         if (idea.drop && !(b.ground && level.standsOnGrate(b.x, b.w, b.y + b.h))) continue;
         for (; n < HORIZON; n++) {
-          const dir = idea.crouch ? 0 : n < idea.at ? idea.a : idea.b;
-          const jump = idea.jump === n && !idea.rising;
+          const dir = idea.crouch || n < locked ? 0 : n < idea.at ? idea.a : idea.b; // part way through a swing, Atlas goes nowhere
+          const jump = idea.jump === n && !idea.rising && n >= locked;
           const hold = idea.jump >= 0 && n >= idea.jump && n <= idea.jump + idea.hold;
           stepFoot(b, m, level, dir, jump, hold, idea.drop && n === 0);
           if (b.dead) break;
@@ -374,8 +396,10 @@ export class Fighter {
         }
       }
       let score = 0;
+      if (t.level.exitLeftX !== null && !this.g.left && b.x + 5 <= t.level.exitLeftX + 6) score -= 60; // not out of the near end by accident
       if (!landedOk) score -= 1000;
-      const harm = this.harm(track, n, d, level, player);
+      const stand = player.character.attack === 'sword' && !idea.a && !idea.b && idea.jump < 0 && !idea.crouch && player.onGround;
+      const harm = this.harm(track, n, d, level, player, stand);
       score -= harm * 26 * this.careful * (player.hp <= 3 ? 2 : 1);
       const far = b.dead ? (landedOk ? -60 : 4000) : this.far(b, level) + late;
       if (engaged) {
@@ -391,6 +415,8 @@ export class Fighter {
       } else score -= Math.min(far, 4000) * 0.3;
       if (!hover && idea.jump >= 0 && !idea.rising) score -= 0.6 + idea.jump * 0.03;
       if (idea.on) score += 0.5;
+      if (!engaged && (hover ? !idea.dx && !idea.dy && idea.then : idea.a === 0 && !idea.crouch)) score -= 1.5; // no putting it off
+      if (this.tick < this.shakeUntil) score += this.roll() * 45; // stuck: anything that is safe
       if (!best || score > best.score) best = { score, idea, harm };
     }
     this.idea = best.idea;
@@ -488,8 +514,8 @@ export class Fighter {
       }
       case 'sword': {
         const dx = c.x - sx, ahead = Math.abs(dx + (b.vx - player.vx) * 9);
-        const inReach = ahead < 28 + b.w / 2 && Math.abs(dx) < 46 + b.w / 2 && b.y < player.y + player.h && b.y + b.h > player.y - 12;
-        return at(inReach && !player.swing && player.onGround);
+        const inReach = ahead < 28 + b.w / 2 && Math.abs(dx) < 52 + b.w / 2 && b.y < player.y + player.h && b.y + b.h > player.y - 12;
+        return at(inReach && !player.swing && player.onGround && this.firm(player));
       }
       case 'telekinesis': {
         if (player.held) {
@@ -511,6 +537,18 @@ export class Fighter {
     return rest;
   }
 
+  // Whether a swing started now would leave Atlas on solid ground: he slides, and may be knocked back.
+  firm(player) {
+    const m = moverOf(player), away = this.target ? sign(player.x - this.target.x) || 1 : 0;
+    for (const knocked of [0, away]) {
+      const b = bodyOf(player);
+      if (knocked) { b.vx += knocked * 0.6; b.vy = -1; b.ground = false; b.coyote = 0; }
+      for (let i = 0; i < 40; i++) stepFoot(b, m, this.grid, 0, false, false);
+      if (b.dead || !b.ground) return false;
+    }
+    return true;
+  }
+
   // ---- who is on screen ----
   // How good each of the party is for what is going on.
   worth(c, t) {
@@ -522,6 +560,9 @@ export class Fighter {
     if (c.attack === 'needles' && t.player.ammo.needles < 3) v -= 4;
     if (c.attack === 'sword') v += b && dist < 60 ? 1.5 : -0.5;
     if (b && ['rat', 'insect'].includes(b.kind)) v += { arrow: -2.5, needles: 2, sword: 1.5, shotgun: 2, rifle: -2 }[c.attack] || 0;
+    // Nobody has a line on it: an arrowhead can be steered to it, and Jasper can fly up.
+    if (this.blind) v += c.attack === 'arrow' ? 5 : c.attack === 'telekinesis' ? 3.5 : 0;
+    if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
     // Health: whoever has little of it keeps out of it.
     v -= hp <= 2 ? 9 : hp <= 4 ? 5 : hp <= 5 ? 1.5 : 0;
@@ -530,7 +571,7 @@ export class Fighter {
   }
   wantSwap(t) {
     const { player } = t;
-    if (this.tick - this.swapAt < 50 || !player.onGround && player.mode !== 'hover' || player.swing || player.rage > 0 || player.spent > 0) return null;
+    if (this.tick - this.swapAt < 40 || !player.onGround && player.mode !== 'hover' || player.swing || player.rage > 0 || player.spent > 0) return null;
     if (t.level.peaceful) return null;
     const list = t.menu.characters;
     if (list.length < 2) return null;
@@ -547,13 +588,22 @@ export class Fighter {
     const { player } = t;
     this.look(t);
     if (player.dead) return { mx: 128, my: 120 };
+    if (this.who !== player.character) { this.who = player.character; this.idea = null; this.target = null; this.holding = false; }
     if (this.tick % 6 === 1 || (this.target && this.target.hp <= 0) || !this.foes.includes(this.target)) this.target = this.pick(t);
-    if (this.tick % 5 === 1 || !this.g) this.g = this.goal(t);
+    if (this.tick % 5 === 1 || !this.g) {
+      this.g = this.goal(t);
+      const b = this.target || this.g.foe;
+      const clear = !b || t.world.lineOfSight(player.x + 5, player.y + 8, b.x + b.w / 2, b.y + b.h / 2);
+      this.unseen = clear ? 0 : (this.unseen || 0) + 5;
+      this.blind = this.blind ? !clear || this.tick - this.dealtAt < 10 : this.unseen > 90;
+    }
     this.chart(t);
     const to = this.tick > 20 ? this.wantSwap(t) : null;
-    if (to) { this.swapAt = this.tick; this.swapTo = to.id; return { menu: true, mx: 128, my: 120 }; }
+    if (to && player.mode === 'hover' && !this.grid.rectHitsSolid(player.x, player.y + player.h, player.w, 8)) this.landing = this.tick; // down first
+    else if (to) { this.swapAt = this.tick; this.swapTo = to.id; return { menu: true, mx: 128, my: 120 }; }
 
     if (this.g.vial && player.onGround && this.far(player, t.level) >= 4000) this.g.vial.skip = this.tick + 600; // not to be reached by whoever this is
+    if (this.g.foe && player.onGround && this.far(player, t.level) >= 4000) this.g.foe.skip = this.tick + 400;
     // Getting nowhere: stop fighting for a while and go, or give up on a vial.
     const here = this.far(player, t.level);
     if (here < this.best - 6) { this.best = here; this.bestAt = this.tick; }
@@ -561,10 +611,11 @@ export class Fighter {
     if (idle > (this.options.patience ?? 420)) {
       if (this.g.vial) { this.g.vial.skip = Infinity; this.g = this.goal(t); }
       this.pushUntil = this.tick + 260;
+      if (++this.shakes % 2 === 0) this.shakeUntil = this.tick + 70 + 30 * this.shakes;
       this.best = Infinity;
     }
 
-    if (!this.idea || this.tick - this.ideaAt >= THINK_EVERY || (player.mode === 'hover') !== ('dx' in this.idea)) {
+    if (!this.idea || this.tick - this.ideaAt >= (this.tick < this.shakeUntil ? 16 : THINK_EVERY) || (player.mode === 'hover') !== ('dx' in this.idea)) {
       this.think(t);
     }
     const i = this.idea, n = this.tick - this.ideaAt, out = {};
@@ -578,11 +629,15 @@ export class Fighter {
       const pressing = i.jump >= 0 && n >= i.jump && n <= i.jump + i.hold;
       out.jump = pressing || (!!i.drop && n < 2);
       // A new jump needs the button to have come up first.
-      if (out.jump && this.holding && !i.rising && n === i.jump) { out.jump = false; this.ideaAt++; }
+      if (out.jump && this.holding && !i.rising && n === i.jump && (player.onGround || player.coyote > 0)) { out.jump = false; this.ideaAt++; }
       this.holding = !!out.jump;
     }
+    if (this.landing === this.tick && player.mode === 'hover') { out.up = false; out.down = true; }
+    if (out.left && t.level.exitLeftX !== null && !this.g.left && player.x + 5 <= t.level.exitLeftX + 8) out.left = false; // that is the way out
     const a = this.attack(t);
-    out.attack = a.attack;
+    (this.trail ||= []).push(`${this.tick}:${player.x | 0},${player.y | 0} v${player.vx.toFixed(1)},${player.vy.toFixed(1)} n${n} ${JSON.stringify(i)} j${+!!out.jump}${player.onGround ? 'g' : ''}${player.swing ? 'S' : ''}${player.invulnerable ? 'i' : ''}`);
+    if (this.trail.length > 60) this.trail.shift();
+    out.attack = a.attack && !(out.jump && player.character.attack === 'sword');
     if (out.attack && player.character.attack === 'sword' && i.crouch) out.down = false;
     if (i.crouch && out.attack && this.expects < 0.3) out.down = false;
     out.mx = a.x - Math.round(t.cameraX);

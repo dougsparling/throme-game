@@ -81,11 +81,18 @@ export function play(bot, until, limit = 200000) {
     for (const b of t.world.beasts) if (Math.hypot(b.x + b.w / 2 - p.x - 5, b.y + b.h / 2 - p.y - 14) < 46) near.push(`${b.kind}/${b.state}`);
     return near.slice(0, 4).join(' ');
   };
-  let result = 'limit';
+  let result = 'limit', fresh = H.ticks, least = Infinity, was = '';
+  const seen = new Set();
   while (H.ticks - start < limit) {
     const t = window.throme;
     const stop = until(t, bot);
     if (stop) { result = stop; break; }
+    // Nowhere new, nothing hit and nothing said for a good while: stuck.
+    const spot = t.mode === 'overworld' ? `${t.map.vehicleTile().x >> 2},${t.map.vehicleTile().y >> 2}` : t.mode === 'level' ? `${t.level.name}${t.player.x >> 6},${t.player.y >> 6}` : `${t.mode}${t.pageWords?.[0]?.slice(0, 20)}`;
+    const hurt = t.mode === 'level' && t.world ? t.world.beasts.reduce((n, b) => n + b.hp, 0) : 0;
+    if (!seen.has(spot) || hurt < least) { if (seen.size > 2 && !seen.has(spot)) seen.clear(); seen.add(spot); least = hurt; fresh = H.ticks; }
+    if (mode !== was) { was = mode; seen.clear(); least = Infinity; fresh = H.ticks; }
+    if (H.ticks - fresh > 5000) { result = 'stuck'; break; }
     const health = { ...t.player.health }, about = t.mode === 'level' ? why() : '', dead = t.fallen.size;
     const o = bot.think(t);
     let mask = 0;
@@ -93,12 +100,13 @@ export function play(bot, until, limit = 200000) {
     H.tick(mask, o.mx ?? H.mx, o.my ?? H.my);
     for (const id in health) if (t.player.health[id] < health[id]) hits.push({ tick: H.ticks, who: id, lost: health[id] - t.player.health[id], left: t.player.health[id], where: t.mode === 'level' ? t.level.name : t.mode, x: Math.round(t.player.x), y: Math.round(t.player.y), by: about || why(), idea: bot.fighter.expects });
     if (t.fallen.size > dead) events.push(`${H.ticks} FELL ${[...t.fallen].pop().id} in ${t.level?.name} x${Math.round(t.player.x)} (${t.player.dead}) by ${about}`);
+    if (t.fallen.size > dead && t.player.dead === 'pit' && !window.pitTrail) window.pitTrail = bot.fighter.trail.slice();
     const now = t.mode === 'level' ? `level:${t.level.name}:${t.level.kind}` : `${t.mode}`;
     if (now !== mode) { mode = now; events.push(`${H.ticks} ${now} beat=${t.story.beat.id}`); }
     last = now;
   }
   const t = window.throme;
-  return { result, last, ticks: H.ticks - start, hits, events, state: summary(t) };
+  return { result, last, ticks: H.ticks - start, hits, events, state: summary(t), thinking: thinking(bot, t), pit: window.pitTrail };
 }
 
 export function summary(t) {
@@ -107,4 +115,10 @@ export function summary(t) {
   const { raw, biomedical, reanimation, powers, equipped } = t.crystal;
   const at = t.map.vehicleTile();
   return { beat: t.story.index, id: t.story.beat.id, mode: t.mode, health, party: t.party.map((c) => c.id), raw, biomedical, reanimation, powers: Object.fromEntries(Object.entries(powers).filter(([, n]) => n)), equipped: { ...equipped }, at, x: Math.round(t.player.x), y: Math.round(t.player.y), ui: t.ui.menu || '' };
+}
+
+// What is on its mind, for finding out why it is stuck.
+export function thinking(bot, t) {
+  const f = bot.fighter, p = t.player, on = t.mode === 'level' && f.level === t.level && f.g;
+  return JSON.stringify({ ui: t.ui.menu && { ...t.ui, items: undefined }, who: p.character.id, x: p.x | 0, y: p.y | 0, vx: p.vx, vy: p.vy, mode: p.mode, ...(on ? { goal: f.g.key, far: Math.round(f.far(p, t.level)), idea: f.idea, harm: f.expects, push: f.pushUntil > f.tick, target: f.target && `${f.target.kind}/${f.target.state}@${f.target.x | 0},${f.target.y | 0} hp${f.target.hp}`, foes: f.foes.length, near: [...f.lastSeen].slice(0, 4).map(([b, s]) => `${b.kind}@${s.x | 0},${s.y | 0}`), exit: [t.level.exitX, t.level.exitLeftX], left: t.world.foesLeft() } : {}) });
 }

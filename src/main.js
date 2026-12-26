@@ -4698,7 +4698,7 @@ async function start(carryOn = false) {
       if (mode !== 'village') return {};
       if (rosterOpen) return { menu: 'roster', at: rosterChoice, items: rosterList().map((c) => c.id) };
       if (healOpen) return { menu: 'heal', at: healChoice, items: healList().map((c) => c.id) };
-      if (assignOpen && assignPicking) return { menu: 'kinds', at: assignKind, items: kindsFor(assignList()[assignChoice]) };
+      if (assignOpen && assignPicking) return { menu: 'kinds', who: assignList()[assignChoice].id, at: assignKind, items: kindsFor(assignList()[assignChoice]) };
       if (assignOpen) return { menu: 'assign', at: assignChoice, items: assignList().map((c) => c.id) };
       return { menu: 'hub', hub: hub.area, at: villageChoice, items: villageMenu().map((i) => ({ id: Object.keys(VILLAGE).find((k) => VILLAGE[k] === i.label), off: !!i.off })) };
     },
