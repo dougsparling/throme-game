@@ -443,6 +443,33 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
   assert.deepEqual(r, { thomas: [true, 0, 0, true], malloc: [true, true, true, 0, true], quiver: [1.5, 1.5], nulled: 1 });
 });
 
+test("the second shot quiver gives Michael and Judas comes back off the screen only while no enemy is on it", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, out = {};
+    const as = (id) => p.setCharacter(t.characters.find((c) => c.id === id), t.world);
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1')); t.step(40);
+    for (const [id, gun] of [['michael', 'arrow'], ['judas', 'rifle']]) {
+      t.world.beasts = [];
+      t.world.addBeast('bear', p.x + 60, 13 * 16);
+      t.world.beasts[0].grip = 'held'; // on the screen, and does nothing
+      p.equipped[id] = ['quiver'];
+      p.ammo[gun] = p.regrown[gun] = 0;
+      as('atlas');
+      t.step(200);
+      const fight = p.ammo[gun];
+      t.world.beasts = [];
+      t.step(200);
+      out[id] = [fight, p.ammo[gun]];
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { michael: [0, 2], judas: [0, 2] });
+});
+
 test("quiver gives Judas a double tap after a pause, and singles at the usual rate without one; Michael's second arrowhead follows the first until it is gone", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {

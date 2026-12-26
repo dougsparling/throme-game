@@ -149,7 +149,7 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // with `regrow` never reloads: a shot comes back every that many ticks, all
 // the time he is on screen, so once it is empty it sputters at that rate. `who` has it.
 // One with `pips` holds a shot, or two with the quiver crystal, and is
-// always reloading: `pips` is the ticks each takes to come back, the first
+// always reloading (off the screen, like the rest, only with no enemy on it): `pips` is the ticks each takes to come back, the first
 // and then the second, from the last shot fired, which starts it over. The
 // first is back by the time he could fire again anyway, so without quiver
 // they never notice. The second takes a pause: fired as fast as they go,
