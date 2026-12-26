@@ -34,7 +34,7 @@
 //             so interesting to play with (2026-12-23).
 //   sapping   Malloc's: he comes wearing it when he is rescued (`crystal` in
 //             characters.js), and there is no other. Whoever wears it heals
-//             for each enemy they kill: the draining that stands in for the
+//             for enemies they kill, the tougher the likelier: the draining that stands in for the
 //             Regeneration on his sheet (docs/roster.md). It needs no
 //             identifying. A crystal of its own is Doug's brief (2026-11-22).
 //   reflect   found only in the barracks on Molunis, among the vials fallen
@@ -59,7 +59,7 @@ export const POWERS = {
   vitality: { health: 4 },     // more health, at the top of the bar
   haste: { speed: 1.2 },       // times walking and flying speed
   ward: { recharge: 300 },     // stops one hit outright, then is down this many ticks
-  armour: { off: 1 },          // taken off every hit, which still does at least 1
+  armour: { cut: 0.33 },       // the part of every hit it stops. What is left over of a point is carried to the next hit (player.js, damage)
   evasion: { chance: 1 / 3 },   // of a hit missing altogether
   quiver: { only: ['thomas', 'malloc', 'michael', 'judas'], ammo: 1.5 }, // times what a magazine holds, rounded: one becomes two
   // A blast from the hand: it hurts what is just in front and throws it,
@@ -85,7 +85,7 @@ export const POWERS = {
   // `jump` times the speed of the first. The numbers are invented.
   spring: { found: true, window: 3, jump: 1.2 },
   // Each kill the wearer makes heals them `heal` (world.js, wither).
-  sapping: { found: true, heal: 1 },
+  sapping: { found: true, heal: 1, sure: 20 }, // a point, more often the tougher what was killed: always from `sure` health up, and in proportion below it (Doug, 2026-12-26)
   // Of a hit going back where it came from, instead of landing: a shot
   // turns round and flies back the way it came, now the party's, and can
   // hit whoever fired it; a blow lands on whoever struck it, for the same

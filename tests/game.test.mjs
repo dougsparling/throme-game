@@ -346,6 +346,31 @@ test('an enemy can carry a vial only the first time it is killed: again in the s
   assert.deepEqual(r.saved, [0]);
 });
 
+test('sapping gives a point back for sure from anything with 20 health, and less often the less it had; armour stops part of every hit, small ones too', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { POWERS } = await import('/src/crystal.js');
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world;
+    const often = (maxHp) => { let n = 0; for (let i = 0; i < 2000; i++) if (w.drains({ maxHp })) n++; return n / 2000; };
+    const sapped = [often(28), often(20), often(10), often(2)];
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    const lost = (worn, hit) => { p.equipped.atlas = worn; p.owed = {}; p.health.atlas = 1000; for (let i = 0; i < 100; i++) p.damage(hit); return 1000 - p.health.atlas; };
+    const got = { bare: [1, 2, 4].map((n) => lost([], n)), armoured: [1, 2, 4].map((n) => lost(['armour'], n)), cut: POWERS.armour.cut };
+    p.equipped.atlas = [];
+    return { sapped, got };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.sapped.slice(0, 2), [1, 1]);
+  assert.ok(Math.abs(r.sapped[2] - 0.5) < 0.05 && Math.abs(r.sapped[3] - 0.1) < 0.03, JSON.stringify(r.sapped));
+  assert.deepEqual(r.got.bare, [100, 200, 400]);
+  for (const [i, n] of [100, 200, 400].entries()) assert.ok(Math.abs(r.got.armoured[i] - n * (1 - r.got.cut)) <= 1, JSON.stringify(r.got));
+});
+
 test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);
@@ -353,7 +378,7 @@ test('Malloc has 6 health', async () => {
   assert.equal(health, 6); // Doug's call (2026-11-22)
 });
 
-test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as he fires, neither with someone else on screen, and quiver holds more", async () => {
+test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as he fires, with someone else on screen only while no enemy is, and quiver holds more", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {
     const { MAGAZINES } = await import('/src/player.js');
@@ -380,18 +405,23 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
     const fired = fire('shotgun', 600, () => p.reload.shotgun);
     ticks(Math.floor(gun.reload / 2));
     const held = p.ammo.shotgun;
+    // Something on the screen, that does nothing.
+    const enemy = () => { t.world.addBeast('bear', p.x + 60, 13 * 16); Object.assign(t.world.beasts[0], { grip: 'held' }); };
+    enemy();
     as('michael'); ticks(gun.reload);
     const away = p.ammo.shotgun;
-    as('thomas'); ticks(gun.reload);
+    t.world.beasts = [];
+    ticks(gun.reload);
     out.thomas = [fired === gun.size, held, away, p.ammo.shotgun === gun.size];
     as('malloc');
     const stream = fire('needles', 1200, () => p.ammo.needles === 0);
     const sputter = fire('needles', needles.regrow * 10);
     const spent = p.ammo.needles;
+    enemy();
     as('michael'); ticks(needles.regrow * (needles.size + 1));
     const stopped = p.ammo.needles === spent;
-    as('malloc'); ticks(needles.regrow * (needles.size + 1));
-    as('michael');
+    t.world.beasts = [];
+    ticks(needles.regrow * (needles.size + 1));
     out.malloc = [stopped, stream > needles.size, Math.abs(sputter - 10) <= 1, p.reload.needles, p.ammo.needles === needles.size];
     for (const id of ['malloc', 'thomas', 'michael']) p.equipped[id] = ['quiver'];
     p.loadGuns();

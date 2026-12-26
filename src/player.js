@@ -20,9 +20,9 @@ import { numbers } from './numbers.js';
 //           MAGNETIC).
 //   Thomas  auto shotgun. Short-range spread with recoil; fired at the
 //           ground it lifts him. Eight shells, then a long reload.
-//   Malloc  toxic needles. A long, fast stream that ignores armour. Twenty,
-//           growing back half as fast as he fires them. He comes
-//           wearing the sapping crystal, so his kills heal him a point (the
+//   Malloc  toxic needles. A short, fast stream that ignores armour, and sprays
+//           wider as it runs out. Twenty, growing back half as fast as he fires them. He comes
+//           wearing the sapping crystal, so his kills can heal him a point (the
 //           draining is in world.js); so do anyone's who wears it.
 //   Atlas   greatsword. A slow, wide swing; he plants his feet for it.
 //   Michael a slow arrowhead that steers toward the mouse for as long as it
@@ -91,7 +91,13 @@ const THROW_SPEED = 7.5;
 // Needles
 const NEEDLE_INTERVAL = 5;    // ticks between needles: twelve a second
 const NEEDLE_SPEED = 6;
-const NEEDLE_LIFE = 42;       // about a screen's width
+const NEEDLE_LIFE = 16;       // about 95 pixels: a little further than the shotgun (Doug, 2026-12-26; it was a screen's width)
+// How far a needle strays, in radians from edge to edge: with a full magazine,
+// and what is added to that by the time it is empty, in proportion to what is
+// gone. So a burst from a full one is dead straight, and hosing sprays
+// (Doug, 2026-12-26; the numbers are set so that a magazine fired off from
+// full does about what Michael's arrowhead does in the same time).
+const NEEDLE_SPREAD = 0.04, NEEDLE_STRAY = 0.5;
 
 // Michael's arrowhead. It is in world.js once fired; these set its flight.
 const ARROW_SPEED = 1.9;      // slow: there is time to steer it
@@ -256,8 +262,8 @@ export class Player {
     this.reload = {};         // and ticks of reloading left; there is no firing meanwhile
     // The clocks of whoever has swapped out, by id, stopped where they were
     // (CLOCKS). Everything of a character's that runs down or grows back does
-    // it only while they are on screen: waits, abilities, wards, reloads and
-    // needles (Doug, 2026-12-26).
+    // it only while they are on screen: waits, abilities and wards, and
+    // reloads and needles while there is a fight on (Doug, 2026-12-26).
     this.clocks = {};
     this.loadGuns();
     this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
@@ -463,14 +469,15 @@ export class Player {
   damage(amount) {
     const c = this.character;
     let taken = amount;
-    if (this.wears('armour')) taken = Math.max(1, taken - POWERS.armour.off);
     if (this.rage > 0) taken = Math.max(1, taken - POWERS.rage.off);
-    numbers.hurt(this, Math.min(taken * difficulty.damage, this.hp)); // no more than they had left
-    if (difficulty.damage !== 1) {
-      // Easier: a part of the hit, and the rest of a point carried to the next.
-      const due = (this.owed[c.id] || 0) + taken * difficulty.damage;
-      taken = Math.floor(due);
-      this.owed[c.id] = due - taken;
+    const share = combine(difficulty.damage, this.wears('armour') ? 1 - POWERS.armour.cut : 1);
+    taken *= share;
+    numbers.hurt(this, Math.min(taken, this.hp)); // no more than they had left
+    if (share !== 1) {
+      // Easier, or in armour: a part of the hit, and the rest of a point carried to the next.
+      const due = (this.owed[c.id] || 0) + taken;
+      taken = Math.floor(due + 1e-9);
+      this.owed[c.id] = Math.max(0, due - taken);
     }
     this.health[c.id] = Math.max(0, this.hp - taken);
     if (this.health[c.id] === 0) this.dead = 'health';
@@ -804,15 +811,19 @@ export class Player {
     if (this.flash > 0) this.flash--;
     if (this.lifted > 0) this.lifted--;
 
-    // A gun reloads (or its shots grow back) only in the hands of whoever is on screen.
+    // A gun reloads (or its shots grow back) in the hands of whoever is on
+    // screen. Off it, only while there is no enemy on the screen: no juggling
+    // people through a fight to have the others reload (Doug, 2026-12-26).
+    const quiet = !world.enemyInView();
     for (const [attack, m] of Object.entries(MAGAZINES)) {
       const full = this.capacity(attack);
       if (this.ammo[attack] > full) this.ammo[attack] = full; // Walter's ring has switched the quiver off
-      if (m.who !== this.character.id) continue;
+      const his = m.who === this.character.id;
+      if (!his && !quiet) continue;
       if (m.regrow || m.pips) {
         if (this.ammo[attack] >= full) this.regrown[attack] = 0;
         else if (++this.regrown[attack] >= (m.regrow || m.pips[this.ammo[attack]])) { this.regrown[attack] = 0; this.ammo[attack]++; }
-      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || input.reload)) {
+      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || (his && input.reload))) {
         this.reload[attack] = m.reload;
       } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
         this.ammo[attack] = full;
@@ -1031,7 +1042,8 @@ export class Player {
 
   fireNeedle(input, world) {
     const m = this.muzzle();
-    const angle = this.shotAngle(input, m) + (Math.random() - 0.5) * 0.04;
+    const gone = 1 - this.ammo.needles / this.capacity('needles');
+    const angle = this.shotAngle(input, m) + (Math.random() - 0.5) * (NEEDLE_SPREAD + NEEDLE_STRAY * gone);
     world.addShot({
       kind: 'needle',
       x: m.x, y: m.y + Math.floor(Math.random() * 3) - 1,

@@ -1151,9 +1151,6 @@ export class World {
     for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
   }
 
-  addDebris(x, y, { variant = 0, cover = false } = {}) {
-    const size = cover ? 14 : 8;
-    const d = {
   // Which of the enemies here have been killed before: `looted`, a list of
   // their places in `beasts`, which is added to as more are. Each of them
   // can have a vial of crystal only the first time, so going in and out of
@@ -1167,6 +1164,9 @@ export class World {
     }
   }
 
+  addDebris(x, y, { variant = 0, cover = false } = {}) {
+    const size = cover ? 14 : 8;
+    const d = {
       x, y, vx: 0, vy: 0, w: size, h: size, variant, cover,
       state: 'rest', // rest | loose | held
     };
@@ -1532,9 +1532,16 @@ export class World {
     this.spark(cx, cy, '#ff7a5a', 3);
     // A kill by the party, with the sapping crystal worn, drains the body.
     // (An assembler only the once, however often it is broken and mended.)
-    if (hunter.hp <= 0 && source && !hunter.drained && this.player && this.player.wears('sapping')) { hunter.drained = true; this.wither(hunter); }
+    if (hunter.hp <= 0 && source && !hunter.drained && this.player && this.player.wears('sapping') && !hunter.drained && this.drains(hunter)) this.wither(hunter);
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
     return dealt;
+  }
+
+  // Whether a kill gives the sapping crystal's wearer anything: the tougher
+  // it was, the likelier (POWERS.sapping.sure). Rolled once to an enemy.
+  drains(hunter) {
+    hunter.drained = true;
+    return Math.random() < hunter.maxHp / POWERS.sapping.sure;
   }
 
   // The sapping death: the body stays where it fell and collapses, and motes
@@ -1609,6 +1616,7 @@ export class World {
       // The dead drop whatever crystal they carried. Where the last of the
       // Epsilon kneels, he drops none: the fade comes before anyone could get
       // to it, so what he had is the party's at once (Doug, 2026-12-23).
+      if (b.hp <= 0 && b.rolls !== undefined && this.looted && !this.looted.includes(b.rolls)) this.looted.push(b.rolls);
       const lastRobe = b.hp <= 0 && b.crystal && level.lastKneels && EPSILON[b.kind] && this.beasts.every((o) => !EPSILON[o.kind] || o.hp <= 0);
       if (lastRobe) this.crystalFound++;
       else if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
@@ -1620,7 +1628,6 @@ export class World {
         for (let i = 0; i < 5; i++) {
           const ex = b.x + Math.random() * b.w, ey = b.y + Math.random() * b.h;
           this.spark(ex, ey, '#ffffff', 6);
-      if (b.hp <= 0 && b.rolls !== undefined && this.looted && !this.looted.includes(b.rolls)) this.looted.push(b.rolls);
           this.spark(ex, ey, '#ffb040', 12);
           this.spark(ex, ey, '#c8302a', 6);
         }
@@ -1645,6 +1652,7 @@ export class World {
     this.updateConduits(player);
     this.updateCoreThings(player);
     this.updateLasers(player);
+    this.updateCells();
     this.updateWormGut(player, view);
     this.updateWalterThings(player);
 
@@ -1652,7 +1660,6 @@ export class World {
 
     // A cache spills its crystal when touched.
     const cache = this.cache;
-    this.updateCells();
     if (cache && !cache.open && !player.dead
       && cache.x < player.x + player.w && cache.x + CACHE_W > player.x
       && cache.y < player.y + player.h && cache.y + CACHE_H > player.y) {
@@ -2167,6 +2174,11 @@ export class World {
     for (const b of this.beasts) {
       if (b.pack && b.state === 'idle' && roused.has(b.pack)) this.rouse(b);
     }
+  }
+
+  // Whether any enemy is on the screen, noticed or not. Not what is only scenery.
+  enemyInView() {
+    return this.beasts.some((b) => b.hp > 0 && !NOT_ENEMIES.has(b.kind) && !b.kneeling && this.onScreen(b));
   }
 
   // Whether `b` is on the screen. In an area that is one screen high (all
@@ -3731,18 +3743,6 @@ export class World {
     sfx.play(b.kind === 'beam' ? 'crash' : 'boom');
   }
 
-  // Walking into a laser wall burns.
-  updateLasers(player) {
-    if (player.dead) return;
-    for (const w of this.level.walls) {
-      if (!w.on || !w.laser) continue;
-      const r = this.level.wallRect(w);
-      if (player.x < r.x + r.w + 1 && player.x + player.w > r.x - 1 && player.y < r.y + r.h && player.y + player.h > r.y) {
-        if (player.hurt(LASER.damage, player.x + player.w / 2 < r.x + r.w / 2 ? -1 : 1)) this.spark(r.x + r.w / 2, player.y + 12, '#ff4a3a', 6);
-      }
-    }
-  }
-
   // A power cell stands loose just behind each laser wall, for whoever has
   // nothing that reaches the node (Atlas, Squishy). Any blow that goes
   // into the field from this side knocks it, and it always flies straight
@@ -3786,6 +3786,18 @@ export class World {
       box(1, 4, 6, 4, '#23272e');
       box(2, 5, 4, 2, Math.floor(this.tick / 16) % 2 ? '#a8f0ff' : '#4ac8d8'); // the charge in it
       box(2, 0, 4, 1, '#9aa0ac');
+    }
+  }
+
+  // Walking into a laser wall burns.
+  updateLasers(player) {
+    if (player.dead) return;
+    for (const w of this.level.walls) {
+      if (!w.on || !w.laser) continue;
+      const r = this.level.wallRect(w);
+      if (player.x < r.x + r.w + 1 && player.x + player.w > r.x - 1 && player.y < r.y + r.h && player.y + player.h > r.y) {
+        if (player.hurt(LASER.damage, player.x + player.w / 2 < r.x + r.w / 2 ? -1 : 1)) this.spark(r.x + r.w / 2, player.y + 12, '#ff4a3a', 6);
+      }
     }
   }
 
@@ -5822,6 +5834,8 @@ export class World {
     if (g.swing > 0) g.swing--;
     const near = this.targets().filter((t) => t.x < g.x + GOLEM_W + GOLEM_REACH && t.x + t.w > g.x - GOLEM_REACH
       && t.y < g.y + GOLEM_H && t.y + t.h > g.y - 4);
+    // A power cell on the other side of a laser wall, too.
+    if (!near.length && g.cooldown === 0) near.push(...this.cells.filter((c) => this.cellReached(c, g.x, g.y, GOLEM_W + GOLEM_REACH, GOLEM_H)));
     if (near.length && g.cooldown === 0) {
       const t = near.reduce((a, b) => (Math.abs(a.x + a.w / 2 - gx) < Math.abs(b.x + b.w / 2 - gx) ? a : b));
       g.facing = t.x + t.w / 2 >= gx ? 1 : -1;
@@ -5834,8 +5848,6 @@ export class World {
 
     // Animals do not stop for him: they are after Burke. But pushing past
     // him costs them a little, and more the longer they take over it.
-    // A power cell on the other side of a laser wall, too.
-    if (!near.length && g.cooldown === 0) near.push(...this.cells.filter((c) => this.cellReached(c, g.x, g.y, GOLEM_W + GOLEM_REACH, GOLEM_H)));
     // Drones never touch him; they shoot. Hunters lie still.
     for (const b of this.beasts) {
       if (b.kind === 'drone' || b.kind === 'hunter' || b.hp <= 0 || this.tick < (b.grazedUntil || 0)) continue;
@@ -6171,6 +6183,7 @@ export class World {
     }
 
     this.drawWalterThings(ctx, camX);
+    this.drawCells(ctx, camX);
     this.drawLasers(ctx, camX);
     this.drawVines(ctx, camX);
     for (const b of this.beasts) {
@@ -6183,7 +6196,6 @@ export class World {
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
       if (b.kind === 'cabinet') {
-    this.drawCells(ctx, camX);
         this.drawCabinet(ctx, b.x - camX, b.y + b.h);
         // The map's slow pulse round it (overworld.js, draw), down to the floor: something to be done with it (Doug, 2026-12-24).
         const x = Math.round(b.x - camX), y = Math.round(b.y);
