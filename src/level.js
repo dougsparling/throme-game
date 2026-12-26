@@ -679,8 +679,8 @@ function buildSaigonStreet() {
 
   k.ruin(47, 5, 5);
   k.solid(T.SLAB, 54, 3, 3, 1);
+  k.ladder(53, 3, 1);                  // and from this one it is a jump to each of the next two (Doug, 2026-12-26)
   k.solid(T.SLAB, 59, 5, 3, 1);
-  k.ladder(58, 5, 1);
   k.deadLamp(57);
   k.ruin(63, 10, 11);
   k.solid(T.SLAB, 64, 6, 4, 1);

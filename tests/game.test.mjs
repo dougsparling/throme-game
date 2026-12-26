@@ -178,7 +178,7 @@ test('every roof with a sniper on it can be got to by Atlas, who jumps lowest, u
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player, FLOOR = 13, out = {};
     // [area or ambush street, the ladder's column, which side of it the roof is on, how high the roof is, how high the ladder starts from]
-    const climbs = [['regan', 26, 1, 5, 0], ['regan', 57, 1, 5, 2], ['saigon', 58, 1, 5, 0], ['ruin6', 19, 1, 4, 0], ['ruin6', 52, -1, 6, 0], [0, 7, -1, 3, 0], [0, 24, 1, 3, 0], [2, 9, 1, 4, 0], [2, 22, -1, 4, 0]];
+    const climbs = [['regan', 26, 1, 5, 0], ['regan', 57, 1, 5, 2], ['saigon', 53, 1, 3, 0], ['ruin6', 19, 1, 4, 0], ['ruin6', 52, -1, 6, 0], [0, 7, -1, 3, 0], [0, 24, 1, 3, 0], [2, 9, 1, 4, 0], [2, 22, -1, 4, 0]];
     const up = () => FLOOR - (p.y + p.h) / 16;
     const enter = (area) => {
       t.dev.hooks.fillRoster();
@@ -214,12 +214,20 @@ test('every roof with a sniper on it can be got to by Atlas, who jumps lowest, u
     for (let i = 0; i < 120 && !(p.onGround && up() === 4); i++) { if (p.onGround && p.x > 22 * 16 + 11) jump(); else t.step(1); }
     t.input.right = t.input.jump = false;
     out['saigon 25'] = up() === 4;
+    // And from the ledge with the ladder it is a jump to the next, where the sniper is, and to the last.
+    for (const [name, from, height, to] of [['59', 56, 3, 5], ['64', 61, 5, 6]]) {
+      stand(from * 16 - 8, height);
+      t.input.right = true;
+      for (let i = 0; i < 120 && !(p.onGround && up() === to); i++) { if (p.onGround && p.x > from * 16 + 12) jump(); else t.step(1); }
+      t.input.right = t.input.jump = false;
+      out[`saigon ${name}`] = up() === to;
+    }
     return out;
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(Object.entries(r).filter(([, ok]) => !ok), []);
-  assert.equal(Object.keys(r).length, 10);
+  assert.equal(Object.keys(r).length, 12);
 });
 
 test("after a scene in the middle of an area, and at the start of one, everyone's wards, waits and magazines are ready again, but after a swap they are as they were left", async () => {
