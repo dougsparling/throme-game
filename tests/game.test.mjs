@@ -2814,6 +2814,9 @@ test('the blow that would kill Walter stops everything, his own flashfire burns 
     ships.noRoomInGaps = holes.length > 0 && holes.every(([x, y]) => !o.roomFor(x, y) || x === 18 || x === 44 || y === door.y - 9 || y === door.y + 5);
     ships.landed = o.raid.ships.filter((s) => s.landed).length;
     ships.buggies = o.raid.buggies.length;
+    t.step(2);
+    skip(); // Thomas is coming
+    for (let i = 0; i < 2000 && !t.helpCame; i++) t.step(1);
     t.step(200);
     ships.hunting = o.raid.buggies.length > 0; // and then their buggies come out after the Orion
     sessionStorage.setItem('keepSave', '1');
@@ -2905,11 +2908,15 @@ test('in the tower, down and jump drops through a grating, and a floor\'s machin
 });
 
 // Past Walter: the ships at the port. Skips story pages, as the tests above do.
-const SHIPS = `(t) => {
+const SHIPS = `(t, both = false) => {
   const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
   t.dev.hooks.jumpTo(22);
   skip();
   for (let i = 0; i < 1500 && t.overworld.watching; i++) t.step(1); // the landings
+  for (let i = 0; i < 5 && t.mode !== 'story'; i++) t.step(1);
+  skip(); // then Thomas, on his way
+  for (let i = 0; i < 2000 && !t.helpCame; i++) t.step(1);
+  if (!both) t.recallSquad(); // one party on its own, unless both are wanted
   return skip;
 }`;
 
@@ -2972,6 +2979,83 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
   assert.equal(r.hunt.home, 0, JSON.stringify(r.hunt));
   assert.deepEqual(r.eaten, { gone: true, wait: true, notice: 'THE WORM HAS TAKEN A GRAV BIKE' });
   assert.deepEqual(r.fight, { caught: 'level', mode: 'level', kind: 'raid', near: null, far: Infinity, backdrop: 'burning', stillIn: true, soldiersLeft: true, back: 'overworld', gone: true, wait: 300 });
+});
+
+test('Thomas crashes in at the port with a second party: a bike pins down whichever the player is not with, going over to it is the fight, side by side he treats both, and it is saved', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(`(() => {
+    const t = window.throme, o = t.overworld;
+    const PX = (n) => n * 16 + 8;
+    const spare = o.spec.raid.spare, before = o.get(spare.x, spare.y);
+    t.dev.hooks.fillRoster(); // both parties full
+    (${SHIPS})(t, true);
+    const came = { other: t.otherSquad.length, first: t.otherSquad[0], tower: before !== o.get(spare.x, spare.y) && !o.solidAt(spare.x, spare.y), heap: o.idle.heap, mine: o.heap, scene: o.scene, worm: o.worm, standing: o.standing().length, shared: t.otherSquad.some((id) => t.party.some((c) => c.id === id)) };
+    o.wormRest = 1e9;
+    const mine = t.party.map((c) => c.id), theirs = [...t.otherSquad];
+    // Side by side, Thomas sees to both parties; apart, to nobody but his own.
+    const quiet = () => { for (const s of o.raid.ships) { s.wait = 1e9; s.buggy = null; } o.raid.buggies = []; };
+    quiet();
+    const field = () => { o.vehicle.moving = false; return t.pauseItems.some((l) => l.includes('THOMAS')); };
+    o.parkAt({ x: o.idle.x + 6, y: o.idle.y - 1 });
+    const treat = { apart: field() };
+    o.parkAt({ x: o.idle.x + 1, y: o.idle.y });
+    treat.beside = field();
+    t.openField();
+    t.player.health[mine[1]] = 1; t.crystal.biomedical = 3;
+    treat.list = t.healable;
+    t.leaveHub(); t.step(1);
+    // A bike nearer to them than to the player goes for them, and stays there; the next goes for the player.
+    o.vehicle.invulnerable = 1e6;
+    o.parkAt({ x: 31, y: o.cityFor('port').y + 5 });
+    const bike = (i, x, y) => { const b = { id: i, x: PX(x), y: PX(y), dir: 0, cool: 0, route: [], home: { x, y }, part: 'chase', side: 1 }; o.raid.ships[i].buggy = b; o.raid.buggies.push(b); return b; };
+    const b0 = bike(0, o.idle.x + 4, o.idle.y - 1);
+    for (let i = 0; i < 300 && !o.engaged; i++) t.step(1);
+    const pin = { held: o.engaged === b0, notice: t.notice, beside: Math.abs(b0.x - PX(o.idle.x)) + Math.abs(b0.y - PX(o.idle.y)), mode: t.mode };
+    const at = [b0.x, b0.y], b1 = bike(1, o.idle.x + 4, o.idle.y - 1), far = Math.abs(b1.x - o.vehicle.x) + Math.abs(b1.y - o.vehicle.y);
+    t.step(120);
+    pin.stays = b0.x === at[0] && b0.y === at[1];
+    pin.others = Math.abs(b1.x - o.vehicle.x) + Math.abs(b1.y - o.vehicle.y) < far;
+    // Over to them: the fight at once, and the player stays with them after it.
+    b1.cool = 1e6;
+    o.vehicle.invulnerable = 0;
+    t.input.pressed.jump = true; t.step(1);
+    for (let i = 0; i < 60 && t.mode !== 'level'; i++) t.step(1);
+    const fight = { kind: t.level.kind, party: t.party.map((c) => c.id).join() === theirs.join(), other: t.otherSquad.join() === mine.join(), buggy: t.raidBuggy === b0, free: o.engaged };
+    t.step(30);
+    t.player.invulnerable = 1e6;
+    for (const x of t.world.beasts) if (x.kind === 'buggy' || x.kind === 'soldier') x.hp = 0;
+    for (let i = 0; i < 400 && t.mode !== 'overworld'; i++) t.step(1);
+    t.step(20);
+    Object.assign(fight, { gone: !o.raid.buggies.includes(b0), still: t.party.map((c) => c.id).join() === theirs.join(), heap: o.heap, idleHeap: o.idle.heap });
+    quiet();
+    // The heap goes, a little slower than the Orion did.
+    o.parkAt({ x: 31, y: o.cityFor('port').y - 12 });
+    t.input.right = true; t.step(10); t.input.right = false; t.step(5);
+    fight.speed = o.vehicle.speed;
+    t.save();
+    sessionStorage.setItem('keepSave', '1');
+    return { came, treat, pin, fight, mine, theirs };
+  })()`);
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const loaded = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    t.input.pressed.attack = true; t.step(30);
+    const { spare } = o.spec.raid, was = t.party.map((c) => c.id);
+    const back = { mode: t.mode, other: t.otherSquad, party: was, heap: o.heap, idle: o.idle.heap, came: t.helpCame, tower: o.solidAt(spare.x, spare.y) };
+    // The party lost: the other carries on, though there may be others at the Village.
+    t.partyLost();
+    return { ...back, lost: { mode: t.mode, party: t.party.map((c) => c.id), other: t.otherSquad, heap: o.heap } };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.came, { other: 4, first: 'thomas', tower: true, heap: true, mine: false, scene: null, worm: null, standing: 5, shared: false });
+  assert.equal(r.treat.apart, false);
+  assert.equal(r.treat.beside, true);
+  assert.deepEqual([...r.treat.list].sort(), [...r.mine, ...r.theirs].sort());
+  assert.deepEqual(r.pin, { held: true, notice: 'THE OTHER PARTY IS PINNED DOWN', beside: 16, mode: 'overworld', stays: true, others: true });
+  assert.deepEqual(r.fight, { kind: 'raid', party: true, other: true, buggy: true, free: null, gone: true, still: true, heap: true, idleHeap: false, speed: 1.5 });
+  assert.deepEqual(loaded, { mode: 'overworld', other: r.mine, party: r.theirs, heap: true, idle: false, came: true, tower: false, lost: { mode: 'overworld', party: r.mine, other: null, heap: false } });
 });
 
 test('a launch tower falls once both its beams are down and a worm takes its ship; the last ship is rammed, fought through to the bridge, and flown to the Village for everyone', async () => {

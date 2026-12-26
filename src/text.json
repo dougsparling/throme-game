@@ -371,6 +371,13 @@
       "reminder": ""
     }
   },
+  "ARRIVAL": {
+    "title": "THE PORT",
+    "pages": [
+      "{name} COUNTS THE SHIPS, AND THEN COUNTS THEM AGAIN.\n\n'WE JUST BEAT HIM. JUST NOW. WOULD IT KILL SOMEBODY TO GIVE US FIVE MINUTES?'",
+      "NOBODY ANSWERS, BECAUSE THERE IS A NOISE.\n\nIT COMES FROM THE DESERT, OVER THE WIND AND THE FIRES: A HOWL, A RATTLE, AND THE SHRIEK OF METAL THAT WANTS TO BE SOMEWHERE ELSE.\n\nIT IS GETTING LOUDER."
+    ]
+  },
   "FAREWELL": {
     "title": "WHO STAYS",
     "goodbyeTitle": "GOODBYE",
@@ -979,6 +986,10 @@
     "allAboard": "EVERYONE IS ABOARD",
     "raidBroken": "RAIDING PARTY DESTROYED",
     "raidersLeft": "RAIDERS LEFT: {n}",
+    "helpCame": "THOMAS HAS BROUGHT A SECOND PARTY",
+    "thomasCame": "THOMAS HAS COME TO HELP",
+    "pinnedDown": "THE OTHER PARTY IS PINNED DOWN",
+    "joinFightHint": "{jump}: JOIN THE OTHER PARTY'S FIGHT",
     "dispatchHint": "{jump}: SEND A SECOND PARTY",
     "switchHint": "{jump}: THE OTHER PARTY",
     "secondParty": "A SECOND PARTY SETS OUT FROM THE CONCOURSE",

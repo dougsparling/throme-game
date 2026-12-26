@@ -4008,6 +4008,41 @@ GRAVBIKE_MAP = [
 ]
 
 
+# What Thomas comes to the port in, from above, nose up: a skiff's nose, half
+# a hauler, plates that do not match, and a purple grav unit showing on
+# every side. Doug's brief (2026-12-25): cobbled together, with a purple glow.
+HEAP_PAL = {
+    "K": rgb("120c12"),
+    "R": rgb("8a4a34"),  # rusted plate
+    "r": rgb("5e3026"),
+    "S": rgb("8a90a0"),  # bare steel
+    "s": rgb("565c6c"),
+    "T": rgb("5a7a6a"),  # a panel off the Village's convoy
+    "Y": rgb("d8a840"),  # rope and wire
+    "V": rgb("c890ff"),  # the grav units
+    "P": rgb("8a30e0", 170),
+}
+
+HEAP = [
+    "................",
+    ".....KKKK.......",
+    "....KSSsRK......",
+    "...PKSsRRKP.....",
+    "..PVKSRRRKKKP...",
+    "..PVKYRYrTTKVP..",
+    "...PKRRrsTTKVP..",
+    "...KKYKKKTTKP...",
+    "..KSSKVVKYYKK...",
+    "..KssKVVKTTRRK..",
+    "..KSSYKKRRTRrK..",
+    ".PVKsYRRRrYRrKP.",
+    ".PVKKRRrrSSKKVP.",
+    "..PPKrRKKSsKPVP.",
+    "....KKKPPKKK.P..",
+    "......PPPP......",
+]
+
+
 def molunis_sheet():
     rng = random.Random(4207)
     sheet = Image(16 * len(MO_TILES), 16)
@@ -5923,6 +5958,7 @@ def main():
     put(from_grid(BUGGY_MAP, BUGGY_MAP_PAL, 16), "buggy_map.png")
     put(gravbike_sheet(), "gravbike.png")
     put(from_grid(GRAVBIKE_MAP, GRAVBIKE_MAP_PAL, 16), "gravbike_map.png")
+    put(from_grid(HEAP, HEAP_PAL, 16), "heap.png")
     put(ship_sprite(), "ship.png")
     put(camp_sheet(), "tiles_camp.png")
     put(soltaris_sheet(), "tiles_soltaris.png")

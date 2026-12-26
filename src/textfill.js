@@ -24,6 +24,7 @@ const NAME = ['name'];
 export const SLOTS = {
   'BEATS.*.pages.*': { slots: NAME, optional: true }, // whoever is on screen, or the beat's `talker` (story.js)
   'BEATS.*.pages.*.*': { slots: NAME, optional: true }, // the same, in a beat whose pages are `before` and `after` a cutscene
+  'ARRIVAL.pages.*': { slots: NAME, optional: true }, // whoever is on screen
   'FAREWELL.goodbyes.*': { slots: NAME, loose: true }, // `loose`: a line need not use them all
   'FAREWELL.leave': { slots: NAME },
   'FAREWELL.cast.*': { slots: NAME, loose: true },

@@ -27,7 +27,7 @@ const released = async () => { do await new Promise((done) => setTimeout(done, 0
 const SPLIT_UP = ['BEATS', 'RESCUES', 'TERMINALS', 'CRYSTAL_KINDS']; // one scene to an entry
 const GROUPS = [
   ['The story, in order', ['BEATS', 'FAREWELL', 'ENDING']],
-  ['Scenes along the way', ['LINE_PAGES', 'RESCUES', 'TERMINALS', 'FORGE', 'VILLAGE_VISIT', 'HATCH', 'FREE', 'GARDEN_VIAL', 'CAMP', 'DECK', 'GENESIS', 'SPLIT']],
+  ['Scenes along the way', ['LINE_PAGES', 'RESCUES', 'TERMINALS', 'FORGE', 'VILLAGE_VISIT', 'HATCH', 'FREE', 'GARDEN_VIAL', 'ARRIVAL', 'CAMP', 'DECK', 'GENESIS', 'SPLIT']],
   ['Crystal, and Thomas', ['THOMAS_LINES', 'CRYSTAL_KINDS']],
   ['Screens and menus', ['TITLE', 'HELP', 'HELP_BACK', 'VILLAGE', 'ROSTER', 'SWAP', 'PAUSE', 'GAME_OVER', 'STORY_PROMPT', 'PAGE']],
   ['Labels and notices', ['MAP', 'AREA', 'SOLTARIS_WORDS', 'PLACES', 'NAMES', 'BOSSES']],

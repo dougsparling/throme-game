@@ -4,7 +4,7 @@
 // in a save and when. This file only stores it.
 
 const KEY = 'throme-save';
-const VERSION = 2; // bump when the shape of a save changes; older saves are then ignored
+const VERSION = 3; // bump when the shape of a save changes; older saves are then ignored
 
 // The saved game, or null if there is none or it cannot be used.
 export function loadGame() {

@@ -203,7 +203,12 @@
     "FORGE.after": "After the screen, once it is all made, and before the party goes through the gate.",
     "BEATS.molunis.pages.before": "Shown before the cutscene of the party going through the gate (src/gatescene.js): the ranks, the shimmer, the ripple and everyone walking through are seen there.",
     "BEATS.molunis.pages.after": "Shown once the cutscene is over, on the far side of the gate.",
-    "AREA.soldiersLeft": "in a raiding party's fight, on Molunis and at the port: they all have to die, and the buggy with them"
+    "AREA.soldiersLeft": "in a raiding party's fight, on Molunis and at the port: they all have to die, and the buggy with them",
+    "ARRIVAL": "As soon as the ships are down round the port, before Thomas comes in out of the desert (main.js, 'Thomas to the port'). Doug's brief (2026-12-25): someone on never catching a break, then a dreadful sound from the desert. The words are a draft.",
+    "MAP.helpCame": "Thomas has crashed in at the port, with others from the Village",
+    "MAP.thomasCame": "the same, when he is alone",
+    "MAP.pinnedDown": "at the port: a grav bike has caught the party the player is not with, and holds it there until the player switches to it",
+    "MAP.joinFightHint": "in place of switchHint while the other party is pinned down: switching goes straight into the fight"
   },
   "mine": {
     "NAMES.jasper": "JASPER",
