@@ -28,7 +28,7 @@ Throme's hub. A place on the map that the story moves between chapters (it is a 
 
 ## The Regan camp
 
-Flat sand, white and grey plastic pavilions whose canopies can be stood on, lit blue-white lanterns, traders' tables, and Protomac dug in among the tents, under a clear desert sky with dunes. No pits, since it is where the game is learned. The look is from the chapter 1 notes.
+Flat sand, white and grey plastic pavilions whose canopies can be stood on, lit blue-white lanterns, traders' tables, and Protomac dug in among the tents, under a clear desert sky with dunes. No pits, since it is where the game is learned. Ladders go up to the two canopies with snipers on them (see "The Protomac in a fight"). The look is from the chapter 1 notes.
 
 ## Saigon's street
 
@@ -57,6 +57,8 @@ Optional places on the map with no story. Each holds a cache of three to five un
 ## The Protomac in a fight
 
 Two kinds. Snipers lie prone, most behind a barricade, and fire along a sight line (their sprite is two tiles wide). A sniper on screen with no line to the party shimmies along on his belly toward them, slowly, to get one; he never goes off the edge of what he is lying on, nor climbs anything (Doug, 2026-12-20). Blades stand, walk in on whoever they see, raise the blade for a quarter of a second and cut for 3, then stand back a moment. They climb: when a wall is too high to hop, or an edge too high to step off, or their target is well above or below them, they go hand over hand up the sides of anything solid and over the fronts of the ruined buildings and pavilions behind the street, jump for a hold up to two tiles up, drop off the far side, and cut from where they hang; a sword stroke or the like knocks them off (Doug's brief, 2026-12-23; `SCALE` in `src/world.js`, and what can be climbed is `CLIMBABLE` in `src/level.js`; a pit wider than one tile with nothing behind it still stops them). They wear the snipers' battle suit and carry crystal as often. Where the Protomac hold a place (the Regan camp, Saigon's street, Judas's warehouse, the bike ambushes) about half are blades, on the ground, and the rest snipers, on the high ground where there is any. Both count toward PROTOMAC LEFT and toward clearing a place that needs them all dead. Doug's brief (2026-12-20); the numbers are invented.
+
+Every roof or ledge a sniper can be on can be got to on foot, so that a party with nobody who can shoot is never stuck (Doug, 2026-12-26). Where there was no way up there is a **ladder** on one side of it: a stack of platforms half a tile wide, one to a tile, jumped up through and dropped through with down and jump (`ladder` in `src/level.js`). They are at both canopies in the Regan camp, the high ledge in Saigon's street, the hanging floor and the back of the warehouse in Judas's ruin, and in two of the three ambush streets.
 
 ## Ambushes
 

@@ -5938,6 +5938,24 @@ WALKER = [
     "................",
 ]
 
+
+# A ladder up the side of something with a sniper on it (level.js, streetKit,
+# `ladder`): platforms half a tile wide, one to a tile, on the left of the tile
+# or the right, between two thin rails (Doug, 2026-12-26). After the rest so
+# no ids move.
+def tile_rung(rng, x):
+    t = Image(16, 16)
+    for rail in (x, x + 7):
+        t.rect(rail, 0, 1, 16, rgb("4c545e"))
+    t.rect(x, 0, 8, 1, rgb("c4ccd4"))
+    t.rect(x, 1, 8, 1, rgb("8a94a0"))
+    t.rect(x, 2, 8, 1, rgb("23272e"))
+    return t
+
+
+TILES += [lambda r: tile_rung(r, 0), lambda r: tile_rung(r, 8)]
+
+
 PATROL_PAL = {
     "K": rgb("16121f"),
     "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),

@@ -171,6 +171,55 @@ test("swapping Michael out takes his arrowhead with him, and nobody's wait befor
   assert.deepEqual(r, { loosed: 1, gone: 0, landed: { michael: 30, atlas: 0 }, fresh: 0, back: 36, later: 26, swinging: true, rest: 15, early: false, again: true });
 });
 
+test('every roof with a sniper on it can be got to by Atlas, who jumps lowest, up a ladder where there is no other way, and he can drop back down it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, FLOOR = 13, out = {};
+    // [area or ambush street, the ladder's column, which side of it the roof is on, how high the roof is, how high the ladder starts from]
+    const climbs = [['regan', 26, 1, 5, 0], ['regan', 57, 1, 5, 2], ['saigon', 58, 1, 5, 0], ['ruin6', 19, 1, 4, 0], ['ruin6', 52, -1, 6, 0], [0, 7, -1, 3, 0], [0, 24, 1, 3, 0], [2, 9, 1, 4, 0], [2, 22, -1, 4, 0]];
+    const up = () => FLOOR - (p.y + p.h) / 16;
+    const enter = (area) => {
+      t.dev.hooks.fillRoster();
+      if (typeof area === 'number') t.enterAmbush(null, area); else t.enterCity(t.overworld.cityFor(area));
+      t.step(30);
+      t.world.beasts = [];
+      p.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+      t.input.aim = null;
+    };
+    const stand = (x, height) => { p.x = x; p.y = (FLOOR - height) * 16 - p.h; p.vx = p.vy = 0; t.step(3); };
+    const jump = () => { t.input.jumpPressed = t.input.jump = true; t.step(1); t.input.jumpPressed = false; };
+    for (const [area, x, side, roof, foot] of climbs) {
+      enter(area);
+      stand(x * 16 + (side > 0 ? 5 : 1), foot);
+      const toward = side > 0 ? 'right' : 'left';
+      let got = false;
+      for (let i = 0; i < 400 && !got; i++) {
+        if (p.onGround) jump(); else t.step(1);
+        t.input[toward] = up() > roof; // over the edge: on to it
+        got = p.onGround && up() === roof;
+      }
+      t.input[toward] = t.input.jump = false;
+      // And down again, from the rung one below the roof.
+      stand(x * 16 + (side > 0 ? 5 : 1), roof - 1);
+      const rung = p.onGround && up() === roof - 1;
+      t.input.down = true; jump(); t.input.jump = false; t.step(12); t.input.down = false;
+      out[`${area} ${x}`] = got && rung && up() < roof - 1;
+    }
+    // Saigon's hanging floor has steps up to it, and a jump across.
+    enter('saigon');
+    stand(22 * 16 + 4, 3);
+    t.input.right = true;
+    for (let i = 0; i < 120 && !(p.onGround && up() === 4); i++) { if (p.onGround && p.x > 22 * 16 + 11) jump(); else t.step(1); }
+    t.input.right = t.input.jump = false;
+    out['saigon 25'] = up() === 4;
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(Object.entries(r).filter(([, ok]) => !ok), []);
+  assert.equal(Object.keys(r).length, 10);
+});
+
 test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);

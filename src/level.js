@@ -201,6 +201,10 @@ export const T = {
   SHIP_PROW: 172,         // the hull over the glass: solid
   SHIP_PROW_UNDER: 173,   // and under the floor, sloping back
   SHIP_HULL: 174,         // the bridge's roof, one tile thick with space over it: solid
+  // A ladder up the side of something with somebody on top (streetKit, ladder):
+  // half a tile wide, on the left or the right of its tile, each a rung to stand on
+  RUNG_L: 175,
+  RUNG_R: 176,
 };
 
 const SOLID = new Set([
@@ -227,7 +231,8 @@ const SOLID = new Set([
 // drones caught on the empty part under the glass). Nothing collides with
 // them from the side or from underneath, shots included; whatever comes
 // down on one from above lands on it, and down and jump drops through.
-const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM]);
+const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM, T.RUNG_L, T.RUNG_R]);
+const RUNGS = new Set([T.RUNG_L, T.RUNG_R]);
 
 // What stands behind an area that somebody could climb: the fronts of ruined
 // buildings and the camp's pavilions. Protomac blades do (world.js, SCALE).
@@ -343,6 +348,15 @@ class Level {
   // Whether this tile is stood on from above and nothing else (a grating, a trellis).
   oneWayAt(tx, ty) { return ONE_WAY.has(this.get(this.fg, tx, ty)); }
 
+  // Whether the pixels from `x` to `x + w` are over what there is to stand on
+  // of the one-way tile at (tx, ty): all of it, or half for a ladder's rung.
+  oneWayUnder(tx, ty, x, w) {
+    const id = this.get(this.fg, tx, ty);
+    if (!ONE_WAY.has(id)) return false;
+    const from = tx * TILE + (id === T.RUNG_R ? TILE / 2 : 0), to = (tx + 1) * TILE - (id === T.RUNG_L ? TILE / 2 : 0);
+    return x < to && x + w > from;
+  }
+
   // Whether there is something behind this tile to climb.
   climbableAt(tx, ty) { return CLIMBABLE.has(this.get(this.bg, tx, ty)); }
 
@@ -358,7 +372,7 @@ class Level {
     const ty = Math.floor((Math.ceil(to) - 1) / TILE);
     if (from > ty * TILE + 0.01) return -1;
     const x0 = Math.floor(x / TILE), x1 = Math.floor((Math.ceil(x + w) - 1) / TILE);
-    for (let tx = x0; tx <= x1; tx++) if (ONE_WAY.has(this.get(this.fg, tx, ty))) return ty;
+    for (let tx = x0; tx <= x1; tx++) if (this.oneWayUnder(tx, ty, x, w)) return ty;
     return -1;
   }
 
@@ -371,7 +385,7 @@ class Level {
     let grate = false;
     for (let tx = x0; tx <= x1; tx++) {
       if (this.solidAt(tx, ty)) return false;
-      if (ONE_WAY.has(this.get(this.fg, tx, ty))) grate = true;
+      if (this.oneWayUnder(tx, ty, x, w)) grate = true;
     }
     return grate;
   }
@@ -406,7 +420,7 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
   // The row of the first solid tile in a column, under the open air. Under
   // a roof (the subway) the solid rows above the open air are skipped.
   const top = (tx) => {
-    const under = (ty) => lv.solidAt(tx, ty) || ONE_WAY.has(lv.get(lv.fg, tx, ty)); // a walkway holds debris too
+    const under = (ty) => lv.solidAt(tx, ty) || (ONE_WAY.has(lv.get(lv.fg, tx, ty)) && !RUNGS.has(lv.get(lv.fg, tx, ty))); // a walkway holds debris too, but a ladder is nobody's place
     let ty = 0;
     while (ty < H && under(ty)) ty++;
     while (ty < H && !under(ty)) ty++;
@@ -532,6 +546,16 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) lv.set(lv.fg, x + i, FLOOR - up + j, id);
     },
 
+    // A ladder in the column `x`, up to something whose top row is `up` tiles
+    // above the street: a stack of platforms half a tile wide, one to a tile,
+    // against its `side` of the column (-1 left, 1 right). They are jumped up
+    // through and dropped through. `from` is the lowest. It is the way up for
+    // a party with nobody who can shoot, to every roof with a sniper on it
+    // that cannot be got to otherwise (Doug, 2026-12-26).
+    ladder(x, up, side, from = 1) {
+      for (let i = from; i < up; i++) lv.set(lv.fg, x, FLOOR - i, side < 0 ? T.RUNG_L : T.RUNG_R);
+    },
+
     // Loose debris for Jasper to throw: scrap metal. Each piece sits on
     // whatever is highest in its column, so some end up on ledges.
     debris(columns) {
@@ -598,6 +622,7 @@ function buildReganCamp() {
   k.solid(T.CRATE, 16, 2, 1, 2);
   k.lantern(23);
   k.stall(25);
+  k.ladder(26, 5, 1);                  // up to the sniper
   k.pavilion(27, 7, 4);
   k.solid(T.CRATE, 35, 1);
   k.lantern(37);
@@ -606,6 +631,7 @@ function buildReganCamp() {
   k.lantern(51);
   k.solid(T.CRATE, 56, 1);
   k.solid(T.CRATE, 57, 2, 1, 2);
+  k.ladder(57, 5, 1, 3);               // on from the crates
   k.pavilion(58, 7, 4);
   k.lantern(66);
   k.lantern(71);
@@ -653,6 +679,7 @@ function buildSaigonStreet() {
   k.ruin(47, 5, 5);
   k.solid(T.SLAB, 54, 3, 3, 1);
   k.solid(T.SLAB, 59, 5, 3, 1);
+  k.ladder(58, 5, 1);
   k.deadLamp(57);
   k.ruin(63, 10, 11);
   k.solid(T.SLAB, 64, 6, 4, 1);
@@ -1006,6 +1033,7 @@ function buildJudasRuin() {
   k.solid(T.CRATE, 14, 1, 2, 1);
   k.ruin(18, 7, 7);
   k.solid(T.SLAB, 20, 4, 4, 1);
+  k.ladder(19, 4, 1);
   k.gap(28, 2);
   k.solid(T.CRATE, 33, 1);
   k.deadLamp(36);
@@ -1019,6 +1047,7 @@ function buildJudasRuin() {
     }
   }
   k.solid(T.SLAB, 40, 6, 12, 1);
+  k.ladder(52, 6, -1);                 // round the back
   k.solid(T.CRATE, 47, 2, 1, 2);       // his cover: he crouches right behind it
   k.solid(T.CRATE, 48, 1);
   k.ruin(55, 7, 6);
@@ -1290,6 +1319,8 @@ const AMBUSH_STREETS = [
     k.solid(T.CRATE, 18, 1);
     k.solid(T.SLAB, 4, 3, 3, 1);
     k.solid(T.SLAB, 25, 3, 3, 1);
+    k.ladder(7, 3, -1);
+    k.ladder(24, 3, 1);
     k.debris([8, 15, 17, 23]);
     return [
       [10, true, 1], [5, false, 1], [3, false, 1], [7, true, 1],
@@ -1323,6 +1354,8 @@ const AMBUSH_STREETS = [
     k.deadLamp(5);
     k.deadLamp(26);
     k.solid(T.SLAB, 10, 4, 12, 1);
+    k.ladder(9, 4, 1);
+    k.ladder(22, 4, -1);
     k.debris([13, 18, 4, 27]);
     return [
       [6, true, 1], [2, false, 1], [10, false, 1],
