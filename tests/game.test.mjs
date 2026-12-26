@@ -220,6 +220,48 @@ test('every roof with a sniper on it can be got to by Atlas, who jumps lowest, u
   assert.equal(Object.keys(r).length, 10);
 });
 
+test("after a scene in the middle of an area, and at the start of one, everyone's wards, waits and magazines are ready again, but not after a swap", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const who = (id) => t.characters.find((c) => c.id === id);
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    t.world.beasts = [];
+    const spend = () => {
+      p.setCharacter(who('judas'), t.world);
+      p.wardDown = { judas: 200, atlas: 100 };
+      p.waits = { atlas: 20 };
+      p.cooldown = 30; p.abilityCool = 90; p.reflectCool = 40; p.ammo.shotgun = 0; p.reload.shotgun = 100;
+    };
+    const left = () => ({ wards: Object.values(p.wardDown).some((n) => n > 0), waits: Object.values(p.waits).some((n) => n > 0) || p.cooldown > 0, ability: p.abilityCool > 0, reflect: p.reflectCool > 0, gun: p.reload.shotgun > 0 || !p.ammo.shotgun });
+    spend();
+    p.setCharacter(who('malloc'), t.world);
+    const swapped = left();
+    spend();
+    // Reading a page: nothing runs down while it is up, and it is all back after.
+    t.level.terminalNeeds = 'malloc'; // as in his lab without him: pages, and back to the area
+    t.world.terminalUsed = true;
+    t.step(1);
+    const at = p.wardDown.judas;
+    t.step(5);
+    const during = { mode: t.mode, still: p.wardDown.judas === at && at > 0 };
+    for (let i = 0; i < 400 && t.mode === 'story'; i++) { t.input.pressed.attack = true; t.step(1); }
+    const after = { mode: t.mode, ...left() };
+    spend();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    return { swapped, during, after, next: left() };
+  });
+  await close();
+  const none = { wards: false, waits: false, ability: false, reflect: false, gun: false };
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.swapped, { wards: true, waits: true, ability: true, reflect: true, gun: true });
+  assert.deepEqual(r.during, { mode: 'story', still: true });
+  assert.deepEqual(r.after, { mode: 'level', ...none });
+  assert.deepEqual(r.next, none);
+});
+
 test('Malloc has 6 health', async () => {
   const { page, close } = await open();
   const health = await page.evaluate(() => window.throme.characters.find((c) => c.id === 'malloc').maxHealth);

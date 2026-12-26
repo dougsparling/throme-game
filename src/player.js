@@ -259,23 +259,35 @@ export class Player {
     this.respawn();
   }
 
-  // Start an area: stand at its spawn point. Whatever was winding down in
-  // the last one is over: abilities ready, the barrier back in hand, crystal
-  // working again, everything loaded.
+  // Start an area: stand at its spawn point, with everything ready.
   enterLevel(spawn) {
     this.spawn = spawn;
     this.dead = null;
     this.invulnerable = 0;
+    this.refresh();
+    this.respawn();
+  }
+
+  // Whatever was winding down is over, for everyone, on screen or not: wards
+  // up, abilities ready, the barrier back in hand, crystal working again,
+  // everything loaded and no wait before the next attack. At the start of an
+  // area, and after a scene in the middle of one, during which none of it
+  // moves on (Doug, 2026-12-26). Not after a swap: that would be a way round
+  // every wait there is.
+  refresh() {
+    this.wardDown = {};
+    this.reflectCool = 0;
+    this.waits = {};
+    this.cooldown = 0;
     this.barrierUp = false;
     this.barrierLeft = POWERS.barrier.max;
     this.slow = 0;
     this.rage = this.spent = 0;
-    this.phased = 0;
+    if (this.phased > 0) this.endPhase();
     this.abilityCool = 0;
     this.nulledFor = {};
     this.suppressedFor = 0;
     this.loadGuns();
-    this.respawn();
   }
 
   // Every magazine full.

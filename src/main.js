@@ -443,6 +443,7 @@ async function start() {
     return map === molunis ? 'molunis' : overworld.burning ? 'burning' : 'overworld';
   };
   const setMode = (next) => {
+    if (mode === 'story' && next === 'level') player.refresh(); // back to an area from a scene in it
     mode = next;
     if (next === 'overworld' || next === 'village' || next === 'title') downed.clear();
     modeTicks = 0;

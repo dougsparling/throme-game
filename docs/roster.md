@@ -152,6 +152,8 @@ Built (Doug's design). In an area a swap stops the action completely: the outgoi
 
 Whoever goes off takes the wait before their next attack with them, the rest of a sword stroke included. It runs down off the screen as it does on it, as a reload does, so swapping out and straight back does not skip it (2026-12-26).
 
+None of the party's clocks (wards, waits, reloads, abilities) moves on during a scene, a swap included. After a scene in the middle of an area, and at the start of every area, they are all reset and everything is ready; after a swap they are not (Doug, 2026-12-26; `refresh` in `src/player.js`).
+
 ## Easter egg: the Jasper throw
 
 In the campaign, Jasper used Atlas as an unwilling weapon several times. Mechanically it works because Jasper's magnetism moves metal and Atlas is a man in a metal suit.
