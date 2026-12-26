@@ -1,7 +1,7 @@
 import { TILE, T, AREAS, buildDeck, DECK_PANELS, buildAmbush, buildDroneAmbush, buildRaid, buildCampAmbush, buildCampBreakout, buildWorm, buildPassage, buildOffice, buildSpotted, buildOverride, buildCore } from './level.js';
 import { VIEW_W, VIEW_H } from './view.js';
 import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './backdrop.js';
-import { Player, MAGAZINES, SUPPRESSED_TICKS } from './player.js';
+import { Player, MAGAZINES, SUPPRESSED_TICKS, CROUCH } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
 import { World, drawCrystal, FINALE, CORE } from './world.js';
@@ -3594,7 +3594,8 @@ async function start() {
   }
 
   // Whoever is waiting to be rescued, facing the way the party comes from.
-  // Someone phased into a wall shows through the wall's near half.
+  // Someone phased into a wall shows through the wall's near half. Someone
+  // `crouched` keeps down behind cover (the last frame of the sheet).
   function drawRescue(camX) {
     const r = world.rescue;
     if (!r || r.done) return;
@@ -3602,7 +3603,7 @@ async function start() {
     ctx.save();
     ctx.translate(x + 16, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(sprites[r.who], 0, 0, 16, 32, 0, 0, 16, 32);
+    ctx.drawImage(sprites[r.who], (r.crouched ? CROUCH : 0) * 16, 0, 16, 32, 0, 0, 16, 32);
     ctx.restore();
     if (r.companion === 'squishy') {
       // Squishy, standing behind Burke and facing the same way.
@@ -3625,7 +3626,7 @@ async function start() {
       ctx.fillStyle = Math.floor(tick / 6) % 2 ? '#c8f0ff' : '#6a8aa0'; // where he meets the stone
       for (let i = 0; i < 4; i++) ctx.fillRect(tx * TILE - camX, y + 6 + ((i * 7 + tick) % 24), 1, 2);
     } else if (Math.floor(tick / 30) % 2 === 0 && (!r.needsClear || world.foesLeft() === 0)) {
-      drawText(ctx, AREA.help, x + 1, y - 9, '#d8ffe0');
+      drawText(ctx, AREA.help, x + 1, y - (r.crouched ? 0 : 9), '#d8ffe0');
     }
   }
 

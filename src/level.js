@@ -1019,7 +1019,8 @@ function buildJudasRuin() {
     }
   }
   k.solid(T.SLAB, 40, 6, 12, 1);
-  k.solid(T.CRATE, 47, 1);             // his cover
+  k.solid(T.CRATE, 47, 2, 1, 2);       // his cover: he crouches right behind it
+  k.solid(T.CRATE, 48, 1);
   k.ruin(55, 7, 6);
 
   k.debris([6, 12, 17, 25, 32, 38, 44, 57]);
@@ -1028,7 +1029,7 @@ function buildJudasRuin() {
   k.hunter(37, true, 1);
   k.hunter(45, false, -1);             // on the warehouse roof
   k.blade(57);                         // round the back
-  lv.rescue = { who: 'judas', x: 49 * TILE, y: k.FLOOR * TILE, needsClear: true };
+  lv.rescue = { who: 'judas', x: 49 * TILE, y: k.FLOOR * TILE, needsClear: true, crouched: true };
   lv.spawn = { x: 4 * TILE, y: (k.FLOOR - 3) * TILE };
   lv.exitLeftX = 2 * TILE;
   return lv;

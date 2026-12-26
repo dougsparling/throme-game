@@ -160,7 +160,7 @@ const PLATE_W = 20, PLATE_SPRITE_H = 5;
 // Frame indices in the character sheets, set by tools/gen_assets.py.
 const FRAME_W = 16, FRAME_H = 32;
 const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
-const CROUCH = 12;             // everyone in the party: crouched behind cover
+export const CROUCH = 12;             // everyone in the party: crouched behind cover
 const RIDE = 13;               // Jasper's sheet only: riding the plate
 const CLING = 13, CLING_ATTACK = 14; // Judas's sheet only: on a wall, and the same with the rifle levelled
 const SHIMMY = [15, 16];       // and going up or down it, hand over hand
