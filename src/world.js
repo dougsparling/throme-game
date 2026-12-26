@@ -552,6 +552,7 @@ const PORT = {
   node: { w: 10, h: 10, hp: 5, armour: 0, pad: 3 },
 };
 const LASER = { damage: 2 };
+const CELL_SPEED = 6; // a power cell knocked into a node (updateCells)
 // The cabinet at the far end of an office on Soltaris (level.js,
 // buildOffice): it stands there until something of the party's hits it, and
 // then it goes over (`fall` ticks), and spills what is in it (`vials`).
@@ -1070,6 +1071,7 @@ export class World {
     this.sprites = sprites;
     this.debris = [];
     this.shots = [];
+    this.cells = [];     // loose power cells behind laser walls: { x, y, w, h, wall, state } (see updateCells)
     this.shells = [];    // the buggy's shells on their way: { x, y, t, from, radius, damage, fall, whistle, boom }
     this.sparks = [];
     this.withering = []; // hunters killed by needles, mid-collapse: { x, y, facing, t }
@@ -1143,6 +1145,7 @@ export class World {
       [robes[i], robes[j]] = [robes[j], robes[i]];
     }
     for (const b of robes.slice(0, carrying)) b.crystal = true;
+    for (const s of level.cellSpots) this.cells.push({ ...s, w: 8, h: 12, state: 'rest' });
     if (level.cacheSpot) this.cache = { ...level.cacheSpot, vials: level.cacheSpot.vials + difficulty.cache, open: false };
     for (const s of level.debrisSpots) this.addDebris(s.x, s.y, { variant: s.variant });
     for (const s of level.hunterSpots) this.addHunter(s.x, s.y, s.facing, s.cover);
@@ -1355,6 +1358,7 @@ export class World {
     const walled = (o) => from && !from.some((p) => this.bladeReaches(p, o, y, y + h));
     const overlaps = (o) => o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y;
     this.struckFrom = { x: x + w / 2, y: y + h / 2 }; // for Genesis's plates
+    for (const c of this.cells) if (this.cellReached(c, x, y, w, h)) this.knockCell(c);
     const vine = this.vineAt(x, y, w, h);
     if (vine) this.cutVine(vine, x + w / 2, y + h / 2);
     for (const d of this.debris) {
@@ -1648,6 +1652,7 @@ export class World {
 
     // A cache spills its crystal when touched.
     const cache = this.cache;
+    this.updateCells();
     if (cache && !cache.open && !player.dead
       && cache.x < player.x + player.w && cache.x + CACHE_W > player.x
       && cache.y < player.y + player.h && cache.y + CACHE_H > player.y) {
@@ -3738,6 +3743,52 @@ export class World {
     }
   }
 
+  // A power cell stands loose just behind each laser wall, for whoever has
+  // nothing that reaches the node (Atlas, Squishy). Any blow that goes
+  // into the field from this side knocks it, and it always flies straight
+  // into the node and takes it out, whatever way it was hit (Doug,
+  // 2026-12-26; that it is a power cell is invented).
+  cellReached(c, x, y, w, h) {
+    if (c.state !== 'rest' || !this.level.walls[c.wall].on) return false;
+    const from = c.x - TILE / 2 - 2; // half way through the field is far enough
+    return x < c.x + c.w && x + w > from && y < c.y + c.h && y + h > c.y;
+  }
+  knockCell(c) {
+    c.state = 'flying';
+    this.spark(c.x + c.w / 2, c.y + c.h / 2, '#ffffff', 5);
+    sfx.play('rush');
+  }
+  updateCells() {
+    for (const c of this.cells) {
+      if (c.state !== 'flying') continue;
+      const node = this.beasts.find((b) => b.kind === 'node' && b.wall === c.wall && b.hp > 0);
+      if (!node) { c.state = 'gone'; this.spark(c.x + c.w / 2, c.y + c.h / 2, '#7ae8ff', 8); continue; }
+      const dx = node.x + node.w / 2 - (c.x + c.w / 2), dy = node.y + node.h / 2 - (c.y + c.h / 2), dist = Math.hypot(dx, dy);
+      if (dist <= CELL_SPEED) {
+        c.state = 'gone';
+        this.damageHunter(node, node.hp, true, 'cell');
+        this.spark(node.x + node.w / 2, node.y + node.h / 2, '#7ae8ff', 10);
+        continue;
+      }
+      c.x += (dx / dist) * CELL_SPEED;
+      c.y += (dy / dist) * CELL_SPEED;
+      if (this.tick % 2 === 0) this.spark(c.x + c.w / 2, c.y + c.h / 2, '#7ae8ff', 1);
+    }
+    this.cells = this.cells.filter((c) => c.state !== 'gone');
+  }
+  drawCells(ctx, camX) {
+    for (const c of this.cells) {
+      const x = Math.round(c.x - camX), y = Math.round(c.y);
+      if (x < -20 || x > ctx.canvas.width + 20) continue;
+      const box = (dx, dy, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x + dx, y + dy, w, h); };
+      box(0, 0, 8, 12, '#23272e');
+      box(1, 1, 6, 10, '#c4a030');          // yellow, to be seen against the hull
+      box(1, 4, 6, 4, '#23272e');
+      box(2, 5, 4, 2, Math.floor(this.tick / 16) % 2 ? '#a8f0ff' : '#4ac8d8'); // the charge in it
+      box(2, 0, 4, 1, '#9aa0ac');
+    }
+  }
+
   // ---- the Returners, and planetary defence's tower guns ----------------------------
 
   // Work a burst-firing gun (see RETURNERS) whose muzzle is at `mx`, `my`.
@@ -5783,6 +5834,8 @@ export class World {
 
     // Animals do not stop for him: they are after Burke. But pushing past
     // him costs them a little, and more the longer they take over it.
+    // A power cell on the other side of a laser wall, too.
+    if (!near.length && g.cooldown === 0) near.push(...this.cells.filter((c) => this.cellReached(c, g.x, g.y, GOLEM_W + GOLEM_REACH, GOLEM_H)));
     // Drones never touch him; they shoot. Hunters lie still.
     for (const b of this.beasts) {
       if (b.kind === 'drone' || b.kind === 'hunter' || b.hp <= 0 || this.tick < (b.grazedUntil || 0)) continue;
@@ -6130,6 +6183,7 @@ export class World {
       if (WORM[b.kind]) { this.drawWormThing(ctx, b, camX); continue; }
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
       if (b.kind === 'cabinet') {
+    this.drawCells(ctx, camX);
         this.drawCabinet(ctx, b.x - camX, b.y + b.h);
         // The map's slow pulse round it (overworld.js, draw), down to the floor: something to be done with it (Doug, 2026-12-24).
         const x = Math.round(b.x - camX), y = Math.round(b.y);

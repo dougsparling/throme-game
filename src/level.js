@@ -257,6 +257,7 @@ class Level {
     this.bg = new Uint8Array(width * height);
     this.spawn = { x: 2 * TILE, y: 0 };
     this.debrisSpots = []; // where loose debris starts: { x, y, variant } in pixels
+    this.cellSpots = [];   // loose power cells behind laser walls: { x, y, wall } (world.js, updateCells)
     this.hunterSpots = []; // Protomac hunters: { x, y, facing, cover } in pixels
     this.name = '';
     this.backdrop = 'saigon'; // what is behind the level: 'saigon', 'desert', 'subway', 'burning', 'concourse' or 'molunis' (its surface)
@@ -2572,10 +2573,12 @@ function buildApproach() {
 // (gloss-black panels, conduits along the top, a grating underfoot, access
 // panels in hazard stripes now and then), with guns hung from the ceiling, soldiers,
 // and three laser walls. Each wall is powered from a node on the far side
-// of it, which has to be shot from this side (a laser wall lets shots
-// through, not people). The breach is a way back out to the map. Reaching
+// of it, near enough for anyone who shoots to hit from this side (a laser
+// wall lets shots through, not people), and whoever has only a blade or
+// Squishy knocks a loose power cell into it (world.js, updateCells; Doug,
+// 2026-12-26: a party without a long shot had no way on). The breach is a way back out to the map. Reaching
 // the bridge clears it. Doug's brief (2026-12-19); the layout is invented.
-const SHIP_LASERS = [[28, 34, 2], [58, 63, 4], [84, 89, 1]]; // [the wall's tile, the node's tile, how far below the ceiling the node is]
+const SHIP_LASERS = [[28, 31, 2], [58, 61, 4], [84, 86, 1]]; // [the wall's tile, the node's tile, how far below the ceiling the node is]
 function buildShip() {
   const W = 96;
   const k = streetKit(PLACES.shipInside, W, 5512, [T.SHIP_FLOOR, T.SHIP_BASE]);
@@ -2605,6 +2608,7 @@ function buildShip() {
   for (const [wx, nx, down] of SHIP_LASERS) {
     lv.walls.push({ x0: wx, x1: wx, y0: CEIL + 1, y1: FLOOR - 1, on: true, laser: true });
     lv.beastSpots.push({ kind: 'node', x: nx * TILE + 3, y: (CEIL + 1 + down) * TILE + 10, wall: lv.walls.length - 1 });
+    lv.cellSpots.push({ x: (wx + 1) * TILE + 2, y: FLOOR * TILE - 12, wall: lv.walls.length - 1 });
   }
   k.debris([5, 12, 22, 26, 36, 44, 55, 65, 72, 82, 90]); // loose fittings, for Jasper
   lv.spawn = { x: 3 * TILE, y: (FLOOR - 3) * TILE };

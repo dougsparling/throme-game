@@ -273,6 +273,41 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
   assert.deepEqual(r.next, none);
 });
 
+test('every laser wall in the last ship can be opened by anyone who can attack, from this side of it and without being burnt', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, out = {};
+    t.dev.hooks.jumpTo(22);
+    t.dev.hooks.fillRoster();
+    t.overworld.landNow();
+    for (const wall of [0, 1, 2]) for (const id of ['michael', 'atlas', 'thomas', 'malloc', 'judas', 'alan', 'burke']) {
+      t.dev.hooks.healAll();
+      t.enterCity({ area: 'ship', name: 'SHIP' });
+      t.step(40);
+      const w = t.world, at = t.level.walls[wall];
+      w.beasts = w.beasts.filter((b) => b.kind === 'node');
+      w.debris = []; // nothing for Jasper's sort of help
+      const node = w.beasts.find((b) => b.wall === wall);
+      p.setCharacter(t.characters.find((c) => c.id === id), w);
+      p.x = at.x0 * 16 - p.w - 4; p.y = 13 * 16 - p.h; p.vx = p.vy = 0;
+      const hp = p.hp, x = p.x;
+      for (let i = 0; i < 400 && at.on; i++) {
+        t.input.aim = id === 'burke' || id === 'atlas' ? { x: at.x0 * 16 + 60, y: p.y + 10 } : { x: node.x + 5, y: node.y + 5 };
+        t.input.attack = id !== 'burke';
+        p.x = x; p.vx = 0;
+        // The screen follows him, as it would.
+        p.update({ ...t.input }, w); w.update(p, { x: x - 128, w: 256 });
+      }
+      t.input.attack = false;
+      if (at.on || p.hp < hp) out[`${id} at ${wall}`] = { on: at.on, burnt: hp - p.hp };
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {});
+});
+
 test('an enemy can carry a vial only the first time it is killed: again in the same place, or from the same patrol, it has none, and that is saved', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
