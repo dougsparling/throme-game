@@ -3840,7 +3840,7 @@ test('the buried hatch in the Sodam opens only with Malloc in the party; his fil
   assert.ok(r.hidden && r.shown && r.slab, JSON.stringify([r.hidden, r.shown, r.slab]));
   for (const k of ['unmet', 'waiting', 'dead']) assert.equal(r[k].mode, 'overworld', `${k}: it opened`);
   assert.equal(r.opened.mode, 'level');
-  assert.deepEqual(r.inside, { dark: true, others: 15 });
+  assert.deepEqual(r.inside, { dark: true, others: 21 });
   assert.deepEqual(r.alone, { mode: 'level', cleared: false, gained: 0 });
   assert.ok(r.lit);
   assert.deepEqual(r.done, { mode: 'overworld', cleared: true, gained: 3 });
@@ -3890,7 +3890,7 @@ test('the others in the buried lab climb walls and ceilings without leaving them
     w.damageHunter(b, 4, true, 'needle');
     t.step(1);
     const loose = b.hold === null;
-    t.step(60);
+    for (let i = 0; i < 60 && !b.hold; i++) t.step(1); // until it lands: then it is off again
     const fell = { loose, floor: b.hold && b.hold.y === -1 };
 
     // Phasing: not his until the file is read; then a shot goes through him.
@@ -3935,6 +3935,39 @@ test('the others in the buried lab climb walls and ceilings without leaving them
   assert.deepEqual(r.phased, { ability: 'phase', on: true, took: 0 });
   assert.deepEqual(r.solid, { on: false, took: 1 });
   assert.ok(!r.over.early && r.over.rested && !r.over.on && Math.abs(r.over.held - 600) <= 2, JSON.stringify(r.over));
+});
+
+test('the buried lab: when one of a group notices the party, all of that group comes, and no other', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(19);
+    skip();
+    t.recruit('malloc');
+    if (!t.party.some((c) => c.id === 'malloc')) { t.dev.hooks.toggle('jasper'); t.dev.hooks.toggle('malloc'); }
+    t.enterCity(t.overworld.cityFor('mlab'));
+    skip();
+    t.step(30);
+    const w = t.world, all = w.beasts.filter((b) => b.kind === 'sibling');
+    const groups = {};
+    for (const b of all) (groups[b.swarm] ||= []).push(b);
+    const buried = all.filter((b) => t.level.rectHitsSolid(b.x, b.y, b.w, b.h)).length;
+    const early = all.filter((b) => b.state !== 'idle').length;
+    p.x = 13 * 16; p.y = 13 * 16 - p.h; p.vx = p.vy = 0;
+    let first = null;
+    for (let i = 0; i < 60 && !first; i++) {
+      t.step(1);
+      if (all.some((b) => b.state !== 'idle')) { t.step(1); first = all.filter((b) => b.state !== 'idle').map((b) => b.swarm); }
+    }
+    return { sizes: Object.values(groups).map((g) => g.length), buried, early, first };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.sizes, [2, 3, 4, 3, 5, 3]);
+  assert.equal(r.buried, 0);
+  assert.equal(r.early, 0);
+  assert.deepEqual(r.first, ['subjects19', 'subjects19']);
 });
 
 test('FREE: phased, nothing hits him; he comes solid out of the aim, fires and goes; beaten, Malloc puts on the phase control crystal at once', async () => {

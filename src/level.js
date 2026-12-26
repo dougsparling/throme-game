@@ -1965,9 +1965,10 @@ function buildBurkeLab() {
 // he is in the party to go through its door (main.js, "the buried lab").
 // Dark, but for a few vats still lit, their lamps failing, and whoever is
 // on screen. The door says LAB M-A1, and its subjects are numbered M-A1100
-// to M-A110F, so there are fifteen others besides Malloc, on the floor, the
-// walls and the ceiling (world.js, SUBJECTS), the last of them FREE, the
-// boss, alone in the last room. The ceiling comes and goes,
+// to M-A110F. The others made as Malloc was are on the floor, the walls and
+// the ceiling (world.js, SUBJECTS), in groups that each come all at once,
+// and FREE, the boss, is alone in the last room. (There are more of them
+// than numbers on the door since Doug, 2026-12-25, wanted bigger groups.) The ceiling comes and goes,
 // with lintels hanging from it, so there are corners for them to come round,
 // and it is never so high that Atlas's sword cannot reach them with a jump.
 // At the far end is the room with the operating tables, and Malloc's file:
@@ -2023,16 +2024,20 @@ function buildMallocLab() {
   k.debris([4, 13, 19, 25, 31, 37, 45, 55, 61, 68, 74, 81, 89, 95]);
 
   // The others: on the ceiling, or on the floor with their backs to the wall.
-  const above = (x) => lv.beastSpots.push({ kind: 'sibling', x: x * TILE + 2, y: (roofAt(x) + 1) * TILE + 12, hangs: true });
-  const below = (x) => lv.beastSpots.push({ kind: 'sibling', x: x * TILE + 2, y: k.FLOOR * TILE });
-  above(19);                        // the first, alone
-  above(30); below(35);
-  above(39); above(45); below(47);
-  above(52); below(59);
-  above(62); above(67); above(72);
-  above(78);
-  below(73); above(81);
-  // And the fifteenth, who has the last room to himself (world.js, FREE).
+  // In groups, by the tiles they are at: when one of a group notices the
+  // party, all of it comes (`swarm`).
+  const group = (above, below) => {
+    const swarm = `subjects${above[0]}`;
+    for (const x of above) lv.beastSpots.push({ kind: 'sibling', x: x * TILE + 2, y: (roofAt(x) + 1) * TILE + 12, hangs: true, swarm });
+    for (const x of below) lv.beastSpots.push({ kind: 'sibling', x: x * TILE + 2, y: k.FLOOR * TILE, swarm });
+  };
+  group([19], [24]);
+  group([30, 36], [35]);
+  group([39, 45], [38, 47]);
+  group([52], [55, 59]);
+  group([62, 67, 72], [67, 73]);
+  group([78, 81], [81]);
+  // And FREE, who has the last room to himself (world.js).
   // He keeps out of sight until somebody is well inside (`wake`), and then
   // the way back shuts behind them (tiles `door`) until he is beaten.
   lv.den = { x0: 84 * TILE + 4, x1: W * TILE - 4, floor: k.FLOOR, wake: 87 * TILE, door: [83, k.FLOOR - 3, k.FLOOR - 1] };

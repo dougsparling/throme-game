@@ -168,8 +168,9 @@ const BEAST_GRAVITY = 0.38;
 // The others in the lab under the Sodam (level.js, buildMallocLab): made as
 // Malloc was, and never let out. They go on all fours along whatever they
 // are on, floor, wall or ceiling, round its corners, and wait in the dark
-// with only their eyes to see. One that notices the party (or whose fellow
-// on the screen is hit) creeps for `creep` ticks at a time, making for a
+// with only their eyes to see. They are in groups, and when one of a group
+// notices the party all of it comes (so does any other on the screen when
+// one is hit). One that is roused creeps for `creep` ticks at a time, making for a
 // place `aside` pixels to one side of whoever is on screen and `over`
 // above them, then stops, and if it can see them within `range` its eyes
 // flare for `tell` ticks and it spits `barbs` small barbs, `every` ticks
@@ -5463,7 +5464,9 @@ export class World {
     const sees = !player.dead && this.lineOfSight(b.x + b.w / 2, b.y + b.h / 2, player.x + player.w / 2, player.y + 10);
     if (b.state === 'idle') {
       if (near >= m.notice || !sees) return;
-      b.state = 'chase';
+      this.rouse(b);
+      // The rest of its group comes with it, wherever they are (Doug, 2026-12-25).
+      if (b.swarm) for (const o of this.beasts) if (o.swarm === b.swarm && o.state === 'idle') this.rouse(o);
     }
     if (b.state === 'chase' && --b.timer <= 0) {
       if (near < m.range && sees && this.onScreen(b)) {
