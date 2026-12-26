@@ -17,7 +17,7 @@ All of it is on normal unless it says otherwise, as of 2026-12-26, from about 1,
 | 5 | A party may be unable to open the last ship's laser walls | Likely, from the bot's stalls and the distances | Try it by hand |
 | 6 | A party may be unable to clear Judas's ruin without Michael | Unsure: may only be the bot | Try it by hand |
 | 7 | Malloc is optional in name only | Yes, 9 of 32 without him against 28 | Decide if it matters |
-| 8 | Shamblers get stuck for good behind a two-tile block | Yes, seen in 5 games | Probably a fix |
+| 8 | Shamblers get stuck for good behind a two-tile block | Yes, watched in 3 games | Probably a fix |
 | 9 | A ward makes Gan easy for people who otherwise cannot beat him | Yes, 0 of 12 to 12 of 12 | Decide if it matters |
 | 10 | The greenhouse's vial can be asked about for ever while Atlas is dead | Yes | Small: take it off the count, or the menu |
 | 11 | The last third is long and samey | The times, yes; that it drags is a guess | Your call |
@@ -69,7 +69,7 @@ Fetching nobody at all finished 1 of 40. The raid is what stops a party without 
 
 ### 8. Shamblers stuck behind a block
 
-In the laboratory a group that comes up against a two-tile block stops there for good. All three end up on exactly the same spot, so they look like one. With no line past the block they neither rush nor bring up goo, and whoever is on the near side is safe for as long as they like. In 5 of 40 games the bot and three shamblers stood either side of the block at tile 31 for hours of game time. That they cannot climb it is by design ([molunis.md](design/molunis.md)); that they stack up and give up probably is not.
+In the laboratory a group that comes up against a two-tile block stops there for good. All three end up on exactly the same spot, so they look like one. With no line past the block they neither rush nor bring up goo, and whoever is on the near side is safe for as long as they like. Five of 40 games never got out of the laboratory. In the three that were looked at, the bot and three shamblers stood either side of the block at tile 31, for hours of game time. That they cannot climb it is by design ([molunis.md](design/molunis.md)); that they stack up and give up probably is not.
 
 ### 9. A ward and Gan
 
