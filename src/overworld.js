@@ -76,14 +76,16 @@ const CITIES = [
   // there passes the first ruins. It holds the gate to Molunis, once the story opens it.
   { area: 'saigon', name: PLACES.saigon, x: 44, y: 57, gate: true },
   // Generic ruins: optional, and all called the same thing.
-  { area: 'ruin1', name: PLACES.ruins, x: 24, y: 51, ruin: true },
+  { area: 'ruin1', name: PLACES.ruins, x: 12, y: 52, ruin: true },
   { area: 'ruin2', name: PLACES.ruins, x: 33, y: 67, ruin: true },
   { area: 'ruin3', name: PLACES.ruins, x: 2, y: 56, ruin: true },
   { area: 'ruin4', name: PLACES.ruins, x: 40, y: 45, ruin: true },
   // Two more, each with someone to rescue: Malloc, then Judas. Judas's is
   // north of the belt and just short of the line, in sight of the road to
-  // Cisguard, so the party passes it on the way.
-  { area: 'ruin5', name: PLACES.ruins, x: 12, y: 52, ruin: true },
+  // Cisguard, so the party passes it on the way. Malloc's is the second one
+  // east of the Village, not the first, so that he is not likely to be found in
+  // the very first ruin anyone sees (Doug, 2026-12-26).
+  { area: 'ruin5', name: PLACES.ruins, x: 24, y: 51, ruin: true },
   { area: 'ruin6', name: PLACES.ruins, x: 28, y: 17, ruin: true },
   { area: 'cisguard', name: PLACES.cisguard, x: 24, y: 5 },
   // The road the party walks from the shut-down line to Cisguard. It is
