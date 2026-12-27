@@ -2,9 +2,8 @@
 //   node tools/bot/study.mjs games --seeds 64 [--bench jasper]     whole games, with a diary of each
 //   node tools/bot/study.mjs solo --seeds 6 [--pacifist] [--who a,b]   each character alone in each area
 // Writes JSON to --out.
-import { cpus } from 'node:os';
 import { writeFileSync } from 'node:fs';
-import { serve, launch, open } from './lib.mjs';
+import { serve, launch, open, workers } from './lib.mjs';
 const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const what = process.argv[2], seeds = Number(arg('seeds', 8)), first = Number(arg('first', 301)), pacifist = process.argv.includes('--pacifist');
 const WHO = (arg('who') || 'jasper,michael,atlas,thomas,malloc,judas,burke,alan').split(',');
@@ -77,7 +76,7 @@ else if (what === 'bosses') {
   // Each of them alone against each boss, with one kind of crystal on besides what they come with.
   for (const [name, beat, area] of AREAS.filter(([n]) => ['Gan', 'Walter', 'Genesis'].includes(n))) for (const who of WHO) for (const kind of (arg('kinds') || 'none,vitality,haste,ward,armour,evasion,reflect,timesense,rage').split(',')) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, kind, options: { abilities: true } });
 } else for (const [name, beat, area] of AREAS) for (const who of WHO) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, options: { pacifist } });
-await Promise.all(Array.from({ length: Math.max(2, cpus().length - 3) }, async () => {
+await Promise.all(Array.from({ length: workers() }, async () => {
   while (jobs.length) {
     const job = jobs.shift(), page = await open(b, s.url);
     const r = await page.evaluate(async (job) => {

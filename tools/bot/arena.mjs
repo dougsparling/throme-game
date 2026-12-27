@@ -2,9 +2,8 @@
 //   node tools/bot/arena.mjs --jobs jobs.json --out out.json
 // A job: { party: ['atlas'], wear: { atlas: ['ward', 'haste'] }, fight: 'gan', options: {}, seeds: 6, first: 1 }
 // Comes back as [won, median seconds, mean health lost, world seconds, ...] to a job.
-import { cpus } from 'node:os';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { serve, launch, open } from './lib.mjs';
+import { serve, launch, open, workers } from './lib.mjs';
 const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 export const inPage = async (jobs) => {
   const { Bot, play } = await import('/tools/bot/brain.js');
@@ -56,7 +55,7 @@ export const inPage = async (jobs) => {
 const jobs = JSON.parse(readFileSync(arg('jobs'), 'utf8')), s = await serve(), b = await launch(), out = [], size = Number(arg('batch', 6));
 let done = 0;
 const lots = []; for (let i = 0; i < jobs.length; i += size) lots.push(jobs.slice(i, i + size));
-await Promise.all(Array.from({ length: Math.max(2, cpus().length - 3) }, async () => {
+await Promise.all(Array.from({ length: workers() }, async () => {
   while (lots.length) {
     const lot = lots.shift(), page = await open(b, s.url);
     const r = await page.evaluate(inPage, lot).catch((e) => lot.map((j) => ({ ...j, error: e.message.slice(0, 300) })));

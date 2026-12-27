@@ -46,7 +46,7 @@ const SPECS = {
 };
 const HARMLESS = new Set(['panel', 'plate', 'mender', 'membrane', 'beam', 'node', 'cabinet', 'nodule']);
 // How far off each weapon likes to be, nearest and farthest.
-const RANGE = { arrow: [60, 150], needles: [30, 85], rifle: [60, 200], shotgun: [0, 56], sword: [0, 24], telekinesis: [40, 120], wrench: [20, 84], null: [50, 130] };
+const RANGE = { arrow: [60, 150], needles: [30, 103], rifle: [60, 200], shotgun: [0, 56], sword: [0, 24], telekinesis: [40, 120], wrench: [20, 84], null: [50, 130] };
 
 const mid = (o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
 const sign = Math.sign;
@@ -588,7 +588,7 @@ export class Fighter {
     const lead = (speed) => { const T = dist / speed, v = b.thrown ? 0 : 1; return { x: c.x + b.vx * T * v, y: c.y + (SPECS[b.kind]?.flies ? b.vy * T : 0) }; };
     const at = (attack, p = c) => ({ attack, x: p.x, y: p.y });
     switch (kind) {
-      case 'needles': { const p = lead(6); return at(dist < 100 && player.ammo.needles > 0 && this.clearShot(t, m.x, m.y, p.x, p.y), p); }
+      case 'needles': { const p = lead(6); return at(dist < 118 && player.ammo.needles > 0 && this.clearShot(t, m.x, m.y, p.x, p.y), p); }
       case 'arrow': {
         const arrow = world.shots.find((s) => s.kind === 'arrow');
         const from = arrow || m;

@@ -1,9 +1,8 @@
 // Try a stretch of the game on several seeds at once and say how it went.
 //   node tools/bot/trial.mjs [--beat 0] [--to 1] [--seeds 8] [--first 1] [--from save.json] [--limit ticks] [--full]
 // --beat starts from the dev tools' jump to that beat, with the party as it is there.
-import { cpus } from 'node:os';
 import { readFileSync } from 'node:fs';
-import { serve, launch, open } from './lib.mjs';
+import { serve, launch, open, workers } from './lib.mjs';
 
 const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const has = (name) => process.argv.includes(`--${name}`);
@@ -12,7 +11,7 @@ const beat = Number(arg('beat', 0)), to = Number(arg('to', beat + 1));
 const from = arg('from') ? readFileSync(arg('from'), 'utf8') : null;
 const s = await serve(), b = await launch();
 const todo = Array.from({ length: seeds }, (_, i) => first + i), all = [];
-await Promise.all(Array.from({ length: Math.min(seeds, Math.max(2, cpus().length - 4)) }, async () => {
+await Promise.all(Array.from({ length: Math.min(seeds, workers()) }, async () => {
   while (todo.length) {
     const seed = todo.shift(), page = await open(b, s.url);
     const r = await page.evaluate(async ({ seed, beat, to, from, limit, area, roster }) => {

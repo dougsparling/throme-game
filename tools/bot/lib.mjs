@@ -1,8 +1,15 @@
 // What the bot's tools share: serving the game, and opening a page of it
 // with the harness in (harness.js).
 import { createServer } from 'node:http';
+import { cpus, getPriority, setPriority } from 'node:os';
 import { chromium } from 'playwright';
 import { sendFile, pathOf } from '../serve.mjs';
+
+// How many games to play at once, or BOT_WORKERS of them. They all run at the
+// lowest priority (the browser takes it from here), so that they do not get in
+// the way of somebody playing on the same machine.
+export const workers = () => Number(process.env.BOT_WORKERS) || Math.max(2, Math.floor(cpus().length / 2));
+if (getPriority() < 19) setPriority(19);
 
 export async function serve() {
   const server = createServer((req, res) => sendFile(res, pathOf(req) || ''));
