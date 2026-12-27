@@ -47,6 +47,9 @@ import { numbers } from './numbers.js';
 // Aiming is with the mouse: `input.aim` is the point under the cursor in
 // level pixels. Guns fire at it from any angle, and whoever is attacking
 // turns to face it, so a character can run one way while shooting the other.
+// Atlas is the exception: he swings the way he faces, which is the way he
+// last moved, and the mouse does not turn him (Doug, 2026-12-27). Only a stick
+// held over to aim does (`input.steered`, input.js).
 // With no mouse (`input.aim` is null) everything aims the way the character
 // faces, and holding down angles Thomas's and Malloc's shots at the ground.
 //
@@ -388,6 +391,12 @@ export class Player {
     return { x: this.x + this.w / 2 + this.barrierSide * 15 - 2, y: this.y + BODY_H - 2 - h, w: 4, h, side: this.barrierSide };
   }
 
+  // The way the aim turns whoever is on screen, 1 or -1, or 0 if it does not.
+  aimSide(input) {
+    if (!input.aim || (this.character.attack === 'sword' && !input.steered)) return 0;
+    return input.aim.x >= this.x + this.w / 2 ? 1 : -1;
+  }
+
   // The ability button. Returns true while the barrier is up.
   updateAbility(input, world) {
     if (this.abilityCool > 0) this.abilityCool--;
@@ -395,8 +404,8 @@ export class Player {
     const a = this.ability, down = !!input.ability && !this.dead;
     const pressed = down && !this.abilityWas;
     this.abilityWas = down;
-    // It faces the mouse, if there is one, and otherwise the way he does.
-    const side = input.aim ? (input.aim.x >= this.x + this.w / 2 ? 1 : -1) : this.facing;
+    // It faces the mouse, if there is one (and he is not Atlas), and otherwise the way he does.
+    const side = this.aimSide(input) || this.facing;
 
     const b = POWERS.barrier;
     if (a === 'barrier' && pressed && this.barrierLeft >= b.least) this.barrierUp = true;
@@ -773,11 +782,9 @@ export class Player {
     // Crouched on the ground, turning but no walking. (Jasper crouched in the
     // air, flying down, still drifts sideways.)
     if (this.crouched && (this.mode !== 'hover' || this.plateDown(level))) dir = 0;
-    // Attacking turns him toward the mouse, whichever way he is walking.
-    // Atlas only turns before a swing, not during one.
-    if (input.aim && !this.swing && (input.attack || this.aimTimer > 0 || this.held)) {
-      this.facing = input.aim.x >= this.x + this.w / 2 ? 1 : -1;
-    }
+    // Attacking turns him toward the mouse, whichever way he is walking, but
+    // for Atlas (aimSide), who only turns before a swing, not during one.
+    if (!this.swing && (input.attack || this.aimTimer > 0 || this.held)) this.facing = this.aimSide(input) || this.facing;
 
     if (this.lofted) this.stand(level);
     if (this.mode === 'hover' && (this.focusing || this.reeled || this.lofted)) this.dropPlate();

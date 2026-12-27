@@ -773,6 +773,7 @@ export class Fighter {
     if (this.trail.length > 60) this.trail.shift();
     out.attack = a.attack && !(out.jump && player.character.attack === 'sword') && !this.options.pacifist;
     if (out.attack && player.character.attack === 'sword' && i.crouch) out.down = false;
+    if (out.attack && player.character.attack === 'sword') { out.right = a.x >= player.x + player.w / 2; out.left = !out.right; } // he swings the way he moves, not at the mouse
     if (i.crouch && out.attack && this.expects < 0.3) out.down = false;
     if (this.g.use) out.attack = !!t.deckNear()?.console && this.tick % 24 < 2;
     if (this.options.shaky) { // a hand that wanders

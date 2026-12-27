@@ -42,8 +42,9 @@ const KEYS = {
 // last update tick. `jumpPressed` is the same idea for jumping (jump or up).
 // `aim` is the point aimed at in level pixels, and `aimScreen` the same
 // point on the screen, or both null when nothing is aiming (see updateAim).
+// `steered` is true while the aim is a stick's, and turns Atlas, as the mouse does not.
 export const input = {
-  aim: null, aimScreen: null,
+  aim: null, aimScreen: null, steered: false,
   left: false, right: false, up: false, down: false, jump: false, attack: false, ability: false, reload: false, menu: false, cancel: false,
   jumpPressed: false,
   pressed: {},
@@ -440,6 +441,7 @@ export function tickInput() {
 export function updateAim(player, world, cameraX, cameraY = 0) {
   const at = pad.used || touch.used ? stickAim(player, world, cameraX, cameraY) : mouse.seen ? { x: mouse.x, y: mouse.y } : null;
   input.aimScreen = at;
+  input.steered = !!at && (pad.used ? stick.held : touch.used); // on a pad, not when it has only picked out the nearest enemy
   input.aim = at && { x: at.x + cameraX, y: at.y + cameraY };
 }
 

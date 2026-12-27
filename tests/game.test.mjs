@@ -593,6 +593,32 @@ test('a shot at a bear hits it as high as it is drawn, standing and rearing up, 
   assert.deepEqual(r, { standing: [true, false], rising: [true, false], shot: true });
 });
 
+test('Atlas swings the way he last moved, wherever the mouse is, but a stick held over turns him; the others turn to the mouse', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    t.world.beasts = [];
+    const swing = (id, { move = 0, mouse, steered = false }) => {
+      p.setCharacter(t.characters.find((c) => c.id === id), t.world);
+      p.swing = null; p.cooldown = 0; p.facing = 1;
+      const input = { ...t.input, aim: { x: p.x + mouse * 80, y: p.y }, steered, left: move < 0, right: move > 0, attack: true };
+      p.update(input, t.world);
+      return p.facing;
+    };
+    out.standing = swing('atlas', { mouse: -1 });
+    out.moving = swing('atlas', { move: -1, mouse: 1 });
+    out.steered = swing('atlas', { mouse: -1, steered: true });
+    out.thomas = swing('thomas', { move: 1, mouse: -1 });
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { standing: 1, moving: -1, steered: -1, thomas: -1 });
+});
+
 test("Atlas's blade knocks a bear back, and it comes again", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
