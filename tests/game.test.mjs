@@ -6232,3 +6232,53 @@ test('damage numbers: hits add up, a stopped hit is 0, healing is green and clea
     capped: 'hurt -2', slainFoe: [true, true, false], pick: [true, true, '-3'], own: ['hurt -1', true, true], slainFriend: ['hurt -1', false],
   });
 });
+
+test('an ambush: everyone in it, on both sides and off the screen, comes for the party at once, on Throme, Molunis and in the encampment, but not on Soltaris', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { buildAmbush, buildDroneAmbush, buildCampAmbush, buildSpotted } = await import('/src/level.js');
+    const { World } = await import('/src/world.js');
+    const t = window.throme, out = {};
+    t.enterAmbush(null, 0);
+    const sprites = t.world.sprites, view = { x: 128, w: 256 };
+    const run = (level) => {
+      const w = new World(level, sprites), p = t.player;
+      p.enterLevel(level.spawn);
+      const mid = p.x, foes = w.beasts.filter((b) => b.kind !== 'hunter');
+      const from = foes.map((b) => Math.abs(b.x - mid));
+      w.update(p, view);
+      const up = foes.every((b) => b.state !== 'idle');
+      for (let i = 0; i < 60; i++) { p.invulnerable = 1000; w.update(p, view); }
+      return { up, far: from.filter((d) => d > 120).length, nearer: foes.filter((b, i) => from[i] > 120 && Math.abs(b.x - mid) < from[i] - 5).length };
+    };
+    for (const [name, build] of Object.entries({ throme: buildAmbush, molunis: buildDroneAmbush, camp: buildCampAmbush })) {
+      const all = Array.from({ length: 12 }, (_, i) => run(build(Math.random, i % 3)));
+      out[name] = { up: all.every((q) => q.up), far: all.reduce((n, q) => n + q.far, 0), nearer: all.reduce((n, q) => n + q.nearer, 0) };
+    }
+    out.soltaris = buildSpotted().sprung;
+    // A sniper off the screen crawls for a line at once; anywhere else he waits to be on it.
+    const crawls = (sprung) => {
+      const level = buildAmbush(Math.random, 0), w = new World(level, sprites), p = t.player;
+      level.sprung = sprung;
+      p.enterLevel(level.spawn);
+      const h = w.beasts.find((b) => b.kind === 'hunter');
+      w.beasts = [h];
+      w.lineOfSight = () => false;
+      let crept = 0;
+      const crawl = w.crawl;
+      w.crawl = function (...a) { crept++; return crawl.apply(this, a); };
+      for (let i = 0; i < 10; i++) w.update(p, { x: 4000, w: 256 });
+      return crept > 0;
+    };
+    out.sniper = [crawls(true), crawls(false)];
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  for (const place of ['throme', 'molunis', 'camp']) {
+    assert.ok(r[place].up, `${place}: someone was left waiting`);
+    assert.ok(r[place].far > 0 && r[place].nearer >= r[place].far * 0.7, `${place}: ${JSON.stringify(r[place])}`);
+  }
+  assert.equal(r.soltaris, false);
+  assert.deepEqual(r.sniper, [true, false]);
+});

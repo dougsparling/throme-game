@@ -259,6 +259,7 @@ class Level {
     this.debrisSpots = []; // where loose debris starts: { x, y, variant } in pixels
     this.cellSpots = [];   // loose power cells behind laser walls: { x, y, wall } (world.js, updateCells)
     this.hunterSpots = []; // Protomac hunters: { x, y, facing, cover } in pixels
+    this.sprung = false;   // an ambush: everyone in it comes for the party at once (world.js, springAmbush)
     this.name = '';
     this.backdrop = 'saigon'; // what is behind the level: 'saigon', 'desert', 'subway', 'burning', 'concourse' or 'molunis' (its surface)
     this.lights = [];         // lit lanterns, for their glow: { x, y } in pixels
@@ -1380,6 +1381,7 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
   const W = 32;
   const k = streetKit(PLACES.ambush, W, 5120 + street);
   k.lv.kind = 'ambush';
+  k.lv.sprung = true;
   const spots = AMBUSH_STREETS[street](k);
 
   // Shuffle the places, then fill the first three to six.
@@ -1485,6 +1487,7 @@ export function buildCampAmbush(rand = Math.random, alert = 0) {
   const k = streetKit(PLACES.campAmbush, W, 7301, [T.DIRT, T.DIRT_DEEP]);
   const lv = k.lv;
   lv.kind = 'ambush';
+  lv.sprung = true;
   lv.backdrop = 'camp';
   lv.music = 'burningArea';
   k.redTent(1, 5, 4);
@@ -1722,6 +1725,7 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
   const W = 32;
   const k = streetKit(PLACES.ambush, W, 6230 + site, [T.RED_SAND, T.RED_SAND_DEEP]);
   k.lv.kind = 'ambush';
+  k.lv.sprung = true;
   k.lv.backdrop = 'molunis';
   k.lv.music = 'molunisArea';
   // A steel upright `h` tiles tall, standing in the sand.

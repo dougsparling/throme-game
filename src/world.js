@@ -1602,6 +1602,7 @@ export class World {
     for (const d of this.debris) if (d.state === 'loose') this.updateDebris(d);
     this.debris = this.debris.filter((d) => d.y < level.pixelHeight + 40);
 
+    this.springAmbush(player);
     this.rousePacks(view);
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
@@ -2174,6 +2175,18 @@ export class World {
     for (const b of this.beasts) {
       if (b.pack && b.state === 'idle' && roused.has(b.pack)) this.rouse(b);
     }
+  }
+
+  // In an ambush nobody waits to notice the party: all of them, on both sides
+  // and off the screen as well, come for it from the first moment, so that
+  // going one way does not leave the other lot standing about (Doug,
+  // 2026-12-26). Snipers keep to their places, and have no need to be roused:
+  // they shoot at whatever they can see, and crawl for a line (updateHunter). Being
+  // spotted on Soltaris is not this: what is there is hidden along a long way.
+  springAmbush(player) {
+    if (!this.level.sprung || this.sprung || player.dead) return;
+    this.sprung = true;
+    for (const b of this.beasts) if (b.kind !== 'hunter' && b.state === 'idle') this.rouse(b);
   }
 
   // Whether any enemy is on the screen, noticed or not. Not what is only scenery.
@@ -5914,7 +5927,7 @@ export class World {
     hunter.crawling = false;
     if (hunter.state === 'idle') {
       if (sees) { hunter.state = 'aim'; hunter.timer = HUNTER_AIM_TICKS; }
-      else if (!player.dead && this.onScreen(hunter) && this.inSight(hunter)) this.crawl(hunter, target.x);
+      else if (!player.dead && (this.sprung || this.onScreen(hunter)) && this.inSight(hunter)) this.crawl(hunter, target.x);
     } else if (hunter.state === 'aim') {
       if (!sees) { hunter.state = 'idle'; hunter.aimAt = null; return; }
       // They lead the target: the sight line and the shot go to where it
