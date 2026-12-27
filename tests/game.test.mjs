@@ -5635,9 +5635,9 @@ test("the greenhouse is gone into from its dome's lower left corner, which the h
   assert.deepEqual(r.inside, ['level', 'GREENHOUSE'], JSON.stringify(r));
 });
 
-test('walking up to Burke in the laboratory, or the man in red at planetary defence, ends the area, with no walking out, and his guns go down', async () => {
+test('walking up to Burke in the laboratory, or the man in red at planetary defence, ends the area, with no walking out, and his guns go down, and he laughs', async () => {
   const { page, errors, close } = await open();
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(async () => {
     const t = window.throme, p = t.player, TILE = 16, out = {};
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     t.dev.hooks.jumpTo(8);
@@ -5660,7 +5660,15 @@ test('walking up to Burke in the laboratory, or the man in red at planetary defe
     const armed = !t.molunis.disarmed;
     const red = 142 * TILE, by = walkTo('spaceport', 135 * TILE, () => t.mode === 'clear');
     out.port = [t.mode, by < red];
-    t.step(400);
+    // The guns one after another, his laugh as the last one drops, and the scene held until it is over.
+    const { sfx } = await import('/src/sfx.js'), play = sfx.play, heard = [];
+    let n = 0;
+    sfx.play = (name, ...a) => { if (name === 'stow' || name === 'laugh') heard.push([name, n]); play.call(sfx, name, ...a); };
+    for (; n < 400 && t.mode === 'clear'; n++) t.step(1);
+    sfx.play = play;
+    const guns = heard.filter(([s]) => s === 'stow').map(([, at]) => at), laughs = heard.filter(([s]) => s === 'laugh').map(([, at]) => at);
+    out.scene = [guns.length, guns.every((at, i) => !i || at - guns[i - 1] >= 24), laughs.length, laughs[0] === guns[3], n - laughs[0] >= 70, t.mode];
+    t.step(60);
     out.beat = t.story.beat.id;
     skip();
     t.step(30);
@@ -5669,7 +5677,7 @@ test('walking up to Burke in the laboratory, or the man in red at planetary defe
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r, { lab: ['story', true, false], after: ['overworld', true, true], port: ['clear', true], beat: 'beacon', guns: [true, 'overworld', true] });
+  assert.deepEqual(r, { lab: ['story', true, false], after: ['overworld', true, true], port: ['clear', true], scene: [4, true, 1, true, true, 'story'], beat: 'beacon', guns: [true, 'overworld', true] });
 });
 
 test('the last of the Epsilon in the street drops no crystal when he kneels, and the party has what he carried', async () => {

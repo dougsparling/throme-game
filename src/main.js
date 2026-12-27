@@ -3124,7 +3124,8 @@ async function start() {
 
     if (mode === 'clear') {
       if (batteriesFall(modeTicks)) sfx.play('stow');
-      if (modeTicks >= CLEAR_BANNER_TICKS) {
+      if (level.batteries.length && modeTicks === lastBattery()) sfx.play('laugh');
+      if (modeTicks >= (level.batteries.length ? lastBattery() + BATTERY.laugh : CLEAR_BANNER_TICKS)) {
         fadeThrough(() => {
           if (level.kind === 'raid') { leaveRaid(true); return; }
           if (level.kind === 'launch' || level.kind === 'approach') { leavePortFight(); return; }
@@ -3452,8 +3453,14 @@ async function start() {
   // ---- the great guns ----
   // Planetary defence's guns aim at the sky until the party reaches the man
   // in red. Then, while the banner is up, they go down one after another,
-  // nearest the way in first. Doug's brief (2026-12-24); the timing is invented.
-  const BATTERY = { w: 48, h: 48, frames: 5, first: 8, apart: 16, frame: 6 }; // ticks: before the first, between them, and on each frame of it
+  // nearest the way in first. As the last one drops he laughs, and the scene
+  // holds until he is done; then the pages. Doug's brief (2026-12-24, and the
+  // laugh and slower guns 2026-12-26); the timing is invented.
+  // Ticks: before the first, between them, on each frame of it (the last is
+  // as the thud in its sound lands), and for the laugh (sfx.js), which is a
+  // little over a second.
+  const BATTERY = { w: 48, h: 48, frames: 5, first: 12, apart: 28, frame: 8, laugh: 80 };
+  const lastBattery = () => BATTERY.first + (level.batteries.length - 1) * BATTERY.apart; // when the last of them starts down
   // Whether one of them starts down on this tick of the banner.
   const batteriesFall = (t) => level.batteries.some((_, i) => t === BATTERY.first + i * BATTERY.apart);
   function drawBatteries(camX) {
@@ -3503,8 +3510,10 @@ async function start() {
     // People standing about, facing the way the party comes from (or the way they are put to face).
     for (const npc of level.npcs) {
       ctx.save();
-      if (npc.facing === 1) ctx.translate(Math.round(npc.x - camX), npc.y - 32);
-      else { ctx.translate(Math.round(npc.x - camX) + 16, npc.y - 32); ctx.scale(-1, 1); }
+      // The man in red shakes with his laugh, as he does on the roof (world.js, drawWalter).
+      const bob = npc.who === 'red' && mode === 'clear' && level.batteries.length && modeTicks >= lastBattery() ? Math.floor(modeTicks / 6) % 2 : 0;
+      if (npc.facing === 1) ctx.translate(Math.round(npc.x - camX), npc.y - 32 + bob);
+      else { ctx.translate(Math.round(npc.x - camX) + 16, npc.y - 32 + bob); ctx.scale(-1, 1); }
       ctx.drawImage(portraits[npc.who] || sprites[npc.who], (npc.frame || 0) * 16, 0, 16, 32, 0, 0, 16, 32);
       ctx.restore();
     }
