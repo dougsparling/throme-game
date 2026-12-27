@@ -80,7 +80,7 @@ The fix is prediction: the guest moves their own character at once and corrects 
 6. Death stays permanent. A player whose character dies takes the next free member of the party, or watches if there is none. The party is lost when nobody is standing.
 7. An area ends when everyone still standing is at the exit.
 8. If a guest disconnects, their character leaves the screen and goes back to the party unharmed. If the host disconnects, the session ends, and the host's save is as good as it ever was.
-9. When the party splits in two (the raid, the port, Soltaris), the host drives both, changing between them as in single-player. The players are never split between two parties, so only one area ever runs at a time. In an area, everyone plays members of the party that is there.
+9. When the party splits in two (the raid, Soltaris), the host drives both, changing between them as in single-player. The players are never split between two parties, so only one area ever runs at a time. In an area, everyone plays members of the party that is there.
 
 ## Order of work
 

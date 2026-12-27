@@ -47,7 +47,9 @@ const ERRANDS = {
 
 function throme(bot, t) {
   const at = t.story.beat.at, map = t.overworld;
-  const mend = mendHere(bot, t);
+  // The ship's hospital mends everyone and raises the fallen on the way to Soltaris: at the port, crystal
+  // is only for a party too weak to go on. What is saved is for Soltaris.
+  const mend = at === 'ship' && strength(t) >= 14 ? null : mendHere(bot, t);
   if (mend) return mend;
   if (at === 'ship') return ships(bot, t);
   // Back to the Village when it would do some good.
@@ -106,22 +108,17 @@ function ships(bot, t) {
   if (map.scene || map.watching) return bot.press('attack', 20);
   if (!map.raid) return goTo(bot, t, 'port', worm(t));
   const left = map.standing(), at = map.vehicleTile();
-  // Two parties, and healing to be done: bring them together, and have Thomas see to both.
-  if (t.otherSquad && !map.engaged && !map.vehicle.moving && map.idle) {
-    const { raw, biomedical } = t.crystal, all = alive(t).filter((c) => t.otherSquad.includes(c.id) || t.party.includes(c));
-    const hurt = all.filter((c) => c.maxHealth - hpOf(t, c) >= 6).length;
-    if (raw + biomedical > 0 && hurt) {
-      const beside = Math.max(Math.abs(at.x - map.idle.x), Math.abs(at.y - map.idle.y)) <= 1;
-      if (!t.party.some((c) => c.id === 'thomas')) { if (t.otherSquad.includes('thomas') && (beside || strength(t) < 12)) return bot.press('squad', 30); }
-      if (!beside) {
-        const spots = DIRS.map(([dx, dy]) => ({ x: map.idle.x + dx, y: map.idle.y + dy })).filter((p) => !map.solidAt(p.x, p.y));
-        if (spots.length) return hold(bot.driver.steer(t, spots, worm(t)));
-      }
-    }
+  // The port is the hub now: by way of it when that would do some good. Aboard the last ship
+  // something has to be shot from a way off, so that is worth going back for too.
+  const { biomedical, reanimation } = t.crystal, vials = unknown(t) + biomedical, mark = `${t.crystal.raw + biomedical},${reanimation},${missing(t)}`;
+  const shoots = (list) => list.some((c) => ['michael', 'malloc', 'judas'].includes(c.id) && !t.fallen.has(c));
+  const fresh = alive(t).filter((c) => !t.party.includes(c)).some((c) => hpOf(t, c) >= 6);
+  const helps = strength(t) < 14 && (vials || fresh || (reanimation && t.fallen.size));
+  if (helps && bot.memo.visited !== mark) return goTo(bot, t, 'port', worm(t));
+  if (left.length === 1 && !shoots(here(t)) && shoots(alive(t)) && bot.memo.shooter !== mark) {
+    if (at.x === map.cityFor('port').x && at.y === map.cityFor('port').y) bot.memo.shooter = mark;
+    return goTo(bot, t, 'port', worm(t));
   }
-  // Aboard the last ship something has to be shot from a way off: go with somebody who can.
-  const shoots = (ids) => ids.some((id) => ['michael', 'malloc', 'judas'].includes(id) && ![...t.fallen].some((c) => c.id === id));
-  if (left.length === 1 && t.otherSquad && !map.vehicle.moving && !shoots(t.party.map((c) => c.id)) && shoots(t.otherSquad)) return bot.press('squad', 30);
   // The nearest launch tower with its ship still by it; the last ship itself once it is rammed.
   const spots = [];
   for (const s of left) {
@@ -134,7 +131,7 @@ function ships(bot, t) {
   return hold(bot.driver.steer(t, spots, (x, y, ticks) => {
     let c = under ? under(x, y, ticks) : 0;
     for (const b of map.raid.buggies) {
-      if (ticks > 80 || b === map.engaged) continue;
+      if (ticks > 80) continue;
       const d = Math.max(Math.abs(x - b.x / TILE + 0.5), Math.abs(y - b.y / TILE + 0.5)) - ticks * 1.15 / TILE * 0.5;
       if (d < 1.6) c += (2 - Math.max(0, d)) * 4;
     }

@@ -237,22 +237,24 @@ const HUNT_RANGE = 24;        // tiles from the pad's middle the Orion has to be
 const HUNT_CLOSE = 3;         // tiles: this close, a buggy drives straight at the Orion, whatever its part
 const HUNT_AHEAD = 4;         // tiles ahead of the Orion that a buggy heading it off makes for
 const HUNT_FLANK = 3;         // and to its side, for one coming round the flank
-const FIRE_SOUND = 22;        // ticks between the shots heard from a party under fire
-const HEAP_SPEED = 1.4;       // Thomas's heap, in pixels a tick: a hair slower than the Orion without its grav unit (1.6), and it does not get one
 export const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone after a fight with one
 // The part each ship's buggy plays, by the ship (see huntGoal).
 const HUNT_PARTS = ['chase', 'ahead', 'cutoff', 'flank', 'flank'];
 const NOOK_SEEN = 2.3; // tiles from which a door or a release set into a wall is marked (Soltaris; Doug, 2026-12-24)
 // The scenes on the map after a fight at the port (see updateScene), in ticks.
+const HEAP_LIES = 0;           // the way what is left of Thomas's heap faces: side on to the way it came
 const DOOR_HOLD = 60;         // ticks the view rests on a door that has just opened (Soltaris)
 const SCENE_EASE = 0.08;      // the view's speed toward where it is going, as a part of the way there a tick
 const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, dust: 110 };
 // Thomas's arrival (updateCrash): `pan` ticks looking up toward the gap he
-// comes by, then in at `speed`; the tower takes `falling` to go over,
-// teetering for the first `teeter` of that; the
-// worm comes under it `worm` ticks after he hits it, goes about under the
-// concrete for `linger`, and wanders off at `wormSpeed`.
-const CRASH = { pan: 70, speed: 1.8, skid: 40, falling: 150, teeter: 0.5, worm: 190, wormSpeed: 1.6, linger: 150, dust: 110 };
+// comes by, then in at `speed`, along the grid as everything on the map
+// goes. He clips the spare launch tower in passing, and skids on at `skid`,
+// losing `drag` a tick but never under `slowest`, until he hits the control
+// tower. The launch tower takes `falling` from the clip to go over,
+// teetering for the first `teeter` of that; the worm comes under it `worm`
+// ticks after the clip, goes about under the concrete for `linger`, and
+// wanders off at `wormSpeed`.
+const CRASH = { pan: 70, speed: 1.8, skid: 1.7, drag: 0.008, slowest: 1, falling: 150, teeter: 0.5, worm: 190, wormSpeed: 1.6, linger: 150, dust: 110 };
 const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
 const WALKER_FRAME_TICKS = 5; // a frame of the walk on foot: the four take about a tile and a half
 // The ship coming in to dock at Soltaris: up from below the screen, slowing into
@@ -703,9 +705,13 @@ const PAD_RUBBLE = 6;                 // pieces of rubble lying on it, each on i
 // order the ships land: round the pad counterclockwise, from the south-east.
 const PORT_TOWERS = [[10, 3, -1], [10, -7, -1], [0, -8, 1], [-10, -7, 1], [-10, 3, 1]];
 const PORT_LANDINGS = PORT_TOWERS.map(([dx, dy, side]) => ({ x: PORT_AT.x + dx + side, y: PORT_AT.y + dy }));
-// A sixth, on the pad's top edge to the north-east, that no ship comes down
-// beside: it is there for Thomas to run into (the scene 'crash').
-const SPARE_TOWER = [5, -8];
+// A sixth, that no ship comes down beside: it is there for Thomas to clip
+// (the scene 'crash'). He comes in from the east along the row of the control
+// tower's door (CRASH_ROW, from the door), just south of it, and what is left
+// of his heap ends up against the control tower, at HEAP_REST.
+const SPARE_TOWER = [7, -1];
+const CRASH_ROW = 0, CRASH_FROM = 13;
+const HEAP_REST = { x: PORT_AT.x + 1, y: PORT_AT.y + CRASH_ROW };
 const PAD_MIDDLE = { x: PORT_AT.x + PORT_PAD[0] + PORT_PAD[2] / 2, y: PORT_AT.y + PORT_PAD[1] + PORT_PAD[3] / 2 }; // in tiles
 const SODAM_DUNES = 87;               // ridges, each a run of dune tiles
 const SODAM_ROCK = 112;               // pieces of rock, each on its own
@@ -847,6 +853,7 @@ function buildSodam(map) {
   map.lastGap = { x: gaps[gaps.length - 1][0], y: gaps[gaps.length - 1][1] }; // the way through the last wall: Thomas comes by it
   // Rubble here and there, never by a tower or the door, and never closing anything off.
   const keepClear = (x, y) => [...PORT_TOWERS, SPARE_TOWER].some(([dx, dy]) => Math.abs(x - port.x - dx) <= 2 && Math.abs(y - port.y - dy) <= 1)
+    || (x >= port.x && Math.abs(y - port.y - CRASH_ROW) <= 1) // Thomas's way in
     || (Math.abs(x - port.x) <= 4 && y >= port.y - 1 && y <= port.y + hy + hh);
   for (let placed = 0, tries = 0; placed < PAD_RUBBLE && tries < 500; tries++) {
     const x = port.x + px + 1 + Math.floor(rand() * (pw - 2)), y = port.y + py + 1 + Math.floor(rand() * (ph - 2));
@@ -876,7 +883,7 @@ export const THROME = {
   build: buildThrome,
   burn: burnThrome,
   desert: { rows: SODAM_ROWS, build: buildSodam },
-  tileFor: (city) => city.hatch ? O.HATCH : city.port ? O.PORT : city.hub ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
+  tileFor: (city) => city.hatch ? O.HATCH : city.port ? O.PORT : city.hub || city.area === 'village' ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
   // The Returners' ships, once they are down round the port: landing lights
   // blinking (main.js, "the ships"). They only land; nothing drives out.
   // They come down one after another round the pad, each starting down
@@ -955,11 +962,9 @@ export class Overworld {
     this.boost = 1; // times the vehicle's speed (the Orion's salvaged grav unit: main.js, "back at the Village")
     this.viewW = 256;  // the size of the view, as last drawn
     this.viewH = 240;
-    this.heap = false; // the party is in Thomas's heap and not the Orion (main.js, "Thomas to the port")
-    this.engaged = null; // the buggy that has the other party pinned down (updateHunt)
-    this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir, who, heap } in tiles (main.js, the second party)
+    this.idle = null; // a second vehicle, parked while its party waits: { x, y, dir, who } in tiles (main.js, the second party)
     this.lights = []; // searchlights sweeping the floor (Soltaris): see updateLights
-    this.props = []; // things standing on the map that are not tiles: { img, x, y, dir } in tiles (the ship, docked at Soltaris)
+    this.props = []; // things standing on the map that are not tiles: { img, x, y, dir } in tiles (the ship, docked at Soltaris; what is left of Thomas's heap)
     spec.build(this);
     if (spec.desert) {
       this.height = this.fullHeight;
@@ -1403,20 +1408,10 @@ export class Overworld {
   }
 
   // One tick of the hunt. Returns { type: 'raid', buggy } when a buggy runs into the Orion.
-  //
-  // With two parties out (main.js, "Thomas to the port") each buggy goes
-  // after whichever is nearer. One that reaches the party the player is not
-  // with stops beside it and pins it down (`engaged`): the two stay there,
-  // firing, and nothing comes of it, until the player goes over to them,
-  // which is the fight. The rest all go after the player meanwhile. Its ship
-  // sends no other, and the worm leaves the two of them alone. Returns
-  // { type: 'pinned' } as it happens. Doug's brief (2026-12-25).
   updateHunt() {
     const raid = this.raid, o = this.vehicle, at = this.vehicleTile(), { middle, range } = this.spec.raid.hunt;
     const inRange = (t) => Math.max(Math.abs(t.x - middle.x), Math.abs(t.y - middle.y)) <= range;
-    const idle = this.idle && !this.engaged && inRange(this.idle) ? { x: this.idle.x, y: this.idle.y } : null; // the other party, if it can be caught
-    const nearO = inRange(at), near = nearO || !!idle;
-    if (this.engaged && this.tick % FIRE_SOUND === 0 && this.inView(this.idle)) this.sounds.push(this.tick % (FIRE_SOUND * 2) ? 'rifle' : 'hunterShot');
+    const near = inRange(at);
     for (const [i, ship] of raid.ships.entries()) {
       if (!ship.landed || ship.gone || ship.flown || ship.rammed) continue;
       if (ship.wait > 0) { ship.wait--; continue; }
@@ -1425,13 +1420,9 @@ export class Overworld {
       ship.buggy = { id: i, x: from.x * TILE + TILE / 2, y: from.y * TILE + TILE / 2, dir: 0, cool: 0, route: [], home: from, part: HUNT_PARTS[i % HUNT_PARTS.length], side: i % 2 ? 1 : -1 };
       raid.buggies.push(ship.buggy);
     }
-    let pinned = false;
     for (const b of [...raid.buggies]) {
-      if (b === this.engaged) continue;
       if (b.cool > 0) b.cool--;
       const tile = { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) };
-      const far = (t) => Math.abs(b.x - (t.x + 0.5) * TILE) + Math.abs(b.y - (t.y + 0.5) * TILE);
-      const other = idle && !pinned && (!nearO || far(idle) < far(at)) ? idle : null; // it is after them, and not the player
       // Out of range: home, and in again to wait.
       if (!near && tile.x === b.home.x && tile.y === b.home.y && !b.route.length) {
         raid.buggies = raid.buggies.filter((x) => x !== b);
@@ -1439,39 +1430,13 @@ export class Overworld {
         if (ship.buggy === b) { ship.buggy = null; ship.wait = HUNT_FIRST; }
         continue;
       }
-      this.driveBuggy(b, other ? () => other : nearO ? () => this.huntGoal(b, at) : () => b.home);
-      if (other && b.cool === 0 && far(other) <= TILE + 1) {
-        this.pin(b);
-        pinned = true;
-        continue;
-      }
+      this.driveBuggy(b, near ? () => this.huntGoal(b, at) : () => b.home);
       const half = BIKE_SIZE / 2;
-      if (nearO && b.cool === 0 && o.invulnerable === 0 && b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
+      if (near && b.cool === 0 && o.invulnerable === 0 && b.x - half < o.x + o.w && b.x + half > o.x && b.y - half < o.y + o.h && b.y + half > o.y) {
         return { type: 'raid', buggy: b };
       }
     }
-    return pinned ? { type: 'pinned' } : null;
-  }
-
-  // A buggy has the other party: on the open tile beside them nearest to it, facing them.
-  pin(b) {
-    const { idle } = this, dist = (t) => Math.abs(b.x - (t.x + 0.5) * TILE) + Math.abs(b.y - (t.y + 0.5) * TILE);
-    const beside = DIRS.map(([dx, dy], dir) => ({ x: idle.x + dx, y: idle.y + dy, dir }))
-      .filter((t) => !this.solidAt(t.x, t.y)).sort((p, q) => dist(p) - dist(q))[0];
-    if (beside) {
-      b.x = beside.x * TILE + TILE / 2;
-      b.y = beside.y * TILE + TILE / 2;
-      b.dir = (beside.dir + 2) % 4;
-      idle.dir = beside.dir;
-    }
-    b.route = [];
-    this.engaged = b;
-  }
-
-  // Whether a tile is in the view, as last drawn.
-  inView(t) {
-    const cam = this.camera(this.viewW, this.viewH), x = (t.x + 0.5) * TILE - cam.x, y = (t.y + 0.5) * TILE - cam.y;
-    return x > 0 && x < this.viewW && y > 0 && y < this.viewH;
+    return null;
   }
 
   // The spare tower is down (a saved game, or the scene): lying across the
@@ -1479,6 +1444,20 @@ export class Overworld {
   fellSpare() {
     const { x, y } = this.spec.raid.spare;
     for (let i = 0; i < 3; i++) this.set(x - i, y, O.PAD_CRACK);
+  }
+
+  // What is left of Thomas's heap, against the control tower: nothing gets
+  // through it, and it is no use but as cover. From then on the port is
+  // Throme's hub, with everyone who was at the Village at it, and there is
+  // nobody left at the Village (main.js, "Thomas to the port").
+  leaveHeap() {
+    this.set(HEAP_REST.x, HEAP_REST.y, O.RUBBLE);
+    this.props = [{ img: this.sprites.heap, ...HEAP_REST, dir: HEAP_LIES }];
+    const village = this.cityFor('village'), port = this.cityFor('port');
+    village.hub = false;
+    village.done = MAP.villageEmpty;
+    this.markCleared(village);
+    port.hub = true;
   }
 
   // Where a buggy makes for, by its part, from the Orion's tile and the way
@@ -1531,10 +1510,10 @@ export class Overworld {
     }
   }
 
-  // After a fight with one of them: the rest leave the Orion alone for a
-  // moment. Not the one with the other party pinned down: it stays at it.
+  // After a fight with one of them, or a stop at the port's hub: the rest
+  // leave the Orion alone for a moment.
   huntRespite() {
-    if (this.raid) for (const b of this.raid.buggies) if (b !== this.engaged) b.cool = HUNT_FIGHT_COOL;
+    if (this.raid) for (const b of this.raid.buggies) b.cool = HUNT_FIGHT_COOL;
   }
 
   // What is left of a ship the worm took, and of its launch tower: the
@@ -1578,10 +1557,12 @@ export class Overworld {
   //           the sand already, if there is one, or a new one. It comes up
   //           under the ship and swallows it.
   //   crash   Thomas comes in from the last gap in the rock in his heap, flat
-  //           out, into the spare tower (`ship` is it), which goes over. A
-  //           worm comes to the noise, goes about under the concrete, finds
-  //           nothing and wanders off: what the towers are good for. Doug's
-  //           brief (2026-12-25); how it looks is invented.
+  //           out, and clips the spare launch tower (`ship` is it) in
+  //           passing, which goes over. He skids on into the control tower.
+  //           A worm comes to the noise, goes about under the concrete, finds
+  //           nothing and wanders off: what the launch towers are good for.
+  //           Doug's brief (2026-12-25, and 2026-12-26: clipping it, and the
+  //           skid); how it looks is invented.
   //   ram     the Orion backs off and drives into the last ship's hull.
   //   door    inside Soltaris: a blast door the other party's release has opened
   //           (`ship` is the door).
@@ -1595,13 +1576,12 @@ export class Overworld {
     this.sceneDone = null;
     const side = ship.tower ? Math.sign(ship.x - ship.tower.x) || 1 : 1;
     if (kind === 'crash') {
-      const gap = this.lastGap;
+      const gap = this.lastGap, port = this.cityFor('port'), row = port.y + CRASH_ROW;
       this.worm = null;
-      Object.assign(this.scene, {
-        at: { x: (gap.x + 0.5) * TILE, y: (gap.y + 0.5) * TILE },
-        to: { x: (ship.x + 1) * TILE, y: ship.y * TILE + 2 }, // the tower's near corner
-        rest: this.nearestOpen({ x: ship.x + 2, y: ship.y }),
-      });
+      // To the pad's east side, and then straight along the row.
+      const turn = { x: port.x + CRASH_FROM, y: row }, way = [...this.route(gap, turn)];
+      for (let x = turn.x - 1; x >= HEAP_REST.x; x--) way.push({ x, y: row });
+      Object.assign(this.scene, { at: { x: (gap.x + 0.5) * TILE, y: (gap.y + 0.5) * TILE }, way, dir: 2 });
     }
     if (kind === 'ram') {
       // Back off from the hull, on the side away from the tower, facing it.
@@ -1645,8 +1625,10 @@ export class Overworld {
     else if (sc.kind === 'topple') this.updateTopple(sc, ship);
     else if (sc.kind === 'crash') {
       this.updateCrash(sc, ship, pressed);
-      if (sc.t > CRASH.pan && !sc.hit) to = this.clampCamera(sc.at.x, sc.at.y, this.viewW, this.viewH);
-      else if (!sc.hit) to = this.clampCamera((this.lastGap.x + ship.x) / 2 * TILE, (this.lastGap.y + ship.y) / 2 * TILE, this.viewW, this.viewH);
+      // Once he has clipped it, both towers are in the view.
+      if (sc.hit) to = this.clampCamera((HEAP_REST.x + ship.x + 1) / 2 * TILE, (HEAP_REST.y - 1) * TILE, this.viewW, this.viewH);
+      else if (sc.t > CRASH.pan) to = this.clampCamera(sc.at.x, sc.at.y, this.viewW, this.viewH);
+      else to = this.clampCamera((this.lastGap.x + ship.x) / 2 * TILE, (this.lastGap.y + ship.y) / 2 * TILE, this.viewW, this.viewH);
     }
     else if (sc.kind === 'ram') this.updateRam(sc, ship);
     if (sc.back) to = this.followCamera(this.viewW, this.viewH);
@@ -1731,11 +1713,12 @@ export class Overworld {
   // Jump or attack cuts it short, with everything where it ends up.
   updateCrash(sc, ship, pressed) {
     const C = CRASH;
-    const rest = { x: (sc.rest.x + 0.5) * TILE, y: (sc.rest.y + 0.5) * TILE };
     if ((pressed.jump || pressed.attack) && sc.t > 10 && !sc.back) {
-      if (!sc.hit) { sc.hit = sc.t - C.falling; this.sounds.push('crash'); }
+      if (!sc.stopped) this.sounds.push('crash');
+      sc.hit ||= sc.t - C.falling;
+      sc.stopped ||= sc.t - 30;
       this.fellSpare();
-      sc.at = rest;
+      this.leaveHeap();
       sc.fallen = true;
       this.worm = null;
       this.wormRest = WORM_REST[1];
@@ -1743,26 +1726,35 @@ export class Overworld {
       return;
     }
     if (sc.back) return;
-    if (!sc.hit) {
-      if (sc.t % 40 === 1) this.sounds.push('rumble'); // heard before it is seen
-      if (sc.t <= C.pan) return;
-      const dx = sc.to.x - sc.at.x, dy = sc.to.y - sc.at.y, d = Math.hypot(dx, dy);
-      sc.angle = Math.atan2(dx, -dy) + Math.sin(sc.t / 4) * 0.22; // it does not fly straight
-      if (d > C.speed) { sc.at.x += (dx / d) * C.speed; sc.at.y += (dy / d) * C.speed; return; }
-      sc.at = { ...sc.to };
-      sc.hit = sc.t;
-      sc.shake = 20;
-      this.set(ship.x, ship.y, O.PAD_CRACK);
-      this.sounds.push('crash', 'boom');
-      return;
+    if (!sc.hit && sc.t % 40 === 1) this.sounds.push('rumble'); // heard before it is seen
+    if (sc.t <= C.pan) return;
+    if (!sc.stopped) {
+      let left = sc.hit ? Math.max(C.slowest, C.skid - (sc.t - sc.hit) * C.drag) : C.speed;
+      while (left > 0.001 && sc.way.length) {
+        const next = sc.way[0], to = { x: (next.x + 0.5) * TILE, y: (next.y + 0.5) * TILE };
+        const dx = to.x - sc.at.x, dy = to.y - sc.at.y, away = Math.abs(dx) + Math.abs(dy);
+        if (away < 0.001) { sc.at = to; sc.way.shift(); continue; }
+        const step = Math.min(left, away);
+        if (dx) sc.at.x += Math.sign(dx) * step; else sc.at.y += Math.sign(dy) * step;
+        sc.dir = sc.hit ? HEAP_LIES : dx ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0; // side on, once he is skidding
+        left -= step;
+      }
+      if (!sc.hit && Math.abs(sc.at.y - (HEAP_REST.y + 0.5) * TILE) < 1 && sc.at.x <= (ship.x + 1) * TILE) {
+        // His corner catches it on the way by.
+        sc.hit = sc.t;
+        sc.shake = 10;
+        this.sounds.push('crash');
+        this.set(ship.x, ship.y, O.PAD_CRACK); // it is drawn going over from here on
+      }
+      if (sc.hit && !sc.way.length) {
+        sc.stopped = sc.t;
+        sc.shake = 20;
+        this.leaveHeap();
+        this.sounds.push('crash', 'boom');
+      }
     }
+    if (!sc.hit) return;
     const since = sc.t - sc.hit;
-    if (since <= C.skid) {
-      // Thrown back off it, spinning, to where it comes to rest.
-      const p = since / C.skid, ease = 1 - (1 - p) ** 2;
-      sc.at = { x: sc.to.x + (rest.x - sc.to.x) * ease, y: sc.to.y + (rest.y - sc.to.y) * ease };
-      sc.angle = (sc.spin ??= sc.angle) + (Math.PI * 3.5 - sc.spin) * ease; // it ends facing west (dir 3)
-    }
     if (since === 45) this.sounds.push('rumble'); // it groans, and goes
     if (since === C.falling) {
       this.fellSpare();
@@ -1772,10 +1764,10 @@ export class Overworld {
       this.sounds.push('crash', 'boom');
     }
     if (since === C.worm) {
-      // In from the open sand to the north, under where the tower lies, about under it, and off again to the north.
-      const y0 = ship.y - 7, tiles = [[ship.x - 1, ship.y], [ship.x + 1, ship.y + 1], [ship.x - 2, ship.y + 1], [ship.x - 1, ship.y]];
+      // In from the north, under where the tower lies, about under it, and off again the way it came.
+      const y0 = ship.y - 11, tiles = [[ship.x - 1, ship.y], [ship.x + 1, ship.y + 1], [ship.x - 2, ship.y + 1], [ship.x - 1, ship.y]];
       sc.path = tiles.map(([x, y]) => ({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE }));
-      sc.away = { x: (ship.x - 8.5) * TILE, y: y0 * TILE + TILE / 2 };
+      sc.away = { x: (ship.x - 0.5) * TILE, y: y0 * TILE + TILE / 2 };
       this.worm = { x: (ship.x - 0.5) * TILE, y: y0 * TILE + TILE / 2, t: 0, rise: Infinity, axis: 1, run: 1, scripted: true };
     }
     const w = this.worm;
@@ -1857,7 +1849,7 @@ export class Overworld {
       const T = sc.kind === 'crash' ? CRASH : TOPPLE, f = sc.kind === 'crash' ? (sc.hit && !sc.fallen ? sc.t - sc.hit : -1) : sc.t - T.fall;
       const tower = ship.tower || ship;
       if (f >= 0 && f < T.falling) {
-        // The tower going over toward the ship (the spare one, away from what hit it), about its foot.
+        // The tower going over toward the ship (the spare one, the way he was going), about its foot.
         const side = ship.tower ? Math.sign(ship.x - tower.x) || 1 : -1, a = (ship.tower ? (f / T.falling) ** 2 * (Math.PI / 2) : this.teeter(f / T.falling)) * side;
         const taller = ship.tower ? 1 : 2; // how much longer it looks lying down: the spare one is played up
         const fx = tower.x * TILE - cam.x + TILE / 2, fy = tower.y * TILE - cam.y + TILE;
@@ -1949,30 +1941,34 @@ export class Overworld {
   // Thomas's heap on its way in, and after: purple light under it, sparks
   // and bits coming off it.
   drawHeap(ctx, sc, cam) {
-    if (sc.t <= CRASH.pan && !sc.hit) return;
-    const x = sc.at.x - cam.x, y = sc.at.y - cam.y, moving = !sc.hit || sc.t - sc.hit < CRASH.skid;
+    if (sc.stopped) {
+      // Smoke off the wreck, which is on the map by now (leaveHeap).
+      const x = (HEAP_REST.x + 0.5) * TILE - cam.x, y = (HEAP_REST.y + 0.5) * TILE - cam.y;
+      for (let i = 0; i < 5; i++) {
+        const age = (this.tick + i * 14) % 70;
+        ctx.fillStyle = `rgba(70, 60, 66, ${0.5 * (1 - age / 70)})`;
+        ctx.beginPath();
+        ctx.arc(Math.round(x + Math.sin(i * 2 + age / 12) * 3), Math.round(y - age * 0.3), 2 + age / 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    if (sc.t <= CRASH.pan) return;
+    const x = sc.at.x - cam.x, y = sc.at.y - cam.y;
     ctx.fillStyle = `rgba(150, 70, 255, ${0.24 + 0.1 * Math.sin(this.tick / 3)})`;
     ctx.beginPath();
     ctx.arc(Math.round(x), Math.round(y), 12, 0, Math.PI * 2);
     ctx.fill();
-    if (!sc.hit) {
-      // Purple light and sand streaming out behind it.
-      const dx = sc.at.x - sc.to.x, dy = sc.at.y - sc.to.y, d = Math.hypot(dx, dy) || 1;
-      for (let i = 1; i < 16; i++) {
-        const off = Math.sin(i * 2.3 + this.tick / 2) * (2 + i * 0.5);
-        ctx.fillStyle = i % 3 ? `rgba(176, 112, 255, ${0.7 - i * 0.04})` : `rgba(200, 160, 120, ${0.7 - i * 0.04})`;
-        ctx.fillRect(Math.round(x + (dx / d) * i * 5 - (dy / d) * off), Math.round(y + (dy / d) * i * 5 + (dx / d) * off), 2, 2);
-      }
+    // Purple light and sand streaming out behind him; dust and sparks, in the skid.
+    const [hx, hy] = sc.hit ? [-1, 0] : DIRS[sc.dir];
+    for (let i = 1; i < 16; i++) {
+      const off = Math.sin(i * 2.3 + this.tick / 2) * (2 + i * 0.5), fade = 0.7 - i * 0.04;
+      ctx.fillStyle = i % 3 === 0 ? `rgba(200, 160, 120, ${fade})` : sc.hit ? `rgba(255, ${i % 2 ? 208 : 138}, 80, ${fade})` : `rgba(176, 112, 255, ${fade})`;
+      ctx.fillRect(Math.round(x - hx * i * 5 - hy * off), Math.round(y - hy * i * 5 + hx * off), 2, 2);
     }
-    if (moving) {
-      ctx.fillStyle = this.tick % 4 < 2 ? '#ffd070' : '#ff8a3a';
-      for (let i = 0; i < 5; i++) ctx.fillRect(Math.round(x + Math.sin(this.tick * 1.7 + i * 2) * 9), Math.round(y + Math.cos(this.tick * 1.3 + i * 3) * 9), 1, 1);
-    }
-    ctx.save();
-    ctx.translate(Math.round(x + (moving ? Math.sin(this.tick * 1.9) : 0)), Math.round(y));
-    ctx.rotate(moving ? sc.angle || 0 : -Math.PI / 2);
-    ctx.drawImage(this.sprites.heap, -8, -8);
-    ctx.restore();
+    ctx.fillStyle = this.tick % 4 < 2 ? '#ffd070' : '#ff8a3a';
+    for (let i = 0; i < 5; i++) ctx.fillRect(Math.round(x + Math.sin(this.tick * 1.7 + i * 2) * 9), Math.round(y + Math.cos(this.tick * 1.3 + i * 3) * 9), 1, 1);
+    this.drawTurned(ctx, this.sprites.heap, x + Math.sin(this.tick * 1.9), y, sc.dir);
   }
 
   // Over the worm: the ship, dragged down into its throat.
@@ -2083,7 +2079,6 @@ export class Overworld {
   //   { type: 'burned' }         a flashfire caught the Orion and threw it back
   //   { type: 'line' }           the Orion tried to cross the shut-down line
   //   { type: 'raid', buggy }    the vehicle ran into a raiding party's buggy
-  //   { type: 'pinned' }         a buggy has the other party pinned down
   //   { type: 'fallen' }         a buggy reached what the raiders were after
   //   { type: 'hunted' }         the Epsilon's skiff ran the Orion down
   update(input, pressed) {
@@ -2108,7 +2103,7 @@ export class Overworld {
         o.dir = dir;
         const tx = tile.x + DIRS[dir][0], ty = tile.y + DIRS[dir][1];
         if (ty === this.spec.lineY && tile.y > ty && this.lineUp()) event = { type: 'line' };
-        else if (!this.driveTo(tx, ty, this.heap ? HEAP_SPEED : this.spec.speed * this.boost)) {
+        else if (!this.driveTo(tx, ty, this.spec.speed * this.boost)) {
           // Driving into a launch tower at the port, or into a ship: a fight there, or going aboard.
           const ship = this.shipAt(tx, ty);
           if (ship) return { type: 'port', ship };
@@ -2291,7 +2286,6 @@ export class Overworld {
     // Anything else in its mouth is swallowed too: the port's buggies, out on the sand after the Orion.
     if (up >= 0 && up < WORM_BITE && this.raid) {
       for (const b of [...this.raid.buggies]) {
-        if (b === this.engaged) continue; // stopped, and it goes by what moves
         if (Math.abs(b.x - w.x) < WORM_REACH + BIKE_SIZE / 2 && Math.abs(b.y - w.y) < WORM_REACH + BIKE_SIZE / 2) {
           this.removeBuggy(b);
           this.ate++;
@@ -2707,35 +2701,15 @@ export class Overworld {
   // On foot (with `sprites.walkers`, by character id): the character `who`
   // seen from overhead, standing or a frame of the walk, turned to face
   // `dir`. Without a sheet for them, the plain walker.
-  drawWalker(ctx, who, cx, cy, dir, walking, heap = false) {
+  drawWalker(ctx, who, cx, cy, dir, walking) {
     const img = who && this.sprites.walkers && this.sprites.walkers[who];
-    if (!img) { this.drawTurned(ctx, heap ? this.sprites.heap : this.sprites.vehicle, cx, cy, dir); return; }
+    if (!img) { this.drawTurned(ctx, this.sprites.vehicle, cx, cy, dir); return; }
     const frame = walking ? 1 + (Math.floor(this.tick / WALKER_FRAME_TICKS) % 4) : 0;
     ctx.save();
     ctx.translate(Math.round(cx), Math.round(cy));
     ctx.rotate(dir * Math.PI / 2);
     ctx.drawImage(img, frame * 16, 0, 16, 16, -8, -8, 16, 16);
     ctx.restore();
-  }
-
-  // The other party pinned down: shots both ways between them and the
-  // buggy, and muzzle flashes on both tiles.
-  drawFirefight(ctx, cam) {
-    const a = { x: (this.idle.x + 0.5) * TILE - cam.x, y: (this.idle.y + 0.5) * TILE - cam.y };
-    const b = { x: this.engaged.x - cam.x, y: this.engaged.y - cam.y };
-    const beat = Math.floor(this.tick / 4);
-    for (const [at, to, k, shot] of [[a, b, 0, '#ffe27a'], [b, a, 5, '#d8a0ff']]) {
-      const n = beat + k;
-      if (n % 7 > 3 || n % 2) continue; // in bursts
-      const x = Math.round(at.x + ((n * 5) % 9) - 4), y = Math.round(at.y + ((n * 7) % 9) - 4);
-      ctx.fillStyle = 'rgba(255, 220, 140, 0.35)';
-      ctx.fillRect(x - 3, y - 3, 7, 7);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x - 1, y - 1, 3, 3);
-      ctx.fillStyle = shot;
-      const p = (this.tick % 4) / 4 * 0.7 + 0.2;
-      ctx.fillRect(Math.round(x + (to.x - at.x) * p), Math.round(y + (to.y - at.y) * p), 2, 2);
-    }
   }
 
   // A 16x16 sprite drawn nose-up, turned to face `dir`, centred on a point.
@@ -2921,12 +2895,11 @@ export class Overworld {
     // in the airlock's door it is drawn over the roof, and not faded.
     const onGuard = !!this.raid && !!this.idle && this.guard === 'idle';
     const drawIdle = () => {
-      ctx.globalAlpha = onGuard || this.engaged ? 1 : 0.6;
-      this.drawWalker(ctx, this.idle.who, this.idle.x * TILE + TILE / 2 - cam.x, this.idle.y * TILE + TILE / 2 - cam.y, this.idle.dir, false, this.idle.heap);
+      ctx.globalAlpha = onGuard ? 1 : 0.6;
+      this.drawWalker(ctx, this.idle.who, this.idle.x * TILE + TILE / 2 - cam.x, this.idle.y * TILE + TILE / 2 - cam.y, this.idle.dir, false);
       ctx.globalAlpha = 1;
     };
     if (this.idle && !onGuard) drawIdle();
-    if (this.idle && this.engaged) this.drawFirefight(ctx, cam);
 
     const o = this.vehicle;
     const wormUp = this.worm && this.worm.t >= this.worm.rise;
@@ -2934,7 +2907,7 @@ export class Overworld {
     // In the worm's mouth it is drawn with the worm (drawGulp).
     const hidden = (o.invulnerable > 0 && Math.floor(o.invulnerable / 3) % 2 === 1) || (this.worm && this.worm.gulp !== undefined)
       || (this.scene && this.scene.kind === 'dock'); // still aboard, at Soltaris
-    if (!hidden) this.drawWalker(ctx, this.lead && this.lead(), o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir, o.walked !== undefined && this.tick - o.walked <= 1, this.heap);
+    if (!hidden) this.drawWalker(ctx, this.lead && this.lead(), o.x + o.w / 2 - cam.x, o.y + o.h / 2 - cam.y, o.dir, o.walked !== undefined && this.tick - o.walked <= 1);
     if (wormUp) this.drawWorm(ctx, cam); // the worm, over it
     if (this.scene) this.drawSceneOver(ctx, cam);
     this.drawRoof(ctx, cam, viewW, viewH);
@@ -2956,12 +2929,9 @@ export class Overworld {
     if (bearing && !this.scene) this.drawGoalArrow(ctx, bearing, cam, viewW, viewH, bearing.colour, true);
     // A red one to the skiff, while it is out of sight.
     if (this.chaser) this.drawGoalArrow(ctx, { x: Math.floor(this.chaser.x / TILE), y: Math.floor(this.chaser.y / TILE) }, cam, viewW, viewH, '#ff8a6a');
-    // At the port, a violet one to the other party.
-    if (this.idle && this.hunting && !this.scene) this.drawGoalArrow(ctx, this.idle, cam, viewW, viewH, '#c89aff');
     // And a red one to every buggy that is out of sight.
     if (this.raid) {
       for (const b of this.raid.buggies) {
-        if (b === this.engaged) continue; // where the other party is
         this.drawGoalArrow(ctx, { x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) }, cam, viewW, viewH, '#ff8a6a');
       }
     }

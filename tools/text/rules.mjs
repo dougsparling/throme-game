@@ -28,7 +28,7 @@ const PAGE_PATHS = [ // [path, title (a path, or quoted words), who speaks]
   ['HATCH.shut.*', 'HATCH.title'], ['HATCH.known', 'HATCH.title'], ['HATCH.unknown', 'HATCH.title'],
   ['HATCH.opens.*', 'HATCH.title', 'malloc'], ['HATCH.again.*', 'HATCH.title', 'malloc'], ['HATCH.fileAlone.*', 'HATCH.fileTitle'],
   ['FREE.meets.*', 'FREE.title', 'free'], ['FREE.beaten.*', 'FREE.title', 'free'], ['FREE.beatenAlone.*', 'FREE.title', 'free'], ['FREE.lifted', 'FREE.title', 'free'],
-  ['ARRIVAL.pages.*', 'ARRIVAL.title'],
+  ['ARRIVAL.pages.*', 'ARRIVAL.title'], ['ARRIVAL.crawlsOut', 'ARRIVAL.title', 'thomas'], ['ARRIVAL.others', 'ARRIVAL.title', 'thomas'], ['ARRIVAL.scene.*', 'ARRIVAL.title', 'thomas'],
   ['GARDEN_VIAL.pages.*', 'THOMAS_LINES.title', 'thomas'],
   ['CRYSTAL_KINDS.*.ryman', 'VILLAGE.ryman', 'ryman'], ['VILLAGE.rymanOn*', 'VILLAGE.ryman', 'ryman'], ['VILLAGE.rymanIdentifies', 'VILLAGE.ryman', 'ryman'],
   ['CRYSTAL_KINDS.*.thomas', 'THOMAS_LINES.title', 'thomas'], ['THOMAS_LINES.on*', 'THOMAS_LINES.title', 'thomas'],

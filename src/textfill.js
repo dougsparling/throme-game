@@ -25,6 +25,7 @@ export const SLOTS = {
   'BEATS.*.pages.*': { slots: NAME, optional: true }, // whoever is on screen, or the beat's `talker` (story.js)
   'BEATS.*.pages.*.*': { slots: NAME, optional: true }, // the same, in a beat whose pages are `before` and `after` a cutscene
   'ARRIVAL.pages.*': { slots: NAME, optional: true }, // whoever is on screen
+  'ARRIVAL.scene.*': { slots: NAME, optional: true },
   'FAREWELL.goodbyes.*': { slots: NAME, loose: true }, // `loose`: a line need not use them all
   'FAREWELL.leave': { slots: NAME },
   'FAREWELL.cast.*': { slots: NAME, loose: true },
@@ -69,6 +70,7 @@ export const SLOTS = {
   'ROSTER.staysConcourse': { slots: NAME },
   'ROSTER.staysOuter': { slots: NAME },
   'ROSTER.staysShip': { slots: NAME },
+  'ROSTER.staysPort': { slots: NAME },
   'ROSTER.joins': { slots: NAME },
   'ROSTER.isWithOther': { slots: NAME },
 };

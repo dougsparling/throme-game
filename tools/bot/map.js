@@ -57,7 +57,7 @@ export class Driver {
     if (key !== this.key) { this.key = key; this.spec = map.spec; this.dist = this.spread(map, goals); }
     const dist = this.dist;
     if (goals.some((g) => g.x === at.x && g.y === at.y)) return (this.last = null);
-    const speed = (map.heap ? 1.1 : map.spec.speed * map.boost), step = Math.ceil(TILE / speed);
+    const speed = map.spec.speed * map.boost, step = Math.ceil(TILE / speed);
     // Getting no nearer for a while makes it bolder: patrols can keep turning up in step with it for ever.
     const left = dist[at.y * W + at.x], to = goals.map((g) => `${g.x},${g.y}`).join(' ');
     if (this.to !== to || this.on !== map || left < this.nearest) { if (this.to !== to || this.on !== map) this.nearest = Infinity; this.to = to; this.on = map; this.nearest = Math.min(this.nearest, left); this.nearedAt = map.tick; }

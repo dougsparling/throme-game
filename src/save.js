@@ -7,7 +7,7 @@
 const KEY = 'throme-save';
 const SLOT_KEY = 'throme-slot-'; // then the slot's number
 export const SAVE_SLOTS = 8;     // invented
-const VERSION = 6; // bump when the shape of a save changes; older saves are then ignored
+const VERSION = 7; // bump when the shape of a save changes; older saves are then ignored
 
 // The saved game, or null if there is none or it cannot be used.
 export function loadGame() {

@@ -379,6 +379,12 @@
     "pages": [
       "{name} COUNTS THE SHIPS, AND THEN COUNTS THEM AGAIN.\n\n'WE JUST BEAT HIM. JUST NOW. WOULD IT KILL SOMEBODY TO GIVE US FIVE MINUTES?'",
       "NOBODY ANSWERS, BECAUSE THERE IS A NOISE.\n\nIT COMES FROM THE DESERT, OVER THE WIND AND THE FIRES: A HOWL, A RATTLE, AND THE SHRIEK OF METAL THAT WANTS TO BE SOMEWHERE ELSE.\n\nIT IS GETTING LOUDER."
+    ],
+    "crawlsOut": "THE DUST SETTLES. SOMETHING INSIDE THE WRECK KICKS, SWEARS, AND KICKS AGAIN, AND A PANEL FALLS OFF.\n\nTHOMAS CLIMBS OUT, STRAIGHTENS HIS COAT, AND LOOKS ABOUT AS IF THIS WAS WHERE HE MEANT TO PARK.",
+    "others": "THE OTHERS CRAWL OUT AFTER HIM, ONE AT A TIME. NOBODY LOOKS WELL. NOBODY WANTS TO TALK ABOUT IT.",
+    "scene": [
+      "'I SAW THE LIGHT SHOW ALL THE WAY FROM THE VILLAGE,' HE SAYS. 'I FIGURED IT HAD TO BE SOMETHING BAD.\n\nSO I CAME TO SAVE THE DAY.'",
+      "{name} LOOKS PAST HIM, AT THE SMOKE. 'WHAT WAS THAT HEAP YOU RODE IN ON?'\n\n'NEVER MIND THAT,' SAYS THOMAS. 'IT WON'T BE MUCH USE TO US NOW. EXCEPT AS COVER.'"
     ]
   },
   "FAREWELL": {
@@ -997,10 +1003,6 @@
     "buggyBroken": "GRAV BIKE DESTROYED",
     "raidBroken": "RAIDING PARTY DESTROYED",
     "raidersLeft": "RAIDERS LEFT: {n}",
-    "helpCame": "THOMAS HAS BROUGHT A SECOND PARTY",
-    "thomasCame": "THOMAS HAS COME TO HELP",
-    "pinnedDown": "THE OTHER PARTY IS PINNED DOWN",
-    "joinFightHint": "{jump}: JOIN THE OTHER PARTY'S FIGHT",
     "dispatchHint": "{jump}: SEND A SECOND PARTY",
     "switchHint": "{jump}: THE OTHER PARTY",
     "secondParty": "A SECOND PARTY SETS OUT FROM THE CONCOURSE",
@@ -1008,6 +1010,7 @@
     "otherParty": "THE OTHER PARTY",
     "otherCarriesOn": "THE PARTY IS LOST. THE OTHER CARRIES ON.",
     "splitUp": "THE PARTY SPLITS IN TWO",
+    "villageEmpty": "NOBODY IS LEFT HERE",
     "hunted": "SOMETHING IS COMING, FAST"
   },
   "VILLAGE": {
@@ -1160,12 +1163,14 @@
     "atVillage": "AT THE VILLAGE",
     "atConcourse": "IN THE CONCOURSE",
     "aboard": "ABOARD THE SHIP",
+    "atPort": "AT THE PORT",
     "inReserve": "IN RESERVE",
     "fallen": "FALLEN",
     "hintRaise": "REANIMATE THEM UNDER HEAL",
     "hintLeave": "LEAVE AT THE VILLAGE",
     "hintLeaveConcourse": "LEAVE IN THE CONCOURSE",
     "hintLeaveShip": "LEAVE ABOARD THE SHIP",
+    "hintLeavePort": "LEAVE AT THE PORT",
     "hintLeaveOuter": "HOLD IN RESERVE",
     "hintTake": "TAKE ALONG",
     "hintStays": "ASK HIM ALONG",
@@ -1179,6 +1184,7 @@
     "staysConcourse": "{name} STAYS IN THE CONCOURSE",
     "staysOuter": "{name} WAITS HERE, READY",
     "staysShip": "{name} STAYS ABOARD THE SHIP",
+    "staysPort": "{name} STAYS AT THE PORT",
     "joins": "{name} JOINS THE PARTY",
     "withOther": "WITH THE OTHER PARTY",
     "isWithOther": "{name} IS OUT WITH THE OTHER PARTY"

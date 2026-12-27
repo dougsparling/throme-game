@@ -40,7 +40,7 @@ Passive traits that would work like the worn kinds: regeneration (on four of the
 
 ## Hubs
 
-Each world has one: the place on its map marked `hub`. A lost party starts again from the hub of the world it was lost on. Soltaris's is the ship, docked (see "The voyage to Soltaris").
+Each world has one: the place on its map marked `hub`. A lost party starts again from the hub of the world it was lost on. Throme's is the Village until Thomas crashes in at the ancient port, and the port from then on (see "Thomas to the port" in [sodam.md](sodam.md)). Soltaris's is the ship, docked (see "The voyage to Soltaris").
 
 ## Thomas in the field
 

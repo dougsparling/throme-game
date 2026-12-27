@@ -19,7 +19,7 @@ grep -rn "searchlight" docs/design src  # or by what it is about
 | Throme's map, the belt, the Village, the Regan camp, Saigon, the road north, Cisguard, ruins, the Protomac, ambushes, going through the gate | [throme.md](docs/design/throme.md) |
 | Molunis: the concourse, its hall and airlock, drones, barracks, greenhouse, laboratory, planetary defence, the raid (Returner soldiers and buggies), the Forge | [molunis.md](docs/design/molunis.md) |
 | After the time skip: the burning map, the abandoned Village, Cisguard again, the Epsilon, the beacon, the encampment, Gan | [burning-throme.md](docs/design/burning-throme.md) |
-| The deep Sodam: the sandworm, the buried lab, FREE, the port and its tower, Walter, Thomas's second party, taking a ship | [sodam.md](docs/design/sodam.md) |
+| The deep Sodam: the sandworm, the buried lab, FREE, the port and its tower, Walter, Thomas crashing in and the port as the hub, taking a ship | [sodam.md](docs/design/sodam.md) |
 | The voyage, Soltaris, the assemblers, Genesis, who stays, the ending | [soltaris.md](docs/design/soltaris.md) |
 | Music and sound effects | [sound.md](docs/design/sound.md) |
 | What is in the campaign notes and not used | [unused.md](docs/design/unused.md) |

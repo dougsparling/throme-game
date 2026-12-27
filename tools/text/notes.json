@@ -203,15 +203,14 @@
     "BEATS.molunis.pages.before": "Shown before the cutscene of the party going through the gate (src/gatescene.js): the ranks, the shimmer, the ripple and everyone walking through are seen there.",
     "BEATS.molunis.pages.after": "Shown once the cutscene is over, on the far side of the gate.",
     "AREA.soldiersLeft": "in a raiding party's fight, on Molunis and at the port: they all have to die, and the buggy with them",
-    "ARRIVAL": "As soon as the ships are down round the port, before Thomas comes in out of the desert (main.js, 'Thomas to the port'). Doug's brief (2026-12-25): someone on never catching a break, then a dreadful sound from the desert. The words are a draft.",
-    "MAP.helpCame": "Thomas has crashed in at the port, with others from the Village",
-    "MAP.thomasCame": "the same, when he is alone",
-    "MAP.pinnedDown": "at the port: a grav bike has caught the party the player is not with, and holds it there until the player switches to it",
-    "MAP.joinFightHint": "in place of switchHint while the other party is pinned down: switching goes straight into the fight",
+    "ARRIVAL": "As soon as the ships are down round the port (main.js, 'Thomas to the port'). `pages` come before Thomas comes in out of the desert, clips a launch tower and hits the control tower; the rest is said beside the wreck, and then the player is in the port's hub menu. Doug's brief (2026-12-25 and 2026-12-26). The words are a draft.",
     "BEATS.bridge.pages.jasper": "Only if Jasper is alive: he defends Ryman and the elders. Doug's brief (2026-12-25).",
     "BEATS.bridge.pages.after": "Whoever is on screen (someone else, if that is Thomas) finds the way on in the journal: `name`. It can be Jasper, straight after his own pages. Doug's brief (2026-12-25).",
     "ENDING.report": "The report on the whole game that pops up over the sky when attack is pressed after the epilogue: each is the label of a row, with its number to the right (main.js, reportRows). Doug's brief (2026-12-26).",
-    "ENDING.report.crystal": "of the crystal there is only one of: spring, sapping, reflect, rage, phase control, and the one in Atlas's sword"
+    "ENDING.report.crystal": "of the crystal there is only one of: spring, sapping, reflect, rage, phase control, and the one in Atlas's sword",
+    "ARRIVAL.others": "only if anyone else was still at the Village, alive",
+    "MAP.villageEmpty": "on the abandoned Village, once everyone there has gone to the port",
+    "ROSTER.atPort": "at the ancient port, once Thomas has come"
   },
   "mine": {
     "NAMES.jasper": "JASPER",
