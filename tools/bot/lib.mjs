@@ -5,6 +5,9 @@ import { cpus, getPriority, setPriority } from 'node:os';
 import { chromium } from 'playwright';
 import { sendFile, pathOf } from '../serve.mjs';
 
+// What follows --name on the command line, as text, or `or` if it is not there.
+export const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
+
 // How many games to play at once, or BOT_WORKERS of them. They all run at the
 // lowest priority (the browser takes it from here), so that they do not get in
 // the way of somebody playing on the same machine.
@@ -29,7 +32,10 @@ export async function open(browser, url, { quiet = true, viewport = { width: 600
   page.on('pageerror', (e) => page.errors.push(String(e.stack || e)));
   if (quiet) await page.addInitScript(() => { window.THROME_QUIET = true; });
   await page.addInitScript({ path: new URL('harness.js', import.meta.url).pathname });
+  // An error before the title screen means that the game will not get there: say what it was.
+  const broke = new Promise((_, no) => page.once('pageerror', (e) => no(new Error(`the game broke while starting: ${e.stack || e}`))));
+  broke.catch(() => {}); // one after the title screen is only noted, in page.errors
   await page.goto(url);
-  await page.evaluate(() => window.harness.ready());
+  await Promise.race([page.evaluate(() => window.harness.ready()), broke]);
   return page;
 }

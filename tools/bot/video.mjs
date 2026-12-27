@@ -3,8 +3,7 @@
 import { readFileSync, createWriteStream, unlinkSync } from 'node:fs';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { serve, launch, open } from './lib.mjs';
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : Number(process.argv[i + 1]); };
+import { arg, serve, launch, open } from './lib.mjs';
 const [, , file, out] = process.argv, FPS = 30;
 const s = await serve(), b = await launch(), page = await open(b, s.url);
 await page.evaluate(async ({ text, from, fps }) => {
@@ -36,11 +35,11 @@ await page.evaluate(async ({ text, from, fps }) => {
     for (let i = 0; i < all.length; i += 32768) text += String.fromCharCode(...all.subarray(i, i + 32768));
     return { data: btoa(text), gone: p.gone, over: p.over, strayed: p.strayed };
   };
-}, { text: readFileSync(file, 'utf8'), from: arg('from', 0) * 3600, fps: FPS });
+}, { text: readFileSync(file, 'utf8'), from: Number(arg('from', 0)) * 3600, fps: FPS });
 const ivf = `${out}.ivf`, w = createWriteStream(ivf), head = Buffer.alloc(32);
 head.write('DKIF', 0); head.writeUInt16LE(32, 6); head.write('VP80', 8); head.writeUInt16LE(256, 12); head.writeUInt16LE(240, 14); head.writeUInt32LE(FPS, 16); head.writeUInt32LE(1, 20);
 w.write(head);
-const to = arg('to', Infinity) * 3600;
+const to = Number(arg('to', Infinity)) * 3600;
 for (let r = { gone: 0 }; !r.over && r.gone < to;) {
   r = await page.evaluate(() => window.more(900));
   if (!w.write(Buffer.from(r.data, 'base64'))) await once(w, 'drain');
@@ -49,7 +48,7 @@ for (let r = { gone: 0 }; !r.over && r.gone < to;) {
 w.end();
 await once(w, 'finish');
 await b.close(); s.close();
-const k = arg('scale', 3);
+const k = Number(arg('scale', 3));
 const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', ivf, '-vf', `scale=${256 * k}:${240 * k}:flags=neighbor`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' });
 unlinkSync(ivf);
 process.exit(r.status);

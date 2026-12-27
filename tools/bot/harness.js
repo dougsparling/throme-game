@@ -52,9 +52,13 @@
     since: 0,
     skipping: false, // no sounds while a replay is going through quickly
 
-    // Wait for the title screen after the page loads.
-    async ready() {
-      while (!(window.throme && window.throme.mode === 'title')) await new Promise((r) => setTimeout(r, 5));
+    // Wait for the title screen after the page loads, but not for ever.
+    async ready(seconds = 60) {
+      const by = performance.now() + seconds * 1000;
+      while (!(window.throme && window.throme.mode === 'title')) {
+        if (performance.now() > by) throw new Error(`the game did not get to its title screen in ${seconds} seconds`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
       const canvas = document.getElementById('screen');
       canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 256, height: 240 }); // so that the mouse is in whole pixels at any size
       const { sfx } = window.throme;

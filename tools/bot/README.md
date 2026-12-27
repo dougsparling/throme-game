@@ -8,8 +8,8 @@ It needs what the tests need: a recent Node, and Playwright (`npm install`, `npx
 node tools/bot/trial.mjs --to 99 --limit 600000 --seeds 48     # 48 whole games: how many finish, who died where, and what did the damage
 node tools/bot/trial.mjs --beat 9 --roster --seeds 8           # one beat of the story, from the dev tools' jump to it, with everyone
 node tools/bot/record.mjs --seed 6                             # one whole game, kept in tools/bot/runs/
-node tools/bot/verify.mjs tools/bot/runs/best.json             # play it back at full speed and check it is the same game
-node tools/bot/video.mjs tools/bot/runs/best.json run.mp4      # and a video of it (no sound)
+node tools/bot/verify.mjs tools/bot/runs/honest-normal-6.json             # play it back at full speed and check it is the same game
+node tools/bot/video.mjs tools/bot/runs/honest-normal-6.json run.mp4      # and a video of it (no sound)
 node tools/bot/peek.mjs --seed 6 --at 700 --every 60           # what it is thinking, and with --shots DIR, pictures
 ```
 
@@ -25,7 +25,7 @@ node tools/bot/exploits.mjs                                                     
 
 Bear in mind who is playing: it is poor with Jasper's telekinesis and with anything perched out of a line of sight, so a bad result for him, or for a game without Michael, says more about it than about the game.
 
-To watch a run in the game itself, with sound, at any speed, and skip to any area: `npm start`, then <http://127.0.0.1:8765/tools/bot/replay.html> (`?run=runs/NAME.json` for one other than `best.json`).
+To watch a run in the game itself, with sound, at any speed, and skip to any area: `npm start`, then <http://127.0.0.1:8765/tools/bot/replay.html?run=runs/honest-normal-6.json>, or whichever recording it is.
 
 ## What it is allowed
 
@@ -54,7 +54,7 @@ Doug's brief (2026-12-25): the same inputs as a player, the mouse may snap to ta
 | `diary.js` | What a playtester would write down: who was on screen, what they did, how long each place took. |
 | `player.js`, `replay.html`, `replay.js` | Playing a recording back. |
 
-A recording holds seeds and buttons only, so it lasts until something in the game that matters to it changes: then the replay strays, says so, and has to be made again.
+A recording holds seeds and buttons only, so it lasts until something in the game that matters to it changes: then the replay strays, says so, and has to be made again. So recordings are not kept in git.
 
 ## Trying one fight many times
 
@@ -64,5 +64,3 @@ A recording holds seeds and buttons only, so it lasts until something in the gam
 echo '[{"party":["atlas"],"wear":{"atlas":["ward","evasion"]},"fight":"gan","seeds":40,"first":1}]' > jobs.json
 node tools/bot/arena.mjs --jobs jobs.json --out out.json     # raid, launch, ruined, gan, walter, genesis, epsilon, passage, road, metro, tower
 ```
-
-Two runs are kept: `runs/best.json` (the story, nobody lost) and `runs/everything.json` (every optional place as well, nobody lost).

@@ -10,9 +10,8 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { execSync } from 'node:child_process';
-import { serve, launch, open } from './lib.mjs';
+import { arg, serve, launch, open, workers } from './lib.mjs';
 
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const seed = Number(arg('seed', 1)), difficulty = arg('difficulty', 'normal'), retry = Number(arg('retry', 0));
 const out = arg('out', new URL(`runs/${retry ? 'retry' : 'honest'}-${difficulty}-${seed}.json`, import.meta.url).pathname);
 const CHECK_EVERY = 3600;
@@ -52,9 +51,12 @@ let save = null, tries = 0, n = 0, failed = 0;
 for (;;) {
   const to = retry ? (stretches.length ? stretches[stretches.length - 1].state.beat + 1 : 1) : 999;
   const seeds = arg('exact') ? [seed] : Array.from({ length: retry || 1 }, () => seed * 1000 + n++); // --exact 1: this very seed, as study.mjs counts them
-  const all = await Promise.all(seeds.map((k) => stretch({ seed: k, save, to }).then((r) => ({ ...r, seed: k }))));
+  const todo = [...seeds], all = [];
+  await Promise.all(Array.from({ length: Math.min(seeds.length, workers()) }, async () => {
+    while (todo.length) { const k = todo.shift(); all.push({ ...await stretch({ seed: k, save, to }), seed: k }); }
+  }));
   tries += all.length;
-  all.sort((a, c) => worth(c) - worth(a));
+  all.sort((a, c) => worth(c) - worth(a) || a.seed - c.seed);
   const best = all[0];
   console.log(`${best.state.id}: ${best.result} on seed ${best.seed}, ${best.ticks} ticks, health ${JSON.stringify(best.state.health)}; ${all.filter((r) => r.result === 'done' || r.result === 'ENDING').length} of ${all.length} got through`);
   if (best.result !== 'done' && best.result !== 'ENDING') {

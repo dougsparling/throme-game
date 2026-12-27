@@ -3,15 +3,13 @@
 //   node tools/bot/study.mjs solo --seeds 6 [--pacifist] [--who a,b]   each character alone in each area
 // Writes JSON to --out.
 import { writeFileSync } from 'node:fs';
-import { serve, launch, open, workers } from './lib.mjs';
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
+import { arg, serve, launch, open, workers } from './lib.mjs';
 const what = process.argv[2], seeds = Number(arg('seeds', 8)), first = Number(arg('first', 301)), pacifist = process.argv.includes('--pacifist');
 const WHO = (arg('who') || 'jasper,michael,atlas,thomas,malloc,judas,burke,alan').split(',');
 // [what to call it, the beat to jump to, the area to go into (none: wherever the beat starts), which map]
 const AREAS = [['Regan camp', 0], ['Saigon + metro', 2, 'saigon'], ['Bear ruin', 2, 'ruin1'], ['Malloc ruin', 2, 'ruin5'], ['Judas ruin', 4, 'ruin6'], ['Road + Cisguard', 4, 'road'], ['Concourse', 7], ['Barracks', 8, 'barracks'], ['Greenhouse', 8, 'greenhouse'], ['Laboratory', 8, 'lab'], ['Planetary defence', 8, 'spaceport'],
   ['Raid fight', 9, 'RAID'], ['Ruined Cisguard', 12, 'cisguard'], ['Epsilon ambush', 14], ['Gan', 18], ['Tower', 20], ['Walter', 21], ['Genesis', 26, 'core']];
 // Whole ways of playing to set against the usual one: --plans a,b or all.
-const only = (who) => ({ star: who, after: 0 });
 const WITH_BURKE = { toSaigon: ['ruin5'], toCisguard: ['ruin6'], forge: ['lab'] }, BURKES = { ward: ['burke', 'malloc', 'michael'], vitality: ['burke', 'malloc', 'thomas'] };
 const PLANS = {
   usual: {},
@@ -63,7 +61,6 @@ const PLANS = {
   'lean on atlas': { lean: 'atlas', rank: { atlas: 20 } },
   'lean on jasper': { lean: 'jasper', rank: { jasper: 20 } },
 };
-void only;
 const s = await serve(), b = await launch(), jobs = [], out = [];
 if (arg('plans')) { const names = arg('plans') === 'all' ? Object.keys(PLANS) : arg('plans').split(','); for (let i = 0; i < seeds; i++) for (const name of names) if (!PLANS[name]) throw new Error(`no plan ${name}`); else jobs.push({ seed: first + i, bench: name, options: PLANS[name] }); }
 else if (what === 'parties') {

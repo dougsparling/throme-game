@@ -1,10 +1,9 @@
 // Try a stretch of the game on several seeds at once and say how it went.
-//   node tools/bot/trial.mjs [--beat 0] [--to 1] [--seeds 8] [--first 1] [--from save.json] [--limit ticks] [--full]
+//   node tools/bot/trial.mjs [--beat 0] [--to 1] [--seeds 8] [--first 1] [--from save.json] [--limit ticks] [--full] [--options '{"errands":"all"}']
 // --beat starts from the dev tools' jump to that beat, with the party as it is there.
 import { readFileSync } from 'node:fs';
-import { serve, launch, open, workers } from './lib.mjs';
+import { arg, serve, launch, open, workers } from './lib.mjs';
 
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const has = (name) => process.argv.includes(`--${name}`);
 const seeds = Number(arg('seeds', 8)), first = Number(arg('first', 1)), limit = Number(arg('limit', 60000));
 const beat = Number(arg('beat', 0)), to = Number(arg('to', beat + 1));
@@ -14,7 +13,7 @@ const todo = Array.from({ length: seeds }, (_, i) => first + i), all = [];
 await Promise.all(Array.from({ length: Math.min(seeds, workers()) }, async () => {
   while (todo.length) {
     const seed = todo.shift(), page = await open(b, s.url);
-    const r = await page.evaluate(async ({ seed, beat, to, from, limit, area, roster }) => {
+    const r = await page.evaluate(async ({ seed, beat, to, from, limit, area, roster, options }) => {
       const { Bot, play } = await import('/tools/bot/brain.js');
       if (from) localStorage.setItem('throme-slot-0', from);
       const H = window.harness;
@@ -22,10 +21,10 @@ await Promise.all(Array.from({ length: Math.min(seeds, workers()) }, async () =>
       if (beat && !from) window.throme.dev.hooks.jumpTo(beat);
       if (roster) { window.throme.dev.hooks.fillRoster(); window.throme.dev.hooks.healAll(); }
       if (area) window.throme.enterCity(window.throme.map.cityFor(area) || window.throme.molunis.cityFor(area));
-      const bot = new Bot(window.botOptions), at = performance.now();
+      const bot = new Bot(options), at = performance.now();
       const r = play(bot, (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? 'ENDING' : area && t.mode !== 'level' && H.ticks > 60 && t.mode !== 'story' && t.mode !== 'clear' ? 'left' : t.story.index >= to && (t.mode === 'overworld' || t.mode === 'village') ? 'done' : null), limit);
       return { ...r, ms: Math.round(performance.now() - at) };
-    }, { seed, beat, to, from, limit, area: arg('area'), roster: has('roster') }).catch((e) => ({ result: `error ${e.message.slice(0, 600)}`, events: [], hits: [], state: {} }));
+    }, { seed, beat, to, from, limit, area: arg('area'), roster: has('roster'), options: JSON.parse(arg('options', '{}')) }).catch((e) => ({ result: `error ${e.message.slice(0, 600)}`, events: [], hits: [], state: {} }));
     if (arg('shots') && r.result === 'stuck') { await page.evaluate(() => window.harness.draw()); await page.locator('#screen').screenshot({ path: `${arg('shots')}/stuck${seed}.png` }); }
     all.push({ seed, ...r, errors: page.errors });
     await page.context().close();

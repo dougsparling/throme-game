@@ -288,7 +288,7 @@ Every four of the eight, 14 games each, with every errand done: 89% of 980 games
 
 ## Everything in one game
 
-With every optional place done as well, Malloc's lab, FREE and the offices on Soltaris included, 34 of 40 games were finished, 17 of them with nobody lost, in about 54 minutes. One of them is kept: `tools/bot/runs/everything.json`.
+With every optional place done as well, Malloc's lab, FREE and the offices on Soltaris included, 34 of 40 games were finished, 17 of them with nobody lost, in about 54 minutes.
 
 ## Not tested
 

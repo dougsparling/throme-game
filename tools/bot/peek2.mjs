@@ -1,7 +1,6 @@
 // Print a compact trace of a fight, a line every few ticks, from the first tick that `--kind` is on the screen.
 import { readFileSync } from 'node:fs';
-import { serve, launch, open } from './lib.mjs';
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
+import { arg, serve, launch, open } from './lib.mjs';
 const s = await serve(), b = await launch(), page = await open(b, s.url);
 const from = arg('from') ? readFileSync(arg('from'), 'utf8') : null;
 const lines = await page.evaluate(async ({ seed, beat, area, kind, every, count, from, skip }) => {

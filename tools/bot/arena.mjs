@@ -3,8 +3,7 @@
 // A job: { party: ['atlas'], wear: { atlas: ['ward', 'haste'] }, fight: 'gan', options: {}, seeds: 6, first: 1 }
 // Comes back as [won, median seconds, mean health lost, world seconds, ...] to a job.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { serve, launch, open, workers } from './lib.mjs';
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
+import { arg, serve, launch, open, workers } from './lib.mjs';
 export const inPage = async (jobs) => {
   const { Bot, play } = await import('/tools/bot/brain.js');
   const H = window.harness, T = () => window.throme;
@@ -15,7 +14,7 @@ export const inPage = async (jobs) => {
     const runs = [];
     for (let k = 0; k < job.seeds; k++) {
       await H.begin(job.first + k, 0);
-      const h = T().dev.hooks, beat = FIGHTS[job.fight], t0 = T;
+      const h = T().dev.hooks, beat = FIGHTS[job.fight];
       h.jumpTo(beat); h.fillRoster(); h.healAll();
       const has = (id) => T().party.some((c) => c.id === id);
       for (const id of job.party) if (!has(id)) { if (T().party.length >= 4) h.toggle(T().party.find((c) => !job.party.includes(c.id)).id); h.toggle(id); }
@@ -28,14 +27,13 @@ export const inPage = async (jobs) => {
       else if (job.fight === 'launch') { T().overworld.landNow(); T().enterPort(0); } else if (job.fight === 'genesis') T().enterCore(); else if (job.fight === 'passage') T().enterPassage('pass_b_p');
       else if (['ruined', 'road', 'metro'].includes(job.fight)) T().enterCity(T().overworld.cityFor({ ruined: 'cisguard', road: 'road', metro: 'saigon' }[job.fight]));
       const at = T().story.index, bot = new Bot({ abilities: true, ...job.options });
-      let seen = false, name = '', from = 0, world = null, ran = 0, swaps = 0, on = null;
+      let seen = false, from = 0, world = null, swaps = 0, on = null;
       const health = () => T().characters.reduce((n, c) => n + (T().player.health[c.id] ?? c.maxHealth), 0), full = health();
       let left = full;
       const r = play(bot, (t) => {
         if (t.mode === 'level' && !t.level.peaceful) {
-          if (!seen) { seen = true; name = t.level.name; from = H.ticks; }
-          if (t.world !== world) { world = t.world; }
-          ran = Math.max(ran, 0) + 0; left = Math.min(left, health());
+          if (!seen) { seen = true; from = H.ticks; }
+          world = t.world; left = Math.min(left, health());
           if (t.player.character !== on) { on = t.player.character; swaps++; }
         }
         if (seen && (job.party.every((id) => t.fallen.has(t.characters.find((c) => c.id === id))) || t.mode === 'gameover' || t.wiping || (t.player.dead && job.party.length === 1))) return 'died';
@@ -44,7 +42,6 @@ export const inPage = async (jobs) => {
         if (seen && (t.mode === 'overworld' || t.mode === 'village')) return job.fight === 'passage' ? 'won' : 'left';
         return null;
       }, job.limit || 15000);
-      void t0; void name;
       runs.push({ r: r.result, s: (H.ticks - from) / 60, w: world ? world.tick / 60 : 0, l: full - left, f: r.events.filter((e) => e.includes('FELL')).length, n: swaps });
     }
     const won = runs.filter((q) => q.r === 'won'), mid = (list) => { const a = list.slice().sort((x, y) => x - y); return a.length ? +a[a.length >> 1].toFixed(1) : null; }, mean = (list) => (list.length ? +(list.reduce((n, x) => n + x, 0) / list.length).toFixed(2) : null);
