@@ -6417,3 +6417,57 @@ test('when Thomas stays behind, at the concourse or the abandoned Village, one o
   assert.deepEqual(none, ['michael', 'michael', 'village', '']);
   assert.deepEqual([others[0], others[3]], ['michael,atlas', '']);
 });
+
+test('the passage to the encampment cannot be rushed, whenever the party sets off and with a slow corner or two, and can always be got through by waiting', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, o = t.overworld;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(16); // the encampment is on the map
+    skip();
+    const camp = o.cityFor('camp'), from = { x: 32, y: 9 }, CYCLE = 204;
+    const path = [from, ...o.route(from, camp)].filter((q, i, a) => !i || q.x !== a[i - 1].x || q.y !== a[i - 1].y);
+    const names = (a, b) => (b.x > a.x ? 'right' : b.x < a.x ? 'left' : b.y > a.y ? 'down' : 'up');
+    // Drive it. `late` ticks are lost at each corner; `waits`: not on to a fire that is alight or will be before it is off it.
+    const drive = (t0, late, waits) => {
+      o.parkAt(from);
+      o.stalled.clear(); // a burn has it ignore what is held
+      o.chaser = null;
+      o.tick = t0;
+      let lost = 0, waited = 0, stops = 0, still = false;
+      for (let k = 0; k < 3000; k++) {
+        const at = o.vehicleTile(), i = path.findIndex((q) => q.x === at.x && q.y === at.y), next = path[i + 1];
+        if (i < 0) return { off: true };
+        if (i === path.length - 2) return { through: true, waited, stops };
+        const event = { left: false, right: false, up: false, down: false };
+        let go = true;
+        if (!o.vehicle.moving) {
+          if (i && names(path[i - 1], at) !== names(at, next) && lost < late) { lost++; go = false; } else lost = 0;
+          if (waits && go && o.burns(next.x, next.y) && !o.burns(at.x, at.y)) {
+            const now = o.tick;
+            for (let d = 0; go && d < 45; d++) { o.tick = now + d; if (o.fireAt(next.x, next.y) === 'flare') go = false; }
+            o.tick = now;
+            if (!go) { waited++; if (!still) stops++; }
+            still = !go;
+          }
+        }
+        if (go) event[names(at, next)] = true;
+        const out = o.update({ ...t.input, ...event }, {});
+        if (out && out.type === 'burned') return { burned: true };
+      }
+      return { stuck: true };
+    };
+    const rushed = [0, 1, 3].map((late) => Array.from({ length: CYCLE }, (_, t0) => drive(t0, late, false)));
+    const careful = Array.from({ length: 34 }, (_, i) => drive(i * 6, 0, true));
+    return { length: path.length, clear: rushed.map((l) => l.filter((q) => q.through).length), burned: rushed.map((l) => l.filter((q) => q.burned).length),
+      careful: careful.filter((q) => q.through).length, stops: careful.map((q) => q.stops), longest: Math.max(...careful.map((q) => q.waited)) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.length > 30, `the way through is ${r.length} tiles`);
+  assert.deepEqual(r.clear, [0, 0, 0], 'there is a moment it can be rushed');
+  assert.deepEqual(r.burned, [204, 204, 204]);
+  assert.equal(r.careful, 34, JSON.stringify(r));
+  assert.ok(r.stops.every((n) => n >= 1) && r.stops.filter((n) => n >= 2).length > 17, `stops: ${r.stops}`);
+  assert.ok(r.longest < 408, `${r.longest} ticks of waiting`);
+});

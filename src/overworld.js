@@ -549,7 +549,12 @@ const PASSAGE = [
   '#.###############',
 ];
 // Its flashfire, as [x, y, length, dx, dy, phase]: each a patch like any other.
-const PASSAGE_FIRES = [[34, 3, 3, 1, 0, 0], [36, 5, 2, 1, 0, 140], [41, 4, 2, 0, 1, 70], [46, 5, 2, 0, 1, 30]];
+// The second is the spur's. The phases of the other three are set against how
+// long it takes to drive from one to the next, so that whenever the Orion sets
+// off there is one alight in its way, with about 27 ticks to spare; and
+// going the moment one is out brings it to the next while that is alight. (More
+// than a quarter of the time it used to be a clear run: Doug, 2026-12-26.)
+const PASSAGE_FIRES = [[34, 3, 3, 1, 0, 0], [36, 5, 2, 1, 0, 140], [41, 4, 2, 0, 1, 9], [46, 5, 2, 0, 1, 58]];
 
 // The lines of flashfire between pockets of open ground (POCKET).
 function fireLines(map, places) {
