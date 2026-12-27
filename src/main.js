@@ -21,7 +21,7 @@ import { numbers } from './numbers.js';
 import { tally } from './tally.js';
 import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
 import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn, SECRETS } from './crystal.js';
-import { input, touch, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
+import { input, touch, playedBy, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
@@ -2781,7 +2781,7 @@ async function start(carryOn = false) {
     ctx.rect(0, HELP_TOP - 2, VIEW_W, HELP_BOTTOM - HELP_TOP + 2);
     ctx.clip();
     let y = HELP_TOP - helpScroll;
-    for (const [i, entry] of help(touch.used).entries()) {
+    for (const [i, entry] of help(playedBy()).entries()) {
       if (entry.startsWith(':')) {
         if (i > 0) y += 10;                       // space before each section
         if (entry.length > 1) {

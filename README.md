@@ -26,7 +26,8 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/main.js` | Asset loading, render loop, and the game's modes (title, story, village, level, clear, overworld, gameover, ending, gate, voyage, split, forge, choice) including the Village menu, story pages, what happens when a character dies, and ambushes |
 | `src/backdrop.js` | What is behind each kind of area (skies, skylines, Saigon's cube, the concourse's gate and Forge) and the light thrown over its foreground |
 | `src/view.js` | The screen size, 256 by 240 |
-| `src/input.js` | Keyboard, mouse and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
+| `src/input.js` | Keyboard, mouse, gamepad and touch controls, turned into the actions and the aim point the game reads (`input`). Full screen. |
+| `src/buttons.js` | What the buttons are called on the keyboard and on each sort of gamepad, swapped as the player changes from one to the other. |
 | `src/level.js` | Tile ids, the `Level` class, the street-building kit, one builder per area, the ruin layouts, the ambush streets, and `AREAS` (area id to builder) |
 | `src/title.js` | The title screen's logo: the letter shapes and the animated fill of each, drawn pixel by pixel every few ticks |
 | `src/difficulty.js` | The difficulties chosen before a new game, and what each changes (damage taken, crystal carried, caches). |

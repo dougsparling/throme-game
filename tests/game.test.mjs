@@ -3135,6 +3135,65 @@ test('a game saved during the fight with Gan, or after it, comes back with the c
   assert.deepEqual(after, { mode: 'overworld', onThrome: true, at: { x: 20, y: 90 }, port: true, camp: true });
 });
 
+test('a gamepad moves, jumps, attacks, aims and names its own buttons, and the keyboard takes over again', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { drawnAs, MARK } = await import('./src/buttons.js');
+    const { playedBy } = await import('./src/input.js');
+    const name = (b) => [...MARK[b]].map(drawnAs).join('');
+    const t = window.throme, out = {};
+    const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    let pads = [null, pad];
+    navigator.getGamepads = () => pads;
+    const button = (i, on) => { pad.buttons[i] = { pressed: on, value: on ? 1 : 0 }; };
+    t.enterCity(t.overworld.cityFor('regan'));
+    t.player.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world); // on foot: Jasper hovers
+    t.step(30);
+    out.before = [playedBy(), name('jump')];
+    window.dispatchEvent(new Event('gamepadconnected'));
+    button(0, true); t.step(1);
+    out.waking = [playedBy(), t.input.jump, name('attack'), name('jump'), name('ability'), name('menu')];
+    button(0, false); t.step(1);
+
+    pad.axes = [0.9, 0.2, 0, 0]; t.step(1);
+    out.run = [t.input.right, t.input.down];
+    const x = t.player.x; t.step(20); out.moved = t.player.x > x;
+    pad.axes = [0, -1, 0, 0]; t.step(1);
+    out.stickUp = [t.input.up, t.player.onGround]; t.step(4); out.stickUp.push(t.player.onGround);
+    pad.axes = [0, 0, 0, 0]; t.step(1);
+    out.letGo = [t.input.up, t.input.right];
+    button(12, true); t.step(4); out.padUp = t.player.onGround;
+    button(12, false); t.step(90);
+    button(0, true); t.step(4); out.jump = t.player.onGround;
+    button(0, false); t.step(90);
+
+    // The right stick aims without attacking, and holds for a moment after it is let go.
+    pad.axes = [0, 0, -1, 0]; t.step(1);
+    out.aim = [t.input.aim.x < t.player.x, t.input.attack];
+    pad.axes = [0, 0, 0, 0]; t.step(5); out.lingers = !!t.input.aim;
+    t.step(40); out.gone = t.input.aim === null;
+    // A trigger attacks, and with the stick alone it finds something to aim at.
+    pad.buttons[7] = { pressed: false, value: 0.8 }; t.step(1);
+    out.trigger = [t.input.attack, !!t.input.aim];
+    pad.buttons[7] = { pressed: false, value: 0 }; t.step(1);
+    button(6, true); t.step(1); out.ability = t.input.ability; button(6, false); t.step(1);
+    button(3, true); t.step(1); out.menu = t.input.menu; button(3, false); t.step(1);
+    button(2, true); t.step(1);
+    // Unplugged with a button down, nothing is left held.
+    pads = []; t.step(1); out.unplugged = t.input.attack;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', bubbles: true }));
+    out.keys = [playedBy(), name('attack'), name('jump'), name('menu')];
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, {
+    before: ['keyboard', 'Z'], waking: ['pad', false, 'X', 'A', 'B', 'START'],
+    run: [true, false], moved: true, stickUp: [true, true, true], letGo: [false, false], padUp: false, jump: false,
+    aim: [true, false], lingers: true, gone: true, trigger: [true, true], ability: true, menu: true, unplugged: false, keys: ['keyboard', 'X', 'Z', 'ENTER'],
+  });
+});
+
 test('on a touch screen, a tap on the stick attacks briefly and aims at the nearest enemy', async () => {
   const { page, errors, close } = await open({ touch: true });
   const r = await page.evaluate(() => {

@@ -1,7 +1,8 @@
-// Input: the keyboard, the mouse, and the touch controls over the page's
-// edges (index.html). The rest of the game sees only `input`: the actions
+// Input: the keyboard, the mouse, a gamepad, and the touch controls over the
+// page's edges (index.html). The rest of the game sees only `input`: the actions
 // held and pressed, and the aim point. Nothing else here is game logic.
 import { PAGE } from './text.js';
+import { nameButtonsForPad, nameButtonsForKeys } from './buttons.js';
 
 const KEYS = {
   ArrowLeft: 'left', KeyA: 'left',
@@ -51,7 +52,8 @@ export const input = {
 // The page is being played by touch: see "touch".
 export const touch = { used: false };
 
-// An action goes down. Up is also jump, on the keyboard and on the touch pad.
+// An action goes down. Up is also jump, on the keyboard, on the touch pad and
+// on a gamepad's direction pad, but not on its stick (see "gamepad").
 function press(action) {
   input.pressed[action] = true;
   if (action === 'jump' || action === 'up') input.jumpPressed = true;
@@ -129,6 +131,116 @@ function followFinger(el, down, move, up) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+// ---- gamepad ---------------------------------------------------------------
+//
+// A gamepad is not heard from, it has to be asked: once a tick, and what
+// changed since the last tick is what was pressed. The browser says nothing
+// of a pad until a button on it is pressed. Only pads whose layout it knows
+// (`mapping` is 'standard') are used: on any other the numbers mean anything.
+//
+// Whatever was used last, the pad or something else, is what the game is
+// being played with: it decides what the buttons are called, what the help
+// says and what aims.
+//
+// The right stick aims as the touch stick does, through the same `stick`,
+// but does not attack. With it let go, an attack aims at the nearest enemy
+// in view. The aim stays put for a moment first (AIM_LINGER), as the thumb
+// has to leave the stick for the buttons. The left stick's up is only up,
+// never a jump: a thumb pushing it sideways drifts up too easily.
+const PAD_BUTTONS = { 0: 'jump', 1: 'ability', 2: 'attack', 3: 'menu', 6: 'ability', 7: 'attack', 9: 'menu' };
+const PAD_DIRECTIONS = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD_ON = 0.45, PAD_OFF = 0.35;    // how far the left stick goes before it reads a direction, and how far back before it stops
+const PAD_AIM_DEAD = 0.3;               // the same for the right stick, to aim
+const TRIGGER_ON = 0.4;                 // how far a trigger is pulled before it counts
+const ACROSS = 0.38, UPRIGHT = 0.5;     // how much of the left stick's tilt has to be sideways, or up or down, to count: running does not crouch
+const NOTHING = { left: false, right: false, up: false, down: false, jump: false, attack: false, ability: false, menu: false, padUp: false };
+const pad = { any: false, used: false, id: null, index: -1, was: NOTHING, tilted: false, steered: 0 };
+
+// What the game is being played with just now: 'keyboard', 'touch' or 'pad'.
+export const playedBy = () => (pad.used ? 'pad' : touch.used ? 'touch' : 'keyboard');
+
+function usePad(p) {
+  if (pad.used && pad.id === p.id) return;
+  pad.used = true;
+  pad.id = p.id;
+  nameButtonsForPad(p.id);
+  document.body.classList.add('pad');
+}
+
+// Something else was used: the keyboard, the mouse or a finger.
+function leavePad() {
+  if (!pad.used) return;
+  pad.used = false;
+  Object.assign(stick, { held: false, dragged: false, firing: false, linger: 0 });
+  nameButtonsForKeys();
+  document.body.classList.remove('pad');
+}
+
+const isDown = (button) => !!button && (button.pressed || button.value > TRIGGER_ON);
+const tilt = (p, x, y) => Math.hypot(p.axes[x] || 0, p.axes[y] || 0);
+const busy = (p) => p.buttons.some(isDown) || tilt(p, 0, 1) > PAD_ON || tilt(p, 2, 3) > PAD_ON;
+
+// What is held on `p`. `padUp` is up on the direction pad, which jumps.
+function readPad(p) {
+  const now = { ...NOTHING };
+  for (const [i, action] of Object.entries(PAD_BUTTONS)) if (isDown(p.buttons[i])) now[action] = true;
+  for (const [i, d] of Object.entries(PAD_DIRECTIONS)) if (isDown(p.buttons[i])) now[d] = true;
+  now.padUp = now.up;
+  const x = p.axes[0] || 0, y = p.axes[1] || 0, far = Math.hypot(x, y);
+  pad.tilted = far > (pad.tilted ? PAD_OFF : PAD_ON);
+  if (pad.tilted) {
+    if (Math.abs(x) > far * ACROSS) now[x < 0 ? 'left' : 'right'] = true;
+    if (Math.abs(y) > far * UPRIGHT) now[y < 0 ? 'up' : 'down'] = true;
+  }
+  return now;
+}
+
+function pollPad(gesture) {
+  if (!pad.any) return;
+  // One in the hands of someone on another page is not for this one.
+  const all = document.hasFocus() ? [...navigator.getGamepads()].filter((p) => p && p.connected && p.mapping === 'standard') : [];
+  const current = all.find((p) => p.index === pad.index);
+  const p = current && busy(current) ? current : all.find(busy) || current;
+  const now = p ? readPad(p) : NOTHING, was = pad.was;
+  pad.was = now;
+  // Let go of what has come up, whichever pad it was on.
+  for (const action of Object.keys(NOTHING)) if (was[action] && !now[action] && action !== 'padUp') input[action] = false;
+  if (!p) {
+    pad.index = -1;
+    if (pad.used) stick.held = stick.firing = false;
+    return;
+  }
+  if (busy(p)) usePad(p);
+  // The press that brings a pad to the browser's notice only does that.
+  if (p.index !== pad.index) { pad.index = p.index; return; }
+  if (!pad.used) return;
+
+  let pressed = false;
+  for (const action of Object.keys(NOTHING)) {
+    if (!now[action]) continue;
+    if (!was[action]) {
+      pressed = true;
+      if (action === 'padUp') input.jumpPressed = true;
+      else { input.pressed[action] = true; input[action] = true; if (action === 'jump') input.jumpPressed = true; }
+    } else if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+      input[action] = true; // still held after a fade: go on, without it counting as a press
+    }
+  }
+  if (pressed) gesture();
+
+  const ax = p.axes[2] || 0, ay = p.axes[3] || 0, far = Math.hypot(ax, ay);
+  stick.held = far > PAD_AIM_DEAD;
+  stick.firing = input.attack;
+  if (stick.held) {
+    const reach = STICK_DEAD + (STICK_FULL - STICK_DEAD) * Math.min(1, (far - PAD_AIM_DEAD) / (0.95 - PAD_AIM_DEAD));
+    Object.assign(stick, { dragged: true, dx: ax / far * reach, dy: ay / far * reach });
+    pad.steered = AIM_LINGER;
+  } else {
+    if (pad.steered > 0) pad.steered--;
+    if (now.attack && !was.attack && pad.steered === 0) stick.dragged = false; // a new attack, unaimed
+  }
+}
+
 // ---- full screen -------------------------------------------------------------
 // Full screen, and back (the map's menu). Not every browser can: Safari on
 // a phone cannot. A browser only allows it in answer to a press, and to a
@@ -150,6 +262,7 @@ export function toggleFullscreen(again = true) {
 // Where the mouse is on the canvas, in game pixels, once it has been seen there.
 const mouse = { x: 0, y: 0, seen: false };
 let view = { w: 0, h: 0 };
+let gesture = () => {};
 
 // Hook everything up. `canvas` is the game's, `size` its size in game pixels
 // ({ w, h }). `on` has callbacks: `gesture` for anything the player does
@@ -158,6 +271,9 @@ let view = { w: 0, h: 0 };
 // screen changed).
 export function initInput(canvas, size, on) {
   view = size;
+  gesture = on.gesture;
+
+  window.addEventListener('gamepadconnected', () => { pad.any = true; });
 
   // A browser lets sound start only in answer to something the player did,
   // and what counts differs: a key going down does, but a finger only counts
@@ -177,6 +293,7 @@ export function initInput(canvas, size, on) {
     if (!action) return;
     e.preventDefault();
     if (e.repeat) return;
+    leavePad();
     press(action);
   });
   window.addEventListener('keyup', (e) => {
@@ -188,9 +305,10 @@ export function initInput(canvas, size, on) {
 
   // Pointer events, and only the mouse's: a finger on the canvas does nothing.
   const trackMouse = (e) => {
-    const box = canvas.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect(), { x, y } = mouse;
     mouse.x = (e.clientX - box.left) * view.w / box.width;
     mouse.y = (e.clientY - box.top) * view.h / box.height;
+    if (mouse.x !== x || mouse.y !== y || e.buttons) leavePad(); // a browser can send a move when nothing has moved
     mouse.seen = true;
   };
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') trackMouse(e); });
@@ -252,7 +370,7 @@ function initTouch(layout) {
     layout();
   };
   if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) useTouch();
-  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') useTouch(); }, true);
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { leavePad(); useTouch(); } }, true);
 
   const root = document.getElementById('touch');
   // Safari would otherwise zoom on a double tap or a pinch, and scroll on a drag.
@@ -307,19 +425,20 @@ function initTouch(layout) {
 
 // ---- each tick -------------------------------------------------------------------
 
-// Count down the stick's waits. Called at the start of every update tick,
-// before what was pressed is read.
+// Read the gamepad, and count down the stick's waits. Called at the start of
+// every update tick, before what was pressed is read.
 export function tickInput() {
+  pollPad(gesture);
   if (stick.wait > 0 && --stick.wait === 0 && stick.held) fire();
   if (stick.tap > 0 && --stick.tap === 0) cease();
 }
 
 // Work out the aim for this tick of a level: from the stick on a touch
-// screen, otherwise from the mouse once it has been over the canvas. Sets
+// screen or a gamepad, otherwise from the mouse once it has been over the canvas. Sets
 // `input.aimScreen` (screen pixels, which the camera's lean and the
 // crosshair go by) and `input.aim` (level pixels).
 export function updateAim(player, world, cameraX, cameraY = 0) {
-  const at = touch.used ? stickAim(player, world, cameraX, cameraY) : mouse.seen ? { x: mouse.x, y: mouse.y } : null;
+  const at = pad.used || touch.used ? stickAim(player, world, cameraX, cameraY) : mouse.seen ? { x: mouse.x, y: mouse.y } : null;
   input.aimScreen = at;
   input.aim = at && { x: at.x + cameraX, y: at.y + cameraY };
 }

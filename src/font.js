@@ -1,6 +1,8 @@
 // A 3x5 pixel font. Canvas text is anti-aliased, which looks wrong at this
 // resolution, so text is drawn as rectangles instead. Upper case letters,
-// digits, and . , - ' " : / ! ? only.
+// digits, and . , - ' " : / ! ? only, and the shapes on a PlayStation pad's
+// buttons. The name of a button is drawn as what it is called just then (buttons.js).
+import { drawnAs } from './buttons.js';
 
 const GLYPHS = {
   A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110',
@@ -15,6 +17,7 @@ const GLYPHS = {
   0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111',
   4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001001001',
   8: '111101111101111', 9: '111101111001111',
+  '×': '101101010101101', '○': '010101101101010', '□': '000111101111000',
 };
 
 // Break text into lines of at most `maxChars`, at spaces. A newline in the
@@ -48,7 +51,7 @@ export function textWidth(text) {
 export function drawText(ctx, text, x, y, color) {
   ctx.fillStyle = color;
   for (const [i, ch] of [...text.toUpperCase()].entries()) {
-    const glyph = GLYPHS[ch];
+    const glyph = GLYPHS[drawnAs(ch)];
     if (!glyph) continue; // spaces and anything unknown are blank
     for (let p = 0; p < glyph.length; p++) {
       if (glyph[p] === '1') ctx.fillRect(x + i * ADVANCE + (p % GLYPH_W), y + Math.floor(p / GLYPH_W), 1, 1);

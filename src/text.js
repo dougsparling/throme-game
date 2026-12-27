@@ -9,25 +9,30 @@
 
 import words from './text.json' with { type: 'json' };
 import { build, fill } from './textfill.js';
+import { MARK } from './buttons.js';
 
 export { KEY } from './textfill.js';
 
-const all = build(words);
+// On the canvas a button is a mark, drawn as whatever it is called at the time.
+const all = build(words, MARK);
+
+// The words on the page around the canvas, which the game's font does not draw: these name the keys.
+export const { PAGE } = build(words);
 
 export const {
   NAMES, PLACES, BOSSES,
   BEATS, FAREWELL, GENESIS, SOLTARIS_WORDS, DECK, SPLIT, LINE_PAGES, RESCUES, VILLAGE_VISIT, TERMINALS, HATCH, FREE, GARDEN_VIAL, ARRIVAL,
-  TITLE, PAGE, HELP_BACK, CRYSTAL_KINDS, ENDING, GAME_OVER, STORY_PROMPT,
+  TITLE, HELP_BACK, CRYSTAL_KINDS, ENDING, GAME_OVER, STORY_PROMPT,
   AREA, SWAP, PAUSE, MAP, VILLAGE, CAMP, THOMAS_LINES, ROSTER,
 } = all;
 
 export const FORGE = { ...all.FORGE, unspent: (count) => (count === 1 ? all.FORGE.unspentOne : all.FORGE.unspent(count)) };
 
-// The help screen, opened with H (or from a menu). `touch` is true when the
-// page is being played by touch: the controls and anything said about the
-// mouse differ.
-export function help(touch) {
-  const h = all.HELP, aimer = touch ? h.aimer.touch : h.aimer.mouse;
-  return [...h.heading, ...(touch ? h.touch : h.keyboard), ...h.buttons, ...(touch ? [] : h.keyboardOnly), ...h.rest]
+// The help screen, opened with H (or from a menu). `by` is what the game
+// is being played with, 'keyboard', 'touch' or 'pad': the controls and
+// anything said about the mouse differ.
+export function help(by) {
+  const h = all.HELP, aimer = by === 'keyboard' ? h.aimer.mouse : h.aimer[by];
+  return [...h.heading, ...h[by], ...h.buttons, ...(by === 'keyboard' ? h.keyboardOnly : []), ...h.rest]
     .map((line) => fill(line, { aimer }));
 }

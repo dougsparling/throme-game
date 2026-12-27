@@ -8,8 +8,8 @@
 //   {aimer}     in the help only
 
 // What the game calls each button when it tells the player to press one: the
-// keyboard key. The touch buttons carry the same labels (PAGE in text.json), so the
-// one name does for both. Attack is also Shift or the mouse button, jump is
+// keyboard key, or the button on a pad while one is being used (buttons.js). The
+// touch buttons carry the keys' names too (PAGE in text.json). Attack is also Shift or the mouse button, jump is
 // also Space or up, the ability is also E or the right mouse button, and the
 // menu is also Tab; only the help screen lists those.
 export const KEY = { attack: 'X', jump: 'Z', ability: 'C', menu: 'ENTER' };
@@ -96,19 +96,19 @@ const fillAll = (value, values) => (typeof value === 'string' ? fill(value, valu
   : value);
 
 // Everything in text.json, ready to use: buttons named, and the lines in
-// SLOTS turned into functions.
-export function build(words) {
+// SLOTS turned into functions. `buttons` is what goes in for each button.
+export function build(words, buttons = KEY) {
   const at = (path) => path.split('.').reduce((v, part) => v[part], words);
   const make = (value, path) => {
     const rule = slotRule(path);
     if (rule && !(rule.optional && (typeof value !== 'string' || !rule.slots.some((s) => slotsIn(value).includes(s))))) {
       const slots = rule.slots.map((s) => s.split('='));
-      const named = fillAll(value, KEY);
+      const named = fillAll(value, buttons);
       return (...args) => fillAll(named, Object.fromEntries(slots.map(([slot, other], i) => [slot, args[i] === undefined && other ? at(other) : args[i]])));
     }
     if (Array.isArray(value)) return value.map((v, i) => make(v, `${path}.${i}`));
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, make(v, path ? `${path}.${k}` : k)]));
-    return typeof value === 'string' ? fill(value, KEY) : value;
+    return typeof value === 'string' ? fill(value, buttons) : value;
   };
   return make(words, '');
 }
