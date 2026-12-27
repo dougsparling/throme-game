@@ -21,13 +21,21 @@ export function makeRng(seed) {
   };
 }
 
-// A filled circle with hard edges: one run of pixels a row.
-export function disc(ctx, cx, cy, r, colour) {
+// A filled circle with hard edges: one run of pixels a row. With `within`
+// ({ cx, cy, r }), only the part of it inside that other circle.
+export function disc(ctx, cx, cy, r, colour, within = null) {
   ctx.fillStyle = colour;
   const top = Math.max(-r, -cy - 1), bottom = Math.min(r, VIEW_H - cy + 1);
   for (let y = Math.ceil(top); y <= bottom; y++) {
     const half = Math.floor(Math.sqrt(Math.max(0, r * r - y * y)));
-    const x0 = Math.max(0, Math.round(cx) - half), x1 = Math.min(VIEW_W, Math.round(cx) + half + 1);
+    let x0 = Math.max(0, Math.round(cx) - half), x1 = Math.min(VIEW_W, Math.round(cx) + half + 1);
+    if (within) {
+      const wy = Math.round(cy) + y - Math.round(within.cy);
+      if (Math.abs(wy) > within.r) continue;
+      const wide = Math.floor(Math.sqrt(within.r * within.r - wy * wy));
+      x0 = Math.max(x0, Math.round(within.cx) - wide);
+      x1 = Math.min(x1, Math.round(within.cx) + wide + 1);
+    }
     if (x1 > x0) ctx.fillRect(x0, Math.round(cy) + y, x1 - x0, 1);
   }
 }
@@ -40,9 +48,11 @@ const GAPS = Array.from({ length: 9 }, () => ({ lat: (gapRand() - 0.5) * 2.6, lo
 // catches it, a faint grid of seams on that side once it is big enough to
 // show them, and a few dim lights deep in gaps, turning slowly with it.
 export function drawSphere(ctx, cx, cy, r, t) {
-  disc(ctx, cx, cy, Math.max(1, Math.round(r)), '#08070d');
+  const ball = { cx, cy, r: Math.max(1, Math.round(r)) };
+  disc(ctx, cx, cy, ball.r, '#08070d');
   if (r < 3) return;
-  disc(ctx, cx - r * 0.18, cy - r * 0.2, Math.round(r * 0.78), '#0c0b14');
+  // The side toward the starlight, a shade lighter. It would reach past the rim.
+  disc(ctx, cx - r * 0.18, cy - r * 0.2, Math.round(r * 0.78), '#0c0b14', ball);
   const turn = t * SPHERE_TURN, st = Math.sin(SPHERE_TILT), ct = Math.cos(SPHERE_TILT);
   // Where a point of the shell is on the screen, and how much it faces the starlight; null if round the back.
   const at = (lat, lon) => {
