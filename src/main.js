@@ -1098,6 +1098,12 @@ async function start() {
     save();
   }
 
+  // How many vials it is worth going back to a hub to have identified. The
+  // greenhouse's is not one while there is no Atlas to have it: it would
+  // only stay as it is (identifyCrystal).
+  const atlasThere = () => recruited.has(byId('atlas')) && !fallen.has(byId('atlas'));
+  const toIdentify = () => crystal.raw - (atlasThere() ? 0 : Math.min(crystal.sorted.greenhouse, crystal.raw));
+
   // Ryman tells the party what each unidentified vial is. The first time a
   // kind turns up he (or Thomas) adds a page on what it is for.
   function identifyCrystal() {
@@ -1132,8 +1138,7 @@ async function start() {
     // ever sees it: Ryman is gone by the time the party is back), and it goes
     // into Atlas's sword only with Atlas there, alive, to stop him throwing
     // it away. Otherwise it stays with the unidentified crystal.
-    const atlas = byId('atlas');
-    const hones = garden > 0 && recruited.has(atlas) && !fallen.has(atlas);
+    const hones = garden > 0 && atlasThere();
     const held = hones ? 0 : garden;
     crystal.raw = held;
     crystal.sorted = { ...noSorted(), greenhouse: held };
@@ -4224,8 +4229,9 @@ async function start() {
       ctx.fillStyle = '#ff5a6a';
       ctx.fillRect(x, y, Math.ceil(barW * boss.hp / boss.maxHp), 4);
     }
-    // Crystal held, top right, under the objective.
-    const held = crystal.raw + crystal.biomedical + crystal.reanimation;
+    // Unidentified crystal, top right, under the objective: how much there is
+    // to go back to a hub for (Doug, 2026-12-26; it was all the crystal held).
+    const held = toIdentify();
     if (held > 0) {
       const text = String(held);
       drawText(ctx, text, VIEW_W - 8 - textWidth(text), 17, '#d8e4f8');

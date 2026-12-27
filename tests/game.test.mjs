@@ -6282,3 +6282,35 @@ test('an ambush: everyone in it, on both sides and off the screen, comes for the
   assert.equal(r.soltaris, false);
   assert.deepEqual(r.sniper, [true, false]);
 });
+
+test('the crystal count at the top right is the unidentified vials only, and leaves out the greenhouse vial while there is no Atlas for it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, c = t.crystal, atlas = t.characters.find((o) => o.id === 'atlas');
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(60);
+    const canvas = document.querySelector('#screen'), k = canvas.width / 256;
+    // The number is the only thing of its colour there. Returns how much of it there is.
+    const drawn = (held) => {
+      Object.assign(c, { raw: 0, biomedical: 0, reanimation: 0, ...held });
+      t.step(1);
+      const d = canvas.getContext('2d').getImageData(200 * k, 16 * k, 55 * k, 9 * k).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] === 0xd8 && d[i + 1] === 0xe4 && d[i + 2] === 0xf8) n++;
+      return n;
+    };
+    const none = drawn({});
+    const out = { known: drawn({ biomedical: 4, reanimation: 2 }) - none, raw: drawn({ raw: 3 }) - none, same: drawn({ raw: 3, biomedical: 4 }) === drawn({ raw: 3 }) };
+    c.sorted.greenhouse = 1;
+    out.withAtlas = drawn({ raw: 1 }) - none;
+    t.fallen.add(atlas);
+    out.without = drawn({ raw: 1 }) - none;
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.equal(r.known, 0);
+  assert.ok(r.raw > 0 && r.withAtlas > 0, JSON.stringify(r));
+  assert.equal(r.same, true);
+  assert.equal(r.without, 0);
+});
