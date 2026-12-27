@@ -1659,8 +1659,10 @@ export class Overworld {
   }
 
   // Soltaris: the view goes to a door (`ship` is the door, { id, x, y }), it
-  // opens and what is past it is lit, and the view comes back. Jump or
-  // attack hurries it.
+  // opens and what is past it is lit, and the view rests there while the game
+  // has Genesis say anything it has to say (`sceneDone` is 'opened'; main.js
+  // sets `back` when that is over). Then the view comes back (Doug,
+  // 2026-12-26). Jump or attack hurries it.
   updateDoor(sc, door, to, pressed) {
     const near = Math.hypot(to.x - sc.cam.x, to.y - sc.cam.y) < 3;
     const hurry = (pressed.jump || pressed.attack) && sc.t > 10;
@@ -1670,7 +1672,10 @@ export class Overworld {
       this.spec.openDoor(this, door.id);
       this.sounds.push('rumble');
     }
-    if (sc.opened && (sc.t - sc.opened > DOOR_HOLD || hurry)) sc.back = true;
+    if (sc.opened && !sc.told && (sc.t - sc.opened > DOOR_HOLD || hurry)) {
+      sc.told = true;
+      this.sceneDone = 'opened';
+    }
   }
 
   updateTopple(sc, ship) {

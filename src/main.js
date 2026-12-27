@@ -1700,8 +1700,10 @@ async function start(carryOn = false) {
     } else if (kind === 'ram') {
       save();
       fadeThrough(() => enterShip(portShip));
-    } else if (kind === 'door') {
+    } else if (kind === 'opened') {
       doorOpened();
+    } else if (kind === 'door') {
+      notice = { text: SOLTARIS_WORDS.opened, ticks: NOTICE_TICKS };
     } else if (kind === 'undock') {
       fadeThrough(roundToB);
     } else if (kind === 'dock') {
@@ -2088,14 +2090,16 @@ async function start(carryOn = false) {
     } else return false;
     return true;
   }
-  // The door has been shown opening: Genesis, if it has anything to say.
+  // The door has been shown opening, and the view is still on it: Genesis, if
+  // it has anything to say, and then the view goes back to the party.
   function doorOpened() {
     const n = soltaris.thrown.length;
     const words = n === 1 ? GENESIS.first : n === FEINT_AT ? GENESIS.feint : n === releases() ? GENESIS.last : null;
-    notice = { text: SOLTARIS_WORDS.opened, ticks: NOTICE_TICKS };
+    const goBack = () => { soltaris.scene.back = true; };
     if (n === FEINT_AT) soltaris.feint = 'told';
     save();
-    if (words) showPages({ title: GENESIS.title }, words, () => setMode('overworld'));
+    if (words) showPages({ title: GENESIS.title }, words, () => { setMode('overworld'); goBack(); });
+    else goBack();
   }
   // ---- the chamber ----
   // The two overrides are either side of the crystal chamber, and the way

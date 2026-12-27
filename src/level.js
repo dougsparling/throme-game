@@ -2393,7 +2393,7 @@ function buildTower() {
     { blocks: [[7, 2, 1]], drones: [[9, 3]], gun: true },
     { blocks: [[3, 1, 2], [9, 1, 2]], toaster: [3, 9], roller: [6, 12], gun: false },
     { blocks: [[5, 2, 1], [10, 1, 2]], toaster: [10], drones: [[7, 3]], gun: true },
-    { blocks: [[4, 2, 1], [10, 2, 1]], roller: [7, 8], toaster: [4], drones: [[12, 2]], gun: true },
+    { blocks: [[4, 2, 1], [10, 2, 1]], roller: [7, 8], toaster: [4], drones: [[10, 2]], gun: true },
     { blocks: [[6, 2, 1], [11, 2, 1]], roller: [9], drones: [[5, 3]], gun: true, hatch: true },
   ];
   for (const [i, plan] of FLOORPLAN.entries()) {

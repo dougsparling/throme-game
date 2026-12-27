@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
+import { AREAS } from '../src/level.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WORDS = JSON.parse(readFileSync(`${ROOT}src/text.json`, 'utf8')); // to check against what the game says as it is now, however it is worded
@@ -3411,6 +3412,17 @@ test('losing the whole party on the roof: Walter laughs on while the screen fade
   assert.deepEqual(r, { wiping: true, mode: 'level', laughing: true, stillWiping: true, after: 'village' });
 });
 
+test('nothing that flies starts inside a wall, in any area', () => {
+  const stuck = [];
+  for (const [id, build] of Object.entries(AREAS)) {
+    const lv = build();
+    for (const s of lv.beastSpots) {
+      if ((s.kind === 'drone' || s.kind === 'insect') && lv.rectHitsSolid(s.x, s.y, 8, 8)) stuck.push(`${id}: ${s.kind} at ${s.x},${s.y}`);
+    }
+  }
+  assert.deepEqual(stuck, []);
+});
+
 test('in the tower, down and jump drops through a grating, and a floor\'s machines wait until the party is on that floor', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
@@ -4880,6 +4892,11 @@ test('inside Soltaris each release opens a blast door for the other party and li
     press('squad'); use('release_b1');
     for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(2);
     out.lie = t.pageWords.join(' ').includes('THE OTHERS ARE DEAD');
+    // It speaks with the view still on the door, and then the view goes back.
+    const onDoor = { ...so.scene.cam };
+    out.during = [so.scene.kind, so.scene.back, !so.solidAt(so.scene.ship.x, so.scene.ship.y)];
+    for (let i = 0; i < 400 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(1); }
+    out.after = [t.mode, !!so.scene && so.scene.back, !!so.scene && Math.hypot(so.scene.cam.x - onDoor.x, so.scene.cam.y - onDoor.y) < 40];
     settle();
     out.told = so.feint;
     press('squad');
@@ -4948,7 +4965,7 @@ test('inside Soltaris each release opens a blast door for the other party and li
   assert.deepEqual(r, {
     mode: 'overworld', beat: 'arrival', lit: 'a0,b0', dark: true, shut: true, scene: 'door',
     first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
-    hint: null, lie: true, told: 'told', alive: 'seen', office: ['overworld', true],
+    hint: null, lie: true, during: ['door', false, true], after: ['overworld', true, true], told: 'told', alive: 'seen', office: ['overworld', true],
     short: 'level,override,true,choice,1', sent: ['overworld', 0], fightB: 'choice,2', free: ['overworld', 0], on: ['overworld', true, true, 4], held: ['story', true, 'arrival'], fightA: 'level,override,true,choice,2',
     together: ['regroup', true], hub: ['village', 'THE INNER CHAMBER', null],
     places: `THE INNER CHAMBER,PARTY ROSTER,IDENTIFY CRYSTAL,${WORDS.VILLAGE.assign},HEAL,LEAVE`,
