@@ -1537,7 +1537,7 @@ async function start() {
   // jogs faster. The alert, the broken patrols and the places done with
   // are saved. Doug's brief (2026-11-17); the numbers are invented.
   const CAMP_GRACE = 90; // ticks the patrols leave the party alone after it comes out of somewhere
-  const LOOT = { worn: 3, medical: 7 }; // the armoury's vials, and the infirmary's
+  const LOOT = { worn: 3, medical: 4 }; // the armoury's vials, and the infirmary's (seven until Doug, 2026-12-26)
   const CAMP_BEAT = BEATS.findIndex((b) => b.campPrompt);
 
   // The patrols out at the camp's alert level, less those broken, all at the

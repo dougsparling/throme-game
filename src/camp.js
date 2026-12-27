@@ -10,7 +10,7 @@ import { PLACES, CAMP } from './text.js';
 // whole camp in, and outside it the land is burning. In the middle is the
 // command post, the story's objective. Off the narrow ways are three places
 // the party can go into or leave alone: the armoury (three unidentified
-// crystal of the kinds that are worn), the infirmary (seven unidentified,
+// crystal of the kinds that are worn), the infirmary (four unidentified,
 // the healing kinds) and the jail (Alan, behind two guards: level.js,
 // buildCampJail). The way out is the gap in the field the party came in by.
 //

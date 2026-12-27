@@ -1965,7 +1965,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
       reach: cm.cities.every((c) => c.x === cm.vehicleTile().x && c.y === cm.vehicleTile().y || cm.route(cm.vehicleTile(), c).length > 0),
       loops: cm.bikes.every((b) => b.path.every((p) => !cm.solidAt(Math.floor(p.x / 16), Math.floor(p.y / 16)))),
     };
-    // The armoury: three unidentified, all of the kinds that are worn. The infirmary: seven, all healing.
+    // The armoury: three unidentified, all of the kinds that are worn. The infirmary: four, all healing.
     const raw = t.crystal.raw;
     t.enterCity(cm.cityFor('armoury')); skip();
     t.enterCity(cm.cityFor('infirmary')); skip();
@@ -2038,7 +2038,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   assert.deepEqual(r.first, { mode: 'choice', choice: ['STAGE A RAID', 'WAIT'], field: true, post: true });
   assert.deepEqual(r.waited, { mode: 'overworld', onThrome: true, again: ['STAGE A RAID', 'WAIT'] });
   assert.deepEqual(r.inside, { mode: 'overworld', onCamp: true, music: 'burning', patrols: 5, reach: true, loops: true });
-  assert.deepEqual(r.loot, { gained: 10, sorted: { worn: 3, medical: 7, barracks: 0, greenhouse: 0 }, done: true });
+  assert.deepEqual(r.loot, { gained: 7, sorted: { worn: 3, medical: 4, barracks: 0, greenhouse: 0 }, done: true });
   assert.deepEqual(r.fight, { mode: 'level', sky: 'camp', music: 'burningArea', epsilon: true, exits: true });
   assert.deepEqual(r.alerted, { mode: 'overworld', alert: 1, patrols: 6, faster: true, said: 'THE CAMP IS ALERTED' });
   assert.deepEqual(r.broken, { alert: 1, gone: true });
@@ -2052,7 +2052,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   assert.deepEqual({ alert: r.saved.camp.alert, gone: r.saved.camp.gone.length, cleared: r.saved.camp.cleared.sort() }, { alert: 2, gone: 1, cleared: ['armoury', 'infirmary', 'jail'] });
   assert.equal(id.left, 0);
   assert.ok(id.worn >= 3, `the armoury's crystal was not all worn kinds: ${JSON.stringify(id)}`);
-  assert.ok(id.healing >= 7, `the infirmary's crystal was not all healing: ${JSON.stringify(id)}`);
+  assert.ok(id.healing >= 4, `the infirmary's crystal was not all healing: ${JSON.stringify(id)}`);
   assert.equal(id.worn + id.healing, id.raw);
 });
 
