@@ -205,6 +205,8 @@ export const T = {
   // half a tile wide, on the left or the right of its tile, each a rung to stand on
   RUNG_L: 175,
   RUNG_R: 176,
+  // What is left of a building that can be stood on (buildStandoff): solid
+  HALF_FLOOR: 177, HALF_WALL: 178, HALF_WINDOW: 179,
 };
 
 const SOLID = new Set([
@@ -223,6 +225,7 @@ const SOLID = new Set([
   T.GH_FLOOR, T.GH_SOIL, T.PLANTER,
   T.SOL_CEILING, T.SOL_FLOOR, T.SOL_BASE, T.SOL_BLOCK,
   T.OF_DESK, T.OF_DESK_R, T.OF_RACK_TOP, T.OF_RACK,
+  T.HALF_FLOOR, T.HALF_WALL, T.HALF_WINDOW,
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
@@ -1403,15 +1406,18 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
 }
 
 // The Epsilon have run the Orion down on the burning map (overworld.js,
-// the skiff). The same street as an ambush, under the same burning sky, but
-// with no way out: the side of a building stands at each end where an
-// ambush has its exits, and there are no pits, so nobody (the last of the
-// Epsilon included) can leave by falling. The party is in the middle and
-// the Epsilon are on both sides of it: two carriers, who close in, and
-// three scouts, who hang back unseen. It ends when the last of them is on
-// his knees, or the party is dead. Five Epsilon, two carriers and three
-// scouts, waiting for the party after the time skip is from the chapter 5
-// notes; where it happens, the street and the fight are invented.
+// the skiff). A bowl, with the party at the bottom of it: open street in the
+// middle, and to either side what is left of a building, its floors broken
+// off in steps, up to a wall that shuts off each end. There is no way out
+// and no pit, so nobody (the last of the Epsilon included) can leave by
+// falling. The Epsilon start up on the half-buildings and come down off
+// them: two carriers from the top, one a side, who close in, and far enough
+// off to begin with that one can lift the party on the way (world.js, LOFT);
+// and three scouts, who hang back unseen on the floors in between and fire
+// down. It ends when the last of them is on his knees, or the party is dead.
+// Five Epsilon, two carriers and three scouts, waiting for the party after
+// the time skip is from the chapter 5 notes; the bowl is Doug's brief
+// (2026-12-26; it was an ambush's street until then), and the layout invented.
 export function buildStandoff() {
   const W = 34, EDGE = 2;
   const k = streetKit(PLACES.standoff, W, 6644);
@@ -1422,31 +1428,33 @@ export function buildStandoff() {
   lv.wallLeft = EDGE;
   lv.wallRight = W - EDGE;
 
-  k.ruin(4, 7, 6);
-  k.ruin(14, 6, 9);
-  k.ruin(23, 7, 7);
-  k.deadLamp(12);
-  k.deadLamp(21);
+  // The far walls of the buildings, and what stands behind the street.
+  k.ruin(2, 3, 12);
+  k.ruin(5, 4, 9);
+  k.ruin(9, 3, 6);
+  k.ruin(14, 6, 3);
+  k.ruin(22, 3, 6);
+  k.ruin(25, 4, 9);
+  k.ruin(29, 3, 12);
   // The buildings at each end: whole walls, right up off the top of the screen.
   for (const x of [0, 1, W - 2, W - 1]) {
     for (let y = 0; y < k.FLOOR; y++) lv.set(lv.fg, x, y, (x + y) % 3 === 0 && y % 2 ? T.WINDOW : y % 5 === 4 ? T.CRACKED : T.WALL);
   }
-  // A little to stand on, the same either side: a crate, and a slab two
-  // tiles up beside it, a step and then another. Not three up: there was
-  // room to walk under it but none to jump the crate from there, and Atlas
-  // (who jumps two tiles) was shut in between it and the end wall.
-  k.solid(T.CRATE, 8, 1);
-  k.solid(T.CRATE, W - 9, 1);
-  k.solid(T.SLAB, 5, 2, 3, 1);
-  k.solid(T.SLAB, W - 8, 2, 3, 1);
-  k.debris([6, 11, 15, 18, 22, 27]);
+  // Their floors, each two tiles above the last, which is as high as Atlas
+  // jumps, and as the Epsilon climb or step down: [tile, tiles wide, tiles up].
+  for (const [x, w, up] of [[2, 3, 6], [5, 4, 4], [9, 3, 2], [22, 3, 2], [25, 4, 4], [29, 3, 6]]) {
+    for (let i = x; i < x + w; i++) {
+      for (let h = 1; h <= up; h++) k.solid(h === up ? T.HALF_FLOOR : h % 2 && i % 2 ? T.HALF_WINDOW : T.HALF_WALL, i, h);
+    }
+  }
+  k.debris([6, 10, 13, 16, 20, 23, 27]);
 
-  const stand = (kind, tx) => lv.beastSpots.push({ kind, x: tx * TILE + 3, y: k.FLOOR * TILE, pack: 'epsilon' });
-  stand('carrier', 9);
-  stand('carrier', W - 10);
-  stand('scout', 4);
-  stand('scout', W - 5);
-  stand('scout', W - 13);
+  const stand = (kind, tx, up, closer = 0) => lv.beastSpots.push({ kind, x: tx * TILE + 3, y: (k.FLOOR - up) * TILE, pack: 'epsilon', closer });
+  stand('carrier', 4, 6);
+  stand('carrier', W - 5, 6);
+  stand('scout', 7, 4);
+  stand('scout', W - 8, 4);
+  stand('scout', W - 10, 2, 30);
 
   lv.spawn = { x: (W / 2) * TILE - 5, y: (k.FLOOR - 2) * TILE };
   lv.exitX = Infinity;  // no way out at either end

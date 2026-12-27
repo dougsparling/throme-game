@@ -1118,6 +1118,7 @@ export class World {
       if (s.knot !== undefined) b.knot = s.knot;
       if (s.wall !== undefined) b.wall = s.wall; // what it holds up (level.walls)
       if (s.lean) b.lean = s.lean;
+      if (s.closer) b.closer = s.closer; // a scout who stands this much nearer than the rest, so as not to be on the same spot
       if (s.kind === 'free') Object.assign(b, { state: 'wait', phased: true }); // until the game wakes him
       if (s.brood) Object.assign(b, { brood: [...s.brood], delay: s.delay }); // an access panel
       if (s.roof) Object.assign(b, { roof: true, w: 24, h: 10, y: s.y }); // a duct in the ceiling
@@ -4109,7 +4110,8 @@ export class World {
       b.facing = Math.sign(dx) || b.facing;
       const busy = this.gun(b, m, player, b.facing > 0 ? b.x + b.w + 4 : b.x - 4, b.y + 12);
       // Not while he is casting: he stands to do it.
-      if (!busy) want = Math.abs(dx) > m.far ? Math.sign(dx) : Math.abs(dx) < m.near ? -Math.sign(dx) : 0;
+      const closer = b.closer || 0;
+      if (!busy) want = Math.abs(dx) > m.far - closer ? Math.sign(dx) : Math.abs(dx) < m.near - closer ? -Math.sign(dx) : 0;
       // Casting or being hit shows him; then he fades again.
       b.seen = busy || b.hurtFlash > 0 || b.fieldFlash > 0 ? m.cloak : Math.max(0, b.seen - 1);
     }

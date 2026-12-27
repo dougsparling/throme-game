@@ -6330,3 +6330,51 @@ test('the crystal count at the top right is the unidentified vials only, and lea
   assert.equal(r.same, true);
   assert.equal(r.without, 0);
 });
+
+test("the Epsilon's ambush: a bowl that Atlas can climb out of either side of, the Epsilon come down off the buildings, one lifts the party in a column of air, and no two scouts stand on one spot", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(14);
+    skip();
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('standoff'));
+    const lv = t.level, w = t.world, floor = (x) => { let y = 0; while (!lv.solidAt(x, y)) y++; return y; };
+    const heights = Array.from({ length: lv.wallRight - lv.wallLeft }, (_, i) => 13 - floor(lv.wallLeft + i));
+    const started = w.beasts.map((b) => [b.kind, 13 - Math.round((b.y + b.h) / TILE)]);
+    let lifted = 0;
+    for (let i = 0; i < 600; i++) { p.invulnerable = 100; t.step(1); if (p.lofted) lifted++; }
+    const scouts = w.beasts.filter((b) => b.kind === 'scout').map((b) => b.x).sort((a, b) => a - b);
+    const out = { heights, started, lifted, down: w.beasts.filter((b) => b.kind === 'carrier').some((b) => b.y + b.h > 12.5 * TILE), apart: Math.min(scouts[1] - scouts[0], scouts[2] - scouts[1]) };
+    // Atlas, from the bottom to the top of each side, on foot, with one scout left who does nothing (with none it is over).
+    w.beasts = w.beasts.filter((b) => b.kind === 'scout').slice(0, 1);
+    w.updateScout = () => {};
+    w.shots = [];
+    t.step(300); // whoever was in the air is down
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    out.climbed = ['left', 'right'].map((way) => {
+      p.x = 17 * TILE; p.y = 13 * TILE - p.h; p.vx = p.vy = 0;
+      let top = 0;
+      t.input[way] = true;
+      for (let i = 0; i < 900; i++) {
+        if (p.onGround) t.input.jumpPressed = t.input.jump = true;
+        t.step(1);
+        t.input.jumpPressed = false;
+        if (p.onGround) top = Math.max(top, 13 - Math.round((p.y + p.h) / TILE));
+      }
+      t.input[way] = t.input.jump = false;
+      return top;
+    });
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.heights, [...r.heights].reverse());
+  assert.ok(r.heights.every((h, i) => !i || Math.abs(h - r.heights[i - 1]) <= 2), 'a step is too high for Atlas');
+  assert.ok(Math.max(...r.heights) === 6 && r.heights[15] === 0, 'it is not a bowl');
+  assert.ok(r.started.every(([, up]) => up >= 2), 'somebody started at the bottom');
+  assert.ok(r.lifted > 60 && r.down, JSON.stringify(r));
+  assert.ok(r.apart >= 12, `two scouts on one spot: ${r.apart}`);
+  assert.deepEqual(r.climbed, [6, 6]);
+});

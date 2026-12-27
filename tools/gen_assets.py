@@ -5956,6 +5956,47 @@ def tile_rung(rng, x):
 TILES += [lambda r: tile_rung(r, 0), lambda r: tile_rung(r, 8)]
 
 
+# What is left of a building that can be stood on (level.js, buildStandoff):
+# the old city's panels, but solid, and so lighter than the ones that are only
+# behind (tile_wall). A floor with its concrete broken along the edge, the
+# wall under it, and the same with a window.
+def tile_half_wall(rng):
+    t = Image(16, 16, rgb("3a4d48"))
+    t.rect(0, 0, 16, 1, rgb("4c625b"))
+    t.rect(0, 0, 1, 16, rgb("4c625b"))
+    t.rect(0, 15, 16, 1, rgb("26332f"))
+    t.rect(15, 0, 1, 16, rgb("26332f"))
+    for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
+        t.set(x, y, rgb("5d766d"))
+    for _ in range(2):  # water stains
+        x, y = rng.randrange(3, 13), rng.randrange(1, 6)
+        t.rect(x, y, 1, rng.randrange(3, 9), rgb("30413c"))
+    return t
+
+
+def tile_half_floor(rng):
+    t = tile_half_wall(rng)
+    t.rect(0, 0, 16, 1, rgb("c8e6cc"))
+    t.rect(0, 1, 16, 3, rgb("76847e"))
+    for x in range(16):  # the underside of the slab, crumbled
+        t.rect(x, 4, 1, rng.randrange(0, 3), rgb("5a6862"))
+    for x in (4, 11):    # and the rods in it
+        t.rect(x, 5, 1, rng.randrange(2, 5), rgb("7a4a30"))
+    return t
+
+
+def tile_half_window(rng):
+    t = tile_half_wall(rng)
+    t.rect(2, 5, 12, 6, rgb("5d766d"))
+    t.rect(3, 6, 10, 4, rgb("0c1212"))
+    for x, y in ((3, 6), (4, 6), (3, 7), (12, 9), (11, 9), (12, 8)):
+        t.set(x, y, rgb("7aa896"))
+    return t
+
+
+TILES += [tile_half_floor, tile_half_wall, tile_half_window]
+
+
 PATROL_PAL = {
     "K": rgb("16121f"),
     "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),
