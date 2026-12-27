@@ -13,6 +13,21 @@ node tools/bot/video.mjs tools/bot/runs/honest-normal-6.json run.mp4      # and 
 node tools/bot/peek.mjs --seed 6 --at 700 --every 60           # what it is thinking, and with --shots DIR, pictures
 ```
 
+## Has the game got harder?
+
+```sh
+BOT_WORKERS=9 taskpolicy -c utility nice -n 20 node tools/bot/bench.mjs                    # play, and compare with the last recorded run
+BOT_WORKERS=9 taskpolicy -c utility nice -n 20 node tools/bot/bench.mjs --record "a note"  # and add this one to history.jsonl
+node tools/bot/bench.mjs --list                                                            # the runs there are; --against COMMIT compares with one of them
+```
+
+For before a change to how the game plays goes onto `main`, not for every commit. It plays the same 60 seeds as three players: the bot's usual way, an average player (slower to react, swapping less, with an unsteady aim), and that average player on easy. For each part of the story it gives who was lost, the health lost and the time, next to the last run's, and lists what differs by more than luck.
+
+- **Look at the parts, not only at how many finish.** Finishing is a coarse measure: 35 of 60 against 29 is within luck. A part is compared over the seeds that got there both times.
+- **A change shows only from where it is on.** Before that the games are the same to the tick, unless something earlier has changed too.
+- **It says when the bot has changed since the last run.** Then a difference may be the bot's. The bot plays by the game's rules as it was taught them, so after a change to the rules it may be playing badly rather than the game being harder: check what it is doing before believing it.
+- `history.jsonl` is kept in git, a run to a line, and is only added to. A `+` after the commit means that there were changes not yet committed. The arithmetic is in `stats.mjs`, tested in `tests/bench.test.mjs`.
+
 And for playtesting by experiment, rather than only playing:
 
 ```sh

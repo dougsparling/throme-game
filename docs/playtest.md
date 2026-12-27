@@ -28,6 +28,16 @@ Forty whole games each, the usual way of playing, on the same seeds (2026-12-26)
 - **Some of this is the bot.** It was tuned to the new rules only roughly, and may not be playing a short-range Malloc well. It has not been taught to knock the power cell with Atlas or Squishy.
 - **Stuck games** (one to three in 40) have not been run down. The one in Judas's ruin is Atlas going back and forth under a vial on the warehouse roof, which the bot finds no way up to; there is a ladder, so it is probably the bot.
 
+## Thomas at the port, and easy for an average player
+
+Sixty whole games each on the same seeds (2026-12-26), with `tools/bot/bench.mjs`, which is now how to tell whether a change made the game harder ([README](../tools/bot/README.md)).
+
+- **The port became much gentler** with Thomas crashing in and the port as a hub, in place of two parties: 0.05 people lost there a game against 1.95, 13.6 health against 23.2, and 4.7 minutes against 7.1. The usual player finished 29 of 60 against 35, which is within luck.
+- **Crystal spent at the port is mostly wasted,** since the ship's hospital mends everyone just after. The bot at first healed there freely, got to Soltaris with 0.9 biomedical vials rather than 3.7, and finished 25. Nothing tells a player this.
+- **Easy does what it is for.** The average player finished 46 of 60 on easy (6 lost, 8 stuck) and none on normal (57 lost, 3 stuck).
+- **On normal the average player goes under early:** 47 of 60 never got past the Cisguard part. They lose people in the metro (58 in 60 games), on the road north (74) and in Cisguard (111). On easy it was 20 in Cisguard and 7 on the road.
+- **On easy the raid on Molunis is the worst of it:** 34 people lost there, more than anywhere else, and 3 of the 6 games lost.
+
 ## To follow up
 
 | | Finding | Sure? | Next |
