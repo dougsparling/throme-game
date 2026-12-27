@@ -20,6 +20,8 @@
 //   difficulty  switch to the next difficulty (difficulty.js), and save; status() has `difficulty`
 //   orionBoost  the Orion's salvaged grav unit in or out, and save; status() has `orionBoost`
 
+import { usbPadPanel } from './usbpad.js';
+
 const TOGGLE_KEY = 'Backquote';
 
 const CSS = `
@@ -109,6 +111,7 @@ export class DevTools {
       ending('From part 2: the map', 1),
       ending('From part 3: the hilltop', 2),
       el('p', {}, 'It cannot be skipped: use these to get to a part. Attack leaves once THE END is up.'),
+      ...usbPadPanel(),
       el('h2', {}, ''),
       el('p', {}, '` or Esc closes. The game is paused.'),
     );
