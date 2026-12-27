@@ -837,7 +837,9 @@ async function start() {
   let forgeMix = {};       // charges put into each kind
   let forgeChoice = 0, forgeNote = '', forgeDone = null;
   const forgeName = (k) => k === 'biomedical' ? VILLAGE.biomedical : k === 'reanimation' ? VILLAGE.reanimation : CRYSTAL_KINDS[k].name;
-  const forgeHeld = (k) => POWERS[k] ? crystal.powers[k] : crystal[k];
+  // What the party has of a kind, what somebody is wearing included (Doug, 2026-12-26: it was only the spare).
+  const wornCount = (k) => Object.values(crystal.equipped).reduce((n, kinds) => n + kinds.filter((o) => o === k).length, 0);
+  const forgeHeld = (k) => POWERS[k] ? crystal.powers[k] + wornCount(k) : crystal[k];
   const forgeSays = (k) => k === 'commit' ? FORGE.commitSays : k === 'anti' ? FORGE.antiSays
     : k === 'biomedical' ? THOMAS_LINES.onBiomedical : k === 'reanimation' ? THOMAS_LINES.onReanimation : CRYSTAL_KINDS[k].thomas;
   // Identified: explained at a hub, or in hand or worn (nothing is until it
@@ -4606,6 +4608,7 @@ async function start() {
     // to spend (0 when it is not up), and spending one on a kind.
     get forgeLeft() { return mode === 'forge' ? forgeLeft() : 0; },
     get forgeRows() { return mode === 'forge' ? [...forgeRows] : []; },
+    get forgeHeld() { return Object.fromEntries(FORGE_KINDS.filter((k) => forgeRows.includes(k)).map((k) => [k, forgeHeld(k)])); }, // what the screen says is held of each
     get forgeMix() { return { ...forgeMix }; },
     forgeAdd,
     forgeCommit,

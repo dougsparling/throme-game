@@ -1252,6 +1252,13 @@ test('after the raid the Forge makes a mix of three vials of identified crystal,
     skip();
     const opened = { mode: t.mode, left: t.forgeLeft };
     const rows = t.forgeRows;
+    // Held: the spare ones, and what somebody is wearing.
+    const spare = t.forgeHeld.haste, punch = t.forgeHeld.punch;
+    t.crystal.powers.haste += 2;
+    t.assign('atlas', 'haste');
+    const held = { spare: t.crystal.powers.haste - spare, haste: t.forgeHeld.haste - spare, punch, punchSpare: t.crystal.powers.punch };
+    t.assign('atlas', null);
+    t.crystal.powers.haste -= 2;
     press('jump'); // there is no way out of it
     press('cancel');
     const stayed = { mode: t.mode, left: t.forgeLeft };
@@ -1274,13 +1281,14 @@ test('after the raid the Forge makes a mix of three vials of identified crystal,
     const after = { mode: t.mode, left: t.forgeLeft, world: t.map === t.overworld, skipped: t.timeSkipped, beat: t.story.beat.id };
     skip();
     const home = { mode: t.mode, world: t.map === t.overworld, skipped: t.timeSkipped, last: t.story.beat.at };
-    return { opened, rows, stayed, anti, full, twoIn, made, says, after, home };
+    return { opened, rows, held, stayed, anti, full, twoIn, made, says, after, home };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.opened, { mode: 'forge', left: 3 }, 'the Forge screen did not follow the pages');
   assert.deepEqual(r.stayed, { mode: 'forge', left: 3 }, 'the Forge screen can be left');
   assert.deepEqual(r.rows, ['anti', 'biomedical', 'reanimation', 'haste', 'punch', 'commit'], 'only what has been identified, and the punch Thomas wears');
+  assert.deepEqual(r.held, { spare: 1, haste: 2, punch: 1, punchSpare: 0 }, 'what is worn is not counted as held');
   assert.deepEqual(r.anti, { left: 3, mix: {} }, 'the anti-crystal can be changed');
   assert.deepEqual(r.full, { left: 0, mix: { biomedical: 3 } });
   assert.deepEqual(r.twoIn, { mode: 'forge', left: 1, made: 0 }, 'committed with a charge unused, or made before committing');
