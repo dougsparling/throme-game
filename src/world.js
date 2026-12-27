@@ -481,7 +481,8 @@ const EPSILON = {
   //            bolts, `boltGap` apart.
   //   rise     every `swoopEvery`, he pulls up and back for `swoopTell`,
   //            his robes lit, then
-  //   swoop    dives at where his target was standing, and slides on
+  //   swoop    dives at where his target was standing (or hanging on a
+  //            wall, or hovering: a jump is what gets out of it), and slides on
   //            along the floor for `swoopSlide` ticks. Whoever it hits
   //            takes `swoopDamage`, and he heals by `theft`.
   //   spent    on the floor for `spent` ticks: the time to get at him.
@@ -492,7 +493,7 @@ const EPSILON = {
     notice: 600, shield: 210, blink: 36,
     hoverRange: 88, hoverHeight: 52, hoverSpeed: 1.7, first: 70,
     boltEvery: 80, boltTell: 24, bolts: 2, boltGap: 12, boltSpeed: 2.4, damage: 1, fanSpread: 0.24, color: '#ff5a6a',
-    swoopEvery: 300, swoopTell: 42, swoopSpeed: 5, swoopDamage: 4, theft: 3, swoopSlide: 24, spent: 60,
+    swoopEvery: 300, swoopTell: 42, swoopSpeed: 5, swoopDamage: 4, theft: 3, swoopSlide: 24, spent: 60, over: 24, // `over`: pixels above somebody on a wall that he starts from
     rage: 0.5, rageBoltEvery: 56, rageFan: 3, rageSwoops: 2, rageSwoopEvery: 240,
   },
 };
@@ -4428,6 +4429,10 @@ export class World {
     const px = player.x + player.w / 2, cx = b.x + b.w / 2;
     // Where his target's feet are. A jump does not lift his hover with it.
     if (player.onGround || b.feet === undefined) b.feet = player.y + player.h;
+    // Up off the floor and staying there: Judas on a wall, or Jasper in the
+    // air. His swoop goes for them where they are, and not for the floor
+    // under them (Doug, 2026-12-26: a wall was a safe place to shoot from).
+    const perched = !!player.cling || (player.mode === 'hover' && !player.onGround);
     if (b.state === 'idle' || b.state === 'chase') { // `chase`: roused by a hit
       b.state = 'hover';
       b.side = Math.sign(cx - px) || 1;
@@ -4464,13 +4469,13 @@ export class World {
         b.swoopsLeft = raging ? m.rageSwoops : 1;
       }
     } else if (b.state === 'rise') {
-      // Up and back, gathering himself.
-      this.flyTo(b, b.riseX, b.riseY, 1.4);
+      // Up and back, gathering himself; over the head of whoever is off the floor.
+      this.flyTo(b, b.riseX, perched ? Math.max(4, Math.min(b.riseY, player.y - m.over)) : b.riseY, perched ? 2.4 : 1.4);
       this.spark(cx, b.y + b.h, '#ff5a6a', 1);
       if (--b.timer <= 0) {
         // At where they stand now.
-        const tx = px - b.w / 2, ty = b.feet - b.h;
-        const dx = tx - b.x, dy = Math.max(8, ty - b.y), away = Math.hypot(dx, dy) || 1;
+        const tx = px - b.w / 2, ty = perched ? player.y + player.h / 2 - b.h / 2 : b.feet - b.h;
+        const dx = tx - b.x, dy = perched ? ty - b.y : Math.max(8, ty - b.y), away = Math.hypot(dx, dy) || 1;
         b.vx = (dx / away) * m.swoopSpeed;
         b.vy = (dy / away) * m.swoopSpeed;
         b.state = 'swoop';
@@ -4493,7 +4498,7 @@ export class World {
       b.x = Math.max(lo, Math.min(hi, b.x + b.vx));
       if (b.x !== wasX + b.vx || (b.sliding && level.rectHitsSolid(b.x, b.y, b.w, b.h))) { b.x = wasX; b.vx = 0; b.sliding = 1; }
       if (!b.sliding) {
-        b.y += b.vy;
+        b.y = Math.max(4, b.y + b.vy);
         if (b.y >= b.feet - b.h) {
           // Down: he slides on along the floor.
           b.y = b.feet - b.h;

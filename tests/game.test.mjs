@@ -6471,3 +6471,52 @@ test('the passage to the encampment cannot be rushed, whenever the party sets of
   assert.ok(r.stops.every((n) => n >= 1) && r.stops.filter((n) => n >= 2).length > 17, `stops: ${r.stops}`);
   assert.ok(r.longest < 408, `${r.longest} ticks of waiting`);
 });
+
+test("Gan's swoop goes for Judas up a wall and Jasper in the air, and a jump or letting go still gets out of it", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.jumpTo(18);
+    skip();
+    t.dev.hooks.fillRoster();
+    const w = t.world, lv = t.level, floor = 13 * 16;
+    // One swoop at whoever it is, who does `each` every tick. Returns what it did to them.
+    const swoop = (id, place, each) => {
+      const b = w.boss();
+      p.setCharacter(t.characters.find((c) => c.id === id), w);
+      w.shots = [];
+      Object.assign(p, { vx: 0, vy: 0, invulnerable: 0 });
+      p.health[id] = p.character.maxHealth;
+      place();
+      p.onGround = true; w.updateGan(b, { ...p, onGround: true, x: p.x, y: floor - p.h, w: p.w, h: p.h, dead: true }); // the last floor they stood on
+      p.onGround = false;
+      Object.assign(b, { state: 'hover', x: 200, y: floor - 80, blink: 0, shieldDown: 0, telling: false, burstLeft: 0, boltTimer: 9999, swoopTimer: 0, swoopsLeft: 1 });
+      const full = p.hp;
+      let swooped = false, ended = false;
+      for (let i = 0; i < 260 && !ended; i++) {
+        b.boltTimer = 9999;
+        each(b, i);
+        w.updateGan(b, p);
+        if (b.state === 'swoop') swooped = true;
+        if (swooped && b.state === 'spent') ended = true;
+      }
+      for (let i = 0; i < 40; i++) w.updateGan(b, p);
+      return { swooped, ended, hurt: p.hp < full, onFloor: Math.abs(b.y + b.h - floor) < 2 };
+    };
+    const wall = lv.wallLeft * 16, hang = (y) => () => { p.x = wall; p.y = y; p.cling = -1; };
+    const out = {};
+    for (const [name, y] of [['low', 130], ['middle', 90], ['high', 30]]) out[name] = swoop('judas', hang(y), () => { p.x = wall; p.y = y; p.cling = -1; });
+    out.dropped = swoop('judas', hang(60), (b) => { if (b.state === 'swoop') { p.cling = 0; p.y = Math.min(floor - p.h, p.y + 9); } });
+    out.jasper = swoop('jasper', () => { p.x = 120; p.y = 60; p.mode = 'hover'; }, () => { p.mode = 'hover'; });
+    // On the floor, and over it with a jump as he comes.
+    out.stood = swoop('michael', () => { p.x = 120; p.y = floor - p.h; }, () => { p.onGround = true; });
+    let up = 0;
+    out.jumped = swoop('michael', () => { p.x = 120; p.y = floor - p.h; }, (b) => { p.onGround = b.state !== 'swoop'; if (b.state === 'swoop') p.y = floor - p.h - Math.min(60, (up += 7)); });
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  for (const k of ['low', 'middle', 'high', 'jasper', 'stood']) assert.deepEqual(r[k], { swooped: true, ended: true, hurt: true, onFloor: true }, `${k}: ${JSON.stringify(r[k])}`);
+  for (const k of ['dropped', 'jumped']) assert.ok(r[k].swooped && r[k].ended && !r[k].hurt, `${k}: ${JSON.stringify(r[k])}`);
+});
