@@ -91,7 +91,7 @@ const THROW_SPEED = 7.5;
 // Needles
 const NEEDLE_INTERVAL = 5;    // ticks between needles: twelve a second
 const NEEDLE_SPEED = 6;
-const NEEDLE_LIFE = 16;       // about 95 pixels: a little further than the shotgun (Doug, 2026-12-26; it was a screen's width)
+const NEEDLE_LIFE = 19;       // about 115 pixels: a couple of tiles further than the shotgun (Doug, 2026-12-26; it was a screen's width, then a tile less than this)
 // How far a needle strays, in radians from edge to edge: with a full magazine,
 // and what is added to that by the time it is empty, in proportion to what is
 // gone. So a burst from a full one is dead straight, and hosing sprays

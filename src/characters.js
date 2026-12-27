@@ -62,7 +62,7 @@ export const CHARACTERS = [
     id: 'malloc',
     name: NAMES.malloc,
     sheet: 'assets/malloc.png',
-    attack: 'needles',     // hold for a long-range stream that ignores armour
+    attack: 'needles',     // hold for a short-range stream that ignores armour
     crystal: 'sapping',    // he comes wearing it (crystal.js): his kills heal him
     maxHealth: 6,          // Doug's call (2026-11-22)
     ...STANDARD,
