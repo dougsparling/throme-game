@@ -1,10 +1,32 @@
 # Playtest findings
 
-What the playtest bot has turned up, for follow-up. Nothing here has been acted on: these are findings, not decisions. How the bot works and what it may know is in [its README](../tools/bot/README.md).
+What the playtest bot has turned up, for follow-up. These are findings, not decisions. Findings 1, 2, 5, 6, 8, 9, 11, 12 and 13 have since been acted on in the game, and what that did is in [After the fixes](#after-the-fixes); everything else here is from before them. How the bot works and what it may know is in [its README](../tools/bot/README.md).
 
 All of it is on normal unless it says otherwise, as of 2026-12-26, from about 3,900 whole games and 48,000 single fights. The game's code is that of `917e5e5` on `main`, with save slots added.
 
 **How far to trust it.** The bot aims perfectly, reacts in a quarter of a second and swaps more than any person would. It is poor with Jasper's telekinesis and with anything perched out of a line of sight. So read the comparisons more than the absolute numbers, and be wary of anything that rests on Jasper, or on a game without Michael. Each finding says how sure it is.
+
+## After the fixes
+
+Forty whole games each, the usual way of playing, on the same seeds (2026-12-26). "Before" is the game the rest of this file is about. "Fixes" is `bba9c6c` on `main`: Malloc's needles short and spraying, sapping by toughness, wards 2 off a hit, armour a third off, recharging only on screen, vials from an enemy's first death only, no arrowhead left behind. The next four are that with one rule put back as it was.
+
+| | Finished | Flawless | Falls a game | Damage, in games finished |
+|---|---|---|---|---|
+| Before | 34 | 17 | 1.5 | 175 |
+| Fixes | 29 | 0 | 5.2 | 223 |
+| Fixes, but needles as long and straight as before | 32 | 11 | 3.2 | 214 |
+| Fixes, but sapping always heals | 32 | 3 | 3.9 | 219 |
+| Fixes, but reloads and wards go on off screen | 31 | 3 | 5.1 | 212 |
+| Fixes, but vials from every kill | 29 | 0 | 5.2 | 223 |
+| Fixes, needles a tile longer (about 115 pixels), and ambushes that come from both sides at once | 28 | 2 | 3.9 | 216 |
+
+- **The game is harder on the bot now, and it is people lost rather than games lost.** The games finished are within luck of each other. Seventeen flawless games to none is not.
+- **Malloc's range is the largest part of it** of what was tried, then sapping. He is on screen 17% of the time instead of 33%, and is hurt nearly twice as fast while he is. No one rule put back undoes it all.
+- **The launch towers are where it shows:** nobody fell at one before, and 54 did in 40 games after. The towers have not changed: parties get there worn down, with 1 to 4 health each.
+- **The vial rule costs an ordinary player nothing:** the games were the same to the tick.
+- **The last row changes two things at once,** so it does not say what each does.
+- **Some of this is the bot.** It was tuned to the new rules only roughly, and may not be playing a short-range Malloc well. It has not been taught to knock the power cell with Atlas or Squishy.
+- **Stuck games** (one to three in 40) have not been run down. The one in Judas's ruin is Atlas going back and forth under a vial on the warehouse roof, which the bot finds no way up to; there is a ladder, so it is probably the bot.
 
 ## To follow up
 
