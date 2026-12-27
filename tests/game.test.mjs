@@ -6378,3 +6378,42 @@ test("the Epsilon's ambush: a bowl that Atlas can climb out of either side of, t
   assert.ok(r.apart >= 12, `two scouts on one spot: ${r.apart}`);
   assert.deepEqual(r.climbed, [6, 6]);
 });
+
+test('when Thomas stays behind, at the concourse or the abandoned Village, one of those waiting takes his place, any other room is left, and with nobody waiting the party is one fewer', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, by = (id) => t.characters.find((c) => c.id === id), out = {};
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const ids = () => t.party.map((c) => c.id).join();
+    // The party as asked for, and nobody else alive but `waiting`.
+    const setOut = (party, waiting) => {
+      t.dev.hooks.jumpTo(11);
+      skip();
+      t.dev.hooks.fillRoster();
+      t.dev.hooks.healAll();
+      t.party.splice(0, 9, ...party.map(by));
+      t.fallen.clear();
+      for (const c of t.characters) if (![...party, ...waiting].includes(c.id)) t.fallen.add(c);
+      t.player.setCharacter(by(party[0]));
+      t.enterVillage(t.overworld.cityFor('village'));
+      skip();
+      return [ids(), t.player.character.id, t.mode, t.hubNote];
+    };
+    out.full = setOut(['thomas', 'michael', 'atlas', 'malloc'], ['judas', 'alan']);
+    out.short = setOut(['michael', 'thomas'], ['judas', 'alan']);
+    out.none = setOut(['thomas', 'michael'], []);
+    out.others = setOut(['michael', 'atlas'], ['judas', 'thomas']);
+    out.joins = ['judas', 'alan'].map((id) => by(id).name);
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  const { full, short, none, others } = r;
+  assert.ok(['judas,michael,atlas,malloc', 'alan,michael,atlas,malloc'].includes(full[0]), full[0]);
+  assert.equal(full[1], full[0].split(',')[0], 'whoever took his place is not the one on screen');
+  assert.ok(r.joins.some((name) => full[3].includes(name)), `the hub does not say who joined: ${full[3]}`);
+  assert.equal(short[0].split(',').length, 2, 'more than his own place was filled');
+  assert.ok(!short[0].includes('thomas') && short[0].startsWith('michael,'));
+  assert.deepEqual(none, ['michael', 'michael', 'village', '']);
+  assert.deepEqual([others[0], others[3]], ['michael,atlas', '']);
+});

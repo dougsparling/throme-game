@@ -361,14 +361,19 @@ async function start() {
     fallen.delete(THOMAS);
     player.health[THOMAS.id] = 1;
   }
-  // He leaves the party to stay at the hub. If that would leave nobody, the
-  // first of the others waiting takes his place.
-  function thomasLeavesParty() {
-    if (!party.includes(THOMAS) || fallen.has(THOMAS)) return;
-    const others = party.filter((c) => c !== THOMAS);
-    if (!others.length) { const next = benched()[0]; if (!next) return; others.push(next); }
-    party = others;
-    if (!party.includes(player.character)) player.setCharacter(party[0]);
+  // He leaves the party to stay at the hub, and the first of the others
+  // waiting takes his place, so that the party is not one short without
+  // anybody having said so (Doug, 2026-12-26). Any other room in it is the
+  // player's to fill. Returns whoever that is, if there is anyone. If there
+  // is not, and he is all of the party, he stays in it. (A dev jump does not
+  // `fill` his place unless it has to: it fills the party itself, after.)
+  function thomasLeavesParty(fill = true) {
+    if (!party.includes(THOMAS) || fallen.has(THOMAS)) return null;
+    const next = (fill || party.length === 1) && benched()[0] || null;
+    if (!next && party.length === 1) return null;
+    party = party.flatMap((c) => (c !== THOMAS ? [c] : next ? [next] : []));
+    if (!party.includes(player.character)) player.setCharacter(next || party[0]);
+    return next;
   }
   const thomasOut = () => !!otherSquad && otherSquad.party.includes(THOMAS);
   const thomasHere = () => recruited.has(THOMAS) && !fallen.has(THOMAS) && !thomasOut();
@@ -766,12 +771,12 @@ async function start() {
       if (beat.standsDown) standDown();
       if (beat.opensDesert) overworld.openDesert();
       if (beat.landing) shipsLand();
-      if (beat.thomasStays || beat.thomasWaits) thomasLeavesParty();
+      const instead = beat.thomasStays || beat.thomasWaits ? thomasLeavesParty() : null;
       if (beat.hospital) hospital();
       if (goal && fresh.includes(goal)) notice = { text: MAP.onTheMap(goal.name), ticks: NOTICE_TICKS };
       else if (beat.village) notice = { text: MAP.villageMoved, ticks: NOTICE_TICKS };
       else if (beat.opensGate) notice = { text: MAP.gateOpen, ticks: NOTICE_TICKS };
-      if (back === 'village') { save(); setMode('village'); }
+      if (back === 'village') { save(); setMode('village'); if (instead) villageNote = ROSTER.joins(instead.name); }
       else if (beat.startsIn) { save(); enterCity(map.cityFor(beat.startsIn)); }
       // After the Forge there is no roaming Molunis: straight through the gate. Doug's call (2026-11-17).
       else if (beat.at === 'home' && map === molunis) takeGate();
@@ -780,7 +785,7 @@ async function start() {
       else if (beat.standsDown && map === campMap) { leaveCampNow(); save(); }
       else if (beat.lifts) liftOff();
       else if (beat.splits) openSplit();
-      else if (beat.toHub) { save(); enterVillage(); } // the hall fought through: the concourse's menu, to heal or go out (Doug, 2026-12-24)
+      else if (beat.toHub) { save(); enterVillage(); if (instead) villageNote = ROSTER.joins(instead.name); } // the hall fought through: the concourse's menu, to heal or go out (Doug, 2026-12-24)
       else if (beat.regroups) { regroup(); save(); enterVillage(); }
       else if (beat.ends) whoStays();
       else setMode('overworld');
@@ -4360,7 +4365,7 @@ async function start() {
     }
     story.index = index;
     mendThomas();
-    if (refuses(THOMAS)) thomasLeavesParty(); // where the story has him keeping to a hub
+    if (refuses(THOMAS)) thomasLeavesParty(false); // where the story has him keeping to a hub
     fade = null;
     swap = null;
     helpOpen = false;
