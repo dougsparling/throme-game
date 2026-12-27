@@ -25,7 +25,7 @@ import { input, touch, playedBy, initInput, tickInput, updateAim, letGoOfEveryth
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL, ENDING } from './text.js';
+import { COMMON, help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL, ENDING } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen, and in full screen on anything,
@@ -960,7 +960,7 @@ async function start(carryOn = false) {
           label: VILLAGE.heal, run: openHeal,
           off: healOff(),
         },
-        { label: VILLAGE.back, run: leaveHub },
+        { label: COMMON.backItem, run: leaveHub },
       ];
     }
     if (atOuter()) {
@@ -2763,7 +2763,7 @@ async function start(carryOn = false) {
         ctx.fillRect(x + 10, y + 21 + i * 11, 3, 1);
       }
     }
-    drawCentred(ctx, PAUSE.hint, VIEW_W / 2, y + h + 6, '#5a8a70');
+    drawCentred(ctx, COMMON.chooseOrBack, VIEW_W / 2, y + h + 6, '#5a8a70');
   }
 
   // The help screen scrolls: up and down move it, and it stops at either end.
@@ -3684,7 +3684,7 @@ async function start(carryOn = false) {
     const below = top + items.length * 14 + 6;
     if (items[titleChoice].about) drawCentred(ctx, items[titleChoice].about, VIEW_W / 2, below, '#b8d8c8');
     if (items[titleChoice].warn) drawCentred(ctx, TITLE.newGameWarning, VIEW_W / 2, below + (items[titleChoice].about ? 10 : 0), '#ff8a6a');
-    drawCentred(ctx, sub ? TITLE.optionsHint : TITLE.hint, VIEW_W / 2, VIEW_H - 14, '#5a8a70');
+    drawCentred(ctx, sub ? COMMON.chooseOrBack : COMMON.choose, VIEW_W / 2, VIEW_H - 14, '#5a8a70');
   }
 
   // Head and shoulders from the idle frame of a character sheet, at 3x, in a frame.
@@ -4013,7 +4013,7 @@ async function start(carryOn = false) {
       }
     }
     drawCentred(ctx, villageNote || VILLAGE.healHint, VIEW_W / 2, 196, villageNote ? '#d8ffe0' : '#5a8a70');
-    drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
+    drawCentred(ctx, COMMON.back, VIEW_W / 2, 210, '#5a8a70');
   }
 
   // Who wears what, with how many vials are left to hand out under the list. The one
@@ -4042,7 +4042,7 @@ async function start(carryOn = false) {
     drawText(ctx, VILLAGE.unused(unused), 92, 104 + list.length * 10 + 4, unused ? '#b8d8c8' : '#3a5a4c');
     // What was just done, or what their crystal does; and under it, the buttons.
     drawCentred(ctx, villageNote || (worn.length === 1 ? CRYSTAL_KINDS[worn[0]].does : ''), VIEW_W / 2, 206, villageNote ? '#d8ffe0' : '#7ae8ff');
-    drawCentred(ctx, !fallen.has(pick) ? VILLAGE.assignHint : worn.length ? VILLAGE.assignHintFallen : ROSTER.back, VIEW_W / 2, 218, '#5a8a70');
+    drawCentred(ctx, !fallen.has(pick) ? VILLAGE.assignHint : worn.length ? VILLAGE.assignHintFallen : COMMON.back, VIEW_W / 2, 218, '#5a8a70');
   }
 
   // The list of kinds for `pick`, in place of the list of people: how many
@@ -4105,7 +4105,7 @@ async function start(carryOn = false) {
       : party.includes(pick) ? (atConcourse() ? ROSTER.hintLeaveConcourse : atShip() ? ROSTER.hintLeaveShip : atPort() ? ROSTER.hintLeavePort : atOuter() ? ROSTER.hintLeaveOuter : ROSTER.hintLeave)
       : otherSquad && otherSquad.party.includes(pick) ? '' : refuses(pick) ? ROSTER.hintStays : ROSTER.hintTake;
     drawCentred(ctx, villageNote || hint, VIEW_W / 2, HINT_Y, villageNote ? '#d8ffe0' : '#5a8a70');
-    drawCentred(ctx, ROSTER.back, VIEW_W / 2, 210, '#5a8a70');
+    drawCentred(ctx, COMMON.back, VIEW_W / 2, 210, '#5a8a70');
   }
 
   function renderStory() {
@@ -4199,7 +4199,7 @@ async function start(carryOn = false) {
         ctx.fillRect(x + 22, top + 2 + i * 11, 3, 1);
       }
     }
-    drawCentred(ctx, CAMP.hint, VIEW_W / 2, y + h + 6, '#8a6a64');
+    drawCentred(ctx, COMMON.choose, VIEW_W / 2, y + h + 6, '#8a6a64');
   }
 
   function renderScene() {
@@ -4314,14 +4314,14 @@ async function start(carryOn = false) {
   function titleMenu() {
     if (titleDifficulty) {
       const items = DIFFICULTY_IDS.map((id) => ({ label: TITLE.difficulties[id].name, about: TITLE.difficulties[id].about, warn: !!savedGame, run: () => newGame(id) }));
-      items.push({ label: TITLE.back, run: closeTitleOptions });
+      items.push({ label: COMMON.backItem, run: closeTitleOptions });
       return items;
     }
     if (titleOptions) {
       const items = soundItems();
       if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
       items.push({ label: PAUSE.help, run: () => { helpOpen = true; helpScroll = 0; } });
-      items.push({ label: TITLE.back, run: closeTitleOptions });
+      items.push({ label: COMMON.backItem, run: closeTitleOptions });
       return items;
     }
     const items = [];
@@ -4721,7 +4721,7 @@ async function start(carryOn = false) {
       if (healOpen) return { menu: 'heal', at: healChoice, items: healList().map((c) => c.id) };
       if (assignOpen && assignPicking) return { menu: 'kinds', who: assignList()[assignChoice].id, at: assignKind, items: kindsFor(assignList()[assignChoice]) };
       if (assignOpen) return { menu: 'assign', at: assignChoice, items: assignList().map((c) => c.id) };
-      return { menu: 'hub', hub: hub.area, at: villageChoice, items: villageMenu().map((i) => ({ id: Object.keys(VILLAGE).find((k) => VILLAGE[k] === i.label), off: !!i.off })) };
+      return { menu: 'hub', hub: hub.area, at: villageChoice, items: villageMenu().map((i) => ({ id: i.label === COMMON.backItem ? 'back' : Object.keys(VILLAGE).find((k) => VILLAGE[k] === i.label), off: !!i.off })) };
     },
   };
 

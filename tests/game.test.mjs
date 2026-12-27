@@ -20,6 +20,19 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WORDS = JSON.parse(readFileSync(`${ROOT}src/text.json`, 'utf8')); // to check against what the game says as it is now, however it is worded
 const PORT = 20000 + process.pid % 20000; // its own, so that parts of the suite can run side by side
 const URL_ = `http://127.0.0.1:${PORT}/`;
+
+// Is all of `words` (a line of WORDS, or everything under a part of it) in what
+// is being said? By default that is the story pages that are up. `values` fills
+// slots; one it does not have, or a button, can be anything. It and WORDS are
+// there inside the page as well.
+function tells(words, values = {}, said = window.throme.pageWords.join(' ')) {
+  const flat = (v) => (typeof v === 'string' ? [v] : Object.values(v).flatMap(flat));
+  const plain = (text) => text.replace(/\s+/g, ' ').trim(), exactly = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lines = flat(words).map(plain).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => new RegExp(line.split(/(\{\w+\})/)
+    .map((part, i) => (i % 2 ? (part.slice(1, -1) in values ? exactly(String(values[part.slice(1, -1)])) : '.+?') : exactly(part))).join('')).test(plain(said)));
+}
+
 let server, browser;
 
 before(async () => {
@@ -43,6 +56,7 @@ async function open({ touch = false } = {}) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(`window.WORDS = ${JSON.stringify(WORDS)}; window.tells = ${tells};`);
   await page.addInitScript(() => {
     let seed = 2008;
     Math.random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -1043,8 +1057,8 @@ test('Thomas keeps to the concourse from the Forge until the raid, and sees to c
   assert.deepEqual(errors, []);
   assert.ok(r.recruited, 'Ryman never sent him');
   const entry = (label) => r.menu.find((m) => m.label === label);
-  assert.equal(entry('IDENTIFY CRYSTAL')?.off, 'NO UNIDENTIFIED CRYSTAL');
-  assert.ok(entry('HEAL'), 'no healing at the concourse');
+  assert.equal(entry(WORDS.VILLAGE.identify)?.off, WORDS.VILLAGE.identifyOff);
+  assert.ok(entry(WORDS.VILLAGE.heal), 'no healing at the concourse');
   assert.ok(r.refused, 'he went out before the raid');
   assert.ok(r.joins, 'he would not go out after the raid');
 });
@@ -1254,7 +1268,7 @@ test('crystal that is worn: two vials at most, one ability at most, handed out a
   assert.ok(before.relisted, 'the kind they wear is not on their list');
   assert.deepEqual(before.off, { kind: null, left: 1 }, 'choosing what they wear did not take it off');
   assert.deepEqual(before.slots, {
-    two: ['vitality', 'haste'], full: ['vitality', 'haste'], note: WORDS.VILLAGE.noRoom.replace('{name}', 'JASPER'),
+    two: ['vitality', 'haste'], full: ['vitality', 'haste'], note: WORDS.VILLAGE.noRoom.replace('{name}', WORDS.NAMES.jasper),
     ability: ['vitality', 'punch'], swapped: ['vitality', 'barrier'], spares: { punch: 1, haste: 1 },
   });
   assert.deepEqual(before.same, { kind: ['vitality', 'barrier'], left: 0 });
@@ -1396,7 +1410,7 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
       return { mode: t.mode, thomasAlive: !t.fallen.has(thomas) };
     };
     const village = { goal, pages, found, mode: t.mode, last: t.story.beat.at, menu: t.hubMenu.map((m) => m.label), left, refused: !t.party.includes(thomas) && refusedNote.length > 0,
-      heals: t.hubMenu.find((m) => m.label === 'HEAL').off };
+      heals: t.hubMenu.find((m) => m.label === WORDS.VILLAGE.heal).off };
     t.save();
     const saved = localStorage.getItem('throme-save');
     const end = lastStand();
@@ -1421,13 +1435,13 @@ test('after the time skip: the gate is dead, the map burns, and it comes back th
   assert.equal(before.village.pages, 'story', 'going into the Village did not start its beat');
   assert.deepEqual(before.village.found, { biomedical: 4, reanimation: 2 }, 'Thomas did not find the emergency crystal');
   assert.deepEqual({ mode: before.village.mode, last: before.village.last }, { mode: 'village', last: 'cisguard' });
-  assert.ok(!before.village.menu.includes('SPEAK TO RYMAN'), 'Ryman is still at the abandoned Village');
+  assert.ok(!before.village.menu.includes(WORDS.VILLAGE.speak), 'Ryman is still at the abandoned Village');
   assert.ok(before.wipe.others.length > 0 && before.wipe.others.every((id) => before.wipe.party.includes(id)), `a new party did not go out: ${JSON.stringify(before.wipe)}`);
   assert.ok(!before.wipe.thomasIn && before.wipe.thomasAlive, 'Thomas went out with the new party');
   assert.deepEqual(before.end, { mode: 'gameover', thomasAlive: true }, 'a party lost with only Thomas left was not the end');
   assert.ok(before.village.left, 'Thomas did not leave the party to stay at the Village');
   assert.ok(before.village.refused, 'Thomas came along from the abandoned Village');
-  assert.notEqual(before.village.heals, 'THOMAS IS NOT HERE', 'Thomas is not running the hub');
+  assert.ok(![WORDS.VILLAGE.thomasFallen, WORDS.VILLAGE.thomasOut].includes(before.village.heals), 'Thomas is not running the hub');
   assert.ok(before.stayed, 'the damaged gate was taken');
   assert.deepEqual(before.phases, ['flare', 'null', 'warning'], 'a patch of flashfire does not go round its cycle');
   assert.deepEqual(before.thrown, { off: true, toSafe: true, hurt: true }, 'a patch of flashfire did not throw the Orion back');
@@ -1492,7 +1506,7 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
     // The terminal: its pages, then out, and the next beat.
     p.x = lv.terminal.x; p.y = lv.terminal.y - p.h; still();
     t.step(2);
-    const atTerminal = { mode: t.mode, pages: t.pageCount };
+    const atTerminal = { mode: t.mode, pages: t.pageCount, his: tells(WORDS.TERMINALS.cisguardAfter.pages) };
     skip();
     for (let i = 0; i < 400 && t.mode !== 'story' && t.mode !== 'overworld'; i++) { t.input.pressed.attack = true; t.step(1); }
     const beat = t.story.beat.id;
@@ -1509,7 +1523,7 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
   assert.deepEqual({ safe: r.floorJet.safe, hurtWhen: r.floorJet.hurtWhen }, { safe: true, hurtWhen: 'live' }, 'a jet does not go by its cycle');
   assert.ok(r.walkUnder, 'a jet from the ceiling reaches someone on the floor');
   assert.ok(r.blast.fused && r.blast.gone && r.blast.lost > 0, `a crazed robot did not blow up on the party: ${JSON.stringify(r.blast)}`);
-  assert.deepEqual(r.atTerminal, { mode: 'story', pages: 5 });
+  assert.deepEqual(r.atTerminal, { mode: 'story', pages: WORDS.TERMINALS.cisguardAfter.pages.length, his: true });
   assert.equal(r.beat, 'months');
   assert.deepEqual(r.end, { mode: 'overworld', cleared: true, goal: 'caught' });
 });
@@ -1845,16 +1859,16 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
     t.step(60);
     const camp = o.cityFor('camp'), ruin = o.cityFor('ruin7');
     // Nothing is known about the crystal yet: the objective is only to go back to the Village.
-    const unknown = { mode: t.mode, goal: t.story.beat.at, gained: t.crystal.raw - raw, held: t.storyCrystal, shown: camp.revealed || ruin.revealed, told: talk.words.includes('BEACON') };
+    const unknown = { mode: t.mode, goal: t.story.beat.at, gained: t.crystal.raw - raw, held: t.storyCrystal, shown: camp.revealed || ruin.revealed, told: talk.words.includes(WORDS.CRYSTAL_KINDS.beacon.name) };
     // Thomas identifies it there, and that is the next beat.
     t.enterVillage(o.cityFor('village'));
-    const canAsk = t.hubMenu.find((m) => m.label === 'IDENTIFY CRYSTAL').off;
+    const canAsk = t.hubMenu.find((m) => m.label === WORDS.VILLAGE.identify).off;
     t.identify();
-    const found = { mode: t.mode, listed: t.pageWords.join(' ').includes('BEACON: 1') };
+    const found = { mode: t.mode, listed: tells(WORDS.VILLAGE.found, { kind: WORDS.CRYSTAL_KINDS.beacon.name, count: 1 }) };
     t.input.pressed.cancel = true; // past what he found, and no further
     t.step(2);
     found.beat = t.story.beat.id;
-    found.his = t.mode === 'story' && t.pageWords.join(' ').includes('BEACON');
+    found.his = t.mode === 'story' && tells(WORDS.BEATS.beaconFound.pages);
     skip();
     found.back = t.mode;
     found.raw = t.crystal.raw;
@@ -1893,7 +1907,7 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.equal(r.arena.music, 'burningArea', 'a fight on the burning map does not play its theme');
   assert.ok(r.caught.far >= 9, `the skiff appeared in sight: ${r.caught.far} tiles off`);
   assert.deepEqual({ mode: r.caught.mode, beat: r.caught.beat }, { mode: 'story', beat: 'epsilon' }, `the skiff did not catch the Orion (${r.caught.ran} ticks)`);
-  assert.ok(r.caught.words.includes('WALTER') && !r.caught.words.includes('MAN IN RED'), 'the Epsilon do not name Walter, or say who he is');
+  assert.ok(r.caught.words.includes(WORDS.BOSSES.walter) && !r.caught.words.includes('MAN IN RED'), 'the Epsilon do not name Walter, or say who he is');
   assert.deepEqual({ kind: r.arena.kind, sky: r.arena.sky, whole: r.arena.whole, leftEnd: r.arena.leftEnd, rightEnd: r.arena.rightEnd },
     { kind: 'standoff', sky: 'burning', whole: true, leftEnd: true, rightEnd: true }, 'the street has a pit or a way out');
   assert.deepEqual(r.arena.kinds, { carrier: 2, scout: 3 });
@@ -1902,7 +1916,7 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.deepEqual(r.again, { mode: 'level', beat: 'epsilon', kind: 'standoff' }, 'the new party was not hunted down');
   assert.deepEqual(r.knelt, { left: 1, alive: true, scene: true, fighting: 0, frozen: true }, 'the last of the Epsilon did not kneel');
   assert.equal(r.talk.beat, 'kneeling');
-  assert.ok(r.talk.words.includes(`${r.talk.name} HAS HEARD ENOUGH`), 'whoever is on screen does not deal the blow');
+  assert.ok(tells(WORDS.BEATS.kneeling.pages, { name: r.talk.name }, r.talk.words), 'whoever is on screen does not deal the blow');
   assert.ok(r.unknown.gained >= 2 && r.unknown.gained <= 3, `the party came away with ${r.unknown.gained} vials`);
   assert.deepEqual({ ...r.unknown, gained: 0 }, { mode: 'overworld', goal: 'identify', gained: 0, held: ['anti'], shown: false, told: false }, 'the beacon is known before Thomas has seen it');
   assert.deepEqual(r.found, { mode: 'story', listed: true, beat: 'beaconFound', his: true, back: 'village', raw: 0 }, 'Thomas did not find the beacon');
@@ -1976,9 +1990,9 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
     const t = window.throme, o = t.overworld, cm = t.campMap;
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     t.dev.hooks.jumpTo(17); // the encampment's pages, then the choice
-    const pages = t.pageWords.join(' ');
+    const pages = tells(WORDS.BEATS.camp.pages);
     skip();
-    const first = { mode: t.mode, choice: t.choice, field: pages.includes('SHIMMER'), post: pages.includes('TENT LARGER') };
+    const first = { mode: t.mode, choice: t.choice, pages };
     // Waiting leaves the party on Throme's map; going in again asks again, with no pages.
     t.choose(1);
     const waited = { mode: t.mode, onThrome: t.map === o };
@@ -2044,7 +2058,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
     t.step(80);
     const wrench = { thrown, back: t.world.shots.filter((s) => s.kind === 'wrench').length };
     t.player.x = 20; t.input.left = true; t.step(40); t.input.left = false; t.step(30);
-    wrench.said = t.notice === 'THE CAMP IS ALERTED'; // alerted again, but it is not said again
+    wrench.said = t.notice === WORDS.CAMP.alerted; // alerted again, but it is not said again
     // It all comes back from a save, on the encampment's map.
     t.save();
     return { first, waited, inside, loot, fight, alerted, broken, rescue, jail, wrench, saved: JSON.parse(localStorage.getItem('throme-save')) };
@@ -2062,15 +2076,15 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.first, { mode: 'choice', choice: ['STAGE A RAID', 'WAIT'], field: true, post: true });
-  assert.deepEqual(r.waited, { mode: 'overworld', onThrome: true, again: ['STAGE A RAID', 'WAIT'] });
+  assert.deepEqual(r.first, { mode: 'choice', choice: [WORDS.CAMP.raid, WORDS.CAMP.wait], pages: true });
+  assert.deepEqual(r.waited, { mode: 'overworld', onThrome: true, again: [WORDS.CAMP.raid, WORDS.CAMP.wait] });
   assert.deepEqual(r.inside, { mode: 'overworld', onCamp: true, music: 'burning', patrols: 5, reach: true, loops: true });
   assert.deepEqual(r.loot, { gained: 7, sorted: { worn: 3, medical: 4, barracks: 0, greenhouse: 0 }, done: true });
   assert.deepEqual(r.fight, { mode: 'level', sky: 'camp', music: 'burningArea', epsilon: true, exits: true });
-  assert.deepEqual(r.alerted, { mode: 'overworld', alert: 1, patrols: 6, faster: true, said: 'THE CAMP IS ALERTED' });
+  assert.deepEqual(r.alerted, { mode: 'overworld', alert: 1, patrols: 6, faster: true, said: WORDS.CAMP.alerted });
   assert.deepEqual(r.broken, { alert: 1, gone: true });
   assert.equal(r.rescue.mode, 'story');
-  assert.equal(r.rescue.last, WORDS.VILLAGE.replacesAfterRescue.replaceAll('{name}', 'ALAN').replaceAll('{fallen}', r.rescue.lost).replaceAll('{place}', 'THE VILLAGE'));
+  assert.equal(r.rescue.last, WORDS.VILLAGE.replacesAfterRescue.replaceAll('{name}', WORDS.NAMES.alan).replaceAll('{fallen}', r.rescue.lost).replaceAll('{place}', WORDS.PLACES.village));
   assert.ok(r.rescue.party.includes('alan'), 'Alan did not join the party');
   assert.deepEqual(r.jail, { guards: ['carrier', 'carrier'], shut: 'level', mode: 'overworld', onCamp: true, done: true });
   assert.deepEqual(r.wrench, { thrown: 1, back: 0, said: false });
@@ -2362,7 +2376,7 @@ test('a sandworm in the deep Sodam runs down an Orion that drives straight on, a
   assert.ok(r.inside.dropped + (r.inside.sprayed ? 1 : 0) > 0, `the nodules did nothing: ${JSON.stringify(r.inside)}`);
   assert.ok(r.inside.dropped < r.inside.nodules, `every nodule held crystal: ${JSON.stringify(r.inside)}`);
   assert.deepEqual(r.shut, { mode: 'level', count: 3, halving: true, held: [true, true, true], opened: [true, true, true], allOpen: true });
-  assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, graced: true, worm: null, notice: 'OUT OF THE WORM' });
+  assert.deepEqual(r.out, { mode: 'overworld', onThrome: true, graced: true, worm: null, notice: WORDS.MAP.wormOut });
 });
 
 test('walkers get over a wall two tiles high and down the far side, or stand at it if they cannot climb that high', async () => {
@@ -3277,11 +3291,11 @@ test('the ancient port leads into the tower, climbed flight by flight up through
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     t.dev.hooks.healAll();
     t.dev.hooks.jumpTo(20); // reaching the port
-    const pages = t.pageWords.join(' ');
+    const pages = tells(WORDS.BEATS.port.pages);
     skip();
     t.step(30);
     const lv = t.level, o = t.overworld;
-    const tower = { mode: t.mode, area: lv.name, vertical: !!lv.vertical, glow: pages.includes('GLOW'), clank: pages.includes('CLANK'), cameraY: t.cameraY, floorsUp: lv.pixelHeight - 240 };
+    const tower = { mode: t.mode, area: lv.name, vertical: !!lv.vertical, pages, cameraY: t.cameraY, floorsUp: lv.pixelHeight - 240 };
     // Nothing on the floors above notices the party on the ground floor.
     t.step(120);
     const above = t.world.beasts.filter((b) => b.y + b.h < lv.pixelHeight - 8 * 16 && b.kind !== 'turret');
@@ -3295,7 +3309,7 @@ test('the ancient port leads into the tower, climbed flight by flight up through
     t.player.x = 2 * 16; t.player.y = (t.level.height - 2 - 7 * 6 - 2) * 16; t.step(3);
     for (let i = 0; i < 300 && t.mode === 'level'; i++) t.step(1);
     for (let i = 0; i < 300 && t.mode !== 'story'; i++) t.step(1);
-    const walter = { beat: t.story.beat.id, speaker: t.story.beat.speaker, omniscient: t.pageWords.join(' ').includes('OMNISCIENT') };
+    const walter = { beat: t.story.beat.id, speaker: t.story.beat.speaker, pages: tells(WORDS.BEATS.walter.pages) };
     skip();
     t.step(40);
     walter.roof = { mode: t.mode, kind: t.level.kind, boss: t.world.boss() && t.world.boss().kind };
@@ -3307,9 +3321,9 @@ test('the ancient port leads into the tower, climbed flight by flight up through
   }, CLIMB);
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.tower, { mode: 'level', area: 'TRAFFIC CONTROL TOWER', vertical: true, glow: true, clank: true, cameraY: r.tower.floorsUp, floorsUp: r.tower.floorsUp, restAbove: true, cameraTop: true });
+  assert.deepEqual(r.tower, { mode: 'level', area: WORDS.PLACES.tower, vertical: true, pages: true, cameraY: r.tower.floorsUp, floorsUp: r.tower.floorsUp, restAbove: true, cameraTop: true });
   assert.deepEqual(r.flights, [true, true, true, true, true, true, true], 'Atlas could not climb every flight');
-  assert.deepEqual(r.walter, { beat: 'walter', speaker: 'red', omniscient: true, roof: { mode: 'level', kind: 'walter', boss: 'walter' }, again: { mode: 'level', kind: 'walter', port: false } });
+  assert.deepEqual(r.walter, { beat: 'walter', speaker: 'red', pages: true, roof: { mode: 'level', kind: 'walter', boss: 'walter' }, again: { mode: 'level', kind: 'walter', port: false } });
 });
 
 test("Walter's field lets only part of a hit through until he attacks; he steals blood along a thread a crate cuts, switches crystal off with his ring, and laughs when someone falls", async () => {
@@ -3409,7 +3423,7 @@ test('the blow that would kill Walter stops everything, his own flashfire burns 
     end.frozen = p.x === x;
     for (let i = 0; i < 2000 && t.mode === 'level'; i++) t.step(1);
     end.beat = t.story.beat.id;
-    end.echo = t.pageWords.join(' ').includes('LAUGHTER');
+    end.echo = tells(WORDS.BEATS.ships.pages);
     skip();
     const o = t.overworld;
     const ships = { mode: t.mode, landing: o.watching, port: o.cityFor('port').cleared };
@@ -3626,7 +3640,7 @@ test('the ships at the port hunt the Orion with buggies that spread out, and one
   assert.deepEqual(r.start, { goal: 'ship', hunting: true, standing: 5 });
   assert.ok(r.hunt.out >= 3 && r.hunt.parts >= 3 && r.hunt.goals >= 3, JSON.stringify(r.hunt));
   assert.equal(r.hunt.home, 0, JSON.stringify(r.hunt));
-  assert.deepEqual(r.eaten, { gone: true, wait: true, notice: 'THE WORM HAS TAKEN A GRAV BIKE' });
+  assert.deepEqual(r.eaten, { gone: true, wait: true, notice: WORDS.MAP.buggyEaten });
   assert.deepEqual(r.fight, { caught: 'level', mode: 'level', kind: 'raid', near: null, far: Infinity, backdrop: 'burning', stillIn: true, soldiersLeft: true, back: 'overworld', gone: true, wait: 300 });
 });
 
@@ -3697,7 +3711,7 @@ test('Thomas clips a launch tower at the port and skids into the control tower: 
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.crash, { standing: true, square: true, fast: true, order: ['hit', 'stopped', 'fallen', 'worm'], down: true, beside: 1, solid: true, worm: null, ships: 5, mode: 'story' });
-  assert.deepEqual(r.hub, { mode: 'village', labels: ['PARTY ROSTER', 'IDENTIFY CRYSTAL', 'TRANSFER CRYSTAL', 'HEAL', 'LEAVE'], joined: true, grew: 1, other: null, bikes: 0, healable: true, waits: 0, chased: 5, village: [false, true], empty: 'overworld' });
+  assert.deepEqual(r.hub, { mode: 'village', labels: ['roster', 'identify', 'assign', 'heal', 'leave'].map((k) => WORDS.VILLAGE[k]), joined: true, grew: 1, other: null, bikes: 0, healable: true, waits: 0, chased: 5, village: [false, true], empty: 'overworld' });
   assert.deepEqual(loaded, { mode: 'overworld', came: true, tower: false, wreck: true, hub: true, thomas: true, lost: { mode: 'village', atPort: true } });
 });
 
@@ -3816,8 +3830,8 @@ test('on the captured bridge Jasper answers Thomas only if he is alive, and some
       for (const id of dead) t.fallen.add(byId(id));
       t.player.setCharacter(byId(on), t.world);
       t.dev.hooks.jumpTo(23);
-      const said = t.pageWords.join(' ');
-      return { jasper: said.includes('SLANDER'), finds: /(\w+) GRABS/.exec(said)[1] };
+      const { jasper, after } = WORDS.BEATS.bridge.pages;
+      return { jasper: tells(jasper), finds: Object.keys(WORDS.NAMES).find((id) => tells(after, { name: WORDS.NAMES[id] })) };
     };
     out.jasper = words('jasper', []);
     out.without = words('atlas', ['jasper']);
@@ -3826,10 +3840,10 @@ test('on the captured bridge Jasper answers Thomas only if he is alive, and some
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.jasper, { jasper: true, finds: 'JASPER' });
-  assert.deepEqual(r.without, { jasper: false, finds: 'ATLAS' });
+  assert.deepEqual(r.jasper, { jasper: true, finds: 'jasper' });
+  assert.deepEqual(r.without, { jasper: false, finds: 'atlas' });
   assert.equal(r.thomas.jasper, false);
-  assert.ok(!['THOMAS', 'JASPER'].includes(r.thomas.finds), `${r.thomas.finds} finds it`);
+  assert.ok(r.thomas.finds && !['thomas', 'jasper'].includes(r.thomas.finds), `${r.thomas.finds} finds it`);
 });
 
 test('the ship leaves Throme, everyone is mended aboard, Jasper reads the records on the bridge in order, and at Soltaris the party splits in two', async () => {
@@ -3861,11 +3875,9 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     ascent.onSoltaris = t.map === so;
     until(() => t.mode !== 'voyage');
     // Thomas and somebody else, on whether there is any point.
-    const talk = { mode: t.mode, beat: t.story.beat.id, words: t.pageWords.join(' ') };
+    const talk = { mode: t.mode, beat: t.story.beat.id };
     music.push(t.music.wanted);
-    talk.other = ['JASPER', 'ATLAS', 'MALLOC', 'JUDAS', 'BURKE', 'ALAN'].some((n) => talk.words.includes(n));
-    talk.ryman = talk.words.includes('FOR RYMAN');
-    delete talk.words;
+    talk.other = ['jasper', 'michael', 'atlas', 'malloc', 'judas', 'burke', 'alan'].some((id) => tells(WORDS.BEATS.voyage.pages, { name: WORDS.NAMES[id] }));
     skip();
     for (let i = 0; i < 40 && t.mode !== 'level'; i++) t.step(1);
     t.step(30); // the fade in
@@ -3879,28 +3891,29 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     // Nothing to attack with.
     t.input.attack = true; t.step(30); t.input.attack = false;
     deck.hovering = t.player.mode === 'hover' && !t.player.held;
-    // Whichever console is read, the records come in the same order.
+    // Whichever console is read, the records come in the same order: which() says whose words are up.
+    const which = (sets) => Object.keys(sets).find((k) => tells(sets[k]));
     const read = (i) => {
       t.player.x = lv.consoles[i].x + 8 - t.player.w / 2;
       t.input.pressed.attack = true; t.step(1);
-      const words = t.pageWords[0];
+      const words = which({ ...WORDS.DECK.consoles, kit: WORDS.DECK.kit, kitAgain: WORDS.DECK.kitAgain });
       skip();
       for (let j = 0; j < 40 && t.mode === 'story'; j++) t.step(1);
-      return words.split(' ').slice(0, 2).join(' ').trim();
+      return words;
     };
     const records = [read(2), read(0)];
     // Talking to someone standing about.
     t.player.x = lv.npcs[0].x + 8 - t.player.w / 2;
     deck.near = t.deckNear() && !!t.deckNear().npc;
     t.input.pressed.attack = true; t.step(1);
-    deck.talk = t.pageWords.join(' ').includes('HOW ARE YOU');
+    deck.talk = !!which(WORDS.DECK.crew);
     skip();
     records.push(read(2)); // read again: the same as before
     // The consoles for show say what the ship is doing, and are not records.
     deck.panels = lv.panels.map((p) => {
       t.player.x = p.x + 8 - t.player.w / 2;
       t.input.pressed.attack = true; t.step(1);
-      const words = t.pageWords[0].split(' ')[0];
+      const words = which(WORDS.DECK.panels);
       skip();
       for (let j = 0; j < 40 && t.mode === 'story'; j++) t.step(1);
       return words;
@@ -3961,7 +3974,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     split.idleA = !!so.idle && so.idle.y > so.height / 2 && so.idle.who === 'jasper';
     split.shipAtB = so.props.length === 1 && so.props[0].y < 5;
     // Malloc carries the kit, and Thomas is not here: Malloc sees to crystal, but cannot identify it.
-    split.pause = t.pauseItems.filter((l) => l.includes('CRYSTAL'));
+    split.pause = t.pauseItems.filter((l) => l === WORDS.PAUSE.crystal || Object.values(WORDS.NAMES).some((name) => tells(WORDS.PAUSE.kit, { name }, l)));
     t.openField(true);
     split.face = t.hubFace; // whose portrait is beside it
     split.kitMenu = t.hubMenu.map((m) => m.label);
@@ -3983,7 +3996,7 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     so.parkAt(so.cities.find((c) => c.hub));
     t.input.pressed.attack = true; t.step(2);
     squads.hub = t.mode;
-    squads.identify = t.hubMenu.find((m) => m.label === 'IDENTIFY CRYSTAL').off;
+    squads.identify = t.hubMenu.find((m) => m.label === WORDS.VILLAGE.identify).off;
     t.input.pressed.cancel = true; t.step(2);
     t.save();
     sessionStorage.setItem('keepSave', '1');
@@ -4000,21 +4013,21 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.ascent, { beat: 'bridge', mode: 'liftoff', goal: 'liftoff', grounded: 0, cutscene: 'surface', onSoltaris: true });
-  assert.deepEqual(r.talk, { mode: 'story', beat: 'voyage', other: true, ryman: true });
+  assert.deepEqual(r.talk, { mode: 'story', beat: 'voyage', other: true });
   assert.deepEqual(r.deck, {
     kind: 'deck', who: 'jasper', fallen: 0, atlas: true, crew: 7, consoles: 4, hovering: true, near: true, talk: true, stillHere: true, notYet: true,
-    panels: ['COMMUNICATIONS', 'SHIP\'S', 'NAVIGATION'],
-    records: ['SOLTARIS', 'HANS TOLOWAY', 'SOLTARIS', 'UNDER THE', 'JASPER GOES', 'COMMAND AND'],
+    panels: ['comms', 'status', 'nav'],
+    records: ['0', '1', '0', 'kit', 'kitAgain', '2'],
   });
   assert.deepEqual(r.music, ['burning', null, 'title', 'title', 'title', 'title', 'soltaris', 'soltaris'], 'the music on the way to Soltaris');
   assert.deepEqual(r.arrival, { cutscene: 'approach', dock: 'dock', docked: true, beat: 'arrival' });
   assert.deepEqual(r.split, {
     mode: 'split', everyone: 8, leaders: ['malloc', 'malloc', 'michael', 'malloc', 'jasper', 'malloc'], shown: [['thomas', 'malloc'], ['jasper', 'thomas']], kit: 'malloc',
-    pause: ['MALLOC: CRYSTAL KIT'], face: 'MALLOC', kitMenu: [WORDS.VILLAGE.assign, 'HEAL', 'BACK'], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock', leaves: { kind: 'undock', from: 69, off: true },
+    pause: [WORDS.PAUSE.kit.replace('{name}', WORDS.NAMES.malloc)], face: WORDS.NAMES.malloc, kitMenu: [WORDS.VILLAGE.assign, WORDS.VILLAGE.heal, WORDS.COMMON.backItem], tooMany: false, go: true, mode2: 'overworld', atA: ['jasper', 'michael', 'atlas', 'thomas'], ship: 'dock', leaves: { kind: 'undock', from: 69, off: true },
     party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], whereB: true, idleA: true, shipAtB: true,
   });
-  assert.deepEqual(r.field, { menu: ['IDENTIFY CRYSTAL', WORDS.VILLAGE.assign, 'HEAL', 'BACK'], mode: 'village', face: 'THOMAS', identified: true, back: 'overworld' });
-  assert.deepEqual(r.squads, { party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], hub: 'village', identify: 'THOMAS IS WITH THE OTHER PARTY' });
+  assert.deepEqual(r.field, { menu: [WORDS.VILLAGE.identify, WORDS.VILLAGE.assign, WORDS.VILLAGE.heal, WORDS.COMMON.backItem], mode: 'village', face: WORDS.VILLAGE.field, identified: true, back: 'overworld' });
+  assert.deepEqual(r.squads, { party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], hub: 'village', identify: WORDS.VILLAGE.thomasOut });
   assert.deepEqual(loaded, { mode: 'overworld', soltaris: true, docked: true, party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], kit: 'malloc' });
 });
 
@@ -4529,7 +4542,7 @@ test('the fallen are raised from the heal list, not the roster, and HEAL is open
   await close();
   assert.deepEqual(errors, []);
   assert.equal(r.off, '', 'HEAL was shut with someone to raise');
-  assert.ok(r.fromRoster.fallen && r.fromRoster.note === WORDS.ROSTER.raiseUnderHeal.replaceAll('{name}', 'ATLAS'), 'the roster raised them');
+  assert.ok(r.fromRoster.fallen && r.fromRoster.note === WORDS.ROSTER.raiseUnderHeal.replaceAll('{name}', WORDS.NAMES.atlas), 'the roster raised them');
   assert.ok(r.raised && r.left === 0, 'the heal list did not raise them');
 });
 
@@ -4970,7 +4983,7 @@ test('inside Soltaris each release opens a blast door for the other party and li
     out.hint = so.feint;
     press('squad'); use('release_b1');
     for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(2);
-    out.lie = t.pageWords.join(' ').includes('THE OTHERS ARE DEAD');
+    out.lie = tells(WORDS.GENESIS.feint);
     // It speaks with the view still on the door, and then the view goes back.
     const onDoor = { ...so.scene.cam };
     out.during = [so.scene.kind, so.scene.back, !so.solidAt(so.scene.ship.x, so.scene.ship.y)];
@@ -5010,7 +5023,7 @@ test('inside Soltaris each release opens a blast door for the other party and li
     out.free = [t.mode, so.overrides.length];
     press('squad'); press('squad');
     use('entry_b'); t.choose(0); t.step(1);
-    out.held = [t.mode, t.pageWords[0].includes('LEANS ON IT'), t.story.beat.id];
+    out.held = [t.mode, tells(WORDS.GENESIS.held), t.story.beat.id];
     settle();
     const theirs = () => so.vehicleTile().y > 36;
     out.on = [t.mode, theirs()]; // on with the other party, and no going back
@@ -5018,7 +5031,7 @@ test('inside Soltaris each release opens a blast door for the other party and li
     out.on.push(theirs(), t.otherSquad.length);
     out.fightA = fight('entry_a');
     t.choose(0); t.step(1);
-    out.together = [t.story.beat.id, t.pageWords[0].includes('SECOND OVERRIDE')];
+    out.together = [t.story.beat.id, tells(WORDS.BEATS.regroup.pages)];
     settle();
     out.hub = [t.mode, t.hubMenu[0].label, t.otherSquad];
     out.places = t.hubMenu.map((m) => m.label).join();
@@ -5046,10 +5059,10 @@ test('inside Soltaris each release opens a blast door for the other party and li
     first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
     hint: null, lie: true, during: ['door', false, true], after: ['overworld', true, true], told: 'told', alive: 'seen', office: ['overworld', true],
     short: 'level,override,true,choice,1', sent: ['overworld', 0], fightB: 'choice,2', free: ['overworld', 0], on: ['overworld', true, true, 4], held: ['story', true, 'arrival'], fightA: 'level,override,true,choice,2',
-    together: ['regroup', true], hub: ['village', 'THE INNER CHAMBER', null],
-    places: `THE INNER CHAMBER,PARTY ROSTER,IDENTIFY CRYSTAL,${WORDS.VILLAGE.assign},HEAL,LEAVE`,
+    together: ['regroup', true], hub: ['village', WORDS.VILLAGE.toCore, null],
+    places: ['toCore', 'roster', 'identify', 'assign', 'heal', 'leave'].map((k) => WORDS.VILLAGE[k]).join(),
   });
-  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, office: true, feint: 'seen', beat: 'regroup', mode: 'overworld', other: null, hub: 'village,THE INNER CHAMBER' });
+  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, office: true, feint: 'seen', beat: 'regroup', mode: 'overworld', other: null, hub: `village,${WORDS.VILLAGE.toCore}` });
 });
 
 test('Genesis: its plates stop shots and blows, Jasper tears one off and another grows in five seconds; a lost party is followed by the next with half its damage back; beaten, it is the ending', async () => {
@@ -5151,7 +5164,7 @@ test('who stays to cast the anti-crystal: everyone else offers, the first in lin
       one: play(['alan']),
     };
     // Every page fits between its heading and the marks at the foot of it.
-    const name = 'MICHAEL', fill = (x) => (typeof x === 'function' ? x(name) : x);
+    const name = WORDS.NAMES.michael, fill = (x) => (typeof x === 'function' ? x(name) : x);
     const partings = Object.values(FAREWELL.goodbyes).map(fill).sort((a, b) => b.length - a.length).slice(0, FAREWELL.goodbyesToAPage).join('\n\n');
     out.tall = [partings, FAREWELL.gather, FAREWELL.argue, FAREWELL.leave, ...FAREWELL.cast, ...FAREWELL.alone, ...FAREWELL.after, ...Object.values(FAREWELL.offers), ...Object.values(FAREWELL.settles)]
       .map(fill).filter((text) => wrapText(text, 52).length > 11);
@@ -5251,7 +5264,7 @@ test('a passage is gone into and left by either end; a searchlight that finds th
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     pass_b_pright: 'left,level,overworld,true', pass_b_qleft: 'right,level,overworld,true', pass_b_rleft: 'right,level,overworld,true', pass_b_pleft: 'left,level,overworld,true',
-    spotted: ['level', 'THE LIGHT FINDS YOU'], panels: 4, fabricators: 'left,right', lights: [16, 0, true], lost: 'gameover', saved: true,
+    spotted: ['level', WORDS.PLACES.spotted], panels: 4, fabricators: 'left,right', lights: [16, 0, true], lost: 'gameover', saved: true,
   });
 });
 
@@ -5312,8 +5325,8 @@ test('Soltaris: doors are set into walls and look alike, sealed ones never open,
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    set: true, kinds: [32, 6, 8, 6], names: 'DOOR', alike: true, sealed: 'overworld', light: [true, false],
-    inside: ['level', 'OFFICE', true], shut: 'level', left: ['overworld', false, true],
+    set: true, kinds: [32, 6, 8, 6], names: WORDS.PLACES.door, alike: true, sealed: 'overworld', light: [true, false],
+    inside: ['level', WORDS.PLACES.office, true], shut: 'level', left: ['overworld', false, true],
     done: true, spilt: [3, true], crystal: [3, 3], out: 'overworld', again: 'overworld',
   });
   assert.deepEqual(loaded, { office: true });
@@ -5766,7 +5779,7 @@ test("the greenhouse is gone into from its dome's lower left corner, which the h
   assert.deepEqual(r.at, [24, 15]);
   assert.deepEqual(r.dome, [true, true, false, true]);
   assert.ok(r.track, 'the track no longer runs up to it');
-  assert.deepEqual(r.inside, ['level', 'GREENHOUSE'], JSON.stringify(r));
+  assert.deepEqual(r.inside, ['level', WORDS.PLACES.greenhouse], JSON.stringify(r));
 });
 
 test('walking up to Burke in the laboratory, or the man in red at planetary defence, ends the area, with no walking out, and his guns go down, and he laughs', async () => {
@@ -6121,7 +6134,7 @@ test("the concourse's airlock: the hall ends at the hub menu, there is no gate h
     skip();
     out.after = t.mode;
     out.menu = t.hubMenu.map((i) => i.label);
-    out.off = t.hubMenu.filter((i) => i.label === 'LEAVE').map((i) => i.off || '');
+    out.off = t.hubMenu.filter((i) => i.label === WORDS.VILLAGE.leave).map((i) => i.off || '');
     t.takeGate(); // and nothing else takes it, either
     out.stays = [t.mode, t.map === m];
     t.input.pressed.cancel = true; t.step(30);
@@ -6171,7 +6184,7 @@ test("the concourse's airlock: the hall ends at the hub menu, there is no gate h
   await close();
   assert.deepEqual(errors, []);
   assert.equal(r.after, 'village', 'the hall did not end at the hub menu');
-  assert.ok(r.menu.includes('HEAL') && !r.menu.some((l) => /GATE/.test(l)), JSON.stringify(r.menu));
+  assert.deepEqual(r.menu, ['identify', 'assign', 'heal', 'roster', 'leave'].map((k) => WORDS.VILLAGE[k]));
   assert.deepEqual(r.off, ['']);
   assert.deepEqual(r.stays, ['village', true]);
   assert.equal(r.map, 'overworld');
