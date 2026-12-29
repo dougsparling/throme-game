@@ -34,7 +34,7 @@ function mendHere(bot, t) {
 }
 
 // Vials it is any use asking about: the greenhouse's is for Atlas, and nobody can say what it is while he is dead.
-export const unknown = (t) => t.crystal.raw - ([...t.fallen].some((c) => c.id === 'atlas') ? t.crystal.sorted.greenhouse : 0);
+export const unknown = (t) => t.crystal.raw - ([...t.fallen].some((c) => c.id === 'atlas') || t.otherSquad?.includes('atlas') ? t.crystal.sorted.greenhouse : 0);
 
 // The optional places worth going to on the way, by beat.
 // With `errands: 'all'`, everything optional that the bot can do; 'none', nothing.

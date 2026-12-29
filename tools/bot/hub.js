@@ -75,8 +75,9 @@ export function hubMove(t, ui, plan) {
   const inField = ui.hub ? ui.hub === 'field' : this_field;
   if (ui.hub) this_field = inField;
   const among = inField ? [...new Set([...t.party.map((c) => c.id), ...t.healable])].filter((id) => everyone.includes(id)) : everyone; // both parties, side by side
-  const mend = plan.noMend ? null : mending(t, among, plan), dress = dressing(t, among, plan.wear);
-  const party = t.party.map((c) => c.id), want = inField ? party : partyWanted(t, plan);
+  const party = t.party.map((c) => c.id);
+  const mend = plan.noMend ? null : mending(t, inField ? among : everyone.filter((id) => t.healable.includes(id)), plan), dress = dressing(t, inField || !t.otherSquad ? among : everyone.filter((id) => party.includes(id) || [...t.fallen].some((c) => c.id === id)), plan.wear);
+  const want = inField ? party : partyWanted(t, plan);
   const add = want.find((id) => !party.includes(id)), out = party.length > 1 && party.find((id) => !want.includes(id));
   switch (ui.menu) {
     case 'hub': {

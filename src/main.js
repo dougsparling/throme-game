@@ -1114,9 +1114,9 @@ async function start(carryOn = false) {
   }
 
   // How many vials it is worth going back to a hub to have identified. The
-  // greenhouse's is not one while there is no Atlas to have it: it would
-  // only stay as it is (identifyCrystal).
-  const atlasThere = () => recruited.has(byId('atlas')) && !fallen.has(byId('atlas'));
+  // greenhouse's is not one while there is no Atlas to have it, or he is out
+  // with the other party: it would only stay as it is (identifyCrystal).
+  const atlasThere = () => recruited.has(byId('atlas')) && !fallen.has(byId('atlas')) && !isElsewhere(byId('atlas'));
   const toIdentify = () => crystal.raw - (atlasThere() ? 0 : Math.min(crystal.sorted.greenhouse, crystal.raw));
 
   // Ryman tells the party what each unidentified vial is. The first time a
@@ -1153,7 +1153,7 @@ async function start(carryOn = false) {
     // ever sees it: Ryman is gone by the time the party is back), and it goes
     // into Atlas's sword only with Atlas there, alive, to stop him throwing
     // it away. Otherwise it stays with the unidentified crystal.
-    const hones = garden > 0 && atlasThere();
+    const hones = garden > 0 && atlasThere() && (!inField() || party.includes(byId('atlas'))); // out in the field, only the party is there
     const held = hones ? 0 : garden;
     crystal.raw = held;
     crystal.sorted = { ...noSorted(), greenhouse: held };
@@ -1206,8 +1206,10 @@ async function start(carryOn = false) {
   let assignOpen = false, assignChoice = 0;
   let assignPicking = false, assignKind = 0; // choosing kinds for whoever is under the cursor, and the cursor in that list
   const sparePowers = () => POWER_IDS.filter((k) => crystal.powers[k] > 0);
-  // Out in the field, only those in the party are there to hand crystal to.
-  const assignList = () => (inField() ? rosterList().filter((c) => party.includes(c)) : rosterList());
+  // Out in the field, only those in the party are there to hand crystal to. At
+  // a hub with a second party out, the same (Doug, 2026-12-29), and the fallen,
+  // whose crystal can be taken back nowhere else.
+  const assignList = () => rosterList().filter((c) => party.includes(c) || (!inField() && (!otherSquad || fallen.has(c))));
   const anyToAssign = () => sparePowers().length > 0 || assignList().some((c) => wornBy(c).length);
   const kindNames = (kinds) => kinds.map((k) => CRYSTAL_KINDS[k].name).join(', ');
 
@@ -1301,13 +1303,15 @@ async function start(carryOn = false) {
   }
 
   // Healing: everyone who has joined, in roster order, the fallen included
-  // (out in the field, only those in the party). Picking someone living
+  // (out in the field, only those in the party; at a hub, not the living who
+  // are out with the other party: Doug, 2026-12-29). Picking someone living
   // spends one biomedical crystal on them; picking someone fallen spends a
   // reanimation crystal raising them (Doug, 2026-12-21: it was on the
   // roster). It opens on whoever is missing the most, or failing that the
   // first who has fallen.
   let healOpen = false, healChoice = 0;
-  const healList = () => (inField() ? rosterList().filter((c) => party.includes(c)) : rosterList());
+  const isElsewhere = (c) => !!otherSquad && otherSquad.party.includes(c) && !fallen.has(c);
+  const healList = () => rosterList().filter((c) => (inField() ? party.includes(c) : !isElsewhere(c)));
   const anyFallen = () => healList().some((c) => fallen.has(c));
   // Why HEAL cannot be chosen, or '' if it can.
   function healOff() {
