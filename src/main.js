@@ -808,6 +808,11 @@ async function start(carryOn = false) {
     // Aboard the ship, Jasper has his say only if he is alive to.
     const texts = filled(beat.throughGate ? beat.pages.after
       : beat.boards ? [...beat.pages.before, ...(fallen.has(JASPER) ? [] : beat.pages.jasper), ...beat.pages.after] : beat.pages);
+    // The man in red, told by whoever knows him: Atlas, who has met him, if he is there, or else Thomas.
+    if (beat.knows) {
+      const atlas = party.some((c) => c.id === 'atlas' && !fallen.has(c));
+      texts.splice(beat.knows, 0, ...(atlas ? beat.says.atlas : beat.says.thomas));
+    }
     // What Thomas has to say, if he is alive (text.js, the beat's `thomas`).
     if (beat.thomas && recruited.has(THOMAS) && !fallen.has(THOMAS)) {
       texts.push(party.includes(THOMAS) ? beat.thomas.along : beat.thomas.waits);

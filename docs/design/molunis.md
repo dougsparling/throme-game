@@ -18,6 +18,15 @@ The first area on Molunis. The first trip through the gate drops the party strai
 
 **Layout and numbers.** 124 tiles of white stone, light strips still lit, and an outer wall of glass in bays onto red dunes, a few abandoned domes and a clouded sky that flashes. Every third bay is white wall with posters (a ship climbing from a red world on a column of fire; sleek ships under a watching eye) and one of the four closed gates with its crystal panel. Banners with the red-bordered yellow circle and signs in unreadable runes hang from the ceiling. Benches, stone plinths and glass walkways give cover and a way up; the walkways are jumped up through and dropped through like the tower's gratings, and nothing catches on them from below or the side (Doug, 2026-12-20). Seven swarms of three to five drones, the last in the Forge's room: tall, grey and bare, behind a golden archway, with the Forge twisting up through it, its console beside it and a massive plated gate in the far wall. From the chapter 3 notes: the window, the gates and panels, the banners, the posters with the eye, the furniture, the archway, the Forge's room, the Forge and the drones. Doug's brief: the glass, the gleam, and the posters of ships climbing to the stars. The notes' indoor park with trees is left out.
 
+## Who the man in red is
+
+Between the page where the party first sees the man in red and the one where they see that the haulers are the only way after him, somebody says who he is, and so why they have to follow (Doug, 2026-12-29; `knows` in `src/story.js`). Which pages depends on the party:
+
+- **Atlas, if he is in it and alive.** As a young man he was on a transport cut off by a storm, which took in a guardian and the man he was sworn to. The man in red came for that man, and drew the guardian's blood out of him into his hand. Atlas charged him and was swatted aside, then swore the guardian's oath at the grave and took his sword. All of it is from his backstory. Invented: that Atlas knows he is Epsilon. It sets up what Atlas says on the ship's bridge about killing him.
+- **Otherwise Thomas.** He knows the robes for an Epsilon's, and that they seek nothing but power (Doug's brief). Invented: that it worries him that the man left the Forge behind for whatever he is after.
+
+Neither gives his name. That waits for Gan.
+
 ## The airlock
 
 The concourse's place on the Molunis map, against its south side: a covered, paved hall, ten tiles by eight with its walls, where the haulers stand on their tracks, with a shut inner door to the concourse and an outer door three tiles high standing open on the east. The roof hides all of it from outside and turns see-through while the party is under it, at once and with no fade, to suit the NES look (Doug, 2026-12-24). Attack anywhere in it goes back into the concourse, and a raider's buggy that gets into it is the end of the game. Drones neither chase nor catch the hauler in there, and their nearest loop keeps clear of the door. Doug's brief (2026-12-24); the layout, its look and the drones keeping out are invented. `AIRLOCK` in `src/molunis.js`, `drawRoof` in `src/overworld.js`.

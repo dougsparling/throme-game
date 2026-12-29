@@ -64,6 +64,9 @@
 //   echoes    as the pages begin, Walter's laughter echoes (sfx.js, laughEcho)
 //   landing   once the pages are read, the Returners' ships land round the
 //             ancient port on Throme's map (main.js, "the ships")
+//   knows     after this many of its pages come some more, from whoever knows
+//             the man in them (text.json, `says`): `atlas` if he is in the
+//             party, otherwise `thomas`
 //   boards    everyone is aboard the ship from here on, Thomas too. Its pages
 //             are in three lists in text.json: `before`, `jasper` (only if
 //             he is alive) and `after`. {name} is whoever is on screen, or
@@ -139,7 +142,8 @@ const TRACK = [
   // The man in red makes for planetary defence (`spaceport`), and the party goes after him.
   // Thomas stays at the concourse from here until the raid.
   // They start from the concourse's menu, to see to their wounds or go straight out.
-  { id: 'forge', reveals: ['spaceport'], thomasWaits: true, toHub: true, at: 'spaceport' },
+  // Between seeing him and going after him, Atlas says how he knows him, or Thomas what he is (Doug, 2026-12-29).
+  { id: 'forge', reveals: ['spaceport'], knows: 2, thomasWaits: true, toHub: true, at: 'spaceport' },
   // He switches the guns off there, and ships come down (the beat was a beacon until Doug, 2026-12-24). The party is back at
   // the hauler, and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },

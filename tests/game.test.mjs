@@ -4480,6 +4480,39 @@ test('the reflect crystal sends some hits back, one straight after another: a sh
   assert.equal(r.landed, 2);
 });
 
+test('after the man in red is first seen, Atlas says how he knows him if he is in the party, and Thomas what he is if not, before the party decides to follow', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, W = WORDS.BEATS.forge;
+    const run = (how) => {
+      t.dev.hooks.jumpTo(7);
+      for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+      t.dev.hooks.fillRoster();
+      const atlas = t.characters.find((c) => c.id === 'atlas');
+      t.fallen.delete(atlas);
+      // A full party of four, with him or without: the jump tops up a short one.
+      const want = how === 'without' ? ['jasper', 'michael', 'malloc', 'judas'] : ['jasper', 'michael', 'malloc', 'atlas'];
+      for (const id of want) if (!t.party.some((c) => c.id === id)) { if (t.party.length > 3) t.dev.hooks.toggle(t.party.find((c) => !want.includes(c.id)).id); t.dev.hooks.toggle(id); }
+      if (how === 'fallen') t.fallen.add(atlas);
+      t.dev.hooks.jumpTo(8);
+      const said = t.pageWords;
+      t.fallen.delete(atlas);
+      const at = (words) => said.findIndex((p) => tells(words, {}, p));
+      return { there: t.party.includes(atlas), seen: at(W.pages[1]), follow: at(W.pages[2]), atlas: W.says.atlas.map(at), thomas: W.says.thomas.map(at) };
+    };
+    return { with: run('with'), without: run('without'), fallen: run('fallen') };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  const inOrder = (g, who, other) => {
+    assert.deepEqual([g.seen, ...g[who], g.follow], [g.seen, ...g[who].map((_, i) => g.seen + 1 + i), g.seen + g[who].length + 1], JSON.stringify(g));
+    assert.ok(g.seen >= 0 && g[other].every((n) => n === -1), JSON.stringify(g));
+  };
+  inOrder(r.with, 'atlas', 'thomas');
+  inOrder(r.without, 'thomas', 'atlas');
+  inOrder(r.fallen, 'thomas', 'atlas');
+});
+
 test('the greenhouse: plant things whip a vine at an angle and pull whoever it catches in; the rack feeds the party and gives a vial that only Thomas, with Atlas there, puts into the sword', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
