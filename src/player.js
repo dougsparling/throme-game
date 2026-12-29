@@ -153,7 +153,7 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // with `regrow` never reloads: a shot comes back every that many ticks, all
 // the time he is on screen, so once it is empty it sputters at that rate. `who` has it.
 // One with `pips` holds a shot, or two with the quiver crystal, and is
-// always reloading (off the screen, like the rest, only with no enemy on it): `pips` is the ticks each takes to come back, the first
+// always reloading while he is on screen: `pips` is the ticks each takes to come back, the first
 // and then the second, from the last shot fired, which starts it over. The
 // first is back by the time he could fire again anyway, so without quiver
 // they never notice. The second takes a pause: fired as fast as they go,
@@ -306,9 +306,30 @@ export class Player {
     this.loadGuns();
   }
 
-  // Every magazine full.
-  loadGuns() {
-    for (const attack of Object.keys(MAGAZINES)) { this.ammo[attack] = this.capacity(attack); this.reload[attack] = this.regrown[attack] = 0; }
+  // With nothing after the party (world.js, calm) nobody waits for anything:
+  // wards are up, abilities ready, the barrier back in hand and the guns
+  // full, for everyone, and whoever is spent after a rage is over it (Doug,
+  // 2026-12-29). An ability that is running runs its course first. The wait
+  // from one attack to the next stays, and the gun in hand is filled only
+  // with its trigger let go and his feet on something: there is no
+  // hanging in the air on the shotgun's kick for ever.
+  settle(input) {
+    this.wardDown = {};
+    this.spent = 0;
+    if (!this.barrierUp) this.barrierLeft = POWERS.barrier.max;
+    if (!(this.slow > 0 || this.rage > 0 || this.phased > 0)) this.abilityCool = 0;
+    for (const id of Object.keys(this.clocks)) if (id !== this.character.id) delete this.clocks[id];
+    const stands = this.onGround || !!this.cling || this.mode === 'hover';
+    this.loadGuns((m) => m.who !== this.character.id || (stands && !input.attack && !this.tap));
+  }
+
+  // Every magazine full, or those `which` picks.
+  loadGuns(which = () => true) {
+    for (const attack of Object.keys(MAGAZINES)) {
+      if (!which(MAGAZINES[attack])) continue;
+      this.ammo[attack] = this.capacity(attack);
+      this.reload[attack] = this.regrown[attack] = 0;
+    }
   }
 
   // What a full magazine holds, with the quiver crystal if whoever has the
@@ -777,6 +798,7 @@ export class Player {
     this.attackHeld = input.attack;
     this.aimPoint = input.aim; // Squishy and the arrowhead go where the mouse is
     this.level = level;
+    if (world.calm()) this.settle(input);
     // A ward recharges only while its wearer is on screen, so four of them are
     // four hits softened and then a wait (Doug, 2026-12-26).
     if (this.wardDown[c.id] > 0) this.wardDown[c.id]--;
@@ -856,19 +878,18 @@ export class Player {
     if (this.lifted > 0) this.lifted--;
 
     // A gun reloads (or its shots grow back) in the hands of whoever is on
-    // screen. Off it, only while there is no enemy on the screen: no juggling
-    // people through a fight to have the others reload (Doug, 2026-12-26).
-    const quiet = !world.enemyInView();
+    // screen, and not off it: no juggling people through a fight to have the
+    // others reload (Doug, 2026-12-26). Out of a fight they are all full (settle).
     for (const [attack, m] of Object.entries(MAGAZINES)) {
       const full = this.capacity(attack);
       if (this.ammo[attack] > full) this.ammo[attack] = full; // Walter's ring has switched the quiver off
       const his = m.who === this.character.id;
-      if (!his && !quiet) continue;
+      if (!his) continue;
       if (m.regrow || m.pips) {
         if (this.ammo[attack] >= full) this.regrown[attack] = 0;
         // The first of `pips` is only the wait between shots, so haste cuts it as it does the wait. The second is a reload.
         else if (++this.regrown[attack] >= (m.regrow || (this.ammo[attack] ? m.pips[1] : this.quick(m.pips[0], m.who)))) { this.regrown[attack] = 0; this.ammo[attack]++; }
-      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || (his && input.reload))) {
+      } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || input.reload)) {
         this.reload[attack] = m.reload;
       } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
         this.ammo[attack] = full;

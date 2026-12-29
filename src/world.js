@@ -1073,6 +1073,7 @@ const BEHAVIOUR = {
 // sets every other one of its kind on the screen on the party (damageHunter).
 // What can be broken but is nobody: not counted among the enemies destroyed.
 const NOT_ENEMIES = new Set(['plate', 'panel', 'cabinet', 'beam', 'node', 'membrane', 'nodule']);
+const UNSLEEPING = new Set(['turret', 'buggy', 'core', 'polyp']); // never noticing anyone, they stay `idle` while they shoot (calm)
 const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'popper', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
 
 // A Protomac blade's steel from the hand at (hx, hy), at angle `a`. The gate's cutscene draws it too (gatescene.js).
@@ -2225,18 +2226,28 @@ export class World {
     for (const b of this.beasts) if (b.kind !== 'hunter' && b.state === 'idle') this.rouse(b);
   }
 
-  // Whether any enemy is on the screen, noticed or not. Not what is only scenery.
-  enemyInView() {
-    return this.beasts.some((b) => b.hp > 0 && !NOT_ENEMIES.has(b.kind) && !b.kneeling && this.onScreen(b));
+  // Whether nothing is after the party: no enemy on the screen (or a step
+  // off it) that is awake, and no shot of theirs. Then nobody has to stand
+  // about waiting for anything (player.js, settle; Doug, 2026-12-29). One that has
+  // noticed the party once is awake from then on: a sniper with nobody in
+  // sight, and a toaster between leaps, go back to `idle`. Guns are never asleep.
+  calm() {
+    let calm = true;
+    for (const b of this.beasts) {
+      if (b.state !== 'idle') b.noticed = true;
+      if (b.hp > 0 && (b.noticed || UNSLEEPING.has(b.kind)) && !NOT_ENEMIES.has(b.kind) && !b.kneeling && b.state !== 'wreck'
+        && this.onScreen(b, TILE) && this.inSight(b)) calm = false;
+    }
+    return calm && !this.shots.some((s) => s.hostile && s.life > 0 && this.onScreen({ x: s.x, y: s.y, w: 1, h: 1 }));
   }
 
-  // Whether `b` is on the screen. In an area that is one screen high (all
+  // Whether `b` is on the screen, or within `spare` pixels of it. In an area that is one screen high (all
   // of them but the tower), being in the stretch of it on screen is enough.
-  onScreen(b) {
+  onScreen(b, spare = 0) {
     const v = this.view;
     if (!v) return true;
-    const across = b.x + b.w > v.x && b.x < v.x + v.w;
-    return across && (v.h === undefined || (b.y + b.h > v.y && b.y < v.y + v.h));
+    const across = b.x + b.w > v.x - spare && b.x < v.x + v.w + spare;
+    return across && (v.h === undefined || (b.y + b.h > v.y - spare && b.y < v.y + v.h + spare));
   }
 
   // In the tower each floor's machines wait until the party is on that

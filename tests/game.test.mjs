@@ -139,6 +139,7 @@ test("swapping Michael out takes his arrowhead with him, and nobody's wait befor
     t.step(20);
     const w = t.world;
     w.beasts = [];
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     p.setCharacter(who('michael'), w);
     t.input.aim = { x: p.x + 40, y: p.y - 60 };
     t.input.attack = true;
@@ -254,6 +255,7 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
     t.enterCity(t.overworld.cityFor('ruin1'));
     t.step(20);
     t.world.beasts = [];
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     const spend = () => {
       p.setCharacter(who('judas'), t.world);
       p.wardDown = { judas: 200, atlas: 100 };
@@ -423,6 +425,7 @@ test('a hit that comes to nothing gives no safety: only what dealt it cannot lan
     t.step(40);
     const w = t.world;
     w.beasts = [];
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
     const one = {}, two = {};
     for (const kind of ['evasion', 'ward', 'reflect']) {
@@ -455,6 +458,57 @@ test('a hit that comes to nothing gives no safety: only what dealt it cannot lan
   assert.deepEqual(r, { evasion: kind, ward: kind, reflect: kind, through: { touched: true, lost: 0, past: true } });
 });
 
+test('with no enemy awake on the screen every wait is over at once, for everyone; a shot in the air, or anything that has noticed the party, keeps them running', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, out = {};
+    const who = (id) => t.characters.find((c) => c.id === id);
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world, floor = 13 * 16;
+    // Everything spent, then one tick with `set` on the level: is it all back?
+    const after = (set, { hold = false, up = 0 } = {}) => {
+      w.beasts = []; w.hunters = []; w.shots = [];
+      p.setCharacter(who('thomas'), w);
+      p.x = 88; p.y = floor - p.h; p.vx = p.vy = 0;
+      t.step(3);
+      p.invulnerable = 1e6;
+      set();
+      p.wardDown = { thomas: 200, atlas: 200 };
+      p.clocks.atlas = { cooldown: 0, abilityCool: 500, barrierLeft: 10 };
+      p.abilityCool = 500; p.barrierLeft = 10; p.spent = 50;
+      p.ammo.shotgun = 0; p.reload.shotgun = 100; p.ammo.needles = 2;
+      t.input.attack = hold;
+      if (up) { p.spent = 0; p.y -= up; p.onGround = false; }
+      t.step(1);
+      const mine = p.ammo.shotgun > 0, rest = [!p.wardDown.thomas, !p.wardDown.atlas, !(p.clocks.atlas?.abilityCool > 0), p.abilityCool === 0, p.barrierLeft > 200, !(p.spent > 0), p.ammo.needles > 2];
+      t.input.attack = false;
+      const all = rest.every((x) => x) ? 'ready' : rest.some((x) => x) ? JSON.stringify(rest) : 'waits';
+      return [all, mine];
+    };
+    const beast = (kind, more, x = 60) => () => { w.addBeast(kind, p.x + x, floor); Object.assign(w.beasts[0], { grip: 'held', ...more }); };
+    out.nobody = after(() => {});
+    out.asleep = after(beast('bear', {}));
+    out.awake = after(beast('bear', { state: 'charge' }));
+    out.away = after(beast('bear', { state: 'charge' }, 400));
+    out.lostSight = after(beast('bear', { noticed: true }));
+    out.gun = after(beast('turret', {}));
+    out.scenery = after(beast('node', {}));
+    out.shot = after(() => w.addShot({ kind: 'zap', hostile: true, damage: 1, x: p.x + 90, y: 40, vx: 0, vy: 0, life: 90, color: '#7ae8ff' }));
+    out.firing = after(() => {}, { hold: true });
+    out.inTheAir = after(() => {}, { up: 60 });
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  const ready = ['ready', true], waits = ['waits', false];
+  assert.deepEqual(r, {
+    nobody: ready, asleep: ready, awake: waits, away: ready, lostSight: waits, gun: waits, scenery: ready, shot: waits,
+    firing: ['ready', false], inTheAir: ['ready', false], // his own gun, only once he lets go of it and has landed
+  });
+});
+
 test('haste cuts the wait between attacks and speeds up the arrowhead, but nothing reloads sooner', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {
@@ -464,6 +518,7 @@ test('haste cuts the wait between attacks and speeds up the arrowhead, but nothi
     t.enterCity(t.overworld.cityFor('ruin1'));
     t.step(40);
     const w = t.world;
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     const go = (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(1); each(i); } };
     // Ticks from one shot to the next with attack held, of the first few.
     const gaps = (count) => {
@@ -508,7 +563,7 @@ test('Malloc has 6 health', async () => {
   assert.equal(health, 6); // Doug's call (2026-11-22)
 });
 
-test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as he fires, with someone else on screen only while no enemy is, and quiver holds more", async () => {
+test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as he fires, with someone else on screen only out of a fight, and quiver holds more", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {
     const { MAGAZINES } = await import('/src/player.js');
@@ -517,6 +572,8 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
     t.dev.hooks.fillRoster();
     t.enterCity(t.overworld.cityFor('ruin1')); t.step(40);
     t.world.beasts = [];
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
+    const over = () => { const was = t.world.calm; delete t.world.calm; ticks(1); t.world.calm = was; };
     const as = (id) => p.setCharacter(t.characters.find((c) => c.id === id), t.world);
     const ticks = (n) => { for (let i = 0; i < n; i++) { p.invulnerable = 60; t.step(1); } };
     // Fires for `n` ticks and counts the shots.
@@ -535,23 +592,17 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
     const fired = fire('shotgun', 600, () => p.reload.shotgun);
     ticks(Math.floor(gun.reload / 2));
     const held = p.ammo.shotgun;
-    // Something on the screen, that does nothing.
-    const enemy = () => { t.world.addBeast('bear', p.x + 60, 13 * 16); Object.assign(t.world.beasts[0], { grip: 'held' }); };
-    enemy();
     as('michael'); ticks(gun.reload);
     const away = p.ammo.shotgun;
-    t.world.beasts = [];
-    ticks(gun.reload);
+    over();
     out.thomas = [fired === gun.size, held, away, p.ammo.shotgun === gun.size];
     as('malloc');
     const stream = fire('needles', 1200, () => p.ammo.needles === 0);
     const sputter = fire('needles', needles.regrow * 10);
     const spent = p.ammo.needles;
-    enemy();
     as('michael'); ticks(needles.regrow * (needles.size + 1));
     const stopped = p.ammo.needles === spent;
-    t.world.beasts = [];
-    ticks(needles.regrow * (needles.size + 1));
+    over();
     out.malloc = [stopped, stream > needles.size, Math.abs(sputter - 10) <= 1, p.reload.needles, p.ammo.needles === needles.size];
     for (const id of ['malloc', 'thomas', 'michael']) p.equipped[id] = ['quiver'];
     p.loadGuns();
@@ -565,7 +616,7 @@ test("Thomas's shotgun reloads when it is empty, Malloc's needles grow back as h
   assert.deepEqual(r, { thomas: [true, 0, 0, true], malloc: [true, true, true, 0, true], quiver: [1.5, 1.5], nulled: 1 });
 });
 
-test("the second shot quiver gives Michael and Judas comes back off the screen only while no enemy is on it", async () => {
+test("the second shot quiver gives Michael and Judas comes back off the screen only out of a fight", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player, out = {};
@@ -574,15 +625,14 @@ test("the second shot quiver gives Michael and Judas comes back off the screen o
     t.enterCity(t.overworld.cityFor('ruin1')); t.step(40);
     for (const [id, gun] of [['michael', 'arrow'], ['judas', 'rifle']]) {
       t.world.beasts = [];
-      t.world.addBeast('bear', p.x + 60, 13 * 16);
-      t.world.beasts[0].grip = 'held'; // on the screen, and does nothing
+      t.world.calm = () => false;
       p.equipped[id] = ['quiver'];
       p.ammo[gun] = p.regrown[gun] = 0;
       as('atlas');
       t.step(200);
       const fight = p.ammo[gun];
-      t.world.beasts = [];
-      t.step(200);
+      delete t.world.calm;
+      t.step(1);
       out[id] = [fight, p.ammo[gun]];
     }
     return out;
@@ -601,6 +651,7 @@ test("quiver gives Judas a double tap after a pause, and singles at the usual ra
     t.enterCity(t.overworld.cityFor('ruin1'));
     t.step(40);
     const w = t.world, lv = t.level;
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     for (let x = 0; x < 30; x++) for (let y = 0; y < 14; y++) lv.fg[y * lv.width + x] = y === 13 ? T.GROUND : T.EMPTY;
     const as = (id) => { p.setCharacter(t.characters.find((c) => c.id === id), w); p.x = 6 * TILE; p.y = 13 * TILE - p.h; p.vx = p.vy = 0; };
     const go = (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(1); each(i); } };
@@ -2631,6 +2682,7 @@ test('rage: three quarters more damage, faster, a point off every hit, then spen
     t.enterCity(t.overworld.cityFor('ruin1'));
     t.step(20);
     const w = t.world;
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     p.setCharacter(t.characters.find((c) => c.id === 'malloc'), w);
     t.assign('malloc', 'rage');
     const bear = w.beasts.find((b) => b.kind === 'bear');
@@ -2674,6 +2726,7 @@ test('rage on Burke: Squishy is spent, Burke is not', async () => {
     t.enterCity(t.overworld.cityFor('ruin1'));
     t.step(20);
     const w = t.world;
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     w.beasts = [];
     p.setCharacter(t.characters.find((c) => c.id === 'burke'), w);
     t.assign('burke', 'rage');
@@ -4883,6 +4936,7 @@ test('the others in the buried lab climb walls and ceilings without leaving them
     p.invulnerable = 0;
     t.input.ability = true;
     t.step(1);
+    t.world.calm = () => false; // as in a fight: otherwise there is no waiting for anything
     const phased = { ability: p.ability, on: p.phased > 0, took: shoot() };
     // Let go: solid at once, and the button does nothing until it has rested.
     t.input.ability = false;
