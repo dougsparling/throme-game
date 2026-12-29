@@ -651,6 +651,15 @@ const ACID = { form: 42, gravity: 0.1, maxFall: 3, hitPad: 1, splash: 9, damage:
 //   chain   From `chainFrom` of his health, after the ring comes a wave of
 //           fire rolling the length of the roof from the far side of whoever
 //           is on screen, `waveH` high: the one to be jumped and then the other.
+//   sore    What he has been struck with lately, whatever his field let through
+//           of it, wearing off by `soreEase` a tick. At `soreMost`, about
+//           three of Atlas's blows, with whoever is on screen (or Squishy) within `near`, he does not stand
+//           there: he breaks away from them at the pace he comes in at, for up to
+//           `breakFor` ticks or until he is `far` off, and has made up his mind what
+//           to do next soon after. He gets up off the floor for it, but does
+//           not cut short an attack. With less than `breakRoom` of roof
+//           behind him he goes past them instead. Doug, 2026-12-29: Atlas
+//           could stand by him and strike him for as long as he liked.
 //   laugh   When someone in the party falls he stops to laugh (main.js,
 //           "Walter"), for `laugh` ticks once whoever steps in is on the roof.
 // The blow that would kill him starts the finale (FINALE).
@@ -665,6 +674,7 @@ const WALTER = {
   fireTell: 44, fireWarn: 36, fireOn: 200, fireWidth: 22, fireFrom: 28, fireSpeed: 0.7, fireDamage: 3,
   diveFrom: 2 / 3, diveTell: 46, diveHeight: 74, diveSpeed: 5.5, diveDamage: 4, theft: 3, spent: 80, again: 22,
   flyFor: 194, flyHeight: 88, aside: 56, flySpeed: 2.6, airThink: [24, 40], castTell: 26, castShots: 3, castSpread: 0.38, castDamage: 1,
+  soreMost: 22, soreEase: 0.05, breakFor: 80, breakRoom: 70, breakThink: 24,
   chainFrom: 1 / 3, waveSpeed: 1.9, waveH: 20, waveDamage: 3, waveDelay: 50,
   laugh: 170, laughEvery: 55,
 };
@@ -1526,6 +1536,7 @@ export class World {
     }
     if (hunter.state === 'raise' || hunter.state === 'loft') this.endLoft(hunter); // any hit at all breaks a carrier's hold
     let dealt = ignoresArmour ? damage : Math.max(0, damage - hunter.armour);
+    if (hunter.kind === 'walter') hunter.sore = (hunter.sore || 0) + dealt; // for what it was worth, field or no field
     // Walter's field, while it is up, lets only a part of any hit through.
     if (hunter.kind === 'walter' && dealt > 0 && !WALTER_OPEN.has(hunter.state)) {
       dealt *= WALTER.field;
@@ -4690,6 +4701,8 @@ export class World {
     }
     if (b.staffCool > 0) b.staffCool--;
     if (b.fieldHit > 0) b.fieldHit--;
+    if (b.sore > 0) b.sore -= m.soreEase;
+    if (b.sore >= m.soreMost && ['stalk', 'close', 'recover', 'spent'].includes(b.state) && b.onGround && !player.dead) this.walterBreaks(b, player);
     // Off the roof somehow (nothing should put him there): back in the middle of it.
     if (b.y > this.level.roofY) {
       const s = this.roofSpan();
@@ -4704,9 +4717,13 @@ export class World {
 
     if (b.state === 'stalk') {
       const far = Math.abs(dx);
-      if (far > m.far) want = Math.sign(dx);
+      if (b.breaking && (--b.breaking.left <= 0 || Math.abs(b.x - b.breaking.from) > m.far || this.atEdge(b, b.breaking.dir))) { b.breaking = null; b.think = Math.min(b.think, m.breakThink); }
+      if (b.breaking) want = b.breaking.dir;
+      else if (far > m.far) want = Math.sign(dx);
       else if (far < m.near && b.staffCool > 0) want = -Math.sign(dx) * 0.7; // backing off after a swing
-      if (!player.dead && far < m.reach && Math.abs(dy) < 26 && b.staffCool === 0 && b.onGround) {
+      if (b.breaking) {
+        // Nothing else until he is clear of them.
+      } else if (!player.dead && far < m.reach && Math.abs(dy) < 26 && b.staffCool === 0 && b.onGround) {
         b.state = 'windup';
         b.timer = m.windup;
       } else if (--b.think <= 0 && !player.dead && b.onGround) this.walterChooses(b, player, ratio);
@@ -4837,7 +4854,21 @@ export class World {
       return;
     }
     if (this.atEdge(b, want)) want = 0;
-    this.walk(b, want, b.state === 'close' ? m.closeSpeed : m.speed, m.accel, { hop: m.hop });
+    this.walk(b, want, b.state === 'close' || b.breaking ? m.closeSpeed : m.speed, m.accel, { hop: m.hop });
+  }
+
+  // Struck too often where he stands: away from whoever is at him (WALTER, `sore`).
+  walterBreaks(b, player) {
+    const m = WALTER, at = b.x + b.w / 2, s = this.roofSpan();
+    const near = [player, this.golem].filter((o) => o && Math.abs(o.x + o.w / 2 - at) < m.near && Math.abs(o.y + o.h - b.y - b.h) < 40)
+      .sort((o, q) => Math.abs(o.x + o.w / 2 - at) - Math.abs(q.x + q.w / 2 - at))[0];
+    if (!near) return;
+    b.again = false; // up already: not to dive a second time
+    this.walterStalks(b);
+    b.sore = 0;
+    let dir = Math.sign(at - (near.x + near.w / 2)) || -b.facing;
+    if ((dir > 0 ? s.x1 - at : at - s.x0) < m.breakRoom) dir = -dir;
+    b.breaking = { dir, left: m.breakFor, from: b.x };
   }
 
   // Back to stalking whoever is on screen, with a moment before the next thing he does.
@@ -4845,6 +4876,7 @@ export class World {
   walterStalks(b) {
     const [lo, hi] = b.aloft ? WALTER.airThink : WALTER.think;
     b.state = b.aloft ? 'fly' : 'stalk';
+    b.breaking = null;
     b.think = lo + Math.floor(Math.random() * (hi - lo));
     b.drain = null;
   }
@@ -4962,6 +4994,7 @@ export class World {
     if (!b || this.finale) return;
     b.drain = null;
     b.aloft = b.again = false; // down he comes to do it
+    b.breaking = null;
     b.state = 'laugh';
     b.vx = 0;
     b.timer = forever ? Infinity : WALTER.laugh;

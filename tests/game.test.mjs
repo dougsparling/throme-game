@@ -3596,6 +3596,32 @@ test("Walter's field lets only part of a hit through until he attacks; he steals
   assert.deepEqual(r.fell, { menu: true, laughing: true, still: true, over: true });
 });
 
+test('Walter breaks away from whoever strikes him again and again up close, past them at the edge, and not for one blow or from far off', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.jumpTo(21);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.step(30);
+    const w = t.world, b = w.boss(), s = w.roofSpan(), floor = t.level.roofY;
+    // He lies spent at `x` with the party `gap` to his right, and is struck `blows` times.
+    const strike = (x, gap, blows) => {
+      Object.assign(b, { x, y: floor - b.h, vx: 0, vy: 0, state: 'spent', timer: 200, aloft: false, again: false, breaking: null, sore: 0, hp: 160, staffCool: 0 });
+      Object.assign(p, { x: x + gap, y: floor - p.h, vx: 0, vy: 0, invulnerable: 1e6 });
+      t.step(1);
+      for (let i = 0; i < blows; i++) { w.damageHunter(b, 10, false, 'melee'); t.step(5); }
+      const from = b.x, up = b.state !== 'spent';
+      t.step(40);
+      return [up, Math.sign(Math.round((b.x - from) / 10))];
+    };
+    const mid = (s.x0 + s.x1) / 2 - 60;
+    return { one: strike(mid, 20, 1), three: strike(mid, 20, 3), far: strike(mid, 100, 3), edge: strike(s.x0 + 20, 20, 3) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { one: [false, 0], three: [true, -1], far: [false, 0], edge: [true, 1] });
+});
+
 test('the blow that would kill Walter stops everything, his own flashfire burns him away, and the ships land round the port and are still there after a reload', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

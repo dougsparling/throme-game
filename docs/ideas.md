@@ -11,6 +11,7 @@
 - talking to the scapers should involve putting on a headset, a crude version of the shunt they wear
 - when gan drops, he hints at the worms ability and that's why they don't go there, their field doesn't work
 - multiplayer: co-op in the side-scrolling areas, host drives everything else. tech design in [multiplayer.md](multiplayer.md)
+- the scapers should know nothing about the facility or its defenses, they are oblivious to the outside world
 
 
 # playtesting notes
