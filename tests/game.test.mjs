@@ -1770,9 +1770,9 @@ test('an Epsilon carrier draws whoever is on screen up or down to the middle of 
     for (const c of t.characters) {
       const b = set(c.id);
       until(() => b.state === 'loft');
-      t.step(60);
+      t.step(40);
       let lo = 1e9, hi = 0;
-      for (let i = 0; i < 120; i++) { t.step(1); const up = floor - (p.y + p.h); lo = Math.min(lo, up); hi = Math.max(hi, up); }
+      for (let i = 0; i < 75; i++) { t.step(1); const up = floor - (p.y + p.h); lo = Math.min(lo, up); hi = Math.max(hi, up); }
       out.heights[c.id] = [lo, hi, b.state, p.mode];
     }
     // Jasper parked straight over his head, near the roof, is drawn down to the same height.
@@ -1790,6 +1790,20 @@ test('an Epsilon carrier draws whoever is on screen up or down to the middle of 
     out.escape = until(() => b.state !== 'loft');
     t.input.right = false; t.step(60);
     out.landed = p.onGround;
+    // Held to the end, they come down hard; having got out of it, they did not.
+    const fell = (away) => {
+      const c = set('michael');
+      until(() => c.state === 'loft');
+      const whole = p.hp;
+      if (away) t.input.right = true;
+      until(() => c.state !== 'loft', 600);
+      t.input.right = false;
+      w.beasts = []; w.shots = [];
+      const up = p.hp;
+      t.step(90);
+      return [whole - up, up - p.hp, p.onGround];
+    };
+    out.fell = { held: fell(false), away: fell(true) };
     // Any hit on him ends it, and so does one while his hand is still going up.
     for (const state of ['raise', 'loft']) {
       b = set('michael');
@@ -1816,6 +1830,8 @@ test('an Epsilon carrier draws whoever is on screen up or down to the middle of 
   });
   await close();
   assert.deepEqual(errors, []);
+  assert.ok(r.fell.held[0] === 0 && r.fell.held[1] > 0 && r.fell.held[2], `held to the end: ${r.fell.held}`);
+  assert.deepEqual(r.fell.away, [0, 0, true], 'getting out of it hurt');
   assert.equal(Object.keys(r.heights).length, 8);
   for (const [id, [lo, hi, state, mode]] of Object.entries(r.heights)) {
     assert.ok(state === 'loft' && mode === 'foot' && lo > 60 && lo < 74 && hi > 74 && hi < 88, `${id}: ${lo} to ${hi} ${state} ${mode}`);
@@ -1825,7 +1841,7 @@ test('an Epsilon carrier draws whoever is on screen up or down to the middle of 
   assert.ok(r.landed);
   assert.deepEqual([r.raise, r.loft], [['raise', 'recover', false], ['loft', 'recover', false]]);
   assert.equal(r.dodged, 'recover');
-  assert.ok(r.lasts > 200 && r.lasts < 400 && r.rests, `${r.lasts}`);
+  assert.ok(r.lasts > 60 && r.lasts < 400 && r.rests, `${r.lasts}`);
   assert.equal(r.alone, 60);
 });
 
@@ -2031,7 +2047,7 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.ok(r.caught.words.includes(WORDS.BOSSES.walter) && !r.caught.words.includes('MAN IN RED'), 'the Epsilon do not name Walter, or say who he is');
   assert.deepEqual({ kind: r.arena.kind, sky: r.arena.sky, whole: r.arena.whole, leftEnd: r.arena.leftEnd, rightEnd: r.arena.rightEnd },
     { kind: 'standoff', sky: 'burning', whole: true, leftEnd: true, rightEnd: true }, 'the street has a pit or a way out');
-  assert.deepEqual(r.arena.kinds, { carrier: 2, scout: 3 });
+  assert.deepEqual(r.arena.kinds, { carrier: 2, scout: 4 });
   assert.ok(r.arena.carrying >= 2 && r.arena.carrying <= 3, `${r.arena.carrying} of the Epsilon carry crystal`);
   assert.deepEqual(r.lost, { mode: 'village', party: [r.lost.other], other: r.lost.other }, 'a new party did not go out');
   assert.deepEqual(r.again, { mode: 'level', beat: 'epsilon', kind: 'standoff' }, 'the new party was not hunted down');
@@ -2148,7 +2164,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
     t.step(2);
     t.player.x = 20; t.input.left = true; t.step(40); t.input.left = false; t.step(30);
     const broken = { alert: t.campAlert, gone: !cm.bikes.includes(target) };
-    // The jail: no way out until both guards are down; then Alan, who takes the place of whoever fell on the way.
+    // The jail: no way out until the guards are down; then Alan, who takes the place of whoever fell on the way.
     t.enterCity(cm.cityFor('jail'));
     t.step(30);
     const w = t.world;
@@ -2207,7 +2223,7 @@ test('the encampment: raid or wait, foot patrols that alert the camp, the armour
   assert.equal(r.rescue.mode, 'story');
   assert.equal(r.rescue.last, WORDS.VILLAGE.replacesAfterRescue.replaceAll('{name}', WORDS.NAMES.alan).replaceAll('{fallen}', r.rescue.lost).replaceAll('{place}', WORDS.PLACES.village));
   assert.ok(r.rescue.party.includes('alan'), 'Alan did not join the party');
-  assert.deepEqual(r.jail, { guards: ['carrier', 'carrier'], shut: 'level', mode: 'overworld', onCamp: true, done: true });
+  assert.deepEqual(r.jail, { guards: ['carrier', 'carrier', 'scout'], shut: 'level', mode: 'overworld', onCamp: true, done: true });
   assert.deepEqual(r.wrench, { thrown: 1, back: 0, said: false });
   assert.equal(r.saved.world, 'camp');
   // Alerted twice: the first patrol, and the one Alan's throw was tried out on.
@@ -6039,15 +6055,16 @@ test('the last of the Epsilon in the street drops no crystal when he kneels, and
     const w = t.world, robes = [...w.beasts];
     t.player.invulnerable = 1e6;
     for (const b of robes) b.crystal = false;
-    robes[1].crystal = robes[4].crystal = true;
+    const last = robes.length - 1;
+    robes[1].crystal = robes[last].crystal = true;
     const raw = t.crystal.raw;
-    for (const b of robes.slice(0, 4)) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+    for (const b of robes.slice(0, last)) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
     t.step(1);
     const others = w.crystals.length;
     w.crystals = [];
-    w.damageHunter(robes[4], 999, true); w.damageHunter(robes[4], 999, true);
+    w.damageHunter(robes[last], 999, true); w.damageHunter(robes[last], 999, true);
     t.step(2);
-    return { others, kneels: w.kneeler === robes[4], dropped: w.crystals.length, gained: t.crystal.raw - raw };
+    return { others, kneels: w.kneeler === robes[last], dropped: w.crystals.length, gained: t.crystal.raw - raw };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -6745,7 +6762,7 @@ test("the Epsilon's ambush: a bowl that Atlas can climb out of either side of, t
     let lifted = 0;
     for (let i = 0; i < 600; i++) { p.invulnerable = 100; t.step(1); if (p.lofted) lifted++; }
     const scouts = w.beasts.filter((b) => b.kind === 'scout').map((b) => b.x).sort((a, b) => a - b);
-    const out = { heights, started, lifted, down: w.beasts.filter((b) => b.kind === 'carrier').some((b) => b.y + b.h > 12.5 * TILE), apart: Math.min(scouts[1] - scouts[0], scouts[2] - scouts[1]) };
+    const out = { heights, started, lifted, down: w.beasts.filter((b) => b.kind === 'carrier').some((b) => b.y + b.h > 12.5 * TILE), apart: Math.min(...scouts.slice(1).map((x, i) => x - scouts[i])) };
     // Atlas, from the bottom to the top of each side, on foot, with one scout left who does nothing (with none it is over).
     w.beasts = w.beasts.filter((b) => b.kind === 'scout').slice(0, 1);
     w.updateScout = () => {};

@@ -24,7 +24,7 @@ const SPECS = {
   insect: { touch: 1, speed: 1.6, flies: true },
   drone: { shot: 2.3, damage: 1, flies: true },
   blade: { speed: 1.45, reach: 22, windup: 16, damage: 3 },
-  carrier: { speed: 1.25, reach: 24, windup: 22, damage: 3 },
+  carrier: { speed: 1.7, reach: 32, windup: 16, damage: 3 },
   builder: { speed: 1.4, reach: 22, windup: 24, damage: 2 },
   robot: { speed: 0.55, reach: 26, windup: 36, damage: 5 },
   roller: { speed: 1.4, near: 22, damage: 1 },

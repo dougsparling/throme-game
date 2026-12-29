@@ -455,19 +455,24 @@ const SHELL_BOOM = 14;        // ticks the blast is drawn for
 //            sheet's "force field, ablative"), and he is hard to see: he
 //            fades from sight `cloak` ticks after he last cast or was hit
 //            (the sheet's "Crystal Invisibility"). He can still be hit.
+// Doug, 2026-12-29: both were too easy, met as they are by a party that is
+// fresh. The carrier had 20 health, walked at 1.25 and took 22 ticks over a
+// blow that reached 20; the scout had 9, walked at 1.3 and cast every two to
+// three seconds, and it is one to two now (`every`, give or take `vary` of it).
 // Where a level says so (`lastKneels`) the last of them left does not die:
 // see kneel.
 const EPSILON = {
   carrier: {
-    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 20, armour: 1,
-    notice: 400, speed: 1.25, accel: 0.12, hop: -5.2, climb: 2,
-    reach: 20, windup: 22, recover: 45, damage: 3, lofts: true,
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 30, armour: 1,
+    notice: 400, speed: 1.7, accel: 0.14, hop: -5.2, climb: 2,
+    reach: 28, windup: 16, recover: 45, damage: 3, lofts: true, staff: true,
   },
   scout: {
-    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 9, armour: 0,
-    notice: 400, speed: 1.3, accel: 0.1, hop: -5, climb: 2, near: 70, far: 110,
+    w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 20, armour: 0,
+    notice: 400, speed: 1.75, accel: 0.12, hop: -5, climb: 2, near: 70, far: 110,
+    pounce: { closer: 35, within: 30 }, // with somebody up in a carrier's column: this much nearer, and the next cast within so many ticks
     shield: 150, cloak: 45,
-    range: 200, every: 150, tell: 34, burst: 1, gap: 1, spread: 0.05, shotSpeed: 2.6, damage: 2,
+    range: 200, every: 90, vary: 1 / 3, tell: 34, burst: 1, gap: 1, spread: 0.05, shotSpeed: 2.6, damage: 2,
     shot: 'hex', color: '#ff5a6a', tellSfx: 'charge', fireSfx: 'zap',
   },
   // Gan, who leads the scouts: the fight in the command post. Only his name
@@ -511,11 +516,13 @@ const EPSILON = {
 // half way up it, and hangs there, `drift` pixels up and down every `sway`
 // ticks, a clean target for the rest. They can attack from up there, and edge
 // sideways very slowly (player.js, updateLofted) until they are out of the
-// column and drop. Any hit on him ends it, and it lasts `most` ticks. One
+// column and drop. Any hit on him ends it, and it lasts from `most[0]` to `most[1]` ticks (two to
+// three seconds; Doug, 2026-12-29, it was over four, and nobody was still up there by then). One
 // carrier does it at a time, `rest` ticks at least after the last. Doug's
 // brief (2026-12-25; the height and the distance the same day, after playing it); the tell, the numbers and its needing others are invented.
 const LOFT = {
-  from: 56, to: 170, tell: 44, fixed: 20, half: 18, most: 260, rest: 260, first: 70, recover: 40,
+  from: 56, to: 170, tell: 44, fixed: 20, half: 18, most: [120, 180], rest: 260, first: 70, recover: 40,
+  fall: 3, // what coming down costs whoever was held to the end of it; not whoever got out, or hit him (Doug, 2026-12-29)
   drift: 8, sway: 110, floor: 15, // tiles down to look for the floor (a screen's height): there is none over a pit
 };
 // How many of the Epsilon in a fight carry crystal, at least and at most.
@@ -1120,6 +1127,7 @@ export class World {
     this.cinders = [];   // what is left of him: { x, y, vx, vy, life }
     this.finale = null;
     this.loftRest = LOFT.first; // ticks until a carrier can lift someone
+    this.letFall = null; // the carrier who has just let go of whoever is on screen, until they land (updateFall)
     this.conduits = level.conduits.map((c) => ({ ...c, state: 'quiet', t: 0 })); // quiet | fuse | spent (CONDUIT)
     this.bolts = [];     // builders' bolts, for the moment they show: { x0, y0, x1, y1, t }
     this.hatches = [];   // access panels done with, standing open: { x, y, roof }
@@ -1621,6 +1629,7 @@ export class World {
     this.tick++;
     this.player = player; // for what happens when an enemy is hit (Walter's staff), and what notices the party in the tower
     this.view = view; // the stretch of the level on screen, { x, w }, if the game said
+    this.updateFall(player);
     player.lofted = null; // and so does a carrier lifting them (updateLoft)
     if (this.loftRest > 0) this.loftRest--;
     player.reeled = null; // a plant thing reeling them in sets it again (whip)
@@ -3874,7 +3883,7 @@ export class World {
         });
         sfx.play(g.fireSfx || 'hunterShot');
         b.burstLeft--;
-        b.gunTimer = b.burstLeft ? g.gap : Math.floor(g.every * (0.8 + Math.random() * 0.4));
+        b.gunTimer = b.burstLeft ? g.gap : Math.floor(g.every * (1 + (Math.random() * 2 - 1) * (g.vary ?? 0.2)));
       }
       return true;
     }
@@ -3927,8 +3936,8 @@ export class World {
           && (below ? player.y < b.y + b.h + m.down && this.lineOfSight(x1, b.y + 2, x1, player.y + 4) : player.y < b.y + b.h);
         if (below) this.bolts.push({ x0: b.x + b.w / 2 + b.facing * 7, y0: b.y + b.h - 4, x1: hit ? x1 : b.x + b.w / 2 + b.facing * 12, y1: hit ? player.y + 6 : b.y + b.h + m.down, t: m.zap.show });
         if (hit && this.hurtPlayer(player, m.damage, b.facing, b)) this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
-        if (m.swingSfx) b.swing = BLADE_SWING;
-        else this.spark(b.facing > 0 ? b.x + b.w + 8 : b.x - 8, b.y + b.h - 2, '#ffd27a', 5);
+        if (m.swingSfx || m.staff) b.swing = BLADE_SWING;
+        if (!m.swingSfx) this.spark(b.x + b.w / 2 + b.facing * m.reach, b.y + b.h - 2, '#ffd27a', 5);
         sfx.play(m.swingSfx || 'punch');
         b.state = 'recover';
         b.timer = m.recover;
@@ -4011,12 +4020,31 @@ export class World {
       if (--b.timer > 0) return;
       if (Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; } // they got out of it
       b.state = 'loft';
+      c.lasts = LOFT.most[0] + Math.floor(Math.random() * (LOFT.most[1] - LOFT.most[0] + 1));
       sfx.play('whoosh');
+      // The scouts make for whoever is up there, and cast.
+      const { within } = EPSILON.scout.pounce;
+      for (const o of this.beasts) if (o.kind === 'scout' && o.state === 'chase' && !o.telling && !o.burstLeft) o.gunTimer = Math.min(o.gunTimer, Math.floor(Math.random() * within));
     }
     c.t++;
-    if (c.t > LOFT.most || Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; }
+    if (c.t > c.lasts) { this.letFall = b; this.endLoft(b); return; } // never got out: down they come
+    if (Math.abs(x - c.x) > LOFT.half) { this.endLoft(b); return; }
     if (c.t % 45 === 0) sfx.play('whoosh');
     player.lofted = { feet: (c.floor + c.top + player.h) / 2 - LOFT.drift * Math.sin((c.t / LOFT.sway) * Math.PI * 2) };
+  }
+
+  // Whoever was held to the last, on the way down: they land hard. Not if they
+  // catch themselves first, on a wall or a plate, or are taken up again.
+  updateFall(player) {
+    if (!this.letFall) return;
+    if (!player.dead && player.mode === 'foot' && !player.cling && !player.lofted && !player.reeled && !(player.phased > 0)) {
+      if (!player.onGround) return;
+      if (player.hurt(LOFT.fall, 0, this.letFall)) {
+        this.spark(player.x + player.w / 2, player.y + player.h - 2, '#c2c8d6', 8);
+        sfx.play('punch');
+      }
+    }
+    this.letFall = null;
   }
 
   // The column: dust stirring at its foot while his hand goes up, then
@@ -4153,7 +4181,9 @@ export class World {
       b.facing = Math.sign(dx) || b.facing;
       const busy = this.gun(b, m, player, b.facing > 0 ? b.x + b.w + 4 : b.x - 4, b.y + 12);
       // Not while he is casting: he stands to do it.
-      const closer = b.closer || 0;
+      // Nearer still, whoever is held up in a column of air: each by a bit less than the ones who are near anyway, so that they do not end up on one spot.
+      const held = this.beasts.some((o) => o.state === 'loft');
+      const closer = held ? m.pounce.closer + (b.closer || 0) * 0.6 : b.closer || 0;
       if (!busy) want = Math.abs(dx) > m.far - closer ? Math.sign(dx) : Math.abs(dx) < m.near - closer ? -Math.sign(dx) : 0;
       // Casting or being hit shows him; then he fades again.
       b.seen = busy || b.hurtFlash > 0 || b.fieldFlash > 0 ? m.cloak : Math.max(0, b.seen - 1);
@@ -6306,7 +6336,9 @@ export class World {
       if (m && m.cloak && b.seen < CLOAK_FADE && b.state !== 'idle') ctx.globalAlpha = Math.max(Math.floor(this.tick / 6 + b.x) % 5 ? 0.1 : 0.22, b.seen / CLOAK_FADE);
       // Gan, gone from sight while he crosses to the far side.
       if (b.blink > 0) ctx.globalAlpha = Math.floor(this.tick / 4) % 4 ? 0.08 : 0.25;
-      ctx.drawImage(this.sprites[b.sprite || (m && m.sprite) || b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
+      // The staff he holds upright is the last three columns of his sheet: not there while it is coming down (below).
+      const seen = m && m.staff && b.swing > 0 ? sw - 3 : sw;
+      ctx.drawImage(this.sprites[b.sprite || (m && m.sprite) || b.kind], frame * sw, 0, seen, sh, 0, 0, seen, sh);
       // A shambler about to rush or retch flashes.
       if (b.state === 'tell' && Math.floor(this.tick / 4) % 2) {
         ctx.globalCompositeOperation = 'lighter';
@@ -6326,6 +6358,14 @@ export class World {
         // His raised hand, lit.
         ctx.fillStyle = Math.floor(this.tick / 3) % 2 ? '#ffffff' : '#aae0ff';
         ctx.fillRect(10, 4, 3, 3);
+      }
+      if (m && m.staff && b.swing > 0) {
+        // The staff coming down, from over his shoulder to the floor in front, as far as it reaches.
+        const a = -1.5 + (1 - b.swing / BLADE_SWING) * 2.1, long = m.reach;
+        for (let i = 4; i <= long; i++) {
+          ctx.fillStyle = i > long - 3 ? '#ffffff' : i % 7 ? '#c8a040' : '#fff0b0';
+          ctx.fillRect(Math.round(sw / 2 + Math.cos(a) * i), Math.round(15 + Math.sin(a) * i), 2, 2);
+        }
       }
       if (robed && firing) {
         // The scout's hand, or the head of the carrier's staff, lit.

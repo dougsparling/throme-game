@@ -1455,6 +1455,7 @@ export function buildStandoff() {
   stand('scout', 7, 4);
   stand('scout', W - 8, 4);
   stand('scout', W - 10, 2, 30);
+  stand('scout', 9, 2, 30);
 
   lv.spawn = { x: (W / 2) * TILE - 5, y: (k.FLOOR - 2) * TILE };
   lv.exitX = Infinity;  // no way out at either end
@@ -1566,9 +1567,9 @@ export function buildCampBreakout(rand = Math.random, alert = 1) {
   return lv;
 }
 
-// The jail in the encampment: a long tent, two Epsilon guards with staves,
-// and at the far end a cage with Alan Zackary in it. There is no way out
-// until both guards are down (`mustKillAll` stops both ends), and then he
+// The jail in the encampment: a long tent, two Epsilon guards with staves and
+// a scout (Doug, 2026-12-29), and at the far end a cage with Alan Zackary in it. There is no way out
+// until all the guards are down (`mustKillAll` stops both ends), and then he
 // is let out. Otherwise it works as a ruin with someone in it. Invented,
 // to Doug's brief (2026-11-17).
 function buildCampJail() {
@@ -1593,6 +1594,7 @@ function buildCampJail() {
   k.debris([7, 11, 17, 21]);
   k.epsilon('carrier', 13);
   k.epsilon('carrier', 17);
+  k.epsilon('scout', 21);
   lv.rescue = { who: 'alan', x: 25 * TILE, y: k.FLOOR * TILE, needsClear: true };
   lv.emptied = CAMP.jailEmptied;
   lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 3) * TILE };
