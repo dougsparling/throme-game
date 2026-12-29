@@ -79,6 +79,7 @@
     "DECK.kitAgain": "The medical station again, once the kit is found.",
     "DECK.panels": "The other consoles, for show: whatever the ship is busy with. Each says the same every time. Doug's brief (2026-12-21: nav data nobody can follow, a status report, the comms); the words are invented.",
     "DECK.read": "Over whatever is nearest, while it can be used.",
+    "DECK.hurled": "What Atlas shouts, over his head, as he gets up after Jasper picks him up and throws him on the bridge: the next of these each time, round and round. Short: one line on the screen. The first is Doug's (2026-12-29); the rest are invented.",
     "DECK.crew": "Talking to someone standing about, by character id: Jasper asks, they answer.",
     "SPLIT": "At Soltaris, once the ship has docked: everyone is in one party or the other, each of one to four. Doug's brief (2026-12-21); the words are invented.",
     "SPLIT.kit": "Thomas leads the party he is in; the other's leader carries the field crystal kit (DECK.kit).",

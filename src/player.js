@@ -1011,6 +1011,8 @@ export class Player {
       if (world.heavy(this.held)) {
         // Too heavy to lift: it is dragged along the ground toward him.
         world.pull(this.held, cx);
+      } else if (this.held.heft) {
+        world.swing(this.held, cx + this.facing * 15, this.y - this.held.heft.lift); // Atlas, on the ship's bridge
       } else {
         // Float it up to a point just ahead of and above his outstretched hand.
         const tx = cx + this.facing * 15 - this.held.w / 2;
@@ -1034,7 +1036,14 @@ export class Player {
       d.x = this.x + this.w / 2 - d.w / 2;
       d.y = this.y - d.h;
     }
-    if (input.aim) {
+    if (d.heft) {
+      // Atlas: slower off the mark than scrap, and he keeps whatever swing he had.
+      const speed = d.heft.throwSpeed;
+      const dx = input.aim ? input.aim.x - (d.x + d.w / 2) : this.facing, dy = input.aim ? input.aim.y - (d.y + d.h / 2) : input.up ? -1 : input.down ? 0.3 : -0.5;
+      const dist = Math.hypot(dx, dy) || 1;
+      d.vx += (dx / dist) * speed;
+      d.vy += (dy / dist) * speed;
+    } else if (input.aim) {
       // Straight at the mouse. It still falls, so far targets need a lead.
       const dx = input.aim.x - (d.x + d.w / 2), dy = input.aim.y - (d.y + d.h / 2);
       const dist = Math.hypot(dx, dy) || 1;

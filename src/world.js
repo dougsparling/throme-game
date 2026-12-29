@@ -957,6 +957,17 @@ export function letGo(o, thrown = false) {
   o.grip = null;
 }
 
+// The magnetic shimmer round whatever Jasper is holding.
+export function drawShimmer(ctx, x, y, w, h, tick) {
+  ctx.fillStyle = 'rgba(150, 170, 255, 0.85)';
+  const phase = Math.floor(tick / 4) % 4;
+  const ring = [[-2, 1], [w - 5, -2], [w + 1, 2], [w, h], [2, h + 1], [-1, h - 2]];
+  for (let i = 0; i < 3; i++) {
+    const [ox, oy] = ring[(phase + i * 2) % ring.length];
+    ctx.fillRect(x + ox, y + oy, 1, 1);
+  }
+}
+
 // Squishy, Burke's flesh golem. He cannot be hurt. He shambles toward the
 // mouse (or after Burke, with no mouse) and clubs anything in reach. Shots
 // fired at the party stop in him: sending him in first is what Burke did
@@ -1308,7 +1319,7 @@ export class World {
   // `facing`) is preferred over anything behind.
   nearestGrabbable(x, y, range, facing = 0, aim = null) {
     let best = null, bestScore = Infinity;
-    for (const d of [...this.debris, ...this.beasts]) {
+    for (const d of [...this.debris, ...this.beasts, ...(this.level.metal || [])]) {
       if (d.kind ? !MAGNETIC[d.kind] || d.state === 'wreck' || d.grip || d.thrown || d.hp <= 0 : d.state === 'held') continue;
       const dx = d.x + d.w / 2 - x;
       const dist = Math.hypot(dx, d.y + d.h / 2 - y);
@@ -1344,6 +1355,16 @@ export class World {
   // or it is bolted down and only held still. Either way there is nothing to throw.
   heavy(o) {
     return o.grip === 'dragged' || o.grip === 'pinned';
+  }
+
+  // Something with weight to it (Atlas; `heft`, main.js) hangs in his grip
+  // from a point, middle `x` and top `y`: hauled toward it bit by bit, past it, and back.
+  swing(o, x, y) {
+    const { pull, sway } = o.heft;
+    o.vx = (o.vx + (x - o.w / 2 - o.x) * pull) * sway;
+    o.vy = (o.vy + (y - o.y) * pull) * sway;
+    if (this.level.rectHitsSolid(o.x + o.vx, o.y, o.w, o.h)) o.vx *= -0.25; else o.x += o.vx;
+    if (this.level.rectHitsSolid(o.x, o.y + o.vy, o.w, o.h)) o.vy = 0; else o.y += o.vy;
   }
 
   // He is dragging `o` toward `x`. Called every tick that he is.
@@ -5984,15 +6005,7 @@ export class World {
       if (d.cover) ctx.drawImage(this.sprites.cover, x, y);
       else ctx.drawImage(this.sprites.debris, d.variant * 8, 0, 8, 8, x, y, 8, 8);
       if (d.state === 'held') {
-        // Magnetic shimmer around whatever Jasper is holding.
-        ctx.fillStyle = 'rgba(150, 170, 255, 0.85)';
-        const phase = Math.floor(this.tick / 4) % 4;
-        const s = d.w;
-        const ring = [[-2, 1], [s - 5, -2], [s + 1, 2], [s, s], [2, s + 1], [-1, s - 2]];
-        for (let i = 0; i < 3; i++) {
-          const [ox, oy] = ring[(phase + i * 2) % ring.length];
-          ctx.fillRect(x + ox, y + oy, 1, 1);
-        }
+        drawShimmer(ctx, x, y, d.w, d.h, this.tick);
       }
     }
   }
@@ -6332,15 +6345,7 @@ export class World {
         }
       }
       if (b.grip === 'held' || b.grip === 'dragged' || b.grip === 'pinned') {
-        // The same shimmer as round debris he is holding.
-        ctx.fillStyle = 'rgba(150, 170, 255, 0.85)';
-        const phase = Math.floor(this.tick / 4) % 4;
-        const bx = Math.round(b.x - camX), by = Math.round(b.y), w = b.w, h = b.h;
-        const ring = [[-2, 1], [w - 5, -2], [w + 1, 2], [w, h], [2, h + 1], [-1, h - 2]];
-        for (let i = 0; i < 3; i++) {
-          const [ox, oy] = ring[(phase + i * 2) % ring.length];
-          ctx.fillRect(bx + ox, by + oy, 1, 1);
-        }
+        drawShimmer(ctx, Math.round(b.x - camX), Math.round(b.y), b.w, b.h, this.tick);
       }
       if ((bear || b.kind === 'robot' || b.kind === 'buggy' || b.kind === 'fabricator' || b.state === 'wreck') && b.hp < b.maxHp) {
         const hx = Math.round(b.x - camX + (b.w - 26) / 2); // the bar is 18 wide, centred over it

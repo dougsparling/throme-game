@@ -3908,6 +3908,44 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
     t.input.pressed.attack = true; t.step(1);
     deck.talk = !!which(WORDS.DECK.crew);
     skip();
+    // Jasper's telekinesis works on Atlas, from as far off as on anything else: he is hurled, gets up and complains.
+    const atlas = lv.npcs.find((n) => n.who === 'atlas');
+    const hurl = (dir, button = 'ability') => {
+      const from = atlas.x, phases = [], said = new Set();
+      // Attack: from as far off as he can with nothing beside him to read or talk to.
+      for (let off = button === 'attack' ? 70 : 0; off >= 0; off--) {
+        t.player.x = from + 8 - t.player.w / 2 - off * dir;
+        if (!t.deckNear()) break;
+      }
+      t.player.facing = dir;
+      t.step(1);
+      t.input.pressed[button] = true; t.input[button] = true;
+      let swung = false, crouched = 0, slid = null, settled = null;
+      for (let i = 0; i < 90; i++) { t.step(1); if (i > 30) swung ||= (atlas.x + 8 - t.player.x - t.player.w / 2) * dir > 17; }
+      const held = t.player.held === atlas.body && t.player.mode === 'foot';
+      t.input[button] = false; t.step(1);
+      for (let i = 0; i < 600 && atlas.hurl; i++) {
+        const h = atlas.hurl;
+        if (phases[phases.length - 1] !== h.phase) phases.push(h.phase);
+        if (h.phase === 'slide' && slid === null) slid = atlas.x;
+        if (h.phase === 'rise') settled = atlas.x;
+        if (h.phase === 'crouch') crouched++;
+        if (h.words) said.add(h.line);
+        t.step(1);
+      }
+      return { held, swung, phases: phases.join(' ').replace(/^held /, ''), far: (atlas.x - from) * dir, slid: Math.abs(settled - slid), crouched, said: [...said], inside: !lv.rectHitsSolid(atlas.x + 3, atlas.y - 28, 10, 28), done: !atlas.hurl };
+    };
+    deck.hurls = [hurl(1, 'attack'), hurl(-1, 'attack'), hurl(1), hurl(-1)];
+    for (let i = 0; i < 7; i++) deck.hurls.push(hurl(1)); // into the bow
+    for (let i = 0; i < 9; i++) deck.hurls.push(hurl(-1)); // and all the way back
+    // Out of range, nothing; and a button still down from turning a page takes hold of nobody.
+    t.player.x = atlas.x + 8 + 100; t.step(1);
+    t.input.pressed.ability = true; t.input.ability = true; t.step(3);
+    deck.tooFar = !t.player.held;
+    t.input.ability = false; t.step(60);
+    t.player.x = atlas.x + 40; t.input.attack = true; t.step(20);
+    deck.stale = !t.player.held;
+    t.input.attack = false; t.step(60);
     records.push(read(2)); // read again: the same as before
     // The consoles for show say what the ship is doing, and are not records.
     deck.panels = lv.panels.map((p) => {
@@ -4014,6 +4052,17 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   assert.deepEqual(errors, []);
   assert.deepEqual(r.ascent, { beat: 'bridge', mode: 'liftoff', goal: 'liftoff', grounded: 0, cutscene: 'surface', onSoltaris: true });
   assert.deepEqual(r.talk, { mode: 'story', beat: 'voyage', other: true });
+  const { hurls } = r.deck;
+  delete r.deck.hurls;
+  for (const h of hurls) {
+    assert.equal(h.phases, 'fly slide rise crouch stand', JSON.stringify(h));
+    assert.ok(h.held && h.done && h.inside && h.crouched >= 58 && h.crouched <= 62 && h.slid < 24, JSON.stringify(h));
+  }
+  for (const h of hurls.slice(0, 2)) assert.ok(h.swung && h.far > 40 && h.slid > 4, JSON.stringify(h)); // in the open
+  assert.ok(r.deck.tooFar && r.deck.stale, 'Jasper took hold of Atlas when he should not have');
+  delete r.deck.tooFar;
+  delete r.deck.stale;
+  assert.deepEqual(hurls.map((h) => h.said), hurls.map((_, i) => [WORDS.DECK.hurled[i % WORDS.DECK.hurled.length]]), 'he does not go through what he has to say in turn');
   assert.deepEqual(r.deck, {
     kind: 'deck', who: 'jasper', fallen: 0, atlas: true, crew: 7, consoles: 4, hovering: true, near: true, talk: true, stillHere: true, notYet: true,
     panels: ['comms', 'status', 'nav'],

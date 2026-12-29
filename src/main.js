@@ -4,7 +4,7 @@ import { makeBackdrop, drawLevelBackdrop, drawLevelLight, drawDark } from './bac
 import { Player, MAGAZINES, SUPPRESSED_TICKS, CROUCH } from './player.js';
 import { CHARACTERS, STARTING_PARTY } from './characters.js';
 import { SwapMenu } from './menu.js';
-import { World, drawCrystal, FINALE, CORE } from './world.js';
+import { World, drawCrystal, FINALE, CORE, drawShimmer } from './world.js';
 import { Overworld, THROME, RAID_FLED_COOL } from './overworld.js';
 import { MOLUNIS } from './molunis.js';
 import { SOLTARIS, DOCKS, DOORS, opens, pullRelease, bearing } from './soltaris.js';
@@ -1898,6 +1898,12 @@ async function start(carryOn = false) {
     player.setCharacter(JASPER, world);
     const crew = rosterList().filter((c) => c !== JASPER && !fallen.has(c)).map((c) => c.id);
     startLevel(buildDeck(crew));
+    for (const npc of level.npcs) {
+      if (npc.who !== 'atlas') continue;
+      npc.body = { x: npc.x + 8 - ATLAS.w / 2, y: npc.y - ATLAS.h, vx: 0, vy: 0, w: ATLAS.w, h: ATLAS.h, state: 'rest', heft: ATLAS };
+      level.metal = [npc.body];
+    }
+    deckGrip = false;
   }
   const deckRead = () => level.consoles.filter((k) => k.read).length;
   // The console, or failing that the person, nearest whoever is on screen and in reach; or null.
@@ -1915,7 +1921,7 @@ async function start(carryOn = false) {
     if (k) return { console: k };
     const p = nearest(level.panels || [], (t) => t.x + TILE / 2);
     if (p) return { panel: p };
-    const n = nearest(level.npcs, (t) => t.x + 8);
+    const n = nearest(level.npcs.filter((t) => !t.hurl), (t) => t.x + 8);
     return n ? { npc: n } : null;
   }
   function deckUse(near) {
@@ -1934,6 +1940,94 @@ async function start(carryOn = false) {
     const c = byId(near.npc.who);
     showPages({ title: c.name, speaker: c.id }, DECK.crew[c.id], () => setMode('level'));
   }
+  // The easter egg again (see "swapping"): Atlas is the one thing aboard that
+  // Jasper's telekinesis can take hold of (player.js, updateTelekinesis;
+  // `level.metal`), from as far off as anything else. He is heavy: he swings
+  // about in Jasper's grip, and is slow to get going and to stop. Let go of,
+  // he is thrown at the aim. He comes down on his back, slides a little, gets
+  // up as far as a crouch, stays there a second with something to say about
+  // it (the next of DECK.hurled each time), and stands, facing where he came
+  // from. As often as anyone likes, and he stays wherever he ends up. Doug's
+  // brief (2026-12-29); the timing and the other lines are invented.
+  const HURL = { gravity: 0.25, spin: 0.09, slide: 2, drag: 0.15, lie: 14, rise: 9, crouch: 60, words: 100 };
+  const ATLAS = { w: 10, h: 28, throwSpeed: 5, pull: 0.012, sway: 0.92, lift: 14 }; // `pull` and `sway`: how he swings in the grip (world.js, swing)
+  // Attack (where there is nothing in reach to use) or ability is held to
+  // grab. Only a press made here counts: not the one that turned a page.
+  let deckGrip = false;
+  function updateHurl(npc) {
+    const b = npc.body, hits = (x, y) => level.rectHitsSolid(x, y, b.w, b.h);
+    if (b.state === 'held') {
+      if (!npc.hurl || npc.hurl.phase !== 'held') npc.hurl = { phase: 'held', t: 0, angle: 0, line: '', words: 0 };
+    }
+    const h = npc.hurl;
+    if (!h) return;
+    const next = (phase) => { h.phase = phase; h.t = 0; };
+    // Along by his speed, or off whatever is in the way: the walls, and the glass of the bow.
+    const along = () => {
+      if (!hits(b.x + b.vx, b.y)) { b.x += b.vx; return; }
+      if (h.phase === 'fly') sfx.play('punch');
+      b.vx *= -0.25;
+    };
+    h.t++;
+    if (h.words > 0) h.words--;
+    if (h.phase === 'held') {
+      if (b.state === 'loose') {
+        next('fly');
+        h.line = DECK.hurled[(level.hurls || 0) % DECK.hurled.length];
+        level.hurls = (level.hurls || 0) + 1;
+        if (b.vx) npc.facing = -Math.sign(b.vx); // back first
+      } else h.angle = Math.max(-0.6, Math.min(0.6, b.vx * 0.15)); // trailing as he swings
+    } else if (h.phase === 'fly') {
+      b.vy += HURL.gravity;
+      h.angle += HURL.spin * b.vx;
+      along();
+      if (!hits(b.x, b.y + b.vy)) b.y += b.vy;
+      else if (b.vy < 0) b.vy = 0;
+      else {
+        b.y = npc.y - b.h;
+        b.vy = 0;
+        b.vx = Math.sign(b.vx) * Math.min(Math.abs(b.vx), HURL.slide);
+        sfx.play('crash');
+        next('slide');
+      }
+    } else if (h.phase === 'slide') {
+      along();
+      b.vx = Math.sign(b.vx) * Math.max(0, Math.abs(b.vx) - HURL.drag);
+      if (!b.vx && h.t >= HURL.lie) { b.x = Math.round(b.x); next('rise'); }
+    } else if (h.phase === 'rise') {
+      if (h.t >= HURL.rise) { next('crouch'); h.words = HURL.words; }
+    } else if (h.phase === 'crouch') {
+      if (h.t >= HURL.crouch) next('stand');
+    } else if (!h.words) { npc.hurl = null; b.state = 'rest'; } // on his feet, and done complaining
+    npc.x = b.x + b.w / 2 - 8;
+  }
+  function drawHurled(npc, camX) {
+    const h = npc.hurl, b = npc.body, x = Math.round(npc.x - camX) + 8, y = Math.round(b.y + b.h);
+    const air = h.phase === 'held' || h.phase === 'fly', down = h.phase === 'slide' || h.phase === 'rise';
+    ctx.save();
+    ctx.translate(x, y - SPRITE_H / 2);
+    if (air) ctx.rotate(h.angle);
+    if (npc.facing !== 1) ctx.scale(-1, 1);
+    if (down) {
+      // On his back, then half up: his frames of being knocked down, the other way about.
+      const sheet = player.fallen[npc.who], w = sheet.width / 3;
+      ctx.drawImage(sheet, (h.phase === 'slide' ? 2 : 1) * w, 0, w, SPRITE_H, -w / 2, -SPRITE_H / 2, w, SPRITE_H);
+    } else {
+      const frame = air ? AIR_FRAME : h.phase === 'crouch' ? CROUCH : IDLE_FRAME;
+      ctx.drawImage(sprites[npc.who], frame * SPRITE_W, 0, SPRITE_W, SPRITE_H, -SPRITE_W / 2, -SPRITE_H / 2, SPRITE_W, SPRITE_H);
+    }
+    ctx.restore();
+    if (h.phase === 'held') drawShimmer(ctx, Math.round(b.x - camX), Math.round(b.y), b.w, b.h, tick);
+  }
+  // What he has to say about it, over everybody.
+  function drawHurlWords(camX) {
+    for (const npc of level.npcs) {
+      if (!npc.hurl || !npc.hurl.words) continue;
+      const w = textWidth(npc.hurl.line), x = Math.round(npc.x + 8 - camX - w / 2);
+      drawText(ctx, npc.hurl.line, Math.max(2, Math.min(VIEW_W - 2 - w, x)), npc.y - 42, '#ffd866');
+    }
+  }
+
   function deckDone() {
     const next = story.reached('deck');
     if (next) beginBeat(next); else setMode('overworld');
@@ -3138,15 +3232,19 @@ async function start(carryOn = false) {
 
     // On the bridge, attack is using whatever is in reach (see "the bridge").
     if (level.peaceful) {
-      const near = pressed.attack && deckNear();
+      for (const npc of level.npcs) if (npc.body) updateHurl(npc);
+      const near = pressed.attack && !player.held && deckNear();
+      if (near) deckGrip = false;
+      else if (pressed.attack || pressed.ability) deckGrip = true;
+      if (!input.attack && !input.ability) deckGrip = false;
       if (near) { deckUse(near); input.jumpPressed = false; return; }
     }
     const before = player.x;
     updateAim(player, world, Math.round(cameraX), Math.round(cameraY));
     // `jumpButton`: the press was the jump button's, and not up's, which counts as a jump too.
     const held = { ...input, jumpButton: !!pressed.jump };
-    // On the bridge there is no attacking, and no ability.
-    player.update(level.peaceful ? { ...held, attack: false, ability: false } : held, world);
+    // On the bridge attack is only for taking hold of Atlas, and there is no ability.
+    player.update(level.peaceful ? { ...held, attack: deckGrip, ability: false } : held, world);
     // Time sense: while it lasts, everything in the level but whoever is
     // on screen moves on one tick in three.
     if (!(player.slow > 0) || tick % POWERS.timesense.rate === 0) world.update(player, view());
@@ -3498,6 +3596,7 @@ async function start(carryOn = false) {
     drawBatteries(camX);
     // People standing about, facing the way the party comes from (or the way they are put to face).
     for (const npc of level.npcs) {
+      if (npc.hurl) { drawHurled(npc, camX); continue; }
       ctx.save();
       // The man in red shakes with his laugh, as he does on the roof (world.js, drawWalter).
       const bob = npc.who === 'red' && mode === 'clear' && level.batteries.length && modeTicks >= lastBattery() ? Math.floor(modeTicks / 6) % 2 : 0;
@@ -3516,7 +3615,8 @@ async function start(carryOn = false) {
     else if (!player.dead) player.draw(ctx, camX);
     else player.drawFallen(ctx, camX);
     // On the bridge, what attack would use, over it and whoever is in front of it.
-    const near = level.peaceful && mode === 'level' && !swap && deckNear();
+    if (level.peaceful) drawHurlWords(camX);
+    const near = level.peaceful && mode === 'level' && !swap && !player.held && deckNear();
     if (near && Math.floor(tick / 30) % 2 === 0) {
       const k = near.console || near.panel, label = k ? DECK.read : DECK.talk, t = k || near.npc;
       drawText(ctx, label, Math.round(t.x + 8 - camX - textWidth(label) / 2), t.y - (k ? 26 : 42), '#d8ffe0');

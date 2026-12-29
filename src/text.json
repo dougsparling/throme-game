@@ -529,6 +529,13 @@
     },
     "read": "{attack}: READ",
     "talk": "{attack}: TALK",
+    "hurled": [
+      "KNOCK IT OFF!",
+      "NOT AGAIN!",
+      "I AM A KNIGHT, NOT A CANNONBALL!",
+      "PUT ME DOWN! NO, NOT LIKE THAT!",
+      "I SAID I WOULD KNOW!"
+    ],
     "crew": {
       "michael": [
         "'HOW ARE YOU HOLDING UP, MICHAEL?'\n\n'I KEEP REACHING FOR MY RADAR,' MICHAEL SAYS, 'AND THERE IS NOTHING OUT THERE FOR IT TO FIND. NOTHING FOR A HUNDRED MILLION MILES. I HAVE NEVER FELT SO ALONE IN MY LIFE, AND I HAVE BEEN SET ON FIRE.'"
