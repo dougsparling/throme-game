@@ -975,7 +975,7 @@ export function drawShimmer(ctx, x, y, w, h, tick) {
 // reassembles beside Burke out of a swirl of red motes. He is only here
 // while Burke is on screen.
 const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
-const GOLEM_SPEED = 1.3;       // a shamble
+const GOLEM_SPEED = 1.1;       // a shamble (Doug, 2026-12-29: a bit slower, it was 1.3)
 const GOLEM_ACCEL = 0.15;
 const GOLEM_HOP = -5.4;        // over anything a tile high, by himself
 const GOLEM_REACH = 16;        // in front of him
@@ -1885,7 +1885,7 @@ export class World {
         return;
       }
       const struck = s.radius ? this.hits(player, s.x - s.radius, s.y - s.radius, s.radius * 2, s.radius * 2) : inside(player);
-      if (struck && player.reflects()) {
+      if (struck && player.reflects(s)) {
         // The reflect crystal: it turns round and goes back the way it
         // came, the party's now, and can hit whoever fired it.
         s.vx = -s.vx;
@@ -1898,7 +1898,7 @@ export class World {
         this.spark(s.x, s.y, '#ffffff', 3);
         return;
       }
-      if (struck && player.hurt(s.damage, Math.sign(s.vx))) {
+      if (struck && player.hurt(s.damage, Math.sign(s.vx), s)) {
         this.spark(s.x, s.y, '#ff7a5a', 4);
         s.life = 0;
       }
@@ -2252,14 +2252,14 @@ export class World {
   // player.hurt does: whether the blow landed on the party.
   hurtPlayer(player, damage, dir, from) {
     this.reflected = false;
-    if (player.reflects()) {
+    if (player.reflects(from)) {
       this.reflected = true;
       this.spark(player.x + player.w / 2 - dir * 4, player.y + 12, '#ffd040', 8);
       this.spark(player.x + player.w / 2 - dir * 4, player.y + 12, '#ffffff', 3);
       if (this.damageHunter(from, damage, false, 'reflect') > 0) this.knock(from, -dir * REFLECT_THROW_X, REFLECT_THROW_Y);
       return false;
     }
-    return player.hurt(damage, dir);
+    return player.hurt(damage, dir, from);
   }
 
   touches(b, player) {
@@ -2928,7 +2928,7 @@ export class World {
   blowApart(b, player, m) {
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const px = player.x + player.w / 2, py = player.y + player.h / 2;
-    if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) player.hurt(m.damage, Math.sign(px - cx) || 1);
+    if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) player.hurt(m.damage, Math.sign(px - cx) || 1, b);
     for (let i = 0; i < 4; i++) {
       const ex = cx + (Math.random() * 2 - 1) * m.radius * 0.6, ey = cy + (Math.random() * 2 - 1) * m.radius * 0.6;
       this.spark(ex, ey, '#ffffff', 6);
@@ -2987,7 +2987,7 @@ export class World {
       const y0 = h.kind === 'arc' || h.from === 'ceiling' ? h.top : h.bottom - length;
       const y1 = h.kind === 'arc' || h.from === 'floor' ? h.bottom : h.top + length;
       if (!player.dead && player.x < h.x + half && player.x + player.w > h.x - half && player.y < y1 && player.y + player.h > y0) {
-        const hit = player.hurt(HAZARDS[h.kind].damage, Math.sign(player.x + player.w / 2 - h.x) || 1);
+        const hit = player.hurt(HAZARDS[h.kind].damage, Math.sign(player.x + player.w / 2 - h.x) || 1, h);
         if (hit && h.kind === 'arc') this.spark(player.x + player.w / 2, player.y + player.h / 2, '#e8fbff', 6);
       }
     }
@@ -3075,7 +3075,7 @@ export class World {
       else if (--b.slots[i] === 0) this.addPlate(b, i, 0);
     }
     if (player.dead) return;
-    if (Math.hypot(player.x + player.w / 2 - cx, player.y + player.h / 2 - cy) < CORE.r + 8) player.hurt(CORE.touch, Math.sign(player.x + player.w / 2 - cx) || 1);
+    if (Math.hypot(player.x + player.w / 2 - cx, player.y + player.h / 2 - cy) < CORE.r + 8) player.hurt(CORE.touch, Math.sign(player.x + player.w / 2 - cx) || 1, b);
     const px = player.x + player.w / 2, py = player.y + player.h / 2, S = CORE.still;
     if (!b.seen || Math.hypot(px - b.seen.x, py - b.seen.y) > S.near) b.seen = { x: px, y: py, t: 0 };
     else if (++b.seen.t >= S.after && (b.seen.t - S.after) % S.every === 0) { this.orb(cx, cy, Math.atan2(py - cy, px - cx), S.speed); sfx.play('zap'); }
@@ -3145,7 +3145,7 @@ export class World {
       const ux = Math.cos(l.a), uy = Math.sin(l.a), px = player.x + player.w / 2 - cx;
       for (const y of [player.top + 4, player.y + player.h / 2, player.y + player.h - 4]) {
         const py = y - cy, along = px * ux + py * uy, off = Math.abs(px * uy - py * ux);
-        if (along > CORE.r && off < CORE.beam.half + 3) { player.hurt(CORE.beam.damage, Math.sign(px) || 1); break; }
+        if (along > CORE.r && off < CORE.beam.half + 3) { player.hurt(CORE.beam.damage, Math.sign(px) || 1, l); break; }
       }
     }
     this.beams = this.beams.filter((l) => l.t < l.warn + l.ticks);
@@ -3153,7 +3153,7 @@ export class World {
       const t = ++this.live.t, floor = (this.level.height - 2) * TILE;
       if (t === F.warn) sfx.play('zap');
       if (t >= F.warn && t % 30 === 0) sfx.play('zap');
-      if (t >= F.warn && !player.dead && player.y + player.h > floor - F.up) player.hurt(F.damage, Math.sign(cx - player.x) || 1);
+      if (t >= F.warn && !player.dead && player.y + player.h > floor - F.up) player.hurt(F.damage, Math.sign(cx - player.x) || 1, this.live);
       if (t >= F.warn + F.ticks) this.live = null;
     }
   }
@@ -3303,7 +3303,7 @@ export class World {
         const hit = reaches();
         // Out of reach or behind something, it goes to ground just ahead.
         this.bolts.push(hit ? { x0, y0, x1, y1, t: z.show } : { x0, y0, x1: x0 + b.facing * 14, y1: b.y + b.h, t: z.show });
-        if (hit && player.hurt(z.damage, b.facing)) this.spark(x1, y1, '#e8fbff', 6);
+        if (hit && player.hurt(z.damage, b.facing, b)) this.spark(x1, y1, '#e8fbff', 6);
         sfx.play('zap');
         b.state = 'recover';
         b.timer = m.recover;
@@ -3600,7 +3600,7 @@ export class World {
         this.spark(c.x, y, '#ffb040', 22);
         this.spark(c.x, y, '#c8302a', 12);
       }
-      if (!player.dead && off(player) < CONDUIT.radius) player.hurt(CONDUIT.damage, Math.sign(player.x + player.w / 2 - c.x) || 1);
+      if (!player.dead && off(player) < CONDUIT.radius) player.hurt(CONDUIT.damage, Math.sign(player.x + player.w / 2 - c.x) || 1, c);
       for (const b of this.beasts) if (off(b) < CONDUIT.radius) this.damageHunter(b, CONDUIT.hits, false);
     }
   }
@@ -3832,7 +3832,7 @@ export class World {
       if (!w.on || !w.laser) continue;
       const r = this.level.wallRect(w);
       if (player.x < r.x + r.w + 1 && player.x + player.w > r.x - 1 && player.y < r.y + r.h && player.y + player.h > r.y) {
-        if (player.hurt(LASER.damage, player.x + player.w / 2 < r.x + r.w / 2 ? -1 : 1)) this.spark(r.x + r.w / 2, player.y + 12, '#ff4a3a', 6);
+        if (player.hurt(LASER.damage, player.x + player.w / 2 < r.x + r.w / 2 ? -1 : 1, w)) this.spark(r.x + r.w / 2, player.y + 12, '#ff4a3a', 6);
       }
     }
   }
@@ -4188,7 +4188,7 @@ export class World {
         drop.done = true;
         const damage = drop.spray ? ACID.sprayDamage : ACID.damage;
         const near = !player.dead && Math.abs(player.x + player.w / 2 - drop.x) < ACID.splash + player.w / 2 && Math.abs(player.y + player.h - drop.y) < ACID.splash;
-        if (hit || near) player.hurt(damage, Math.sign(player.x + player.w / 2 - drop.x) || 1);
+        if (hit || near) player.hurt(damage, Math.sign(player.x + player.w / 2 - drop.x) || 1, drop);
         this.spark(drop.x, drop.y - 2, '#a8f060', 5);
         this.spark(drop.x, drop.y - 2, '#e8ffb0', 2);
         if (!drop.spray) sfx.play('squelch');
@@ -4933,14 +4933,14 @@ export class World {
       // Burning where it meets the roof.
       for (let i = 0; i < 2; i++) this.sparks.push({ x: f.x + (Math.random() - 0.5) * f.w, y: this.level.roofY - 2, vx: (Math.random() - 0.5) * 1.5, vy: -1 - Math.random() * 1.5, life: 8 + Math.floor(Math.random() * 6), color: Math.random() < 0.5 ? '#ffe27a' : '#ff6a20' });
       if (!player.dead && player.x + player.w > f.x - f.w / 2 && player.x < f.x + f.w / 2) {
-        if (player.hurt(m.fireDamage, px < f.x ? -1 : 1)) this.spark(px, player.y + 14, '#ffb040', 8);
+        if (player.hurt(m.fireDamage, px < f.x ? -1 : 1, f)) this.spark(px, player.y + 14, '#ffb040', 8);
       }
     }
     this.flames = this.flames.filter((f) => f.t < f.warn + f.on);
     for (const w of this.waves) {
       if (w.wait > 0) { w.wait--; continue; }
       w.x += w.dir * w.speed;
-      if (!player.dead && Math.abs(px - w.x) < 7 && feet > this.level.roofY - w.h && player.hurt(m.waveDamage, w.dir)) this.spark(px, player.y + 20, '#ffb040', 6);
+      if (!player.dead && Math.abs(px - w.x) < 7 && feet > this.level.roofY - w.h && player.hurt(m.waveDamage, w.dir, w)) this.spark(px, player.y + 20, '#ffb040', 6);
     }
     this.waves = this.waves.filter((w) => w.x > this.roofSpan().x0 - 8 && w.x < this.roofSpan().x1 + 8);
   }
@@ -5349,7 +5349,7 @@ export class World {
     const nx = Math.max(player.x, Math.min(player.x + player.w, s.x));
     const ny = Math.max(player.y, Math.min(player.y + player.h, s.y));
     if (!player.dead && Math.hypot(nx - s.x, ny - s.y) < s.radius) {
-      player.hurt(s.damage, Math.sign(player.x + player.w / 2 - s.x) || 1);
+      player.hurt(s.damage, Math.sign(player.x + player.w / 2 - s.x) || 1, s);
     }
   }
 
@@ -5883,7 +5883,7 @@ export class World {
       const rx = g.facing > 0 ? g.x : g.x - GOLEM_REACH;
       this.strike(rx, g.y - 4, GOLEM_W + GOLEM_REACH, GOLEM_H + 4, g.facing * 3.5, -2.5, GOLEM_DAMAGE, new Set());
       g.swing = GOLEM_SWING;
-      g.cooldown = GOLEM_COOLDOWN;
+      g.cooldown = player.quick(GOLEM_COOLDOWN);
       sfx.play('grunt');
     }
 

@@ -57,7 +57,12 @@
 // slowing of time, which main.js does by running the level less often.
 export const POWERS = {
   vitality: { health: 4 },     // more health, at the top of the bar
-  haste: { speed: 1.2 },       // times walking and flying speed
+  // Times walking and flying speed, and times the wait from one attack to
+  // the next, Judas's aim and Atlas's stroke included, but no reload. Michael
+  // waits on his arrowhead more than on his hand, so that flies `speed` times
+  // as fast as well (Doug, 2026-12-29: speed alone was worth nothing in a
+  // fight, however much of it there was).
+  haste: { speed: 1.2, wait: 0.8 },
   ward: { off: 2, recharge: 300 }, // takes this much off one hit, then is down this many ticks on screen
   armour: { cut: 0.33 },       // the part of every hit it stops. What is left over of a point is carried to the next hit (player.js, damage)
   evasion: { chance: 1 / 3 },   // of a hit missing altogether
@@ -91,7 +96,9 @@ export const POWERS = {
   // hit whoever fired it; a blow lands on whoever struck it, for the same
   // damage, and throws them as a blow from the party would (world.js,
   // hurtPlayer). The wearer is shut in a yellow field all the while it is worn.
-  reflect: { found: true, chance: 0.25 },
+  // Two in five, and no wait between them, so that it is a little ahead of
+  // evasion and the ward (Doug, 2026-12-29; it was one in four, with a wait).
+  reflect: { found: true, chance: 0.4 },
   // While the button is held, for `max` ticks at most, nothing touches the
   // wearer, shots included, and they move at `speed` times their pace and
   // cannot attack; `cool` is ticks from the end of it to using it again.

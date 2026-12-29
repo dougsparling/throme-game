@@ -258,18 +258,18 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
       p.setCharacter(who('judas'), t.world);
       p.wardDown = { judas: 200, atlas: 100 };
       p.clocks.atlas = { cooldown: 20 };
-      p.cooldown = 30; p.barrierLeft = 50; p.abilityCool = 90; p.reflectCool = 40; p.ammo.shotgun = 0; p.reload.shotgun = 100;
+      p.cooldown = 30; p.barrierLeft = 50; p.abilityCool = 90; p.ammo.shotgun = 0; p.reload.shotgun = 100;
     };
-    const left = () => ({ wards: Object.values(p.wardDown).some((n) => n > 0), waits: Object.values(p.clocks).some((c) => c.cooldown > 0) || p.cooldown > 0, ability: p.abilityCool > 0, reflect: p.reflectCool > 0, barrier: p.barrierLeft < 240, gun: p.reload.shotgun > 0 || !p.ammo.shotgun });
+    const left = () => ({ wards: Object.values(p.wardDown).some((n) => n > 0), waits: Object.values(p.clocks).some((c) => c.cooldown > 0) || p.cooldown > 0, ability: p.abilityCool > 0, barrier: p.barrierLeft < 240, gun: p.reload.shotgun > 0 || !p.ammo.shotgun });
     spend();
     // Someone else has clocks of their own, and Judas's stand still while he is off.
     p.setCharacter(who('malloc'), t.world);
-    const other = { ability: p.abilityCool, reflect: p.reflectCool, barrier: p.barrierLeft };
+    const other = { ability: p.abilityCool, barrier: p.barrierLeft };
     t.step(30);
     p.setCharacter(who('judas'), t.world);
-    const swapped = left(), kept = [p.wardDown.judas, p.cooldown, p.abilityCool, p.reflectCool, p.barrierLeft];
+    const swapped = left(), kept = [p.wardDown.judas, p.cooldown, p.abilityCool, p.barrierLeft];
     t.step(10);
-    const running = [p.wardDown.judas, p.cooldown, p.abilityCool, p.reflectCool, p.barrierLeft, p.wardDown.atlas];
+    const running = [p.wardDown.judas, p.cooldown, p.abilityCool, p.barrierLeft, p.wardDown.atlas];
     spend();
     // Reading a page: nothing runs down while it is up, and it is all back after.
     t.level.terminalNeeds = 'malloc'; // as in his lab without him: pages, and back to the area
@@ -285,12 +285,12 @@ test("after a scene in the middle of an area, and at the start of one, everyone'
     return { other, kept, running, swapped, during, after, next: left() };
   });
   await close();
-  const none = { wards: false, waits: false, ability: false, reflect: false, barrier: false, gun: false };
+  const none = { wards: false, waits: false, ability: false, barrier: false, gun: false };
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.other, { ability: 0, reflect: 0, barrier: 240 });
-  assert.deepEqual(r.kept, [200, 30, 90, 40, 50]);
-  assert.deepEqual(r.running, [190, 20, 80, 30, 55, 100]);
-  assert.deepEqual(r.swapped, { wards: true, waits: true, ability: true, reflect: true, barrier: true, gun: true });
+  assert.deepEqual(r.other, { ability: 0, barrier: 240 });
+  assert.deepEqual(r.kept, [200, 30, 90, 50]);
+  assert.deepEqual(r.running, [190, 20, 80, 55, 100]);
+  assert.deepEqual(r.swapped, { wards: true, waits: true, ability: true, barrier: true, gun: true });
   assert.deepEqual(r.during, { mode: 'story', still: true });
   assert.deepEqual(r.after, { mode: 'level', ...none });
   assert.deepEqual(r.next, none);
@@ -412,6 +412,93 @@ test('a ward takes 2 off one hit, all of a small one and part of a big one, and 
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, [[0, 1], [0, 2], [1, 3], [3, 5]]);
+});
+
+test('a hit that comes to nothing gives no safety: only what dealt it cannot land again for a moment, and anything else can', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player, random = Math.random, out = {};
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world;
+    w.beasts = [];
+    p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
+    const one = {}, two = {};
+    for (const kind of ['evasion', 'ward', 'reflect']) {
+      p.equipped.atlas = [kind]; p.wardDown = {}; p.invulnerable = 0; p.health.atlas = 20;
+      const hit = (from) => { if (!p.reflects(from)) p.hurt(2, 1, from); return 20 - p.hp; };
+      Math.random = () => 0;
+      const first = hit(one), safe = p.invulnerable;
+      Math.random = () => 0.99; // nothing more is evaded or sent back
+      const same = hit(one), other = hit(two), after = p.invulnerable > 0;
+      p.invulnerable = 0;
+      w.beasts = []; t.step(30); p.invulnerable = 0;
+      out[kind] = { first, safe, same, other, after, later: hit(one) };
+      t.step(60);
+    }
+    // A slow shot that misses goes right through, and does not try again on the way.
+    p.equipped.atlas = ['evasion']; p.invulnerable = 0; p.health.atlas = 20;
+    const shot = { kind: 'zap', hostile: true, damage: 2, x: p.x + p.w + 4, y: p.y + 10, vx: -1.5, vy: 0, life: 90, color: '#7ae8ff' };
+    w.addShot(shot);
+    const hurt = p.hurt, evaded = [];
+    p.hurt = function (...a) { Math.random = () => (evaded.length ? 0.99 : 0); const was = this.hp, r = hurt.apply(this, a); evaded.push(was - this.hp); return r; };
+    t.step(20);
+    delete p.hurt;
+    Math.random = random;
+    out.through = { touched: evaded.length > 1, lost: 20 - p.hp, past: shot.x < p.x };
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  const kind = { first: 0, safe: 0, same: 0, other: 2, after: true, later: 4 };
+  assert.deepEqual(r, { evasion: kind, ward: kind, reflect: kind, through: { touched: true, lost: 0, past: true } });
+});
+
+test('haste cuts the wait between attacks and speeds up the arrowhead, but nothing reloads sooner', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { POWERS } = await import('./src/crystal.js');
+    const t = window.throme, p = t.player, I = t.input;
+    t.dev.hooks.fillRoster();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(40);
+    const w = t.world;
+    const go = (n, each = () => {}) => { for (let i = 0; i < n; i++) { w.beasts = []; w.hunters = []; p.invulnerable = 1e6; t.step(1); each(i); } };
+    // Ticks from one shot to the next with attack held, of the first few.
+    const gaps = (count) => {
+      const at = [];
+      let was = p.cooldown;
+      I.attack = true;
+      for (let i = 0; i < 400 && at.length < count; i++) { go(1); if (p.cooldown > was) at.push(i); was = p.cooldown; }
+      I.attack = false;
+      return at.slice(1).map((n, i) => n - at[i]);
+    };
+    const run = (worn) => {
+      const out = {}, on = (id) => { p.equipped[id] = worn; p.setCharacter(t.characters.find((c) => c.id === id), w); w.shots = []; p.refresh(); p.loadGuns(); p.resetAttack(); I.aim = { x: p.x + 60, y: p.y + 10 }; go(2); };
+      on('malloc'); out.malloc = gaps(4)[1];
+      p.ammo.needles = 5; p.regrown.needles = 0;
+      let n = 0; while (p.ammo.needles < 7 && n < 500) { go(1); n++; }
+      out.regrow = n;
+      on('thomas'); out.thomas = gaps(4)[1];
+      p.ammo.shotgun = 0; p.reload.shotgun = 0;
+      n = 0; while (p.ammo.shotgun === 0 && n < 500) { go(1); n++; }
+      out.reload = n;
+      on('judas'); out.judas = gaps(3)[1];
+      on('michael'); I.attack = true; go(3); const arrow = w.shots.find((s) => s.kind === 'arrow');
+      out.arrow = arrow.speed; out.tight = arrow.speed / arrow.turn; out.wait = p.cooldown; I.attack = false; go(3);
+      on('atlas'); I.attack = true; go(1); I.attack = false; n = 1; while (p.swing && n < 100) { go(1); n++; }
+      out.atlas = n;
+      return out;
+    };
+    return { plain: run([]), haste: run(['haste']), speed: POWERS.haste.speed };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  const { plain, haste } = r;
+  for (const k of ['malloc', 'thomas', 'judas', 'atlas', 'wait']) assert.ok(haste[k] < plain[k] && haste[k] > plain[k] * 0.7, `${k}: ${haste[k]} against ${plain[k]}`);
+  for (const k of ['regrow', 'reload']) assert.equal(haste[k], plain[k], k);
+  assert.ok(Math.abs(haste.arrow / plain.arrow - r.speed) < 1e-9 && Math.abs(haste.tight - plain.tight) < 1e-9, JSON.stringify(r));
 });
 
 test('Malloc has 6 health', async () => {
@@ -4330,7 +4417,7 @@ test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, an
   assert.deepEqual(r.found, { reflect: 1, rage: 0, bio: 2, rean: 2 });
 });
 
-test('the reflect crystal sends one hit in four back: a shot back the way it came, a blow onto whoever struck it', async () => {
+test('the reflect crystal sends some hits back, one straight after another: a shot back the way it came, a blow onto whoever struck it', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -4363,18 +4450,16 @@ test('the reflect crystal sends one hit in four back: a shot back the way it cam
     w.rouse(bear);
     for (let i = 0; i < 60 && bear.hp === bear.maxHp; i++) t.step(1);
     const blow = { bearHurt: bear.maxHp - bear.hp, thrown: !!bear.thrown, took: hp - p.hp };
-    // Not again until it has cooled, as long as the safety after a hit,
-    // however the dice fall: a second shot just after the first lands.
+    // And again at once: a second shot just after the first goes back too.
     w.beasts = [];
     t.step(60);
     const before = p.hp;
     w.addShot({ ...shot, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, hostile: true, reflected: false, life: 90 });
     t.step(4);
-    const firstBack = p.hp === before && p.reflectCool > 0;
-    t.step(25); // past the safety, not past the cooling
+    const firstBack = p.hp === before && p.invulnerable === 0;
     w.addShot({ ...shot, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, hostile: true, reflected: false, life: 90 });
     t.step(4);
-    const cooling = { firstBack, second: before - p.hp };
+    const again = { firstBack, second: before - p.hp };
     // And when it does not.
     t.dev.hooks.healAll();
     t.step(60);
@@ -4385,13 +4470,13 @@ test('the reflect crystal sends one hit in four back: a shot back the way it cam
     t.step(4);
     const landed = p.character.maxHealth - p.hp;
     Math.random = random;
-    return { back, blow, cooling, landed };
+    return { back, blow, again, landed };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.back, { hostile: false, vx: true, took: 0, droneHit: true });
   assert.ok(r.blow.bearHurt > 0 && r.blow.thrown && r.blow.took === 0, JSON.stringify(r.blow));
-  assert.deepEqual(r.cooling, { firstBack: true, second: 2 });
+  assert.deepEqual(r.again, { firstBack: true, second: 0 });
   assert.equal(r.landed, 2);
 });
 
@@ -4537,10 +4622,10 @@ test('the choir is heard once when Thomas raises someone, as his second page is 
   assert.deepEqual(r, { read: ['story', 0, 'story', 1, 'village', 1], skipped: [0, 'village', 1] });
 });
 
-test("raises add and cuts multiply: rage and the honed sword make 2.25, haste and rage 1.7", async () => {
+test("raises add and cuts multiply: rage and the honed sword make 2.25, and haste and rage add", async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {
-    const { combine } = await import('./src/crystal.js');
+    const { combine, POWERS } = await import('./src/crystal.js');
     const t = window.throme, p = t.player;
     t.dev.hooks.fillRoster();
     t.dev.hooks.giveCrystal();
@@ -4556,7 +4641,7 @@ test("raises add and cuts multiply: rage and the honed sword make 2.25, haste an
     const plain = hit('honed');
     const walk = p.speedUp;
     t.input.ability = true; t.step(1); t.input.ability = false; t.step(1);
-    return { combine: [combine(1.5, 2), combine(0.5, 0.5), combine(2, 0.5)], plain, raging: hit('honed'), melee: hit('melee'), walk, rageWalk: p.speedUp };
+    return { combine: [combine(1.5, 2), combine(0.5, 0.5), combine(2, 0.5)], plain, raging: hit('honed'), melee: hit('melee'), walk, rageWalk: p.speedUp, haste: POWERS.haste.speed, rage: POWERS.rage.speed };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -4564,7 +4649,7 @@ test("raises add and cuts multiply: rage and the honed sword make 2.25, haste an
   assert.equal(r.plain, 6);
   assert.equal(r.raging, 9);
   assert.equal(r.melee, 7);
-  assert.ok(Math.abs(r.walk - 1.2) < 1e-9 && Math.abs(r.rageWalk - 1.7) < 1e-9, `${r.walk} ${r.rageWalk}`);
+  assert.ok(Math.abs(r.walk - r.haste) < 1e-9 && Math.abs(r.rageWalk - (r.haste + r.rage - 1)) < 1e-9, `${r.walk} ${r.rageWalk}`);
 });
 
 test('the fallen are raised from the heal list, not the roster, and HEAL is open for them with nobody wounded', async () => {

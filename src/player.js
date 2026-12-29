@@ -79,10 +79,11 @@ const SWORD_DAMAGE = 10;
 
 const AIM_DOWN = 25 * Math.PI / 180; // holding down angles a shot at the ground
 const HURT_INVULNERABLE = 45; // ticks of safety after being hit
+const WARD_FLASH = 12;        // ticks a ward's field shows as it takes a hit
 const REFLECT_FLASH = 10;     // ticks the reflect crystal's field flares as it sends a hit back
 // What each character has their own of, and what it is when ready (see `clocks`).
-const CLOCKS = { cooldown: 0, abilityCool: 0, reflectCool: 0, barrierLeft: POWERS.barrier.max };
-const REFLECT_COOL = HURT_INVULNERABLE; // ticks before it can send another back: as long as the safety after a hit
+const CLOCKS = { cooldown: 0, abilityCool: 0, barrierLeft: POWERS.barrier.max };
+const SPARED = Math.floor(HURT_INVULNERABLE / 2); // ticks for which whatever just hit them for nothing cannot hit them again (Player.spare)
 const THROB_TICKS = 26;
 const SPRING_PUFF = 12;       // ticks the ring of light shows where the spring crystal's second jump was
 const REVIVE_INVULNERABLE = 120; // and after stepping in for someone who died
@@ -235,7 +236,7 @@ export class Player {
     this.nulledFor = {};      // per character id: ticks until Walter's anti-crystal wears off (nullify)
     this.wardFlash = 0;       // ticks left of the flare when a ward takes a hit
     this.reflectFlash = 0;    // ticks left of the flare when the reflect crystal sends a hit back
-    this.reflectCool = 0;     // ticks until the reflect crystal can send another back (REFLECT_COOL)
+    this.spared = new Map();  // what has just hit them for nothing, and the tick until which it cannot again (spare)
     this.phased = 0;          // ticks left of being phased (the phase control crystal): nothing touches them
     this.honed = false;       // Atlas's sword has the greenhouse's crystal in it (crystal.js, HONED); main.js sets it
     // Caught on a plant thing's vine and being reeled in (world.js, WHIP):
@@ -279,6 +280,7 @@ export class Player {
     this.spawn = spawn;
     this.dead = null;
     this.invulnerable = 0;
+    this.spared.clear();
     this.refresh();
     this.respawn();
   }
@@ -291,7 +293,6 @@ export class Player {
   // every wait there is.
   refresh() {
     this.wardDown = {};
-    this.reflectCool = 0;
     this.clocks = {};
     this.cooldown = 0;
     this.barrierUp = false;
@@ -451,6 +452,15 @@ export class Player {
   get speedUp() {
     return combine(this.wears('haste') ? POWERS.haste.speed : 1, this.rage > 0 ? POWERS.rage.speed : 1, this.phased > 0 ? POWERS.phase.speed : 1);
   }
+  // Ticks between attacks, cut short by haste, for whoever is on screen or `who`.
+  quick(ticks, who = this.character.id) {
+    const hasty = (this.equipped[who] || []).includes('haste') && !(this.nulledFor[who] > 0);
+    return hasty ? Math.round(ticks * POWERS.haste.wait) : ticks;
+  }
+  // How far through Atlas's stroke a tick takes him.
+  get strokeStep() {
+    return this.wears('haste') ? 1 / POWERS.haste.wait : 1;
+  }
   get jumpVelocity() {
     return this.character.jumpVelocity * Math.sqrt(combine(this.rage > 0 ? POWERS.rage.jump : 1)); // a jump's height goes as the square of its speed
   }
@@ -517,28 +527,46 @@ export class Player {
   }
 
   // The reflect crystal: whether the hit coming in now goes back instead
-  // (crystal.js). If it does, whoever is on screen is safe for a moment, as
-  // after a miss, and the field flares. What goes back is world.js's job.
-  // After one it cannot again for REFLECT_COOL (Doug, 2026-12-21).
-  reflects() {
-    if (this.invulnerable > 0 || this.dead || this.reflectCool > 0 || !this.wears('reflect') || Math.random() >= POWERS.reflect.chance) return false;
-    this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
+  // (crystal.js). If it does, the field flares. What goes back is world.js's
+  // job. `from` is what is hitting them, as in `hurt`.
+  reflects(from) {
+    if (this.invulnerable > 0 || this.dead || this.isSpared(from) || !this.wears('reflect') || Math.random() >= POWERS.reflect.chance) return false;
+    this.spare(from);
     this.reflectFlash = REFLECT_FLASH;
-    this.reflectCool = REFLECT_COOL;
     numbers.hurt(this, 0);
     sfx.play('zap');
     return true;
   }
 
+  // A hit that comes to nothing (reflected, evaded, or all taken by a ward)
+  // gives none of the safety a hit that hurts does: anything else can land
+  // straight after it (Doug, 2026-12-29). Only what dealt it cannot, for a
+  // moment: a shot passing through, a blade still swinging or an animal still
+  // up against them would otherwise try again every tick until it landed.
+  // `from` is that one shot, enemy, flame and so on.
+  spare(from) {
+    if (!from) return;
+    for (const [what, until] of this.spared) if (until <= this.tick) this.spared.delete(what);
+    this.spared.set(from, this.tick + SPARED);
+  }
+  isSpared(from) {
+    return this.spared.get(from) > this.tick;
+  }
+
   // Take a hit. Returns false if it was ignored. `fromDir` is the direction
-  // the hit was travelling, for knockback.
-  hurt(damage, fromDir) {
+  // the hit was travelling, for knockback. `from` is what is hitting them
+  // (spare, above).
+  hurt(damage, fromDir, from) {
     this.evaded = false;
     if (this.invulnerable > 0 || this.dead) return false;
+    if (this.isSpared(from)) {
+      this.evaded = true; // still the hit that came to nothing
+      return false;
+    }
     const c = this.character;
     if (this.wears('evasion') && Math.random() < POWERS.evasion.chance) {
-      // It missed. A moment's safety, and nothing else.
-      this.invulnerable = Math.floor(HURT_INVULNERABLE / 2);
+      // It missed.
+      this.spare(from);
       this.evaded = true;
       numbers.hurt(this, 0);
       return false;
@@ -548,12 +576,19 @@ export class Player {
       // The knock is still felt. (It stopped any hit outright until Doug,
       // 2026-12-26: it was the best thing for nearly everyone to wear.)
       this.wardDown[c.id] = POWERS.ward.recharge;
-      this.wardFlash = 12;
-      if (damage > POWERS.ward.off) this.damage(damage - POWERS.ward.off);
-      else numbers.hurt(this, 0);
+      this.wardFlash = WARD_FLASH;
+      if (damage > POWERS.ward.off) {
+        this.damage(damage - POWERS.ward.off);
+        this.invulnerable = HURT_INVULNERABLE;
+      } else {
+        numbers.hurt(this, 0);
+        this.spare(from);
+      }
       sfx.play('zap');
-    } else this.damage(damage);
-    this.invulnerable = HURT_INVULNERABLE;
+    } else {
+      this.damage(damage);
+      this.invulnerable = HURT_INVULNERABLE;
+    }
     this.vx += fromDir * (c.heavy ? 0.6 : 1.6);
     if (this.mode === 'foot') this.vy = Math.min(this.vy, c.heavy ? -1 : -2.2);
     return true;
@@ -707,7 +742,7 @@ export class Player {
     this.feelArrow(world);
     if (this.phased > 0) this.endPhase();
     this.barrierUp = false;
-    const stroke = this.swing ? SWING_TICKS - this.swing.t : 0;
+    const stroke = this.swing ? Math.ceil((SWING_TICKS - this.swing.t) / this.strokeStep) : 0;
     this.cooldown = Math.max(this.cooldown, stroke);
     this.clocks[this.character.id] = Object.fromEntries(Object.keys(CLOCKS).map((k) => [k, this[k]]));
     // Michael's arrowhead flies only while he holds it, so it goes when he does.
@@ -748,7 +783,6 @@ export class Player {
     if (this.nulledFor[c.id] > 0) this.nulledFor[c.id]--;
     if (this.wardFlash > 0) this.wardFlash--;
     if (this.reflectFlash > 0) this.reflectFlash--;
-    if (this.reflectCool > 0) this.reflectCool--;
     if (this.suppressedFor > 0) this.suppressedFor--;
     // Spent after a rage: down where they are and helpless. Holding down for
     // them crouches them on landing (and brings Jasper's plate down first).
@@ -832,7 +866,8 @@ export class Player {
       if (!his && !quiet) continue;
       if (m.regrow || m.pips) {
         if (this.ammo[attack] >= full) this.regrown[attack] = 0;
-        else if (++this.regrown[attack] >= (m.regrow || m.pips[this.ammo[attack]])) { this.regrown[attack] = 0; this.ammo[attack]++; }
+        // The first of `pips` is only the wait between shots, so haste cuts it as it does the wait. The second is a reload.
+        else if (++this.regrown[attack] >= (m.regrow || (this.ammo[attack] ? m.pips[1] : this.quick(m.pips[0], m.who)))) { this.regrown[attack] = 0; this.ammo[attack]++; }
       } else if (this.reload[attack] === 0 && this.ammo[attack] < full && (this.ammo[attack] === 0 || (his && input.reload))) {
         this.reload[attack] = m.reload;
       } else if (this.reload[attack] > 0 && --this.reload[attack] === 0) {
@@ -871,7 +906,7 @@ export class Player {
       speed: WRENCH_SPEED, out: WRENCH_OUT, back: false, struck: new Set(), spin: 0,
       life: WRENCH_LIFE, color: '#b0b8c4', damage: WRENCH_DAMAGE,
     });
-    this.cooldown = WRENCH_COOLDOWN;
+    this.cooldown = this.quick(WRENCH_COOLDOWN);
     this.aimTimer = 14;
     sfx.play('whoosh');
   }
@@ -880,7 +915,7 @@ export class Player {
   feelArrow(world) {
     if (!world || !world.arrowLanded) return;
     world.arrowLanded = false;
-    if (this.character.attack === 'arrow') this.cooldown = Math.max(this.cooldown, ARROW_HIT_COOLDOWN);
+    if (this.character.attack === 'arrow') this.cooldown = Math.max(this.cooldown, this.quick(ARROW_HIT_COOLDOWN));
   }
 
   // One arrowhead in the air at a time, or a pair if two are ready: steering
@@ -909,17 +944,18 @@ export class Player {
   launchArrow(input, world) {
     const m = this.muzzle();
     const angle = this.shotAngle(input, m);
+    const pace = this.wears('haste') ? POWERS.haste.speed : 1; // it turns as much faster as it flies, so as tightly as ever
     const shot = {
       kind: 'arrow', guided: true,
       x: m.x, y: m.y,
-      vx: Math.cos(angle) * ARROW_SPEED, vy: Math.sin(angle) * ARROW_SPEED,
-      speed: ARROW_SPEED, turn: ARROW_TURN,
+      vx: Math.cos(angle) * ARROW_SPEED * pace, vy: Math.sin(angle) * ARROW_SPEED * pace,
+      speed: ARROW_SPEED * pace, turn: ARROW_TURN * pace,
       life: ARROW_LIFE, color: '#ffb040', damage: ARROW_DAMAGE,
     };
     world.addShot(shot);
     this.ammo.arrow--;
     this.regrown.arrow = 0;
-    this.cooldown = Math.max(this.cooldown, ARROW_COOLDOWN); // the first of a pair may have hit already
+    this.cooldown = Math.max(this.cooldown, this.quick(ARROW_COOLDOWN)); // the first of a pair may have hit already
     this.aimTimer = 14;
     sfx.play('launch');
     return shot;
@@ -945,7 +981,7 @@ export class Player {
     if (!input.attack || this.cooldown > 0 || !planted || !loaded) { this.rifleAim = 0; return; }
     this.rifleAim++;
     this.aimTimer = 2;
-    if (this.rifleAim < RIFLE_AIM) return;
+    if (this.rifleAim < this.quick(RIFLE_AIM)) return;
     this.fireRifle(input, world);
     if (this.ammo.rifle > 0) this.tap = RIFLE_TAP;
   }
@@ -963,7 +999,7 @@ export class Player {
     this.regrown.rifle = 0;
     this.rifleAim = 0;
     sfx.play('rifle');
-    this.cooldown = RIFLE_COOLDOWN;
+    this.cooldown = this.quick(RIFLE_COOLDOWN);
     this.aimTimer = 10;
     this.flash = 4;
   }
@@ -1073,7 +1109,7 @@ export class Player {
       ignoresArmour: true,
     });
     this.ammo.needles--;
-    this.cooldown = NEEDLE_INTERVAL;
+    this.cooldown = this.quick(NEEDLE_INTERVAL);
     this.aimTimer = 14;
     sfx.play('needle');
   }
@@ -1101,7 +1137,7 @@ export class Player {
     }
     this.ammo.shotgun--;
     sfx.play('shotgun');
-    this.cooldown = SHOTGUN_INTERVAL;
+    this.cooldown = this.quick(SHOTGUN_INTERVAL);
     this.aimTimer = 16;
     this.flash = 3;
   }
@@ -1122,7 +1158,7 @@ export class Player {
       const from = [{ x: cx, y: this.y + 8 }];
       if (!world.level.rectHitsSolid(cx, this.y - 10, 1, 18)) from.push({ x: cx, y: this.y - 10 });
       world.strike(x, this.y - 14, SWING_REACH, this.h + 14, this.facing * 4.5, -3.2, SWORD_DAMAGE, s.hit, this.honed ? 'honed' : 'melee', from);
-      if (s.t === cutEnd - 1) {
+      if (s.t + this.strokeStep >= cutEnd) {
         // The blade bites into whatever is at the end of the arc.
         const tip = this.bladePoint(this.bladeAngle(), BLADE_LENGTH);
         if (world.level.solidAt(Math.floor(tip.x / TILE), Math.floor(tip.y / TILE))) {
@@ -1130,7 +1166,7 @@ export class Player {
         }
       }
     }
-    s.t++;
+    s.t += this.strokeStep;
     if (s.t >= SWING_TICKS) this.swing = null;
   }
 
@@ -1559,16 +1595,6 @@ export class Player {
       }
     }
 
-    if (this.wardFlash > 0) {
-      // The ward flaring as it takes a hit: a blue box round him, thinning.
-      const bx = Math.round(this.x - camX) - 3, by = Math.round(this.y) + bob - 3, bw = this.w + 6, bh = this.h + 6;
-      ctx.fillStyle = this.wardFlash > 6 ? '#ffffff' : '#7ae8ff';
-      ctx.fillRect(bx, by, bw, 1);
-      ctx.fillRect(bx, by + bh - 1, bw, 1);
-      ctx.fillRect(bx, by, 1, bh);
-      ctx.fillRect(bx + bw - 1, by, 1, bh);
-    }
-
     // Blink while recovering from a hit.
     const hidden = this.blinking;
 
@@ -1605,13 +1631,14 @@ export class Player {
 
     if (this.swing) this.drawBlade(ctx, camX);
     if (this.wears('reflect')) this.drawReflectField(ctx, camX, bob);
+    if (this.wardFlash > 0) this.drawWardField(ctx, camX, bob);
 
     if (this.rifleAim > 0 && this.level) {
       // Judas aiming: the muzzle glows, then the sight line shows.
       const m = this.muzzle();
       ctx.fillStyle = Math.floor(this.tick / 4) % 2 ? '#ff5a3c' : '#a02a20';
       ctx.fillRect(Math.round(m.x - camX) - 1, Math.round(m.y) - 1, 2, 2);
-      if (this.rifleAim >= RIFLE_AIM - RIFLE_SIGHT && this.aimPoint) {
+      if (this.rifleAim >= this.quick(RIFLE_AIM) - RIFLE_SIGHT && this.aimPoint) {
         const end = this.sightEnd(m, this.aimPoint);
         const dx = end.x - m.x, dy = end.y - m.y, dist = Math.hypot(dx, dy) || 1;
         ctx.fillStyle = 'rgba(255, 90, 60, 0.7)';
@@ -1624,12 +1651,19 @@ export class Player {
 
   // The reflect crystal's field: a yellow shell of light round whoever
   // wears it, all the while, drawn as the Returner soldiers' is (world.js,
-  // drawField). As it sends a hit back it flares; until it can send another
-  // its edge wiggles, less and less, and lies still once it is ready.
+  // drawField). As it sends a hit back it flares.
   drawReflectField(ctx, camX, bob) {
     drawField(ctx, Math.round(this.x - camX) + this.w / 2, Math.round(this.y) + bob + this.h / 2, this.w / 2 + 5, this.h / 2 + 3, this.tick, {
-      flare: this.reflectFlash / REFLECT_FLASH, down: this.reflectCool / REFLECT_COOL,
+      flare: this.reflectFlash / REFLECT_FLASH,
       colour: 'rgba(255, 214, 64, 0.8)', glint: '#fff6c8', fill: '255, 240, 170',
+    });
+  }
+
+  // The ward's: the same shell in blue, seen only as it takes a hit, going
+  // out and thinning (Doug, 2026-12-29; it was a box).
+  drawWardField(ctx, camX, bob) {
+    drawField(ctx, Math.round(this.x - camX) + this.w / 2, Math.round(this.y) + bob + this.h / 2, this.w / 2 + 5, this.h / 2 + 3, this.tick, {
+      flare: this.wardFlash / WARD_FLASH, colour: 'rgba(122, 232, 255, 0.8)', glint: '#e8fbff', fill: '122, 232, 255',
     });
   }
 
