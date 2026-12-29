@@ -1241,11 +1241,11 @@ function buildCisguard(after = false) {
     const top = (CEILING + 1) * TILE, bottom = k.FLOOR * TILE;
     lv.hazards = [];
     const arc = (tx, phase) => lv.hazards.push({ kind: 'arc', x: tx * TILE + TILE / 2, top, bottom, every: 170, on: 50, warn: 36, phase });
-    const jet = (tx, from, phase) => lv.hazards.push({ kind: 'jet', from, x: tx * TILE + TILE / 2, top, bottom, reach: (from === 'floor' ? 5 : 6) * TILE, every: 180, on: 64, warn: 30, phase });
+    const jet = (tx, from, phase, pair = null) => lv.hazards.push({ kind: 'jet', from, x: tx * TILE + TILE / 2, top, bottom, reach: (from === 'floor' ? 5 : 6) * TILE, every: 180, on: 64, warn: 30, phase, pair });
     for (const [i, tx] of [20, 31, 53, 68, 86, 101, 121].entries()) arc(tx, i * 47);
     for (const [i, tx] of [9, 25, 44, 56, 74, 79, 93, 103, 111, 117].entries()) {
       jet(tx, 'floor', i * 61);
-      if (i % 2 === 0) jet(tx + 1, 'ceiling', i * 61);
+      if (i % 2 === 0) jet(tx + 1, 'ceiling', i * 61, lv.hazards.at(-1));
     }
     for (const [i, tx] of [15, 49, 65, 97].entries()) jet(tx, 'ceiling', 90 + i * 53);
   } else {

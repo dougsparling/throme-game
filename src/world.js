@@ -348,15 +348,19 @@ const MACHINES = {
 };
 
 // What a level can have built into it to be got past (level.hazards). Each
-// goes round a cycle of `every` ticks, `phase` ticks into it at the start:
+// goes round a cycle of about `every` ticks, `phase` ticks into it at the start:
 // live for the first `on`, quiet, then showing it is about to go for the
-// last `warn`. Ruined Cisguard has both kinds. Invented.
+// last `warn`. How long it is quiet for is different each time (HAZARD_QUIET),
+// so that it cannot be learnt: the warning, always as long, is what to go by
+// (Doug, 2026-12-29). One that goes off with another has it as `pair`, and
+// goes by its clock. Ruined Cisguard has both kinds. Invented.
 //   arc   lightning between a node in the ceiling and one in the floor at
 //         `x`: the whole height of the hall, so it has to be timed.
 //   jet   fire out of a vent at `x`, up from the floor or down from the
 //         ceiling (`from`), `reach` pixels long. A jet from the ceiling
 //         leaves room to walk under; one from the floor leaves room to fly over.
 // `top` and `bottom` are the ceiling's underside and the floor, in pixels.
+const HAZARD_QUIET = [0.6, 1.5]; // times the quiet there is in `every`, at the least and the most
 const HAZARDS = {
   arc: { halfWidth: 4, damage: 4 },
   jet: { halfWidth: 6, damage: 3, grow: 8 }, // it takes `grow` ticks to reach full length, and as long to die back
@@ -2966,23 +2970,40 @@ export class World {
   // Where a hazard is in its cycle: 'live', 'warning' or null (quiet). For
   // a jet, `length` is how far the fire reaches just now, in pixels.
   hazardState(h) {
-    const t = (this.tick + h.phase) % h.every;
-    if (t >= h.every - h.warn) return { state: 'warning', length: 0, t };
+    const { t, cycle } = this.hazardClock(h);
+    if (t >= cycle - h.warn) return { state: 'warning', length: 0, t };
     if (t >= h.on) return { state: null, length: 0, t };
     const grow = HAZARDS.jet.grow;
     const length = h.kind === 'jet' ? Math.round(h.reach * Math.min(1, (t + 1) / grow, (h.on - t) / grow)) : h.bottom - h.top;
     return { state: 'live', length, t };
   }
 
+  // Its clock: `t` ticks into a cycle of `cycle`.
+  hazardClock(h) {
+    const own = h.pair || h;
+    return (own.clock ||= { t: own.phase % own.every, cycle: own.every });
+  }
+
+  // A tick on. As it goes off, how long until the next time is settled.
+  turnHazard(h) {
+    if (h.pair) return;
+    const c = this.hazardClock(h);
+    if (++c.t < c.cycle) return;
+    const [least, most] = HAZARD_QUIET, quiet = h.every - h.on - h.warn;
+    c.t = 0;
+    c.cycle = h.on + Math.round(quiet * (least + Math.random() * (most - least))) + h.warn;
+  }
+
   // The level's arcs and jets: whoever is in one while it is live is hurt.
   updateHazards(player) {
     const view = this.view;
+    for (const h of this.level.hazards || []) this.turnHazard(h);
     for (const h of this.level.hazards || []) {
       const { state, length, t } = this.hazardState(h);
       const seen = !view || (h.x > view.x - 16 && h.x < view.x + view.w + 16);
-      if (seen && state === 'warning' && t === h.every - h.warn && h.kind === 'arc') sfx.play('charge');
+      if (seen && state === 'warning' && t === this.hazardClock(h).cycle - h.warn && h.kind === 'arc') sfx.play('static', h.warn / 60);
       if (state !== 'live') continue;
-      if (seen && t === 0) sfx.play(h.kind === 'arc' ? 'zap' : 'jet');
+      if (seen && t === 0) { if (h.kind === 'arc') sfx.play('arc', h.on / 60); else sfx.play('jet'); }
       const half = HAZARDS[h.kind].halfWidth;
       const y0 = h.kind === 'arc' || h.from === 'ceiling' ? h.top : h.bottom - length;
       const y1 = h.kind === 'arc' || h.from === 'floor' ? h.bottom : h.top + length;

@@ -25,6 +25,8 @@ const MIX = {
   rack: 1.6,
   charge: 0.6,
   zap: 0.8,
+  static: 0.7,
+  arc: 0.6,
   pop: 1,
   jet: 1.2,
   lob: 1.4,
@@ -264,6 +266,48 @@ const SOUNDS = {
     o.stop(t + 0.14);
     o.connect(filter(ctx, 'bandpass', 1800, 1.5)).connect(decay(ctx, t, 0.22, 0.13)).connect(out);
     burst(ctx, out, t, 0.16, 'highpass', 4000, 0.05);
+  },
+
+  // An arc about to strike between floor and ceiling (Cisguard, the second
+  // time): static building for `length` seconds. A mains buzz that cuts in and
+  // out, and dry crackles over it, closer together as the strike comes.
+  static(ctx, out, t, length = 0.6) {
+    const chop = ctx.createGain();
+    chop.gain.setValueAtTime(0.0001, t);
+    for (let at = 0; at < length; at += 0.02 + Math.random() * 0.035) {
+      const far = at / length;
+      chop.gain.setValueAtTime(Math.random() < 0.35 + far * 0.45 ? 0.1 + 0.16 * far : 0.015, t + at);
+    }
+    chop.gain.setValueAtTime(0.0001, t + length);
+    const buzz = filter(ctx, 'bandpass', 1500, 0.8);
+    osc(ctx, 'sawtooth', 100, t, t + length).connect(buzz);
+    osc(ctx, 'square', 201, t, t + length).connect(buzz);
+    buzz.connect(chop).connect(out);
+    for (let at = 0; at < length - 0.02; at += (0.02 + Math.random() * 0.07) * (1.3 - at / length)) {
+      burst(ctx, out, t + at, (0.25 + Math.random() * 0.35) * (0.6 + 0.4 * at / length), 'highpass', 2500 + Math.random() * 3500, 0.006 + Math.random() * 0.012);
+    }
+  },
+
+  // The arc itself: a snap, and then a steady zzzz for the `length` seconds it is live.
+  arc(ctx, out, t, length = 0.83) {
+    burst(ctx, out, t, 0.5, 'highpass', 1800, 0.05);
+    const steady = ctx.createGain();
+    steady.gain.setValueAtTime(0.0001, t);
+    steady.gain.linearRampToValueAtTime(0.3, t + 0.015);
+    steady.gain.setValueAtTime(0.3, t + length - 0.05);
+    steady.gain.linearRampToValueAtTime(0.0001, t + length);
+    steady.connect(out);
+    const buzz = filter(ctx, 'bandpass', 2400, 0.7);
+    osc(ctx, 'sawtooth', 120, t, t + length).connect(buzz);
+    osc(ctx, 'sawtooth', 121.5, t, t + length).connect(buzz);
+    buzz.connect(steady);
+    // Hiss, let through a hundred and twenty times a second: the z in it.
+    const hiss = ctx.createGain();
+    hiss.gain.value = 0.35;
+    const beat = ctx.createGain();
+    beat.gain.value = 0.35;
+    osc(ctx, 'square', 120, t, t + length).connect(beat).connect(hiss.gain);
+    noise(ctx, t, t + length).connect(filter(ctx, 'highpass', 3500)).connect(hiss).connect(steady);
   },
 
   // A drone blowing up: a small sharp bang with a rattle of bits after it.

@@ -1588,7 +1588,7 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
     still();
     stand(cj.x);
     const under = hp();
-    for (let i = 0; i < 200; i++) { t.step(1); stand(cj.x); }
+    for (let i = 0; i < 300; i++) { t.step(1); stand(cj.x); }
     const walkUnder = hp() === under;
     // The terminal: its pages, then out, and the next beat.
     p.x = lv.terminal.x; p.y = lv.terminal.y - p.h; still();
@@ -1613,6 +1613,40 @@ test('Cisguard after the time skip: arcs and jets to time, crazed robots that bl
   assert.deepEqual(r.atTerminal, { mode: 'story', pages: WORDS.TERMINALS.cisguardAfter.pages.length, his: true });
   assert.equal(r.beat, 'months');
   assert.deepEqual(r.end, { mode: 'overworld', cleared: true, goal: 'caught' });
+});
+
+test("Cisguard's arcs and jets strike at uneven times, after the same warning and for as long every time, and a pair of vents goes off together", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.dev.hooks.jumpTo(12);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('cisguard'));
+    t.step(5);
+    const w = t.world, all = t.level.hazards, seen = all.map(() => []);
+    let together = true;
+    for (let i = 0; i < 2400; i++) {
+      w.beasts = []; p.invulnerable = 1e6; p.x = 88; p.vx = 0;
+      t.step(1);
+      all.forEach((h, k) => {
+        const state = String(w.hazardState(h).state), runs = seen[k];
+        if (runs.length && runs.at(-1)[0] === state) runs.at(-1)[1]++; else runs.push([state, 1]);
+        if (h.pair && w.hazardState(h.pair).state !== w.hazardState(h).state) together = false;
+      });
+    }
+    // Whole stretches only: not the first, cut short by coming in, nor the last.
+    const lengths = (k, state) => seen[k].slice(1, -1).filter((q) => q[0] === state).map((q) => q[1]);
+    return { together, pairs: all.filter((h) => h.pair).length, each: all.map((h, k) => ({ on: h.on, warn: h.warn, quiet: h.every - h.on - h.warn, live: lengths(k, 'live'), warning: lengths(k, 'warning'), rest: lengths(k, 'null') })) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.together && r.pairs > 0);
+  for (const h of r.each) {
+    assert.ok(h.live.length > 5 && h.live.every((n) => n === h.on), `live for ${h.live}`);
+    assert.ok(h.warning.every((n) => n === h.warn), `warned for ${h.warning}`);
+    assert.ok(new Set(h.rest).size > 3, `quiet for ${h.rest}`);
+    assert.ok(h.rest.every((n) => n > h.quiet * 0.4 && n < h.quiet * 2), `quiet for ${h.rest}`);
+  }
 });
 
 test('crazed robots leap every dead machine up to two tiles high in Cisguard, from either side, hardly breaking stride; three high stops them', async () => {
@@ -6435,6 +6469,60 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
   assert.ok(r.second, 'its ship did not send another');
   assert.deepEqual(r.last, [false, 6], 'a ship sent out a third');
   assert.equal(r.empty, 'gameover');
+});
+
+test('with a second party out, the concourse heals whoever is there and not the other party, raises any of the fallen, and the garden vial waits for Atlas to be there', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, m = t.molunis;
+    const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.jumpTo(9);
+    skip();
+    if (t.mode === 'village') t.leaveHub();
+    m.bikes.length = 0;
+    m.startRaid(); m.landNow();
+    t.step(3);
+    if (!t.party.some((c) => c.id === 'thomas')) { t.input.pressed.squad = true; t.step(3); }
+    const mine = t.party.map((c) => c.id), theirs = t.otherSquad;
+    const dead = t.characters.find((c) => c.id === mine.find((id) => id !== 'thomas'));
+    m.raid.buggies.length = 0;
+    const all = t.characters.map((c) => c.id);
+    const list = () => { t.enterVillage(); const ids = [...t.healable].sort().join(); t.leaveHub(); return ids; };
+    const split = list();
+    // Crystal is handed out in the party that is there, and taken back from the fallen.
+    const dressable = () => { t.enterVillage(); t.openAssign(); const ids = t.ui.items.slice().sort().join(); t.input.pressed.cancel = true; t.step(2); t.leaveHub(); return ids; };
+    const wearers = dressable();
+    // Somebody of either party who falls is on it, wherever they were.
+    const other = t.characters.find((c) => c.id === theirs[0]);
+    t.fallen.add(dead); t.fallen.add(other);
+    const fallen = list(), stripped = dressable();
+    t.fallen.clear();
+    // The greenhouse's vial, with Atlas out in the other party, and then with him here.
+    const inOther = t.otherSquad.includes('atlas');
+    const identify = () => {
+      t.crystal.raw = 1; t.crystal.sorted.greenhouse = 1; t.crystal.honed = t.player.honed = false;
+      t.enterVillage();
+      t.identify();
+      const out = { honed: t.crystal.honed, kept: t.crystal.raw, scene: tells(WORDS.GARDEN_VIAL.pages) };
+      skip();
+      t.leaveHub();
+      return out;
+    };
+    const vial = { inOther, away: identify() };
+    t.dev.hooks.jumpTo(8); // one party again, and Atlas in the roster with them
+    skip();
+    vial.back = identify();
+    return { vial, wearers, stripped, everyone: (() => { t.enterVillage(); t.openAssign(); return t.ui.items.length === t.recruited.size; })(), thomas: mine.includes('thomas'), split, mine: [...mine].sort().join(), rest: all.filter((id) => !theirs.includes(id)).sort().join(), fallen, both: [...mine, other.id].sort().join() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.thomas);
+  assert.equal(r.split, r.rest);
+  assert.equal(r.split, r.mine);
+  assert.equal(r.fallen, r.both);
+  assert.deepEqual([r.wearers, r.stripped, r.everyone], [r.mine, r.both, true]);
+  assert.deepEqual(r.vial, { inOther: true, away: { honed: false, kept: 1, scene: false }, back: { honed: true, kept: 0, scene: true } });
 });
 
 test('damage numbers: hits add up, a stopped hit is 0, healing is green and clears damage, and the party\'s blink with them', async () => {

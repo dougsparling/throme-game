@@ -348,7 +348,7 @@ export class Fighter {
       if (b.state === 'leap' || (!b.onGround && !k.flies && Math.abs(b.vy) > 0.5)) f.flying = true;
       out.foes.push(f);
     }
-    for (const h of t.level.hazards || []) if (h.x > this.view.x - 30 && h.x < this.view.x + 286) out.zones.push({ hazard: h, tick: t.world.tick });
+    for (const h of t.level.hazards || []) if (h.x > this.view.x - 30 && h.x < this.view.x + 286) out.zones.push({ hazard: h, ...t.world.hazardClock(h) });
     for (const s of t.world.shells) out.zones.push({ shell: s });
     for (const c of t.world.conduits) if (c.state !== 'spent' && c.x > this.view.x - 10 && c.x < this.view.x + 266) out.zones.push({ conduit: c });
     for (const d of t.world.drips) out.zones.push({ drip: d });
@@ -806,8 +806,9 @@ export class Fighter {
 // What a dangerous place does to somebody there `i` ticks from now, or 0.
 function zoneHits(z, i, x, y, h) {
   if (z.hazard) {
-    const a = z.hazard, u = (z.tick + i + 1 + (a.phase || 0)) % a.every;
-    if (u >= a.on) return 0;
+    // Live now, or warning, and so live in so many ticks. How long a quiet one stays quiet nobody can tell.
+    const a = z.hazard, u = z.t + i + 1;
+    if (!(u < a.on || (z.t >= z.cycle - a.warn && u >= z.cycle && u < z.cycle + a.on))) return 0;
     const half = (a.kind === 'arc' ? 4 : 6) + 2, reach = a.kind === 'arc' ? 0 : a.reach;
     if (x >= a.x + half || x + 10 <= a.x - half) return 0;
     const y0 = a.kind === 'arc' || a.from === 'ceiling' ? a.top : a.bottom - reach, y1 = a.kind === 'arc' || a.from === 'floor' ? a.bottom : a.top + reach;
