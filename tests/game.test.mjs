@@ -6490,9 +6490,13 @@ test('with a second party out, the concourse heals whoever is there and not the 
     const all = t.characters.map((c) => c.id);
     const list = () => { t.enterVillage(); const ids = [...t.healable].sort().join(); t.leaveHub(); return ids; };
     const split = list();
-    // Crystal is handed out in the party that is there, and taken back from the fallen.
+    // Crystal is handed out to whoever is there, and taken back from the fallen.
     const dressable = () => { t.enterVillage(); t.openAssign(); const ids = t.ui.items.slice().sort().join(); t.input.pressed.cancel = true; t.step(2); t.leaveHub(); return ids; };
     const wearers = dressable();
+    // Somebody of theirs who stays behind at the hub is still there to be seen to.
+    t.enterVillage(); t.rosterPick(dead.id); t.leaveHub();
+    const waits = [t.party.length === mine.length - 1, list() === split, dressable() === wearers];
+    t.enterVillage(); t.rosterPick(dead.id); t.leaveHub();
     // Somebody of either party who falls is on it, wherever they were.
     const other = t.characters.find((c) => c.id === theirs[0]);
     t.fallen.add(dead); t.fallen.add(other);
@@ -6513,7 +6517,7 @@ test('with a second party out, the concourse heals whoever is there and not the 
     t.dev.hooks.jumpTo(8); // one party again, and Atlas in the roster with them
     skip();
     vial.back = identify();
-    return { vial, wearers, stripped, everyone: (() => { t.enterVillage(); t.openAssign(); return t.ui.items.length === t.recruited.size; })(), thomas: mine.includes('thomas'), split, mine: [...mine].sort().join(), rest: all.filter((id) => !theirs.includes(id)).sort().join(), fallen, both: [...mine, other.id].sort().join() };
+    return { vial, waits, wearers, stripped, everyone: (() => { t.enterVillage(); t.openAssign(); return t.ui.items.length === t.recruited.size; })(), thomas: mine.includes('thomas'), split, mine: [...mine].sort().join(), rest: all.filter((id) => !theirs.includes(id)).sort().join(), fallen, both: [...mine, other.id].sort().join() };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -6521,6 +6525,7 @@ test('with a second party out, the concourse heals whoever is there and not the 
   assert.equal(r.split, r.rest);
   assert.equal(r.split, r.mine);
   assert.equal(r.fallen, r.both);
+  assert.deepEqual(r.waits, [true, true, true], 'whoever waits at the hub is not seen to');
   assert.deepEqual([r.wearers, r.stripped, r.everyone], [r.mine, r.both, true]);
   assert.deepEqual(r.vial, { inOther: true, away: { honed: false, kept: 1, scene: false }, back: { honed: true, kept: 0, scene: true } });
 });

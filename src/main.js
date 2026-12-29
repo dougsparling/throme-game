@@ -1206,10 +1206,12 @@ async function start(carryOn = false) {
   let assignOpen = false, assignChoice = 0;
   let assignPicking = false, assignKind = 0; // choosing kinds for whoever is under the cursor, and the cursor in that list
   const sparePowers = () => POWER_IDS.filter((k) => crystal.powers[k] > 0);
-  // Out in the field, only those in the party are there to hand crystal to. At
-  // a hub with a second party out, the same (Doug, 2026-12-29), and the fallen,
-  // whose crystal can be taken back nowhere else.
-  const assignList = () => rosterList().filter((c) => party.includes(c) || (!inField() && (!otherSquad || fallen.has(c))));
+  // Who is there to be seen to. Out in the field, only those in the party. At a
+  // hub, everyone but the living who are out with the other party: whoever is
+  // waiting there counts, and so do the fallen (Doug, 2026-12-29).
+  const isElsewhere = (c) => !!otherSquad && otherSquad.party.includes(c) && !fallen.has(c);
+  const hereList = () => rosterList().filter((c) => (inField() ? party.includes(c) : !isElsewhere(c)));
+  const assignList = hereList;
   const anyToAssign = () => sparePowers().length > 0 || assignList().some((c) => wornBy(c).length);
   const kindNames = (kinds) => kinds.map((k) => CRYSTAL_KINDS[k].name).join(', ');
 
@@ -1310,8 +1312,7 @@ async function start(carryOn = false) {
   // roster). It opens on whoever is missing the most, or failing that the
   // first who has fallen.
   let healOpen = false, healChoice = 0;
-  const isElsewhere = (c) => !!otherSquad && otherSquad.party.includes(c) && !fallen.has(c);
-  const healList = () => rosterList().filter((c) => (inField() ? party.includes(c) : !isElsewhere(c)));
+  const healList = hereList;
   const anyFallen = () => healList().some((c) => fallen.has(c));
   // Why HEAL cannot be chosen, or '' if it can.
   function healOff() {
