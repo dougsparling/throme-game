@@ -1417,9 +1417,9 @@ export class Player {
 
     this.coyote = this.onGround ? COYOTE_TICKS : Math.max(0, this.coyote - 1);
     this.jumpBuffer = wantsJump ? JUMP_BUFFER_TICKS : Math.max(0, this.jumpBuffer - 1);
-    // Spring crystal: jump again near the top of a jump and they go up once
-    // more, higher than the first time, whether or not it is held. Once to
-    // a jump.
+    // Spring crystal: jump again near the top of a jump, or anywhere on the
+    // way down, and they go up once more, higher than the first time, whether
+    // or not it is held. Once to a jump.
     const spring = POWERS.spring;
     if (this.onGround) this.springReady = false;
     if (this.jumpBuffer > 0 && this.coyote > 0 && !this.swing) {
@@ -1427,7 +1427,7 @@ export class Player {
       this.springReady = true;
       this.jumpBuffer = 0;
       this.coyote = 0;
-    } else if (this.jumpBuffer > 0 && this.springReady && !this.onGround && !this.swing && this.wears('spring') && Math.abs(this.vy) <= spring.window) {
+    } else if (this.jumpBuffer > 0 && this.springReady && !this.onGround && !this.swing && this.wears('spring') && this.vy >= -spring.window) {
       this.vy = this.jumpVelocity * spring.jump;
       this.springReady = false;
       this.springing = true;

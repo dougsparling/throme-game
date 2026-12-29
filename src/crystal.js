@@ -88,9 +88,10 @@ export const POWERS = {
   // through the rest.
   // On Burke it is Squishy who is spent, and Burke walks on (Doug, 2026-12-20).
   rage: { ability: true, found: true, ticks: 420, rest: 180, damage: 1.75, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
-  // In the air from a jump, jump pressed again near the top (moving up or
-  // down at no more than `window` pixels a tick) springs once more, at
-  // `jump` times the speed of the first. The numbers are invented.
+  // In the air from a jump, jump pressed again near the top (rising at no
+  // more than `window` pixels a tick) or at any point of the fall (Doug,
+  // 2026-12-29) springs once more, at `jump` times the speed of the first.
+  // The numbers are invented.
   spring: { found: true, window: 3, jump: 1.2 },
   // A kill the wearer makes can heal them `heal` (world.js, wither): always if
   // what they killed had `sure` health or more, and in proportion below that

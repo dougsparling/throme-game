@@ -2581,7 +2581,7 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
   assert.ok(r.hurt > 0 && r.hp > 50, `the swoop did not take health and give it to him: ${JSON.stringify(r)}`);
 });
 
-test('back at the Village before the port: the Orion is upgraded, and Alan finds the spring crystal, which jumps again near the top of a jump', async () => {
+test('back at the Village before the port: the Orion is upgraded, and Alan finds the spring crystal, which jumps again near the top of a jump or on the way down', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, o = t.overworld;
@@ -2641,7 +2641,8 @@ test('back at the Village before the port: the Orion is upgraded, and Alan finds
   assert.ok(once > 30 && once < 70, JSON.stringify(r.rises));
   assert.ok(apex > once * 2, `the second jump does not go further than the first: ${JSON.stringify(r.rises)}`);
   assert.ok(early > once && early < apex - 10, `an early second jump should go up, but less: ${JSON.stringify(r.rises)}`);
-  assert.ok(close_(late, once) && close_(without, once), `it sprang when it should not have: ${JSON.stringify(r.rises)}`);
+  assert.ok(late > once && late < apex - 10, `a second jump late in the fall should go up, but less: ${JSON.stringify(r.rises)}`);
+  assert.ok(close_(without, once), `it sprang when it should not have: ${JSON.stringify(r.rises)}`);
   assert.ok(close_(thrice, apex), `it sprang twice: ${JSON.stringify(r.rises)}`);
 });
 
