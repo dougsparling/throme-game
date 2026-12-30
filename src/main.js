@@ -15,6 +15,7 @@ import { Music } from './music.js';
 import { sfx } from './sfx.js';
 import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame, saveToSlot, takeFromSlot, clearSlot, listSlots } from './save.js';
+import { drawSaves } from './savescreen.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
 import { numbers } from './numbers.js';
@@ -25,7 +26,7 @@ import { input, touch, playedBy, initInput, tickInput, updateAim, letGoOfEveryth
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
-import { COMMON, help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL, ENDING } from './text.js';
+import { COMMON, help, HELP_BACK, GAME_OVER, TITLE, STORY_PROMPT, AREA, MAP, VILLAGE, ROSTER, THOMAS_LINES, FORGE, PLACES, PAUSE, SAVES, CRYSTAL_KINDS, CAMP, BOSSES, VILLAGE_VISIT, DECK, SPLIT, GARDEN_VIAL, HATCH, FREE, GENESIS, FAREWELL, SOLTARIS_WORDS, ARRIVAL, ENDING } from './text.js';
 
 // The canvas is VIEW_W by VIEW_H (view.js). With a keyboard it is scaled up
 // by whole numbers in CSS. On a touch screen, and in full screen on anything,
@@ -520,7 +521,9 @@ async function start(carryOn = false) {
   // there, and every second or so while the Orion is at rest. It also saves
   // when a beat of the story starts and when a character dies, so neither
   // can be undone by reloading. Areas are not saved part-way: loading always
-  // puts the party on the map. Losing everyone erases the save.
+  // puts the party on the map. Losing everyone erases the save. The player can
+  // also put a copy of it in a slot, from the map's menu (see "the save screen").
+  let played = 0; // ticks this game has been played, everything but the title screen (update)
   const bikesGone = []; // ids of bikes removed for good
   const dronesGone = []; // and of Molunis's drone patrols
   const campGone = [];   // and of the encampment's foot patrols
@@ -576,9 +579,26 @@ async function start(carryOn = false) {
   const beatRead = (i) => i >= 0 && (story.index > i || (story.index === i && pagesRead));
   const storyCrystal = () => STORY_CRYSTAL.filter((k) => beatRead(BEATS.findIndex((b) => (b.gives || []).includes(k))));
 
+  // For the save screen. All the crystal there is, whatever it is and whoever
+  // has it, the fallen too: what the story gave, and what went into Atlas's sword.
+  const vialsHeld = () => crystal.raw + crystal.biomedical + crystal.reanimation + storyCrystal().length + (crystal.honed ? 1 : 0)
+    + Object.values(crystal.powers).reduce((a, n) => a + n, 0) + Object.values(crystal.equipped).reduce((a, worn) => a + worn.length, 0);
+  // And the place on the map the party is at, if it is at one. The encampment
+  // and Soltaris go by their own names, not by the tents and doors in them.
+  function placeNow() {
+    if (map === soltaris) return docked ? null : 'deck'; // on the way there
+    if (map === campMap) return 'camp';
+    const at = map.vehicleTile(), c = map.cities.find((p) => p.x === at.x && p.y === at.y && !p.inside && (p.revealed || p.alwaysShown));
+    return c ? c.area : null;
+  }
+
+  // Returns whether it could be stored.
   function save() {
     const tile = overworld.vehicleTile(), haulerTile = molunis.vehicleTile();
-    saveGame({
+    return saveGame({
+      played,
+      vials: vialsHeld(),
+      place: placeNow(),
       beat: story.index,
       pagesRead,
       cities: overworld.cities.map((c) => ({ area: c.area, x: c.x, y: c.y, revealed: c.revealed, cleared: c.cleared })),
@@ -628,6 +648,7 @@ async function start(carryOn = false) {
     pagesRead = data.pagesRead;
     setDifficulty(data.difficulty);
     tally.set(data.tally);
+    played = data.played;
     for (const saved of data.cities) {
       const c = overworld.cityFor(saved.area);
       if (c.hub) overworld.moveCity(saved.area, saved.x, saved.y); // the Village moves; nothing else does
@@ -2842,6 +2863,7 @@ async function start(carryOn = false) {
   function pauseMenu() {
     const items = [
       { label: PAUSE.swap, run: () => { pauseOpen = false; menu.show(player.character); } },
+      { label: PAUSE.save, run: () => { pauseOpen = false; openSaves(true); } },
       ...(thomasAlong() ? [{ label: PAUSE.crystal, run: () => { pauseOpen = false; openField(); } }] : []),
       ...(kitAlong() ? [{ label: PAUSE.kit(kitHolder.name), run: () => { pauseOpen = false; openField(true); } }] : []),
       { label: PAUSE.help, run: () => { pauseOpen = false; helpOpen = true; helpScroll = 0; } },
@@ -2869,6 +2891,48 @@ async function start(carryOn = false) {
       }
     }
     drawCentred(ctx, COMMON.chooseOrBack, VIEW_W / 2, y + h + 6, '#5a8a70');
+  }
+
+  // ---- the save screen ----
+  // Loading, from the title screen, lists the automatic save and the slots.
+  // Saving, from the map's menu, lists only the slots, and asks before it
+  // saves over one. Loading makes a slot's game the automatic save: that
+  // one is always written over, whatever game is in it (Doug, 2026-12-29).
+  let saves = null; // while it is up: { saving, rows, at, asking, note }
+  const saveRow = (label, slot, data) => {
+    const place = data && (data.place ? mapOf(data.place).cityFor(data.place).name : SAVES[data.world]);
+    return { label, slot, data, place };
+  };
+  const saveRows = (saving) => [
+    ...(saving ? [] : [saveRow(SAVES.auto, null, loadGame())]),
+    ...listSlots().map((data, i) => saveRow(SAVES.slot(i + 1), i, data)),
+  ];
+  function openSaves(saving) {
+    const rows = saveRows(saving);
+    saves = { saving, rows, at: saving ? 0 : Math.max(0, rows.findIndex((r) => r.data)), asking: false, note: '' };
+  }
+  function chooseSave({ slot, data }) {
+    if (!saves.saving) {
+      if (!data) return;
+      saves = null;
+      if (slot !== null) takeFromSlot(slot);
+      restore(data);
+      resume();
+    } else if (data && !saves.asking) saves.asking = true;
+    else {
+      const done = save() && saveToSlot(slot);
+      Object.assign(saves, { asking: false, rows: saveRows(true), note: done ? SAVES.saved : SAVES.failed });
+    }
+  }
+  function updateSaves(pressed, ok, back) {
+    const n = saves.rows.length, by = (pressed.down ? 1 : 0) - (pressed.up ? 1 : 0);
+    if (by) Object.assign(saves, { at: (saves.at + by + n) % n, asking: false, note: '' });
+    else if (back) { if (saves.asking) saves.asking = false; else saves = null; }
+    else if (ok) chooseSave(saves.rows[saves.at]);
+  }
+  function renderSaves() {
+    const hint = saves.asking ? SAVES.overwrite : saves.note || (saves.saving ? SAVES.saveHint : SAVES.loadHint);
+    drawSaves(ctx, { ...saves, title: saves.saving ? PAUSE.save : TITLE.load, hint, alert: saves.asking || saves.note === SAVES.failed }, { sprites, falls }, modeTicks);
   }
 
   // The help screen scrolls: up and down move it, and it stops at either end.
@@ -2923,6 +2987,7 @@ async function start(carryOn = false) {
 
   function update() {
     tickInput();
+    if (mode !== 'title') played++;
     if (fade) { updateFade(); return; }
     const pressed = input.pressed;
     input.pressed = {};
@@ -2941,6 +3006,7 @@ async function start(carryOn = false) {
     }
     if (pressed.help) { helpOpen = true; helpScroll = 0; return; }
     modeTicks++;
+    if (saves) { updateSaves(pressed, ok, back); input.jumpPressed = false; return; }
 
     if (mode === 'gameover') {
       if (modeTicks > GAME_OVER_HOLD && (ok || back)) { dev.dispose(); letGoOfEverything(); start(); }
@@ -4320,6 +4386,7 @@ async function start(carryOn = false) {
 
   function renderScene() {
     if (helpOpen) { renderHelp(); return; }
+    if (saves) { renderSaves(); return; }
     if (mode === 'gameover') { renderGameOver(); return; }
     if (mode === 'ending') { ending.draw(ctx); return; }
     if (mode === 'gate') { gateScene.draw(ctx); return; }
@@ -4420,7 +4487,7 @@ async function start(carryOn = false) {
 
   // The game opens on the title screen: carry on (with a saved game), start
   // again, or options. Starting again asks how hard first (difficulty.js).
-  const savedGame = loadGame();
+  const savedGame = loadGame(), slotsUsed = listSlots().some(Boolean);
   let titleChoice = 0, titleOptions = false, titleDifficulty = false;
   function newGame(id) {
     setDifficulty(id);
@@ -4441,9 +4508,10 @@ async function start(carryOn = false) {
       return items;
     }
     const items = [];
-    if (savedGame) items.push({ label: TITLE.continue, run: () => { restore(savedGame); resume(); } });
-    items.push({ label: TITLE.newGame, warn: !!savedGame, run: () => { titleDifficulty = true; titleChoice = 0; } });
-    items.push({ label: TITLE.options, run: () => { titleOptions = true; titleChoice = 0; } });
+    if (savedGame) items.push({ id: 'continue', label: TITLE.continue, run: () => { restore(savedGame); resume(); } });
+    if (savedGame || slotsUsed) items.push({ id: 'load', label: TITLE.load, run: () => openSaves(false) });
+    items.push({ id: 'new', label: TITLE.newGame, warn: !!savedGame, run: () => { titleDifficulty = true; titleChoice = 0; } });
+    items.push({ id: 'options', label: TITLE.options, run: () => { titleOptions = true; titleChoice = 0; } });
     return items;
   }
   function closeTitleOptions() {
@@ -4456,7 +4524,7 @@ async function start(carryOn = false) {
   if (carryOn && savedGame) { restore(savedGame); resume(); }
 
   // ---- save slots ----
-  // The workings only: no screen calls these yet (save.js). Saving copies the
+  // For tests and the bot; the player has the save screen. Saving copies the
   // last automatic save, so what is in a slot is what CONTINUE would load,
   // and it works from anywhere. Loading replaces the automatic save and starts the game again
   // in place from it; it resolves to false if there was nothing in the slot.
@@ -4527,6 +4595,7 @@ async function start(carryOn = false) {
     swap = null;
     helpOpen = false;
     pauseOpen = false;
+    saves = null;
     notice = null;
     ambush = false;
     ambushBike = null;
@@ -4641,6 +4710,7 @@ async function start(carryOn = false) {
     swap = null;
     helpOpen = false;
     pauseOpen = false;
+    saves = null;
     menu.open = false;
     ambush = false;
     ambushBike = null;
@@ -4698,6 +4768,7 @@ async function start(carryOn = false) {
     if (mode !== 'ending') endingFrom = mode;
     fade = null;
     helpOpen = false;
+    saves = null;
     letGoOfEverything();
     ending.start(part, survivors, reportRows(survivors));
     setMode('ending');
@@ -4750,6 +4821,7 @@ async function start(carryOn = false) {
     get level() { return level; },
     get world() { return world; },
     get mode() { return mode; },
+    get played() { return played; }, // ticks
     enterCity, enterAmbush, enterVillage, enterWorm,
     // The encampment: its map, how alerted it is, and the choice to raid it
     // or wait while that is up (its labels, and taking one by index).
@@ -4826,9 +4898,10 @@ async function start(carryOn = false) {
     get ui() {
       if (fade || swap) return { busy: true };
       if (helpOpen) return { menu: 'help' };
+      if (saves) return { menu: 'saves', saving: saves.saving, at: saves.at, asking: saves.asking, note: saves.note, items: saves.rows.map(({ slot, place, data }) => ({ slot, place, data })) };
       if (pauseOpen) return { menu: 'pause', at: pauseChoice, items: pauseMenu().map((i) => (i.label === PAUSE.crystal ? 'crystal' : kitHolder && i.label === PAUSE.kit(kitHolder.name) ? 'kit' : i.label)) };
       if (menu.open) return { menu: 'swap', at: menu.cursor, items: menu.characters.map((c) => c.id), forced: menu.forced };
-      if (mode === 'title') return { menu: titleDifficulty ? 'difficulty' : titleOptions ? 'options' : 'title', at: titleChoice, items: titleMenu().map((i) => i.label), ids: titleDifficulty ? DIFFICULTY_IDS : null };
+      if (mode === 'title') return { menu: titleDifficulty ? 'difficulty' : titleOptions ? 'options' : 'title', at: titleChoice, items: titleMenu().map((i) => i.label), ids: titleDifficulty ? DIFFICULTY_IDS : titleOptions ? null : titleMenu().map((i) => i.id) };
       if (mode === 'choice') return { menu: 'choice', at: choice.at, items: choice.items.map((i) => i.label) };
       if (mode === 'forge') return { menu: 'forge', at: forgeChoice, items: [...forgeRows], left: forgeLeft() };
       if (mode === 'split') return { menu: 'split', at: split.at, items: [...splitList().map((c) => c.id), 'go'], sides: splitList().map((c) => split.side.get(c)) };

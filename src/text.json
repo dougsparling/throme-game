@@ -746,8 +746,9 @@
   },
   "TITLE": {
     "continue": "CONTINUE",
+    "load": "LOAD GAME",
     "newGame": "NEW GAME",
-    "newGameWarning": "ERASES THE SAVED GAME",
+    "newGameWarning": "ERASES THE AUTO-SAVE",
     "difficulty": "DIFFICULTY",
     "difficulties": {
       "normal": {
@@ -796,7 +797,7 @@
       "LOOK AHEAD|RIGHT STICK TOWARD EITHER SIDE"
     ],
     "buttons": [
-      "IN AN AREA, {menu} SWAPS CHARACTER, ON THE GROUND. IN A FIGHT, NOTHING RECHARGES OR RELOADS FOR ANYONE OFF THE SCREEN. WITH NO ENEMY AWAKE IN SIGHT, EVERYTHING IS READY AGAIN AT ONCE, FOR EVERYONE. ON THE MAP IT OPENS A MENU: SWAP, HELP, MUSIC, SOUND, FULL SCREEN, AND THOMAS, WHEN HE IS IN THE PARTY.",
+      "IN AN AREA, {menu} SWAPS CHARACTER, ON THE GROUND. IN A FIGHT, NOTHING RECHARGES OR RELOADS FOR ANYONE OFF THE SCREEN. WITH NO ENEMY AWAKE IN SIGHT, EVERYTHING IS READY AGAIN AT ONCE, FOR EVERYONE. ON THE MAP IT OPENS A MENU: SWAP, SAVE, HELP, MUSIC, SOUND, FULL SCREEN, AND THOMAS, WHEN HE IS IN THE PARTY.",
       "EVERYWHERE ELSE, {attack} CHOOSES AND {jump} GOES BACK. IN STORY TEXT, {attack} GOES ON AND {jump} SKIPS THE REST. ON THE MAP IN A RAID, AND AT SOLTARIS, {jump} CHANGES PARTY."
     ],
     "keyboardOnly": [
@@ -837,7 +838,7 @@
       ":THE MAP",
       "STEER THE ORION AND PRESS {attack} ON A PLACE TO ENTER. TRY TO AVOID PATROLS AND OTHER HAZARDS ON THE MAP.",
       ":",
-      "DEATH IS PERMANENT. LOSE EVERYONE AND IT IS OVER. THE GAME SAVES ON THE MAP."
+      "DEATH IS PERMANENT. LOSE EVERYONE AND IT IS OVER. THE GAME SAVES ITSELF ON THE MAP, OVER ITS LAST AUTOMATIC SAVE. TO KEEP ONE, CHOOSE SAVE GAME FROM THE MAP'S MENU. THERE ARE THREE SLOTS, AND ONLY YOU SAVE TO THOSE."
     ],
     "aimer": {
       "touch": "STICK",
@@ -1002,6 +1003,7 @@
   "PAUSE": {
     "title": "PAUSED",
     "swap": "SWAP CHARACTER",
+    "save": "SAVE GAME",
     "crystal": "THOMAS: CRYSTAL",
     "kit": "{name}: CRYSTAL KIT",
     "help": "HELP",
@@ -1011,6 +1013,19 @@
     "soundOff": "SOUND: OFF",
     "full": "FULL SCREEN",
     "window": "LEAVE FULL SCREEN"
+  },
+  "SAVES": {
+    "auto": "AUTO",
+    "slot": "SLOT {n}",
+    "empty": "EMPTY",
+    "throme": "THROME",
+    "molunis": "MOLUNIS",
+    "soltaris": "SOLTARIS",
+    "saveHint": "{attack} TO SAVE, {jump} TO GO BACK",
+    "loadHint": "{attack} TO LOAD, {jump} TO GO BACK",
+    "overwrite": "{attack} TO SAVE OVER IT, {jump} TO KEEP IT",
+    "saved": "GAME SAVED",
+    "failed": "THE GAME COULD NOT BE SAVED"
   },
   "MAP": {
     "wormSign": "SOMETHING MOVES UNDER THE SAND",

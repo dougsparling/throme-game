@@ -3086,20 +3086,20 @@ test('shamblers held up by a block two tiles high queue behind it rather than on
 test('music and sound effects are turned off separately, and M does both', async () => {
   const { page, errors, close } = await open();
   const state = () => page.evaluate(() => [window.throme.music.muted, window.throme.sfx.muted]);
-  // The map's menu: swap, help, music, sound.
-  const choose = (row) => page.evaluate((n) => {
+  // The map's menu, by the label the row has just then.
+  const choose = (key) => page.evaluate((k) => {
     const t = window.throme;
     t.input.pressed.menu = true; t.step(1);
-    for (let i = 0; i < n; i++) { t.input.pressed.down = true; t.step(1); }
+    for (let i = t.pauseItems.indexOf(WORDS.PAUSE[k]); i > 0; i--) { t.input.pressed.down = true; t.step(1); }
     t.input.pressed.attack = true; t.step(1);
     t.input.pressed.jump = true; t.step(1);
-  }, row);
+  }, key);
   await page.evaluate(() => { const t = window.throme; t.dev.hooks.jumpTo(1); for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } t.step(40); });
   const mode = await page.evaluate(() => window.throme.mode);
   const seen = [await state()];
-  await choose(2); seen.push(await state()); // music off
-  await choose(3); seen.push(await state()); // sound off as well
-  await choose(2); seen.push(await state()); // music back on
+  await choose('musicOn'); seen.push(await state()); // music off
+  await choose('soundOn'); seen.push(await state()); // sound off as well
+  await choose('musicOff'); seen.push(await state()); // music back on
   await page.keyboard.press('m'); seen.push(await state()); // one is on: M turns both off
   await page.keyboard.press('m'); seen.push(await state()); // both off: M turns both on
   await close();
@@ -3466,7 +3466,84 @@ test('a save slot brings back the game as it was, undoing what was saved since, 
   assert.deepEqual(r.none, [false, false]);
   assert.deepEqual([r.saved, r.loaded, r.outside, r.cleared, r.kept], [true, true, false, null, true]);
   assert.deepEqual(r.after, r.before);
-  assert.deepEqual(r.listed, [null, null, 4, null, null, null, null, null]);
+  assert.deepEqual(r.listed, [null, null, 4]);
+});
+
+test('the map menu saves to a slot, asking before it saves over one, and the title screen loads it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, press = (k) => { t.input.pressed[k] = true; t.step(1); };
+    const onTitle = t.ui.ids;
+    t.step(100);
+    const idle = t.played;
+    t.dev.hooks.jumpTo(4);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    for (let i = 0; i < 60 && t.ui.busy; i++) t.step(1);
+    const [who, hurt] = t.party;
+    t.player.health[hurt.id] = Math.floor(hurt.maxHealth / 2);
+    t.crystal.raw = 3;
+    t.crystal.biomedical = 2;
+    t.crystal.powers.haste = 1;
+    t.crystal.equipped[who.id] = ['ward', 'punch'];
+    const openIt = () => { press('menu'); for (let i = 0; i < 20 && t.pauseItems[t.ui.at] !== WORDS.PAUSE.save; i++) press('down'); press('attack'); };
+    openIt();
+    const empty = t.ui;
+    press('down');
+    press('attack');
+    const first = t.ui, stored = localStorage.getItem('throme-slot-1');
+    t.crystal.raw = 9;
+    press('attack');
+    const asked = t.ui;
+    press('jump'); // no: keep it
+    const kept = localStorage.getItem('throme-slot-1') === stored && t.ui.menu === 'saves' && !t.ui.asking;
+    press('attack');
+    press('attack');
+    const over = t.ui.items[1].data.vials;
+    press('jump');
+    const closed = { menu: t.ui.menu, mode: t.mode };
+    // Storage that will not take it says so, and leaves the slot alone.
+    openIt();
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error('full'); };
+    press('attack');
+    Storage.prototype.setItem = real;
+    const failed = { note: t.ui.note, data: t.ui.items[0].data };
+    sessionStorage.setItem('keepSave', '1');
+    t.clearGame(); // as when everyone is lost
+    return { onTitle, idle, empty, first, asked, kept, over, closed, failed, vials: 3 + 2 + 1 + 2, hurt: hurt.id, health: t.player.health[hurt.id], played: t.played };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const after = await page.evaluate(() => {
+    const t = window.throme, press = (k) => { t.input.pressed[k] = true; t.step(1); };
+    const onTitle = t.ui.ids;
+    press('attack');
+    const list = t.ui;
+    press('jump');
+    const back = t.ui.menu;
+    press('attack');
+    press('attack');
+    return { onTitle, list, back, mode: t.mode, beat: t.story.index, raw: t.crystal.raw, played: t.played, auto: !!localStorage.getItem('throme-save') };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.onTitle, ['new', 'options'], 'nothing to load yet');
+  assert.equal(r.idle, 0, 'the title screen is not time played');
+  assert.deepEqual([r.empty.saving, r.empty.items.map((i) => i.data)], [true, [null, null, null]]);
+  const { data } = r.first.items[1];
+  assert.equal(r.first.note, WORDS.SAVES.saved);
+  assert.deepEqual([data.vials, data.health[r.hurt], data.place], [r.vials, r.health, 'village']);
+  assert.equal(r.first.items[1].place, WORDS.PLACES.village);
+  assert.ok(data.played > 0 && data.played <= r.played);
+  assert.deepEqual([r.asked.asking, r.kept, r.over], [true, true, r.vials + 6]);
+  assert.deepEqual(r.closed, { menu: undefined, mode: 'overworld' });
+  assert.deepEqual(r.failed, { note: WORDS.SAVES.failed, data: null });
+  assert.deepEqual(after.onTitle, ['load', 'new', 'options'], 'no automatic save to continue');
+  assert.deepEqual(after.list.items.map((i) => [i.slot, !!i.data]), [[null, false], [0, false], [1, true], [2, false]]);
+  assert.equal(after.list.at, 2, 'the cursor starts on a game that can be loaded');
+  assert.equal(after.back, 'title');
+  assert.deepEqual([after.mode, after.beat, after.raw, after.auto], ['overworld', 4, 9, true]);
+  assert.ok(after.played >= data.played);
 });
 
 test('a game saved during the fight with Gan, or after it, comes back with the command post open or the Sodam open', async () => {

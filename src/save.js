@@ -1,13 +1,12 @@
 // The saved game, kept in the browser's localStorage: the one the game keeps
 // up to date by itself, and numbered slots, each a copy of it made on purpose.
 //
-// The game saves itself; there is no save command. main.js decides what goes
-// in a save and when. This file only stores it.
+// main.js decides what goes in a save and when. This file only stores it.
 
 const KEY = 'throme-save';
 const SLOT_KEY = 'throme-slot-'; // then the slot's number
-export const SAVE_SLOTS = 8;     // invented
-const VERSION = 7; // bump when the shape of a save changes; older saves are then ignored
+export const SAVE_SLOTS = 3;
+const VERSION = 8; // bump when the shape of a save changes; older saves are then ignored
 
 // The saved game, or null if there is none or it cannot be used.
 export function loadGame() {
@@ -23,11 +22,14 @@ function read(key) {
   }
 }
 
+// False if it could not be stored: storage is full or blocked (private
+// browsing), and the game goes on unsaved.
 export function saveGame(data) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ version: VERSION, ...data }));
+    return true;
   } catch {
-    // Storage is full or blocked (private browsing). The game goes on unsaved.
+    return false;
   }
 }
 
@@ -42,8 +44,8 @@ export function clearGame() {
 // ---- slots ----
 // A slot holds a copy of the saved game as it was, so going back to one undoes
 // whatever has been saved since, deaths included. The game goes on saving to
-// its own place and never writes to a slot by itself. There is no screen for
-// this yet: main.js has the calls (window.throme.slots).
+// its own place and never writes to a slot by itself. The screen for them is
+// savescreen.js.
 
 const inRange = (slot) => Number.isInteger(slot) && slot >= 0 && slot < SAVE_SLOTS;
 
@@ -82,11 +84,8 @@ export function clearSlot(slot) {
   }
 }
 
-// What is in each slot, in order: null for an empty one, or enough to tell it
-// by: when it was saved, the story beat, who is in the party, and how hard.
+// The game in each slot, in order, as loadGame gives it and with when it was
+// saved (`savedAt`). Null for an empty one.
 export function listSlots() {
-  return Array.from({ length: SAVE_SLOTS }, (_, slot) => {
-    const data = read(SLOT_KEY + slot);
-    return data && { slot, savedAt: data.savedAt, beat: data.beat, party: data.party, difficulty: data.difficulty };
-  });
+  return Array.from({ length: SAVE_SLOTS }, (_, slot) => read(SLOT_KEY + slot));
 }

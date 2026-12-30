@@ -216,7 +216,15 @@
     "COMMON.chooseOrBack": "Under the pause menu, and the title screen's options and difficulty.",
     "COMMON.backItem": "The menu item: out of the title screen's options and difficulty, and out of a hub's menu.",
     "DECK.hurled": "What Atlas shouts, over his head, as he gets up after Jasper picks him up and throws him on the bridge: the next of these each time, round and round. Short: one line on the screen. The first is Doug's (2026-12-29); the rest are invented.",
-    "BEATS.forge.says": "Shown between pages 1 and 2 (`knows` in src/story.js counts the pages before it, so change that if pages are added ahead of it): `atlas` if he is in the party and alive, otherwise `thomas`. Doug's brief, 2026-12-29. Atlas's is from his backstory. Neither may give the man's name, which waits for Gan."
+    "BEATS.forge.says": "Shown between pages 1 and 2 (`knows` in src/story.js counts the pages before it, so change that if pages are added ahead of it): `atlas` if he is in the party and alive, otherwise `thomas`. Doug's brief, 2026-12-29. Atlas's is from his backstory. Neither may give the man's name, which waits for Gan.",
+    "SAVES": "The screen for saving (from the map's menu) and loading (from the title screen): a row for each saved game.",
+    "SAVES.auto": "The label of the game's own automatic save, above the three slots",
+    "SAVES.empty": "In a slot with nothing in it",
+    "SAVES.throme": "Where the party is, on a row, when it is out on the map and not at a place on it. Also molunis and soltaris",
+    "SAVES.overwrite": "At the foot of the screen, after choosing a slot that has a game in it",
+    "SAVES.failed": "The browser would not store it (its storage is full or blocked)",
+    "TITLE.load": "Also the heading of the screen it opens",
+    "PAUSE.save": "Also the heading of the screen it opens"
   },
   "mine": {
     "NAMES.jasper": "JASPER",

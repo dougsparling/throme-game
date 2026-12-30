@@ -35,7 +35,8 @@ It tells the browser never to cache, so a plain reload always runs the current c
 | `src/ending.js` | The ending's cutscene: the Nightstar and its cracks as textures wrapped on a ball, the sweep across the map with daylight coming in, and the hilltop. Its timings are at the top, in ticks. |
 | `src/devtools.js` | The dev panel (see Debugging). Not part of the game. |
 | `src/usbpad.js` | A stopgap for testing: a wired Xbox One pad read over USB, for a Mac with no driver for it. Turned on from the dev panel. Meant to come out again (how is at its top). |
-| `src/save.js` | Reads and writes the saved game in localStorage, and the numbered slots that hold copies of it (`throme.slots`; no screen uses them yet). What goes in a save, and when, is in `main.js` under "saving". |
+| `src/save.js` | Reads and writes the saved game in localStorage, and the three slots that hold copies of it (`throme.slots`). What goes in a save, and when, is in `main.js` under "saving". |
+| `src/savescreen.js` | Draws the screen for saving and loading. What choosing a row does is in `main.js` under "the save screen". |
 | `src/story.js` | The story track: the ordered beats, each with the places it reveals, where it puts the Village, who joins, and its objective. The fields are described at the top of the file. Its words are in `text.json`. |
 | `src/text.json` | Every piece of text the game shows, and the few words on the page around it: names, story pages, rescue scenes, help, menus, notices and labels. Change wording here only, and see The text, below. |
 | `src/text.js` | Hands those words to the rest of the game, under the same names. |

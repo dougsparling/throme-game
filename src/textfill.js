@@ -37,6 +37,7 @@ export const SLOTS = {
   'SWAP.fallen': { slots: NAME },
   'SWAP.down': { slots: NAME },
   'PAUSE.kit': { slots: NAME },
+  'SAVES.slot': { slots: ['n'] },
   'MAP.onTheMap': { slots: ['place'] },
   'MAP.shipsLeft': { slots: ['n'] },
   'MAP.raidersLeft': { slots: ['n'] },

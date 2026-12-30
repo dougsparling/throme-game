@@ -49,7 +49,7 @@ export class Bot {
         if (ui.at === to) { const out = this.press('attack', 5); if (out.attack) f.swapTo = null; return out; }
         return this.press((ui.at % 2) !== (to % 2) && (ui.at ^ 1) < list.length ? 'right' : 'down', 4);
       }
-      case 'title': return this.menuTo(ui.items.length > 2 && !this.options.fresh ? 0 : ui.items.length - 2, ui);
+      case 'title': return this.menuTo(ui.ids.indexOf(!this.options.fresh && ui.ids.includes('continue') ? 'continue' : 'new'), ui);
       case 'difficulty': return this.menuTo(ui.ids.indexOf(this.options.difficulty || 'normal'), ui);
       case 'choice': case 'forge': case 'split': case 'pause': return nextMove(this, t, ui);
       case 'hub': case 'roster': case 'heal': case 'assign': case 'kinds': {
