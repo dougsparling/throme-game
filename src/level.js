@@ -1500,28 +1500,34 @@ function buildBurningRuin() {
 // the Epsilon: three or four, more the more the camp is alerted (`alert`,
 // 0 to camp.js's ALERT_MOST), at least one of them with a staff. Stacked
 // crates are the cover. Invented, to Doug's brief (2026-11-17): the same
-// armaments as the Epsilon who ran the party down.
-const CAMP_SPOTS = [4, 7, 10, 22, 25, 28]; // where an Epsilon can stand
+// armaments as the Epsilon who ran the party down. Past the fighting there is
+// open ground to each way out, and the scouts keep off it (`scoutPen`):
+// backed up against an exit they could not be reached without leaving (Doug,
+// 2026-12-29, when it was made twelve tiles longer).
+const CAMP_SPOTS = [10, 13, 16, 28, 31, 34]; // where an Epsilon can stand
+const CAMP_CLEAR = 8;                        // tiles at each end the scouts keep off
 const CAMP_PATROL_MOST = 6;
 export function buildCampAmbush(rand = Math.random, alert = 0) {
-  const W = 32;
+  const W = 44;
   const k = streetKit(PLACES.campAmbush, W, 7301, [T.DIRT, T.DIRT_DEEP]);
   const lv = k.lv;
   lv.kind = 'ambush';
   lv.sprung = true;
   lv.backdrop = 'camp';
   lv.music = 'burningArea';
-  k.redTent(1, 5, 4);
-  k.redTent(8, 4, 5);
-  k.redTent(19, 5, 4);
-  k.redTent(26, 5, 5);
-  k.solid(T.CRATE, 12, 1, 2, 1);
-  k.solid(T.CRATE, 12, 2);
+  k.redTent(1, 4, 5);
+  k.redTent(7, 5, 4);
+  k.redTent(14, 4, 5);
+  k.redTent(25, 5, 4);
+  k.redTent(32, 5, 5);
+  k.redTent(39, 4, 4);
   k.solid(T.CRATE, 18, 1, 2, 1);
-  k.solid(T.CRATE, 19, 2);
-  k.solid(T.CRATE, 6, 1);
-  k.solid(T.CRATE, 25, 1);
-  k.debris([9, 14, 17, 23]);
+  k.solid(T.CRATE, 18, 2);
+  k.solid(T.CRATE, 24, 1, 2, 1);
+  k.solid(T.CRATE, 25, 2);
+  k.solid(T.CRATE, 12, 1);
+  k.solid(T.CRATE, 31, 1);
+  k.debris([5, 15, 20, 23, 29, 38]);
 
   const spots = [...CAMP_SPOTS];
   for (let i = spots.length - 1; i > 0; i--) {
@@ -1531,8 +1537,9 @@ export function buildCampAmbush(rand = Math.random, alert = 0) {
   const count = Math.min(CAMP_PATROL_MOST, 3 + Math.floor(rand() * 2) + alert);
   for (const [i, tx] of spots.slice(0, count).entries()) k.epsilon(i === 0 || rand() < 0.4 ? 'carrier' : 'scout', tx);
 
-  lv.spawn = ambushSpawn(lv);
+  lv.spawn = ambushSpawn(lv, W / 2);
   lv.exitLeftX = 2 * TILE;
+  lv.scoutPen = { x0: CAMP_CLEAR * TILE, x1: (W - CAMP_CLEAR) * TILE };
   return lv;
 }
 

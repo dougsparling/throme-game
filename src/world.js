@@ -4318,6 +4318,14 @@ export class World {
       // Casting or being hit shows him; then he fades again.
       b.seen = busy || b.hurtFlash > 0 || b.fieldFlash > 0 ? m.cloak : Math.max(0, b.seen - 1);
     }
+    // Where a level keeps them off its ways out (`scoutPen`), he stops short
+    // of them, and comes back if he has been knocked past.
+    const pen = this.level.scoutPen;
+    if (pen && b.state === 'chase') {
+      if (b.x < pen.x0) want = b.telling || b.burstLeft ? 0 : 1;
+      else if (b.x + b.w > pen.x1) want = b.telling || b.burstLeft ? 0 : -1;
+      else if ((want < 0 && b.x - 2 < pen.x0) || (want > 0 && b.x + b.w + 2 > pen.x1)) want = 0;
+    }
     if (this.atEdge(b, want)) want = 0;
     this.walk(b, want, m.speed, m.accel, { hop: m.hop });
   }

@@ -6496,6 +6496,33 @@ test('the last of the Epsilon in the street drops no crystal when he kneels, and
   assert.deepEqual(r, { others: 1, kneels: true, dropped: 0, gained: 1 });
 });
 
+test('in the lane of a foot patrol the scouts keep well clear of both ways out, backed off or knocked past, and there is room beyond them', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { buildCampAmbush } = await import('/src/level.js');
+    const { World } = await import('/src/world.js');
+    const t = window.throme;
+    t.enterAmbush(null, 0);
+    const p = t.player, sprites = t.world.sprites, out = {};
+    for (const side of [-1, 1]) {
+      const lv = buildCampAmbush(Math.random, 3), w = new World(lv, sprites), floor = lv.pixelHeight - 2 * 16;
+      w.beasts = [];
+      const exit = side < 0 ? lv.exitLeftX : lv.exitX;
+      w.addBeast('scout', exit - side * 140, floor);
+      const b = w.beasts[0];
+      const run = (at, n) => { let least = Infinity; for (let i = 0; i < n; i++) { p.enterLevel({ x: at(), y: floor - p.h }); p.invulnerable = 1000; w.update(p, { x: 0, w: lv.pixelWidth }); least = Math.min(least, Math.abs(b.x + b.w / 2 - exit)); } return least; };
+      const backed = run(() => b.x - side * 30, 400); // somebody on his heels, driving him at the way out
+      b.x = exit - side * 20;                          // and knocked nearly out of it
+      run(() => b.x - side * 100, 200);
+      out[side] = [backed >= 80, Math.abs(b.x + b.w / 2 - exit) >= 80];
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { '-1': [true, true], 1: [true, true] });
+});
+
 test('on the burning map no direction is a clear run, and waiting for the fires still gets everywhere unburnt', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
