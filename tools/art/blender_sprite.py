@@ -877,7 +877,7 @@ if FALL:
 if PORTRAIT:
     JOBS = [(POSES[0], False, 0.0)]  # the idle pose only
 for name in ([] if WALK or PORTRAIT or TOP or FALL else SPEC.get("extras", [])):
-    e = dict(EXTRA_POSES[name])
+    e = {**EXTRA_POSES[name], **SPEC.get("poses", {}).get(name, {})}  # "poses" in the spec: this character's own version, or part of one
     JOBS.append((dict(legs=e["legs"], arms=e["arms"], special=e.get("special")), e.get("reach", False), e.get("lift", 0.0)))
 for p, reach, lift in JOBS:
     if True:

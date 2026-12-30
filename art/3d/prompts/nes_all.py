@@ -48,6 +48,15 @@ for n in names:
     spec = f"{ROOT}/tools/art/chars/{n}.json"
     if n in PEOPLE:
         s = blender(RIG.get(n, n), spec, f"{OUT}/{n}16.png", 16, 32, PX, 1)
+        if n == "atlas":
+            # His crouch (the last two frames) has a spec of its own (Doug, 2026-12-29: it looked funny, the
+            # knees wanted to come up). His armour's stiff skirt and hanging arm hid the legs, and the tip of
+            # the sword on his back poked out under his feet, so there it has neither skirt nor sword, longer
+            # legs, the arm bent, and he is turned a little further side-on.
+            from PIL import Image
+            c = blender(RIG[n], f"{ROOT}/tools/art/chars/atlas_crouch.json", f"{ROOT}/art/raw/atlas3d/nes_crouch.png", 16, 32, PX, 1, ["--yaw", "30"])
+            A, C = Image.open(s).convert("RGBA"), Image.open(c).convert("RGBA")
+            A.paste(C.crop((12 * 16, 0, 14 * 16, 32)), (12 * 16, 0)); A.save(s)
         gif(f"{OUT}/{n}16_walk.gif", [f"walk={s}:1:4:16", f"attack={s}:7:4:16"])
         if n == "hunter":  # the game's prone frame, 32x14: two tiles wide (Doug, 2026-12-20; it was 26x10)
             g = blender(n, spec, f"{ROOT}/art/raw/hunter3d/sheet32.png", 32, 14, 21, 8)
