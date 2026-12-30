@@ -376,7 +376,10 @@ const HAZARDS = {
 //            if it is nearer than `near`, and drops to one knee to fire:
 //            kneeling is the warning (Doug, 2026-12-20).
 //   turret   A gun on top of a tower at planetary defence, or on a bracket in
-//            Cisguard. It does not move.
+//            Cisguard. It does not move. A level can have better ones
+//            (`level.guns`, over the numbers here): `lead` is how much of
+//            its target's movement across it allows for, and with `tracks`
+//            it turns and aims afresh for each shot of a burst.
 //   buggy    A raiding party's buggy, stopped for the fight. It does not
 //            move either. Its roof gun covers both sides; the fight
 //            is won once it and every soldier are gone (main.js), and it
@@ -3994,8 +3997,14 @@ export class World {
   // Returns true while it is showing that it is about to fire, or firing.
   gun(b, g, player, mx, my) {
     const tx = player.x + player.w / 2, ty = player.y + 14;
+    // Where to fire: at the target, or with `lead`, at where it will be when the shot gets there.
+    const aim = () => {
+      const at = g.lead ? this.leadPoint({ x: mx, y: my }, { x: tx, y: ty }, player, g.shotSpeed, [g.lead, 0]) : { x: tx, y: ty };
+      return Math.atan2(at.y - my, at.x - mx);
+    };
     if (b.burstLeft > 0) {
       if (--b.gunTimer <= 0) {
+        if (g.tracks) b.aimAngle = aim();
         const angle = b.aimAngle + (Math.random() * 2 - 1) * g.spread;
         this.addShot({
           kind: g.shot || 'bullet', hostile: true, damage: g.damage,
@@ -4013,7 +4022,7 @@ export class World {
         // It fires at where its target is as the burst starts.
         b.telling = false;
         b.burstLeft = g.burst;
-        b.aimAngle = Math.atan2(ty - my, tx - mx);
+        b.aimAngle = aim();
       }
       return true;
     }
@@ -5487,8 +5496,9 @@ export class World {
   // foot of the tower is under the platform and out of its sight.
   updateTurret(b, player) {
     const { dx } = this.offset(b, player);
-    if (!b.telling && !b.burstLeft) b.facing = Math.sign(dx) || b.facing;
-    this.gun(b, RETURNERS.turret, player, b.facing > 0 ? b.x + b.w + 3 : b.x - 3, b.y + 5);
+    const g = { ...RETURNERS.turret, ...this.level.guns };
+    if (g.tracks || (!b.telling && !b.burstLeft)) b.facing = Math.sign(dx) || b.facing;
+    this.gun(b, g, player, b.facing > 0 ? b.x + b.w + 3 : b.x - 3, b.y + 5);
   }
 
   // The buggy sits where it stopped, nose toward the way the party came.
@@ -6125,10 +6135,12 @@ export class World {
   // Where a bullet fired now from `m` would meet the target if the target
   // held its present velocity: the first time t at which the distance to the
   // target equals the distance a bullet has flown.
-  leadPoint(m, target, player) {
-    const vx = player.vx * HUNTER_LEAD, vy = player.vy * HUNTER_LEAD;
+  // `speed` is the shot's, and `lead` how much of the target's movement is
+  // allowed for, across and up and down.
+  leadPoint(m, target, player, speed = BULLET_SPEED, lead = [HUNTER_LEAD, HUNTER_LEAD]) {
+    const vx = player.vx * lead[0], vy = player.vy * lead[1];
     const rx = target.x - m.x, ry = target.y - m.y;
-    const a = vx * vx + vy * vy - BULLET_SPEED * BULLET_SPEED;
+    const a = vx * vx + vy * vy - speed * speed;
     const b = 2 * (rx * vx + ry * vy);
     const c = rx * rx + ry * ry;
     const disc = b * b - 4 * a * c;

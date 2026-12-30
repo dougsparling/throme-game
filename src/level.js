@@ -1768,6 +1768,22 @@ export function buildDroneAmbush(rand = Math.random, site = Math.floor(rand() * 
   return k.lv;
 }
 
+// Guns better than the usual (world.js, RETURNERS.turret), at planetary
+// defence and the last ship, outside and in: they see further, open fire
+// after half the warning, and `lead` whoever they are firing at, turning to
+// follow them through the burst. The wait between bursts is the usual one:
+// half of it cost an average player on easy somebody nearly every time
+// (Doug, 2026-12-30: a faster first burst instead). Holding right and jumping
+// got anybody through planetary defence for a point or two (docs/playtest.md,
+// 3), and the ship's could be dashed under; Doug, 2026-12-29: a blind run
+// should not be viable. Turning, stopping, cover and jumping (they do not
+// allow for up and down) still throw them off.
+const SHARP_GUNS = { lead: 1, tracks: true, range: 200, tell: 12, spread: 0.08 };
+// Inside the ship they are met one at a time, and one short burst was over
+// before anybody got to the gun: a longer one, a second in all, follows them
+// under it and out the other side.
+const SHIP_GUNS = { ...SHARP_GUNS, burst: 6, gap: 10 };
+
 // Planetary defence, in the south-east corner of Molunis (called the
 // spaceport in the code, which is what it was until Doug, 2026-12-24): the
 // command and control centre of the great guns that kept everyone off the
@@ -1868,6 +1884,8 @@ function buildSpaceport() {
   stack(124, 2, 2);
   k.gap(127, 2);
   tower(130, 7);
+
+  lv.guns = SHARP_GUNS;
 
   // The pad, its guns, and the man in red at the console.
   for (let x = PAD; x < W; x++) lv.set(lv.fg, x, FLOOR, T.PAD);
@@ -2590,6 +2608,7 @@ function buildApproach() {
     lv.set(lv.fg, HULL - 1, FLOOR - up, T.FAC_BLOCK); // its bracket
     lv.beastSpots.push({ kind: 'turret', x: (HULL - 1) * TILE + 2, y: (FLOOR - up) * TILE });
   }
+  lv.guns = SHARP_GUNS;
   lv.exitX = (HULL - 2) * TILE; // the foot of the ship
   return lv;
 }
@@ -2625,6 +2644,7 @@ function buildShip() {
   // Cover.
   for (const [x, h] of [[13, 1], [21, 2], [40, 1], [47, 2], [70, 1], [76, 2]]) k.solid(T.SHIP_BLOCK, x, h, 1, h);
   // Guns on brackets from the ceiling, facing back down the corridor.
+  lv.guns = SHIP_GUNS;
   for (const gx of [19, 46, 74]) {
     lv.set(lv.fg, gx, CEIL + 1, T.SHIP_BLOCK);
     lv.beastSpots.push({ kind: 'turret', x: gx * TILE + 2, y: (CEIL + 2) * TILE + 8 });

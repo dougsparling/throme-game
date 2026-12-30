@@ -333,6 +333,85 @@ test('every laser wall in the last ship can be opened by anyone who can attack, 
   assert.deepEqual(r, {});
 });
 
+test("planetary defence's guns hit somebody who only runs, and miss them if they turn back; the ship's follow whoever dashes under; the guns elsewhere do not lead", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme;
+    t.dev.hooks.jumpTo(8);
+    t.dev.hooks.fillRoster();
+    // The first shot of a burst at somebody running past: how far from them it goes by.
+    const miss = (area, turn = false) => {
+      t.enterCity(t.molunis.cityFor(area) || t.overworld.cityFor(area));
+      t.step(40);
+      const w = t.world, p = t.player, solid = t.level.solidAt;
+      w.beasts = []; w.shots = [];
+      t.level.solidAt = () => false; // nothing in the way
+      w.addBeast('turret', p.x + 100, p.y - 60);
+      const gun = w.beasts[0], y = p.y, random = Math.random;
+      Math.random = () => 0.5; // no spread
+      Object.assign(gun, { telling: true, gunTimer: 1 });
+      p.vx = 2.4; p.vy = 0;
+      let shot = null, near = 999, n = 0;
+      for (let i = 0; i < 120 && n < 60; i++) {
+        w.updateTurret(gun, p);
+        shot ??= w.shots.find((s) => s.hostile);
+        if (shot) { shot.x += shot.vx; shot.y += shot.vy; n++; if (turn && n === 4) p.vx = -2.4; }
+        p.x += p.vx; p.y = y;
+        if (shot) near = Math.min(near, Math.hypot(shot.x - (p.x + p.w / 2), shot.y - (p.y + 14)));
+      }
+      Math.random = random;
+      t.level.solidAt = solid;
+      return Math.round(near);
+    };
+    // Somebody dashing under a gun in the last ship: whether it is still firing at them once they are past.
+    const past = () => {
+      t.overworld.landNow();
+      t.overworld.raid.ships[0].rammed = true;
+      t.enterPort(0);
+      t.step(40);
+      const w = t.world, p = t.player, solid = t.level.solidAt;
+      w.beasts = []; w.shots = [];
+      t.level.solidAt = () => false;
+      w.addBeast('turret', p.x + 100, p.y - 20);
+      const gun = w.beasts[0];
+      Object.assign(gun, { telling: true, gunTimer: 1 });
+      p.vx = 2.4;
+      let after = 0;
+      for (let i = 0; i < 70; i++) {
+        const n = w.shots.length;
+        w.updateTurret(gun, p);
+        if (w.shots.length > n && p.x > gun.x + gun.w && w.shots.at(-1).vx > 0) after++;
+        p.x += p.vx;
+      }
+      t.level.solidAt = solid;
+      return after;
+    };
+    // How long after a gun first sees somebody its first shot comes.
+    const first = (area) => {
+      t.enterCity(t.molunis.cityFor(area) || t.overworld.cityFor(area));
+      t.step(40);
+      const w = t.world, p = t.player, solid = t.level.solidAt;
+      w.beasts = []; w.shots = [];
+      t.level.solidAt = () => false;
+      w.addBeast('turret', p.x + 100, p.y - 60);
+      const gun = w.beasts[0];
+      gun.gunTimer = 0;
+      let n = 0;
+      while (!w.shots.length && n < 200) { w.updateTurret(gun, p); n++; }
+      t.level.solidAt = solid;
+      return n;
+    };
+    return { first: [first('spaceport'), first('cisguard')], past: past(), runs: miss('spaceport'), turns: miss('spaceport', true), elsewhere: miss('cisguard') };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.first[0] < r.first[1] * 0.7, `planetary defence's guns are no quicker to open fire: ${r.first}`);
+  assert.ok(r.past > 0, 'a gun in the ship lets go of whoever gets under it');
+  assert.ok(r.runs <= 5, `it missed somebody running by ${r.runs}`);
+  assert.ok(r.turns > 20, `turning back was no use: ${r.turns}`);
+  assert.ok(r.elsewhere > 20, `a gun in Cisguard leads: ${r.elsewhere}`);
+});
+
 test('a Protomac in a bike patrol carries a vial a little less often than one anywhere else', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

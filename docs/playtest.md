@@ -57,7 +57,7 @@ Sixty whole games each for three players on the same seeds (2026-12-29): `d646ad
 |---|---|---|---|
 | 1 | Saigon can be farmed for vials | Yes, done in play | Decide if it matters |
 | 2 | Malloc heals for free at planetary defence | Yes, done in play | Decide if it matters |
-| 3 | Planetary defence can be run past | Yes, 40 of 40 | Decide if it matters |
+| 3 | Planetary defence can be run past | Yes, 40 of 40 | Changed 2026-12-29: see below |
 | 4 | Burke wins raids with no attack pressed | Yes, 5 of 5 | Decide if it matters |
 | 5 | A party may be unable to open the last ship's laser walls | Likely, from the bot's stalls and the distances | Try it by hand |
 | 6 | A party may be unable to clear Judas's ruin without Michael | Unsure: may only be the bot | Try it by hand |
@@ -92,6 +92,8 @@ Drones keep coming for as long as the party is short of the landing pad, and the
 All eight characters, alone and never attacking, got through every time (40 runs) in about 16 seconds, for 1 or 2 health (Jasper 4). Fighting through takes about a minute and costs more. The concourse's hall can usually be run as well (33 of 40).
 
 In whole games it is simply better: planetary defence in 17 seconds for 0.8 health, against 68 seconds for 5.3. Nowhere else pays: a party that runs past everything it can loses every time (0 of 40, most of them at Cisguard).
+
+**Changed since (2026-12-29, eased 2026-12-30).** The guns there now lead their target, see further and open fire after half the warning; the wait between bursts is as it was. With 12 runs of each, holding right and jumping whatever is in the way: Malloc alone gets through 2 times in 12, Michael 11 for 7 of his 10 health, Atlas 10 for 9 of his 20, and a party of four every time for 7 of its 46 (it was 2). Running without attacking but dodging what is coming, which the bot does better than most people, still works, for 4 to 6 health. Fighting through as a party costs about 7, and cost 6.
 
 ### 4. Burke wins raids with no attack pressed
 
