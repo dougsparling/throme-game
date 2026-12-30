@@ -333,6 +333,27 @@ test('every laser wall in the last ship can be opened by anyone who can attack, 
   assert.deepEqual(r, {});
 });
 
+test('a Protomac in a bike patrol carries a vial a little less often than one anywhere else', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, random = Math.random;
+    const carrying = (roll, go) => {
+      go();
+      t.world.beasts = [];
+      Math.random = () => roll;
+      t.world.addHunter(100, 100, 1);
+      t.world.addBeast('blade', 100, 100);
+      Math.random = random;
+      return t.world.beasts.map((b) => b.crystal);
+    };
+    const patrol = () => t.enterAmbush(t.overworld.bikes[0], 0), saigon = () => t.enterCity(t.overworld.cityFor('saigon'));
+    return { patrol: [0.24, 0.27].map((n) => carrying(n, patrol)), saigon: [0.27, 0.31].map((n) => carrying(n, saigon)) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { patrol: [[true, true], [false, false]], saigon: [[true, true], [false, false]] });
+});
+
 test('an enemy can carry a vial only the first time it is killed: again in the same place, or from the same patrol, it has none, and that is saved', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

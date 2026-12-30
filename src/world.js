@@ -30,7 +30,7 @@ const HUNTER_SIGHT_TICKS = 28; // the sight line shows for this much of the aim
 const HUNTER_COOLDOWN = 80;
 const BULLET_SPEED = 4.5;
 const BULLET_DAMAGE = 2;
-const CRYSTAL_CHANCE = 0.3;    // of a hunter carrying crystal, which they drop when they die
+const CRYSTAL_CHANCE = 0.3;    // of a hunter carrying crystal, which they drop when they die, unless the level has a `crystalChance` of its own
 const HUNTER_LEAD = 1;         // how much of the target's movement a hunter allows for: 0 none, 1 all of it
 // With no line to whoever is on screen, a hunter on screen shimmies along
 // on his belly toward them to get one, `HUNTER_CRAWL` pixels a tick. He
@@ -1223,7 +1223,7 @@ export class World {
       hp: HUNTER_HP, maxHp: HUNTER_HP, armour: HUNTER_ARMOUR,
       state: 'idle', // idle | aim | cool
       timer: 0, flash: 0, hurtFlash: 0, aimAt: null,
-      crystal: Math.random() < CRYSTAL_CHANCE * difficulty.crystal, // carrying a vial (more often on easy: difficulty.js)
+      crystal: Math.random() < (this.level.crystalChance ?? CRYSTAL_CHANCE) * difficulty.crystal, // carrying a vial (more often on easy: difficulty.js)
     });
     if (cover) {
       const cx = facing > 0 ? x + HUNTER_W + 8 : x - 8 - 14;
@@ -1250,7 +1250,7 @@ export class World {
       if (m.cloak) this.beasts[this.beasts.length - 1].seen = m.cloak * 2; // in plain sight to begin with
       if (m.jetEvery) Object.assign(this.beasts[this.beasts.length - 1], { jet: 0, jetWait: Math.floor(m.jetEvery * (0.4 + Math.random())), stuck: 0 });
       if (m.shellEvery) this.beasts[this.beasts.length - 1].shellTimer = m.shellFirst;
-      if (PROTOMAC[kind]) this.beasts[this.beasts.length - 1].crystal = Math.random() < CRYSTAL_CHANCE * difficulty.crystal; // as the snipers do
+      if (PROTOMAC[kind]) this.beasts[this.beasts.length - 1].crystal = Math.random() < (this.level.crystalChance ?? CRYSTAL_CHANCE) * difficulty.crystal; // as the snipers do
     } else if (kind === 'drone') {
       const slot = this.beasts.filter((b) => b.kind === 'drone' && b.pack === pack).length; // its place in the swarm
       this.beasts.push({ ...common, x, y, w: DRONE_W, h: DRONE_H, pad: DRONE_HIT_PAD, hp: DRONE_HP, maxHp: DRONE_HP, slot, timer: Math.floor(Math.random() * DRONE_FIRE_EVERY) });

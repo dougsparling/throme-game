@@ -1379,10 +1379,16 @@ function ambushSpawn(lv, mid = 16) {
   return { x, y: ty * TILE };
 }
 
+// Of each Protomac in a bike patrol carrying a vial. A little under what it
+// is elsewhere (world.js, CRYSTAL_CHANCE): hunting patrols down for crystal
+// paid too well, and everything after got easier for it (Doug, 2026-12-29).
+const PATROL_CRYSTAL = 0.25;
+
 // `rand` returns numbers in [0, 1). `street` forces one of the three.
 export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMBUSH_STREETS.length)) {
   const W = 32;
   const k = streetKit(PLACES.ambush, W, 5120 + street);
+  k.lv.crystalChance = PATROL_CRYSTAL;
   k.lv.kind = 'ambush';
   k.lv.sprung = true;
   const spots = AMBUSH_STREETS[street](k);
