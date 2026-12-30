@@ -1433,6 +1433,7 @@ export function buildStandoff() {
   lv.kind = 'standoff';
   lv.banner = PLACES.standoff;
   lv.lastKneels = true;
+  lv.lastTalks = true; // and it is over when somebody goes up to him (main.js, "the last of the Epsilon")
   lv.wallLeft = EDGE;
   lv.wallRight = W - EDGE;
 

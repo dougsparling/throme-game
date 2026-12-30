@@ -64,7 +64,7 @@ export class Bot {
     switch (t.mode) {
       case 'story': return this.press('attack', this.options.page);
       case 'ending': case 'voyage': case 'gate': case 'liftoff': case 'gameover': return {}; // there to be watched
-      case 'level': return t.kneeling || t.wiping || (t.world && t.world.finale) ? {} : (Object.assign(this.fighter.options, fightOptions(this, t)), this.fighter.act(t));
+      case 'level': return t.kneeling || t.wiping || (t.world && t.world.finale) ? {} : t.canTalk ? this.press('attack') : (Object.assign(this.fighter.options, fightOptions(this, t)), this.fighter.act(t));
       case 'overworld': return nextMove(this, t, ui) || {};
     }
     return {};

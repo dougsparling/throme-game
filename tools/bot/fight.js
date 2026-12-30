@@ -194,6 +194,11 @@ export class Fighter {
       const r = world.rescue, tx = Math.floor((r.x + 6 - (r.near || 0)) / TILE), ty = Math.round(r.y / TILE);
       return { key: 'rescue', spot: [tx, ty - 1], px: r.x + 3, py: r.y, at: (x, y) => Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1 };
     }
+    if (t.waitsForTalk) {
+      // The last of the Epsilon in the street, on his knees: up to him, and brain.js talks to him.
+      const b = world.kneeler, tx = Math.floor((b.x + b.w / 2) / TILE), ty = Math.round((b.y + b.h) / TILE);
+      return { key: `talk${tx},${ty}`, at: (x, y) => Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1, px: b.x + b.w / 2, py: b.y + b.h };
+    }
     const mustClear = (level.mustKillAll && world.foesLeft() > 0) || (world.rescue && !world.rescue.done && world.rescue.needsClear && world.foesLeft() > 0)
       || level.kind === 'raid' || level.lastKneels;
     if (mustClear) {

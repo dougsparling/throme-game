@@ -529,8 +529,7 @@ const LOFT = {
   drift: 8, sway: 110, floor: 15, // tiles down to look for the floor (a screen's height): there is none over a pit
 };
 // How many of the Epsilon in a fight carry crystal, at least and at most.
-// Where the last of them kneels, he drops his as he does, so the party
-// comes away with this many.
+// The last of them drops his as he kneels, so the party comes away with this many.
 const EPSILON_CRYSTAL = [2, 3];
 // Everything with a table of numbers: its width, sprite, health and so on.
 // Inside the sandworm of the deep Sodam (level.js, buildWorm). Invented,
@@ -1317,7 +1316,8 @@ export class World {
   // The last of the Epsilon does not die (where the level says so): he
   // falls to his knees where he is, and nothing more can be done to him
   // here. Whatever was in the air on its way to the party is gone, and if
-  // he carried crystal the party has it already, with none dropped. The game takes it from there
+  // he carried crystal the party has it already, or in the street it is on
+  // the ground (`lastTalks`). The game takes it from there
   // (main.js, "the last of the Epsilon").
   kneel(b) {
     b.hp = 1;
@@ -1329,6 +1329,7 @@ export class World {
     b.state = 'kneel';
     this.shots = this.shots.filter((s) => !s.hostile);
     this.kneeler = b;
+    this.kneltAt = this.tick;
   }
 
   // Whether a rectangle overlaps what can be hit of a target: its body, plus
@@ -1676,9 +1677,10 @@ export class World {
       if (b.y > level.pixelHeight + 40) { b.hp = 0; this.count(b); } // fell out of the world
       // The dead drop whatever crystal they carried. Where the last of the
       // Epsilon kneels, he drops none: the fade comes before anyone could get
-      // to it, so what he had is the party's at once (Doug, 2026-12-23).
+      // to it, so what he had is the party's at once (Doug, 2026-12-23). Not
+      // where the party goes up to him to end it (`lastTalks`): there is time.
       if (b.hp <= 0 && b.rolls !== undefined && this.looted && !this.looted.includes(b.rolls)) this.looted.push(b.rolls);
-      const lastRobe = b.hp <= 0 && b.crystal && level.lastKneels && EPSILON[b.kind] && this.beasts.every((o) => !EPSILON[o.kind] || o.hp <= 0);
+      const lastRobe = b.hp <= 0 && b.crystal && level.lastKneels && !level.lastTalks && EPSILON[b.kind] && this.beasts.every((o) => !EPSILON[o.kind] || o.hp <= 0);
       if (lastRobe) this.crystalFound++;
       else if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
       else if (b.hp <= 0 && b.kind === 'nodule') this.acidSpray(b.x + b.w / 2, b.y + b.h / 2);

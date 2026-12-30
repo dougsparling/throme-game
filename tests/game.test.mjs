@@ -2189,7 +2189,14 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
     t.step(2);
     const last = w.kneeler;
     if (last) { w.damageHunter(last, 999, true); t.step(2); }
-    const knelt = { left: w.beasts.length, alive: !!last && last.hp > 0 && w.beasts.includes(last), scene: t.kneeling, fighting: w.epsilonLeft() };
+    // He waits there for somebody to go up to him.
+    const waits = !t.kneeling && t.waitsForTalk;
+    t.step(200);
+    p.x = last.x - 8; p.y = last.y; p.vx = p.vy = 0;
+    t.step(1);
+    t.input.pressed.attack = true;
+    t.step(1);
+    const knelt = { waits, left: w.beasts.length, alive: !!last && last.hp > 0 && w.beasts.includes(last), scene: t.kneeling, fighting: w.epsilonLeft() };
     // Nobody is in control until the fade is done.
     const px = p.x;
     t.input.right = true; t.step(60); t.input.right = false;
@@ -2255,7 +2262,7 @@ test('the Epsilon run the Orion down: a fight with no way out, the last of them 
   assert.ok(r.arena.carrying >= 2 && r.arena.carrying <= 3, `${r.arena.carrying} of the Epsilon carry crystal`);
   assert.deepEqual(r.lost, { mode: 'village', party: [r.lost.other], other: r.lost.other }, 'a new party did not go out');
   assert.deepEqual(r.again, { mode: 'level', beat: 'epsilon', kind: 'standoff' }, 'the new party was not hunted down');
-  assert.deepEqual(r.knelt, { left: 1, alive: true, scene: true, fighting: 0, frozen: true }, 'the last of the Epsilon did not kneel');
+  assert.deepEqual(r.knelt, { waits: true, left: 1, alive: true, scene: true, fighting: 0, frozen: true }, 'the last of the Epsilon did not kneel');
   assert.equal(r.talk.beat, 'kneeling');
   assert.ok(tells(WORDS.BEATS.kneeling.pages, { name: r.talk.name }, r.talk.words), 'whoever is on screen does not deal the blow');
   assert.ok(r.unknown.gained >= 2 && r.unknown.gained <= 3, `the party came away with ${r.unknown.gained} vials`);
@@ -6469,31 +6476,54 @@ test('walking up to Burke in the laboratory, or the man in red at planetary defe
   assert.deepEqual(r, { lab: ['story', true, false], after: ['overworld', true, true], port: ['clear', true], scene: [4, true, 1, true, true, 'story'], beat: 'beacon', guns: [true, 'overworld', true] });
 });
 
-test('the last of the Epsilon in the street drops no crystal when he kneels, and the party has what he carried', async () => {
+test('the last of the Epsilon in the street drops his crystal and waits on his knees, with the party free to pick it up, until somebody goes up to him and presses attack', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme;
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    const attack = () => { t.input.pressed.attack = true; t.step(1); };
     t.dev.hooks.jumpTo(14); // the Epsilon's offer, and the fight
     skip();
     t.step(5);
-    const w = t.world, robes = [...w.beasts];
-    t.player.invulnerable = 1e6;
+    const w = t.world, p = t.player, robes = [...w.beasts], floor = t.level.pixelHeight - 2 * 16;
+    p.invulnerable = 1e6;
     for (const b of robes) b.crystal = false;
-    const last = robes.length - 1;
-    robes[1].crystal = robes[last].crystal = true;
+    const last = robes[robes.length - 1];
+    last.crystal = true;
     const raw = t.crystal.raw;
-    for (const b of robes.slice(0, last)) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
+    for (const b of robes.slice(0, -1)) { w.damageHunter(b, 999, true); w.damageHunter(b, 999, true); }
     t.step(1);
-    const others = w.crystals.length;
-    w.crystals = [];
-    w.damageHunter(robes[last], 999, true); w.damageHunter(robes[last], 999, true);
+    // In the open street, with somebody right beside him.
+    Object.assign(last, { x: 20 * 16, y: floor - last.h, climb: null });
+    p.x = last.x - 14; p.y = floor - p.h;
+    w.damageHunter(last, 999, true); w.damageHunter(last, 999, true);
     t.step(2);
-    return { others, kneels: w.kneeler === robes[last], dropped: w.crystals.length, gained: t.crystal.raw - raw };
+    const out = { kneels: w.kneeler === last, dropped: w.crystals.length, gained: t.crystal.raw - raw };
+    attack(); // the last swing of the fight is not taken for talking
+    out.tooSoon = t.kneeling;
+    p.x = 28 * 16; // away from him, and in control
+    t.step(600);
+    const x = p.x;
+    t.input.right = true; t.step(20); t.input.right = false;
+    out.free = p.x > x + 10 && t.mode === 'level' && !t.kneeling;
+    attack();
+    out.far = [t.canTalk, t.kneeling];
+    p.x = w.crystals[0].x; p.vx = 0; // over his vial
+    p.y = w.crystals[0].y - 20;
+    t.step(30);
+    out.picked = [t.crystal.raw - raw, w.crystals.length];
+    p.x = last.x - 14; p.y = floor - p.h; p.vx = 0;
+    t.step(5);
+    out.near = t.canTalk;
+    attack();
+    out.talks = t.kneeling;
+    for (let i = 0; i < 400 && t.mode === 'level'; i++) t.step(1);
+    out.end = [t.mode, t.story.beat.id, t.crystal.raw - raw];
+    return out;
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r, { others: 1, kneels: true, dropped: 0, gained: 1 });
+  assert.deepEqual(r, { kneels: true, dropped: 1, gained: 0, tooSoon: false, free: true, far: [false, false], picked: [1, 0], near: true, talks: true, end: ['story', 'kneeling', 1] });
 });
 
 test('in the lane of a foot patrol the scouts keep well clear of both ways out, backed off or knocked past, and there is room beyond them', async () => {

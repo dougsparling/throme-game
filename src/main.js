@@ -2678,10 +2678,12 @@ async function start(carryOn = false) {
   // ---- the last of the Epsilon ----
   // The fight in the street has no way out and ends when the last of the
   // Epsilon is beaten. He does not die: he falls to his knees (world.js,
-  // kneel). Then nobody is in control: whoever is on screen comes to rest,
+  // kneel). In the street (`lastTalks`) he then stays there until the player
+  // goes up to him and presses attack, so that there is time to pick up what
+  // the others dropped (Doug, 2026-12-29); Gan, in his tent, does not wait.
+  // Then nobody is in control: whoever is on screen comes to rest,
   // the view sweeps across to him and stays, and the screen fades out
-  // slowly. Whatever crystal is still lying in the street is picked up (the
-  // party has all the time it wants). One vial of what the Epsilon dropped
+  // slowly. Whatever crystal is still lying about is picked up. One vial of what the Epsilon dropped
   // is the beacon, but it stays in the count of unidentified crystal, and
   // nothing says so, until Thomas sees it (see "the beacon"). If nothing
   // was dropped at all, a vial is added, so that there is one for him to
@@ -2690,6 +2692,27 @@ async function start(carryOn = false) {
   const KNEEL_FADE_STEPS = 10;
   const NOBODY = { aim: null, aimScreen: null, pressed: {} }; // an input with nothing held
   let kneel = null;        // { t } while that scene plays
+  const TALK_REACH = 24, TALK_WAIT = 40; // pixels from him, and ticks after he goes down, so that a last swing at him is not taken for it
+  const waitsForTalk = () => !!level && level.lastTalks && !!world.kneeler && !kneel && mode === 'level';
+  function canTalk() {
+    if (!waitsForTalk() || player.dead || swap || world.tick - world.kneltAt < TALK_WAIT) return false;
+    const b = world.kneeler;
+    return Math.abs(b.x + b.w / 2 - player.x - player.w / 2) <= TALK_REACH && Math.abs(b.y + b.h - player.y - player.h) <= TALK_REACH;
+  }
+  // Over him while he waits: what to press, for somebody in reach, and
+  // otherwise an arrow, at the edge of the screen if he is off it.
+  function drawKneelerMark(camX) {
+    if (!waitsForTalk()) return;
+    const b = world.kneeler, x = Math.round(b.x + b.w / 2 - camX), y = Math.round(b.y) - 8;
+    if (canTalk()) {
+      if (Math.floor(tick / 30) % 2 === 0) drawText(ctx, DECK.talk, Math.max(2, Math.min(VIEW_W - 2 - textWidth(DECK.talk), Math.round(x - textWidth(DECK.talk) / 2))), y - 4, '#d8ffe0');
+      return;
+    }
+    ctx.fillStyle = '#d8ffe0';
+    const bob = Math.floor(tick / 15) % 2;
+    if (x < 0 || x > VIEW_W) for (let i = 0; i < 6; i++) ctx.fillRect(x < 0 ? 4 + bob + i : VIEW_W - 5 - bob - i, y + 8 - i, 1, 1 + i * 2);
+    else for (let i = 0; i < 5; i++) ctx.fillRect(x - i, y - i + bob, 1 + i * 2, 1);
+  }
   let standoffRaw = 0;     // unidentified crystal held when the level began
   function updateKneel() {
     kneel.t++;
@@ -3317,6 +3340,12 @@ async function start(carryOn = false) {
       if (!input.attack && !input.ability) deckGrip = false;
       if (near) { deckUse(near); input.jumpPressed = false; return; }
     }
+    if (pressed.attack && canTalk()) {
+      kneel = { t: KNEEL_SWEEP }; // the view is on him already
+      letGoOfEverything();
+      input.jumpPressed = false;
+      return;
+    }
     const before = player.x;
     updateAim(player, world, Math.round(cameraX), Math.round(cameraY));
     // `jumpButton`: the press was the jump button's, and not up's, which counts as a jump too.
@@ -3438,7 +3467,7 @@ async function start(carryOn = false) {
       if (!player.fall) characterDied();
       if (player.fallOver) afterTheFall();
     } else if (down) startLevel(AREAS[level.next]());
-    else if (world.kneeler) { kneel = { t: 0 }; letGoOfEverything(); }
+    else if (world.kneeler && !level.lastTalks) { kneel = { t: 0 }; letGoOfEverything(); }
     else if (world.finale) letGoOfEverything(); // Walter's last blow (see "Walter")
     else if (raidWon || toppled) setMode('clear');
     else if (out && level.kind === 'passage') fadeThrough(() => leavePassage(nearEnd));
@@ -3699,6 +3728,7 @@ async function start(carryOn = false) {
       const k = near.console || near.panel, label = k ? DECK.read : DECK.talk, t = k || near.npc;
       drawText(ctx, label, Math.round(t.x + 8 - camX - textWidth(label) / 2), t.y - (k ? 26 : 42), '#d8ffe0');
     }
+    drawKneelerMark(camX);
     if (swapRefused > 0 && !swap) {
       const label = player.rage > 0 || player.spent > 0 ? AREA.raging : AREA.landFirst;
       drawText(ctx, label, Math.round(player.x + player.w / 2 - camX - textWidth(label) / 2), Math.round(player.y) - 12, '#ffd866');
@@ -4850,6 +4880,8 @@ async function start(carryOn = false) {
     get timeSkipped() { return timeSkipped(); },
     get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
     get kneeling() { return !!kneel; },
+    get waitsForTalk() { return waitsForTalk(); }, // the last of the Epsilon is on his knees in the street,
+    get canTalk() { return canTalk(); },           // and somebody is near enough to talk to him
     get wiping() { return !!wipe; },           // the whole party lost to Walter, and him laughing over it
     get cameraX() { return cameraX; },
     get cameraY() { return cameraY; },
