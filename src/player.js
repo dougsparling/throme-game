@@ -1560,8 +1560,11 @@ export class Player {
 
   moveX(level) {
     this.x += this.vx;
-    const top = Math.floor(this.y / TILE);
-    const bottom = Math.floor((Math.ceil(this.y + this.h) - 1) / TILE);
+    // Below the map the sides of a pit go on down, or someone falling could
+    // drift in under the ground, and Jasper's plate bring him up inside it.
+    const last = level.height - 1;
+    const top = Math.min(last, Math.floor(this.y / TILE));
+    const bottom = Math.min(last, Math.floor((Math.ceil(this.y + this.h) - 1) / TILE));
     if (this.vx > 0) {
       const tx = Math.floor((Math.ceil(this.x + this.w) - 1) / TILE);
       for (let ty = top; ty <= bottom; ty++) {

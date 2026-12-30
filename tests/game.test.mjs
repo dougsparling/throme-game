@@ -906,6 +906,47 @@ test('Jasper crouches on his plate while he flies down, and stays crouched on th
   assert.ok(!r.stood.crouched && r.stood.h === r.standing && r.stood.feet === r.crouch.feet, 'did not straighten up on the plate where he was');
 });
 
+test('Jasper caught by his plate at the bottom of a pit comes up in the pit, not in the ground beside it', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, p = t.player;
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    p.setCharacter(t.characters.find((c) => c.id === 'jasper'), t.world);
+    const lv = t.level, last = lv.height - 1, open = (tx) => !lv.solidAt(tx, last);
+    const pit = [...Array(lv.width).keys()].find((tx) => open(tx) && !open(tx - 1));
+    let end = pit;
+    while (open(end)) end++;
+    const out = { pit: end - pit, tries: 0, below: 0, caught: 0, inGround: [] };
+    // Falling off his plate against either side, and calling it back a tick later each time.
+    for (const side of ['left', 'right']) for (let wait = 1; wait < 13; wait++) {
+      t.world.beasts = []; t.world.shots = [];
+      if (p.mode === 'hover') p.dropPlate();
+      p.x = side === 'left' ? pit * 16 : end * 16 - p.w;
+      p.y = lv.pixelHeight - 4;
+      p.vx = p.vy = 0;
+      t.input[side] = true; t.input.attack = true;
+      for (let i = 0; i < wait && p.y < lv.pixelHeight + 14; i++) t.step(1);
+      if (p.y > lv.pixelHeight) out.below++;
+      p.plate = { ...p.platePosition(), vy: 0, state: 'returning' };
+      t.input.attack = false;
+      for (let i = 0; i < 4; i++) {
+        t.step(1);
+        if (lv.rectHitsSolid(p.x, p.y, p.w, p.h)) { out.inGround.push([side, wait, p.x, p.y]); break; }
+      }
+      t.input[side] = false;
+      out.tries++;
+      if (p.mode === 'hover' && !p.dead) out.caught++;
+    }
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.ok(r.pit > 0 && r.below > 0, 'never got below the bottom of a pit');
+  assert.equal(r.caught, r.tries, 'the plate did not catch him every time');
+  assert.deepEqual(r.inGround, [], 'came up inside the ground');
+});
+
 test('Protomac blades: half the camp, counted with the snipers, and they walk in and cut', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {

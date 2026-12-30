@@ -48,7 +48,7 @@ Sixty whole games each for three players on the same seeds (2026-12-29): `d646ad
 - **With barrier, rage and reflect handed out,** 26 of 40 finished both before and after. The bot uses the barrier only against shots and never shuffles on purpose, so this says little of what they are worth to a person.
 - **Before these changes the Epsilon had already become harder** than on the 26th, as meant: the encampment and Gan cost the usual player 21 health against 11.
 - **Found and fixed:** the barrier could put its wearer back inside a ledge they had just walked off.
-- **Found, and there before:** Jasper getting back on his plate at the very bottom of a pit can end up in the side of it.
+- **Found, there before, and fixed since:** the ground had no side below the bottom of the map, so Jasper falling down a pit could drift in under it, and his plate brought him up inside the ground. The sides of a pit now go on down.
 - **Stuck games** were as common as before (7 of 180 against 6), in the same places but for one of Jasper dithering in Saigon with nothing in his way.
 
 ## To follow up
