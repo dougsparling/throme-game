@@ -38,6 +38,19 @@ Sixty whole games each on the same seeds (2026-12-26), with `tools/bot/bench.mjs
 - **On normal the average player goes under early:** 47 of 60 never got past the Cisguard part. They lose people in the metro (58 in 60 games), on the road north (74) and in Cisguard (111). On easy it was 20 in Cisguard and 7 on the road.
 - **On easy the raid on Molunis is the worst of it:** 34 people lost there, more than anywhere else, and 3 of the 6 games lost.
 
+## Searchlights, the barrier, shuffling and the wider ambush
+
+Sixty whole games each for three players on the same seeds (2026-12-29): `d646ad1` against `9e80263`, the commit before it. Also 40 games each with barrier, rage and reflect crystal handed out at the start, and about 100 stretches of play at random with barrier or rage worn, looking for what should not be possible.
+
+- **Soltaris is a good deal harder, and it is the searchlights.** The usual player is caught 2.5 times a game against 1.0, and the average one on easy 2.8 against 0.9. The average player on easy finished 43 of 60 against 54 (13 seeds worse, 2 better: 1 in 140 by luck), losing 41 health there against 32, and more people to Genesis just after. The usual player finished 30 against 38, which is within luck.
+- **It is both the bounce and the speed.** On Soltaris alone, 24 games of each: caught 0.7 times with neither, 1.5 with the bounce alone, 2.2 with the speed alone, 2.3 with both. At 1.15 or 1.2 with the bounce it was 1.4 and 1.2, which 24 games cannot tell apart. These games all ended in a loss on Soltaris, so compare them only with each other.
+- **Nothing else moved by more than luck,** but for the Regan camp for the average player on normal, a little gentler (5.9 health against 7.4), which has not been looked into. The wider ambush is no easier or harder for the bot.
+- **With barrier, rage and reflect handed out,** 26 of 40 finished both before and after. The bot uses the barrier only against shots and never shuffles on purpose, so this says little of what they are worth to a person.
+- **Before these changes the Epsilon had already become harder** than on the 26th, as meant: the encampment and Gan cost the usual player 21 health against 11.
+- **Found and fixed:** the barrier could put its wearer back inside a ledge they had just walked off.
+- **Found, and there before:** Jasper getting back on his plate at the very bottom of a pit can end up in the side of it.
+- **Stuck games** were as common as before (7 of 180 against 6), in the same places but for one of Jasper dithering in Saigon with nothing in his way.
+
 ## To follow up
 
 | | Finding | Sure? | Next |
