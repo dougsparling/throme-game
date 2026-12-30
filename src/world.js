@@ -1081,6 +1081,11 @@ const BEHAVIOUR = {
 
 // The kinds that wait to notice the party and come in numbers: hitting one
 // sets every other one of its kind on the screen on the party (damageHunter).
+// The barrier: ticks between one enemy ringing on it and the same one doing it
+// again, pixels a tick that count as jumping from place to place and not as
+// moving, and how fast something that came down on it is eased off.
+const PANE_RING = 20, PANE_LEAP = 24, PANE_EASE = 2;
+const PANE_BEAR = 1.5; // and how fast a bear has to be going to break it, of the 2.45 it charges at
 // What can be broken but is nobody: not counted among the enemies destroyed.
 const NOT_ENEMIES = new Set(['plate', 'panel', 'cabinet', 'beam', 'node', 'membrane', 'nodule']);
 const UNSLEEPING = new Set(['turret', 'buggy', 'core', 'polyp']); // never noticing anyone, they stay `idle` while they shoot (calm)
@@ -1656,10 +1661,14 @@ export class World {
       if (b.hurtFlash > 0) b.hurtFlash--;
       if (b.shieldDown > 0) b.shieldDown--;
       if (b.fieldFlash > 0) b.fieldFlash--;
+      const pane = player.barrierRect(), was = pane && { x: b.x, y: b.y, hold: b.hold, way: b.way, speed: Math.abs(b.vx) };
+      this.shutOut = pane && this.solidToPane(b) && this.pastMiddle(b, pane) ? b : null;
       if (b.thrown) this.updateThrown(b);
       else if (b.grip) this.updateGripped(b);
       else if (b.kneeling) { b.vx *= 0.8; this.moveBeast(b); }
       else BEHAVIOUR[b.kind](this, b, player);
+      if (this.shutOut) this.holdBack(b, was, pane);
+      this.shutOut = null;
       if (b.hp <= 0 && b.state !== 'wreck' && specOf(b.kind) && specOf(b.kind).falls) this.breakDown(b);
       if (b.y > level.pixelHeight + 40) { b.hp = 0; this.count(b); } // fell out of the world
       // The dead drop whatever crystal they carried. Where the last of the
@@ -1967,7 +1976,10 @@ export class World {
     for (const hunter of this.targets()) {
       if (!this.hits(hunter, s.x, s.y, 0, 0)) continue;
       if (s.kind === 'arrow') this.arrowLanded = true; // Michael has to wait before the next
-      this.damageHunter(hunter, s.damage, !!s.ignoresArmour, s.reflected ? 'reflect' : s.kind);
+      // Sent back by the reflect crystal, it goes through armour, though not a
+      // force field: nearly everyone who shoots has armour enough to stop
+      // their own shots outright (Doug, 2026-12-29).
+      this.damageHunter(hunter, s.damage, !!s.ignoresArmour || !!s.reflected, s.reflected ? 'reflect' : s.kind);
       s.life = 0;
       return;
     }
@@ -2287,6 +2299,7 @@ export class World {
   // player.hurt does: whether the blow landed on the party.
   hurtPlayer(player, damage, dir, from) {
     this.reflected = false;
+    if (this.barred(from)) { this.ringPane(from, from.y + from.h / 2); return false; }
     if (player.reflects(from)) {
       this.reflected = true;
       this.spark(player.x + player.w / 2 - dir * 4, player.y + 12, '#ffd040', 8);
@@ -2295,6 +2308,83 @@ export class World {
       return false;
     }
     return player.hurt(damage, dir, from);
+  }
+
+  // ---- the barrier (crystal.js) ----
+  // Nothing of the enemy's gets through the pane from in front: no shot
+  // (updateShot), body, blow, vine or blast. What comes over or under it
+  // does. Not stopped: what is in the air or the floor already (fire, a
+  // column of air, the drain on Walter's hand), and anything on the
+  // wearer's side of it, which can also leave through it. And a bear at a
+  // run breaks it (holdBack).
+
+  // Whether the pane and `b` are solid to each other: not scenery, wrecks,
+  // someone kneeling, or FREE while he is out of phase.
+  solidToPane(b) {
+    return b.hp > 0 && !NOT_ENEMIES.has(b.kind) && b.state !== 'wreck' && !b.kneeling && !b.phased && b.grip !== 'held';
+  }
+
+  // Whether `b` is on the far side of the pane, by its middle.
+  pastMiddle(b, pane) {
+    return (b.x + b.w / 2 - (pane.x + pane.w / 2)) * pane.side > 0;
+  }
+
+  // How far `b` is in past the face of the pane, or less than 0.
+  pastPane(b, pane) {
+    return pane.side > 0 ? pane.x + pane.w - b.x : b.x + b.w - pane.x;
+  }
+
+  // The enemies the pane is into, from in front; or, with `any`, from either side.
+  foesIn(pane, any = false) {
+    return this.beasts.filter((b) => this.solidToPane(b) && (any || this.pastMiddle(b, pane))
+      && b.x < pane.x + pane.w && b.x + b.w > pane.x && b.y < pane.y + pane.h && b.y + b.h > pane.y);
+  }
+
+  // Whether the pane is between whoever is on screen and `from`, whose turn it is.
+  barred(from) {
+    const pane = this.player.barrierRect();
+    return !!pane && !!from && from === this.shutOut && from.y < pane.y + pane.h && from.y + from.h > pane.y;
+  }
+
+  inPane(x, y) {
+    const pane = this.player.barrierRect();
+    return !!pane && x >= pane.x && x < pane.x + pane.w && y >= pane.y && y < pane.y + pane.h;
+  }
+
+  // Something struck the pane. Not again for a moment for the same enemy, or
+  // one leaning on it would ring all the time.
+  ringPane(b, y) {
+    if (this.tick < (b.rangUntil || 0)) return;
+    b.rangUntil = this.tick + PANE_RING;
+    const pane = this.player.barrierRect();
+    this.spark(pane.x + pane.w / 2, Math.max(pane.y, Math.min(pane.y + pane.h, y)), '#7ae8ff', 5);
+    sfx.play('zap');
+    numbers.hurt(this.player, 0);
+  }
+
+  // `b` was in front of the pane before it moved (`was`): it stays there. It
+  // is put back by as much as it came in, and eased out if it came down on
+  // top of it. One that jumps from place to place is let.
+  holdBack(b, was, pane) {
+    const moved = b.x - was.x, into = this.pastPane(b, pane);
+    if (b.hp <= 0 || into <= 0 || (!moved && b.y === was.y) || Math.abs(moved) > PANE_LEAP) return;
+    if (b.y >= pane.y + pane.h || b.y + b.h <= pane.y) return; // over it, or under
+    if (b.kind === 'sibling' && b.hold) { // it goes by whole pixels along what it is on
+      Object.assign(b, { x: was.x, y: was.y, hold: was.hold, way: was.way });
+      return;
+    }
+    // A bear at a run goes straight through it, as Thomas says one might (Doug, 2026-12-29).
+    if (b.kind === 'bear' && b.state === 'charge' && !b.thrown && -moved * pane.side >= PANE_BEAR) {
+      for (let y = pane.y + 2; y < pane.y + pane.h; y += 6) this.spark(pane.x + pane.w / 2, y, y % 12 < 6 ? '#7ae8ff' : '#ffffff', 4);
+      sfx.play('shatter');
+      this.player.breakBarrier();
+      return;
+    }
+    const came = Math.max(0, -moved * pane.side);
+    const x = b.x + pane.side * Math.min(into, came + PANE_EASE);
+    if (!this.level.rectHitsSolid(x, b.y, b.w, b.h)) b.x = x;
+    if (b.vx * pane.side < 0) b.vx = 0;
+    if (b.kind === 'robot' && b.state === 'charge' && was.speed > 1) this.robotCrashes(b, -pane.side); // as into a wall
   }
 
   touches(b, player) {
@@ -2449,6 +2539,9 @@ export class World {
           const tx = root.x + cos * v.len, ty = root.y + sin * v.len;
           if (v.len >= m.length || this.level.solidAt(Math.floor(tx / TILE), Math.floor(ty / TILE), true)) {
             if (v.len < m.length) this.spark(tx, ty, '#5aa04a', 3);
+            v.back = true;
+          } else if (this.barred(b) && this.inPane(tx, ty)) {
+            this.ringPane(b, ty);
             v.back = true;
           } else if (!player.dead && tx >= player.x && tx < player.x + player.w && ty >= player.y && ty < player.y + player.h) {
             v.caught = true;
@@ -2942,13 +3035,7 @@ export class World {
     this.moveBeast(b);
     if (b.onGround) b.stride += Math.abs(b.vx);
     if (b.blocked && speed > 1) {
-      // It ran into something: stunned, and its armour is no use for a moment.
-      b.state = 'stunned';
-      b.timer = m.stunned;
-      b.vx = 0;
-      b.armour = 0;
-      this.spark(b.x + b.w / 2 + dir * 8, b.y + b.h / 2, '#ffffff', 10);
-      sfx.play('crash');
+      this.robotCrashes(b, dir);
     } else if (b.blocked || (b.state === 'skid' && Math.abs(b.vx) < 0.05)) {
       // Stopped: at the end of a skid, or against something before it had
       // got going (too slow to hurt itself).
@@ -2959,11 +3046,22 @@ export class World {
     }
   }
 
+  // It ran into something: stunned, and its armour is no use for a moment.
+  robotCrashes(b, dir) {
+    const m = MACHINES.robot;
+    b.state = 'stunned';
+    b.timer = m.stunned;
+    b.vx = 0;
+    b.armour = 0;
+    this.spark(b.x + b.w / 2 + dir * 8, b.y + b.h / 2, '#ffffff', 10);
+    sfx.play('crash');
+  }
+
   // A crazed robot or a popper going off: `m` has the blast's radius and damage.
   blowApart(b, player, m) {
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const px = player.x + player.w / 2, py = player.y + player.h / 2;
-    if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) player.hurt(m.damage, Math.sign(px - cx) || 1, b);
+    if (!player.dead && Math.hypot(px - cx, py - cy) < m.radius) this.barred(b) ? this.ringPane(b, cy) : player.hurt(m.damage, Math.sign(px - cx) || 1, b);
     for (let i = 0; i < 4; i++) {
       const ex = cx + (Math.random() * 2 - 1) * m.radius * 0.6, ey = cy + (Math.random() * 2 - 1) * m.radius * 0.6;
       this.spark(ex, ey, '#ffffff', 6);
@@ -3352,7 +3450,8 @@ export class World {
     if (b.state === 'charging') {
       b.facing = Math.sign(x1 - x0) || b.facing;
       if (--b.timer <= 0) {
-        const hit = reaches();
+        const barred = this.barred(b), hit = !barred && reaches();
+        if (barred && reaches()) this.ringPane(b, y0);
         // Out of reach or behind something, it goes to ground just ahead.
         this.bolts.push(hit ? { x0, y0, x1, y1, t: z.show } : { x0, y0, x1: x0 + b.facing * 14, y1: b.y + b.h, t: z.show });
         if (hit && player.hurt(z.damage, b.facing, b)) this.spark(x1, y1, '#e8fbff', 6);

@@ -218,9 +218,9 @@ function lights(map) {
   return (x, y, ticks) => {
     if (nooks.has(y * W + x)) return 0;
     let c = 0;
-    const spread = Math.min(ticks, 90) * 1.08, cx = x * TILE + 8, cy = y * TILE + 8;
+    const cx = x * TILE + 8, cy = y * TILE + 8;
     for (const l of list) {
-      const dx = cx - l.x, dy = cy - l.y, most = Math.max(4, spread) + l.r + 6;
+      const spread = Math.min(ticks, 90) * l.speed, dx = cx - l.x, dy = cy - l.y, most = Math.max(4, spread) + l.r + 6;
       if (dx > most || -dx > most || dy > most || -dy > most) continue;
       const d = Math.hypot(dx, dy) - l.r - 6;
       if (d < 4) c += 30 * Math.max(0.25, 1 - ticks / 60);

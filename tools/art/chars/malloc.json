@@ -467,7 +467,8 @@
   }
  },
  "extras": [
-  "crouch"
+  "crouch",
+  "crouch_step"
  ],
  "portrait": {
   "regions": {

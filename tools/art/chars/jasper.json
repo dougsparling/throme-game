@@ -166,7 +166,8 @@
  "skirt_stiff": 0.6,
  "extras": [
   "crouch",
-  "ride"
+  "ride",
+  "crouch_step"
  ],
  "nes": {
   "eye": "#4aa8f0"

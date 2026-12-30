@@ -360,6 +360,9 @@ EXTRA_POSES = {
     # idle's arms). Folded a little past a strict kneel, which at the NES size's
     # short legs only came down two pixels.
     "crouch": dict(legs={"r": (100, -130), "l": (40, -165)}, arms={"r": (-4, 8), "l": (4, 8)}),
+    # the same with the legs the other way about: shuffling along in a crouch
+    # goes back and forth between the two (Doug, 2026-12-29)
+    "crouch_step": dict(legs={"r": (40, -165), "l": (100, -130)}, arms={"r": (4, 8), "l": (-4, 8)}),
     # braced as if riding a hovering plate: feet apart, knees soft, arms out a little
     "ride": dict(legs={"r": (30, -30), "l": (-20, -20)}, arms={"r": (40, 15), "l": (-35, 15)}, special="ride"),
     # calling fire: one arm half raised beside the hood, then straight up

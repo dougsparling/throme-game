@@ -78,7 +78,7 @@ python3 tools/gen_assets.py                        # the art that is drawn in co
 
 - Post-apocalyptic science fantasy played fairly straight, with room for in-jokes from the campaign (the Jasper/Atlas throw is the model).
 - Molunis is lifeless: nothing grows there and nothing should hint at it, the greenhouse aside.
-- Darkness in a fight belongs to the buried lab alone.
+- Darkness in a fight belongs to the buried lab alone, but for the few seconds the screen dims after a rage.
 
 ## Setting in brief
 

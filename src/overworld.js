@@ -2173,7 +2173,7 @@ export class Overworld {
   }
 
   // The searchlights (Soltaris): each goes from tile to tile, choosing at
-  // the forks (`turn`, soltaris.js).
+  // the forks (`turn`, soltaris.js), and bounces off any other it meets.
   // Returns the one whose light the middle of the vehicle is in, if any.
   // One in a section still dark is not lit yet, and neither moves nor sees.
   updateLights() {
@@ -2191,9 +2191,27 @@ export class Overworld {
           left = 0;
         }
       }
+    }
+    this.bounceLights();
+    for (const l of this.lights) {
+      if (!this.lit.has(l.section)) continue;
       if (o.invulnerable === 0 && !hidden && Math.hypot(l.x - ox, l.y - oy) < l.r) caught = l;
     }
     return caught;
+  }
+
+  // Two searchlights whose circles touch go back the way they came, so that
+  // they never double up. Only one that is closing on the other turns: one
+  // already on its way off is left to go.
+  bounceLights() {
+    const lights = this.lights.filter((l) => this.lit.has(l.section)), turned = new Set();
+    for (const a of lights) {
+      for (const b of lights) {
+        if (a === b || Math.hypot(b.x - a.x, b.y - a.y) >= a.r + b.r) continue;
+        if ((a.to.x - a.x) * (b.x - a.x) + (a.to.y - a.y) * (b.y - a.y) > 0) turned.add(a);
+      }
+    }
+    for (const l of turned) l.back();
   }
 
   // The sandworm (see WORM_SIZE). Only in the deep Sodam, once it is open,

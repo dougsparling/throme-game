@@ -211,13 +211,16 @@ const CITIES = [
 
 // The searchlights: circles of light, two to each part of sections 1 and
 // 2, that go about its passages, over the walls' edges and all, and at every
-// fork take any way but back. They never turn up a dead end, so a dead end
+// fork take any way but back, unless two of them meet: then they bounce off
+// each other (`bounceLights`, overworld.js). They never turn up a dead end, so a dead end
 // is out of the light, and nor does it reach into a doorway or a release's
-// recess. A little slower than the party. Doug's brief
+// recess. A tiny bit faster than the party, which covers 1.23 pixels a tick
+// (WALK_SPEED, in whole ticks to a tile), so one cannot simply be outrun
+// (Doug, 2026-12-29; they were slower, at 1.08). Doug's brief
 // (2026-12-22; it was one to a part, round and round the outside): two, the
 // forks, a bit quicker. Each part as [half, column, row, column, row] on
 // the plan.
-const LIGHT_SPEED = 1.08, LIGHT_RADIUS = 21;
+const LIGHT_SPEED = 1.3, LIGHT_RADIUS = 21;
 const PARTS = [
   ['b', 1, 9, 12, 17], ['b', 17, 9, 28, 17], ['b', 17, 19, 28, 25], ['b', 1, 19, 12, 25],
   ['a', 1, 9, 12, 15], ['a', 17, 9, 28, 15], ['a', 1, 17, 12, 25], ['a', 17, 17, 28, 25],
@@ -255,6 +258,11 @@ function makeLights() {
           const next = ways.get(this.at.join()).filter((n) => !this.from || n.join() !== this.from.join());
           this.from = this.at;
           this.at = next[Math.floor(Math.random() * next.length)];
+          this.to = middle(this.at);
+        },
+        // Met another: back to the tile it was coming from.
+        back() {
+          [this.from, this.at] = [this.at, this.from];
           this.to = middle(this.at);
         },
       };

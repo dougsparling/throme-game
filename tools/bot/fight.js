@@ -792,7 +792,7 @@ export class Fighter {
       // Up when a shot is nearly on them, and toward it.
       const s = this.shots.find((q) => { const dx = player.x + 5 - q.x, dy = player.y + 14 - q.y, T = dx / (q.vx || 0.001); return T > 0 && T < 16 && Math.abs(q.y + q.vy * T - player.y - 14) < 22 && Math.abs(dy) < 90; });
       if (s) this.pane = { until: this.tick + 12, side: s.x > player.x ? 1 : -1 };
-      if (this.pane && this.tick < this.pane.until) { out.ability = true; out.attack = false; out.mx = player.x + 5 + this.pane.side * 60 - Math.round(t.cameraX); }
+      if (this.pane && this.tick < this.pane.until) { out.ability = !player.barrierUp || player.barrierSide === this.pane.side; out.attack = false; out.mx = player.x + 5 + this.pane.side * 60 - Math.round(t.cameraX); }
     }
     if (this.options.abilities && player.ability === 'phase' && (player.phased > 0 ? this.tick < this.phaseTo : player.abilityReady && this.expects >= 1)) {
       if (!player.phased && !(this.tick < this.phaseTo)) this.phaseTo = this.tick + 70;

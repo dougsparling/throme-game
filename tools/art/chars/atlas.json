@@ -175,7 +175,8 @@
   "head_back": 0.06
  },
  "extras": [
-  "crouch"
+  "crouch",
+  "crouch_step"
  ],
  "portrait": {
   "palette": {

@@ -70,8 +70,9 @@ export const POWERS = {
   // A blast from the hand: it hurts what is just in front and throws it,
   // and what it throws hurts what it lands on. `cool` is ticks between punches.
   punch: { ability: true, damage: 6, hits: 6, reach: 30, cool: 50 },
-  // A pane held up in front while the button is down. It stops shots, and
-  // nothing else. It lasts `max` ticks, refills at half that rate while it is
+  // A pane held up while the button is down, on the side it went up on. It
+  // stops shots, enemies and their blows, and its wearer walking into them
+  // (world.js, "the barrier"; it was only shots until Doug, 2026-12-29). It lasts `max` ticks, refills at half that rate while it is
   // down, and needs `least` in it to go up. No attacking from behind it.
   barrier: { ability: true, max: 240, least: 40 },
   // Everything in the level but the wearer runs at one tick in `rate`, for
@@ -80,9 +81,9 @@ export const POWERS = {
   // For `ticks` the wearer does `damage` times the damage (it was twice; Doug, 2026-12-21), moves `speed`
   // times as fast, jumps `jump` times as high, and takes `off` less from
   // every hit (never less than 1). Then they are spent: crouched where they
-  // land for `rest` ticks, unable to move, attack or swap out, with no
-  // cover to speak of. `cool` is ticks from using it to using it again. The
-  // screen goes red while it lasts and the red fades through the rest.
+  // land for `rest` ticks, unable to jump, attack or swap out, and no faster
+  // than a shuffle (player.js, CROUCH_SPEED). `cool` is ticks from using it to using it again. The
+  // screen goes red while it lasts and dims through the rest.
   // On Burke it is Squishy who is spent, and Burke walks on (Doug, 2026-12-20).
   rage: { ability: true, found: true, ticks: 420, rest: 180, damage: 1.75, speed: 1.5, jump: 1.5, off: 1, cool: 1200 },
   // In the air from a jump, jump pressed again near the top (moving up or
@@ -93,7 +94,7 @@ export const POWERS = {
   sapping: { found: true, heal: 1, sure: 20 }, // a point, more often the tougher what was killed: always from `sure` health up, and in proportion below it (Doug, 2026-12-26)
   // Of a hit going back where it came from, instead of landing: a shot
   // turns round and flies back the way it came, now the party's, and can
-  // hit whoever fired it; a blow lands on whoever struck it, for the same
+  // hit whoever fired it, through armour but not a force field; a blow lands on whoever struck it, for the same
   // damage, and throws them as a blow from the party would (world.js,
   // hurtPlayer). The wearer is shut in a yellow field all the while it is worn.
   // Two in five, and no wait between them, so that it is a little ahead of

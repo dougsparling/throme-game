@@ -200,6 +200,7 @@
   "cling",
   "cling_aim",
   "climb1",
-  "climb2"
+  "climb2",
+  "crouch_step"
  ]
 }

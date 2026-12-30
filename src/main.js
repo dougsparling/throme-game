@@ -138,6 +138,7 @@ function drawHud(player) {
 
 const CLEAR_BANNER_TICKS = 110;  // how long "cleared" shows before the overworld
 const AMBUSH_BANNER_TICKS = 80;
+const RAGE_DIM = 0.5, RAGE_DIMS = 24, RAGE_CLEARS = 50; // how dark the rest after a rage is, and the ticks it takes to get so and to clear
 const BIOMEDICAL_HEAL = 6;        // health one biomedical crystal restores
 const REANIMATION_CHANCE = 0.12;  // of an unidentified vial turning out to be reanimation crystal
 const FLASHFIRE_DAMAGE = 1;       // health everyone loses when a flashfire catches the Orion
@@ -221,7 +222,7 @@ async function start(carryOn = false) {
     c.drawImage(sprites.malloc, 0, 0);
     const px = c.getImageData(0, 0, free.width, free.height), d = px.data;
     for (let i = 0; i < d.length; i += 4) {
-      const x = (i / 4) % free.width, y = Math.floor(i / 4 / free.width), crouched = Math.floor(x / 16) === 12;
+      const x = (i / 4) % free.width, y = Math.floor(i / 4 / free.width), crouched = x >= 12 * 16; // his last two frames
       const light = (d[i] + d[i + 1] + d[i + 2]) / 3;
       if (!d[i + 3] || y < (crouched ? 16 : 11) || light < 16 || light > 130) continue; // the head, the outline and the hands stay
       const v = Math.min(235, 105 + light * 1.7);
@@ -3654,11 +3655,16 @@ async function start(carryOn = false) {
     ctx.restore();
     drawLevelLight(ctx, level, camX, tick);
     if (player.rage > 0 || player.spent > 0) {
-      // The rage crystal: the screen goes red while it lasts, and the red
-      // drains away through the rest after it.
-      const a = 0.16 * (player.rage > 0 ? 1 : player.spent / POWERS.rage.rest);
-      ctx.fillStyle = `rgba(255, 30, 20, ${a.toFixed(3)})`;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      // The rage crystal: the screen goes red while it lasts. In the rest
+      // after it the red goes and the screen dims, as if they were about to
+      // pass out, and comes back as they do (Doug, 2026-12-29).
+      const gone = POWERS.rage.rest - player.spent, red = player.rage > 0 ? 1 : Math.max(0, 1 - gone / RAGE_DIMS);
+      const dim = player.rage > 0 ? 0 : Math.min(1, gone / RAGE_DIMS, player.spent / RAGE_CLEARS);
+      for (const [colour, a] of [['255, 30, 20', 0.16 * red], ['4, 0, 8', RAGE_DIM * dim]]) {
+        if (a <= 0) continue;
+        ctx.fillStyle = `rgba(${colour}, ${a.toFixed(3)})`;
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      }
     }
     if (player.slow > 0) {
       // Slowed time: everything goes blue, and flickers as it runs out.

@@ -1413,13 +1413,15 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
 // falling. The Epsilon start up on the half-buildings and come down off
 // them: two carriers from the top, one a side, who close in, and far enough
 // off to begin with that one can lift the party on the way (world.js, LOFT);
-// and three scouts, who hang back unseen on the floors in between and fire
+// and four scouts, who hang back unseen on the floors in between and fire
 // down. It ends when the last of them is on his knees, or the party is dead.
 // Five Epsilon, two carriers and three scouts, waiting for the party after
 // the time skip is from the chapter 5 notes; the bowl is Doug's brief
 // (2026-12-26; it was an ambush's street until then), and the layout invented.
 export function buildStandoff() {
-  const W = 34, EDGE = 2;
+  // Twenty-two tiles of open street: more than a screen, so that there is
+  // room to move before either side is on them (Doug, 2026-12-29; it was ten).
+  const W = 46, EDGE = 2;
   const k = streetKit(PLACES.standoff, W, 6644);
   const lv = k.lv;
   lv.kind = 'standoff';
@@ -1432,22 +1434,26 @@ export function buildStandoff() {
   k.ruin(2, 3, 12);
   k.ruin(5, 4, 9);
   k.ruin(9, 3, 6);
-  k.ruin(14, 6, 3);
-  k.ruin(22, 3, 6);
-  k.ruin(25, 4, 9);
-  k.ruin(29, 3, 12);
-  // The buildings at each end: whole walls, right up off the top of the screen.
+  k.ruin(15, 5, 4);
+  k.ruin(26, 6, 3);
+  k.ruin(W - 12, 3, 6);
+  k.ruin(W - 9, 4, 9);
+  k.ruin(W - 5, 3, 12);
+  // The buildings at each end: whole walls, right up off the top of the
+  // screen, of the same lit masonry as the floors and not the dark of the
+  // ruins behind, so that they are plainly walls, and Judas's to climb
+  // (Doug, 2026-12-29: they looked like nothing being there at all).
   for (const x of [0, 1, W - 2, W - 1]) {
-    for (let y = 0; y < k.FLOOR; y++) lv.set(lv.fg, x, y, (x + y) % 3 === 0 && y % 2 ? T.WINDOW : y % 5 === 4 ? T.CRACKED : T.WALL);
+    for (let y = 0; y < k.FLOOR; y++) lv.set(lv.fg, x, y, (x + y) % 3 === 0 && y % 2 ? T.HALF_WINDOW : T.HALF_WALL);
   }
   // Their floors, each two tiles above the last, which is as high as Atlas
   // jumps, and as the Epsilon climb or step down: [tile, tiles wide, tiles up].
-  for (const [x, w, up] of [[2, 3, 6], [5, 4, 4], [9, 3, 2], [22, 3, 2], [25, 4, 4], [29, 3, 6]]) {
+  for (const [x, w, up] of [[2, 3, 6], [5, 4, 4], [9, 3, 2], [W - 12, 3, 2], [W - 9, 4, 4], [W - 5, 3, 6]]) {
     for (let i = x; i < x + w; i++) {
       for (let h = 1; h <= up; h++) k.solid(h === up ? T.HALF_FLOOR : h % 2 && i % 2 ? T.HALF_WINDOW : T.HALF_WALL, i, h);
     }
   }
-  k.debris([6, 10, 13, 16, 20, 23, 27]);
+  k.debris([6, 10, 14, 18, 22, 27, 31, 35, 39]);
 
   const stand = (kind, tx, up, closer = 0) => lv.beastSpots.push({ kind, x: tx * TILE + 3, y: (k.FLOOR - up) * TILE, pack: 'epsilon', closer });
   stand('carrier', 4, 6);

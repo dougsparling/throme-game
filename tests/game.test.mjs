@@ -805,7 +805,7 @@ test("Atlas's blade knocks a bear back, and it comes again", async () => {
   assert.ok(r.cameAgain, 'the bear never landed and charged again');
 });
 
-test('crouching: shorter with the feet kept, no walking or attacking, and standing again', async () => {
+test('crouching: shorter with the feet kept, a shuffle at half speed, no attacking, and standing again', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -820,12 +820,15 @@ test('crouching: shorter with the feet kept, no walking or attacking, and standi
     t.input.down = true;
     t.step(2);
     const crouch = { crouched: p.crouched, h: p.h, feet: p.y + p.h, frame: p.frame() };
-    // Walking does nothing but turn; attacking does nothing at all.
-    const x = p.x;
+    // Walking is a shuffle, one leg out and then the other; attacking does nothing at all.
+    p.x += 60; // clear of the way out
+    const x = p.x, frames = new Set();
     t.input.left = true;
-    t.step(20);
+    for (let i = 0; i < 40; i++) { t.step(1); frames.add(p.frame()); }
+    const pace = [-p.vx / p.character.walkSpeed, p.x < x, p.crouched], facing = p.facing;
     t.input.left = false;
-    const moved = p.x !== x, facing = p.facing;
+    t.step(20);
+    const rest = [p.vx, p.frame()];
     t.input.attack = true;
     t.input.pressed.attack = true;
     t.step(30);
@@ -838,7 +841,13 @@ test('crouching: shorter with the feet kept, no walking or attacking, and standi
     t.input.pressed.attack = true;
     t.step(10);
     t.input.attack = false;
-    return { feet, standing, crouch, moved, facing, firedCrouched, stood, firedStanding: shots() };
+    const firedStanding = shots();
+    t.step(30);
+    // Down while walking goes into it.
+    t.input.right = true; t.step(20); t.input.down = true; t.step(20);
+    const into = [p.crouched, p.vx / p.character.walkSpeed];
+    t.input.right = t.input.down = false;
+    return { feet, standing, crouch, pace, frames: [...frames].sort().join(), last: t.player.sprites.malloc.width / 16 - 1, rest, into, facing, firedCrouched, stood, firedStanding };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -846,7 +855,10 @@ test('crouching: shorter with the feet kept, no walking or attacking, and standi
   assert.ok(r.crouch.h < r.standing * 0.75, `crouched hitbox ${r.crouch.h} is not much shorter than ${r.standing}`);
   assert.equal(r.crouch.feet, r.feet, 'crouching moved the feet');
   assert.equal(r.crouch.frame, 12, 'not the crouching frame');
-  assert.ok(!r.moved, 'walked while crouched');
+  assert.deepEqual(r.pace, [0.5, true, true], 'did not shuffle along at half speed');
+  assert.equal(r.frames, `12,${r.last}`, 'not both frames of the shuffle');
+  assert.deepEqual(r.rest, [0, 12], 'did not come to rest in the crouch');
+  assert.deepEqual(r.into, [true, 0.5], 'did not go from a walk into a shuffle');
   assert.equal(r.facing, -1, 'did not turn while crouched');
   assert.equal(r.firedCrouched, 0, 'attacked while crouched');
   assert.ok(!r.stood.crouched && r.stood.h === r.standing && r.stood.feet === r.feet, 'did not stand up where he crouched');
@@ -878,7 +890,7 @@ test('Jasper crouches on his plate while he flies down, and stays crouched on th
     t.input.right = true;
     t.step(20);
     t.input.right = false;
-    const moved = p.x !== x;
+    const moved = (p.x - x) / 20;
     t.input.down = false;
     t.step(2);
     return { riding, standing, air, crouch, moved, stood: { crouched: p.crouched, h: p.h, feet: p.y + p.h } };
@@ -890,7 +902,7 @@ test('Jasper crouches on his plate while he flies down, and stays crouched on th
   assert.ok(r.crouch.crouched && r.crouch.mode === 'hover', 'holding down on the floor did not crouch him on the plate');
   assert.ok(r.crouch.h < r.standing, 'his hitbox did not get shorter');
   assert.equal(r.crouch.frame, 12, 'not the crouching frame');
-  assert.ok(!r.moved, 'flew along while crouched');
+  assert.ok(r.moved > 0.5 && r.moved <= 1.1, `drifted ${r.moved} a tick while crouched on the floor`);
   assert.ok(!r.stood.crouched && r.stood.h === r.standing && r.stood.feet === r.crouch.feet, 'did not straighten up on the plate where he was');
 });
 
@@ -2601,6 +2613,88 @@ test('walkers get over a wall two tiles high and down the far side, or stand at 
   assert.ok(r.robot.hops <= 1, `a robot bounced off the wall: ${JSON.stringify(r.robot)}`);
 });
 
+test('the barrier is a wall: enemies and their blows stop at it, so does its wearer, it keeps to its side, and does not go up where an enemy is', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, out = {};
+    t.dev.hooks.fillRoster();
+    t.dev.hooks.giveCrystal();
+    t.enterCity(t.overworld.cityFor('ruin1'));
+    t.step(20);
+    const w = t.world, p = t.player;
+    p.setCharacter(t.characters.find((c) => c.id === 'thomas'), w);
+    t.assign('thomas', 'barrier');
+    t.input.aim = null;
+    const x0 = p.x, feet = p.y + p.h, full = p.hp;
+    const start = () => { t.input.ability = t.input.left = t.input.right = false; t.step(2); p.x = x0; p.y = feet - p.h; p.vx = p.vy = 0; p.facing = 1; p.health.thomas = full; p.barrierLeft = 240; p.invulnerable = 0; w.shots.length = 0; };
+    const foe = (kind, gap, state = 'charge') => {
+      w.beasts = [];
+      w.addBeast(kind, 0, feet);
+      const b = w.beasts[0];
+      Object.assign(b, { x: p.x + p.w + gap, y: feet - b.h, state, facing: -1 });
+      return b;
+    };
+    const hold = () => { t.input.ability = true; t.step(1); };
+    const past = (b) => { const pane = p.barrierRect(); return pane.x + pane.w - b.x; };
+    // Everything that comes at them on foot, one at a time: none gets past, or lands a blow.
+    out.held = {};
+    for (const [kind, state] of [['rat', 'charge'], ['shambler', 'charge'], ['blade', 'chase'], ['roller', 'chase'], ['robot', 'chase'], ['insect', 'chase'], ['creeper', 'charge'], ['soldier', 'chase'], ['builder', 'chase'], ['crazed', 'chase'], ['scout', 'chase'], ['carrier', 'chase']]) {
+      start();
+      const b = foe(kind, 40, state);
+      hold();
+      let deepest = -Infinity;
+      if (kind === 'creeper') b.walkFor = 1; // its vine, at once
+      for (let i = 0; i < 150; i++) { t.step(1); if (b.y + b.h > p.barrierRect().y && b.x + b.w / 2 > p.x) deepest = Math.max(deepest, past(b)); }
+      out.held[kind] = [p.hp === full, deepest < 0.01, ['creeper', 'soldier', 'builder', 'scout', 'carrier'].includes(kind) || deepest > -4]; // those keep their distance; the rest came right up to it
+    }
+    // And without it the bear does.
+    start(); foe('bear', 40); for (let i = 0; i < 150 && p.hp === full; i++) t.step(1);
+    out.without = p.hp < full;
+    // A bear at a run breaks it, and one that starts right up against it is held.
+    start();
+    const bear = foe('bear', 60);
+    hold();
+    for (let i = 0; i < 60 && p.barrierUp; i++) t.step(1);
+    out.bear = [p.barrierUp, p.barrierLeft < 5, bear.vx < -1.5];
+    start(); foe('bear', 16);
+    hold(); t.step(60);
+    out.leaning = [p.barrierUp, p.health.thomas === full];
+    // A charging robot runs into it as into a wall.
+    start();
+    const robot = foe('robot', 90, 'charge'); robot.vx = -2; robot.run = 0;
+    hold();
+    for (let i = 0; i < 90 && robot.state === 'charge'; i++) t.step(1);
+    out.robot = [robot.state, p.hp === full];
+    // Its wearer cannot walk on into someone, nor push them.
+    start();
+    const still = foe('bear', 40, 'idle'); still.grip = 'pinned';
+    const at = still.x;
+    hold(); t.input.right = true; t.step(60);
+    out.wearer = [still.x === at, Math.abs(past(still)) < 0.01, p.x > x0];
+    // It keeps to its side, whichever way they go.
+    t.input.right = false; t.input.left = true; t.step(20);
+    out.side = [p.barrierSide, p.facing, p.x < x0 + 20];
+    // Not up into an enemy; and up the next time, once it has gone.
+    start(); foe('bear', 6, 'idle').grip = 'pinned';
+    hold(); t.step(5);
+    out.into = p.barrierUp;
+    t.input.ability = false; t.step(1); w.beasts = [];
+    hold();
+    out.after = p.barrierUp;
+    return out;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  for (const [kind, held] of Object.entries(r.held)) assert.deepEqual(held, [true, true, true], kind);
+  assert.equal(r.without, true);
+  assert.deepEqual(r.bear, [false, true, true]);
+  assert.deepEqual(r.leaning, [true, true]);
+  assert.deepEqual(r.robot, ['stunned', true]);
+  assert.deepEqual(r.wearer, [true, true, true]);
+  assert.deepEqual(r.side, [1, -1, true]);
+  assert.deepEqual([r.into, r.after], [false, true]);
+});
+
 test('the ability button: Thomas punches, a barrier stops a shot, time sense slows the level', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
@@ -2673,7 +2767,7 @@ test('the ability button: Thomas punches, a barrier stops a shot, time sense slo
   assert.deepEqual({ right, key, up }, { right: true, key: true, up: false });
 });
 
-test('rage: three quarters more damage, faster, a point off every hit, then spent on the ground', async () => {
+test('rage: three quarters more damage, faster, a point off every hit, then spent on the ground, at a shuffle', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
@@ -2696,13 +2790,13 @@ test('rage: three quarters more damage, faster, a point off every hit, then spen
     const raging = { on: p.rage > 0, dealt: hit(), speed: p.speedUp, jump: p.jumpVelocity, took: health - p.hp };
     t.step(p.rage + 30); // the fury runs out; they come down crouched
     const spent = { on: p.spent > 0, crouched: p.crouched, overRage: p.rage === 0 };
-    t.input.right = true; t.input.attack = true;
-    const x = p.x;
+    t.input.right = t.input.attack = t.input.jump = true; t.input.pressed.jump = true;
+    const x = p.x, y = p.y;
     t.step(30);
-    const helpless = p.x === x && w.shots.length === 0;
-    t.input.right = t.input.attack = false;
+    const helpless = p.y === y && w.shots.length === 0, shuffled = [p.x > x, p.vx / p.character.walkSpeed];
+    t.input.right = t.input.attack = t.input.jump = false;
     t.step(p.spent + 2);
-    return { assigned: p.ability, calm, raging, spent, helpless, after: { spent: p.spent, crouched: p.crouched } };
+    return { assigned: p.ability, calm, raging, spent, helpless, shuffled, after: { spent: p.spent, crouched: p.crouched } };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -2713,7 +2807,8 @@ test('rage: three quarters more damage, faster, a point off every hit, then spen
   assert.ok(Math.abs((r.raging.jump / r.calm.jump) ** 2 - 1.5) < 1e-9, 'not half as high again');
   assert.equal(r.raging.took, 2, 'a point did not come off the hit');
   assert.ok(r.spent.on && r.spent.crouched && r.spent.overRage, 'not spent and crouched after the rage');
-  assert.ok(r.helpless, 'moved or attacked while spent');
+  assert.ok(r.helpless, 'jumped or attacked while spent');
+  assert.deepEqual(r.shuffled, [true, 0.5], 'did not shuffle along while spent');
   assert.deepEqual(r.after, { spent: 0, crouched: false });
 });
 
@@ -4589,6 +4684,22 @@ test('the reflect crystal sends some hits back, one straight after another: a sh
     w.addShot({ ...shot, x: p.x + p.w + 4, y: p.y + 10, vx: -2.3, hostile: true, reflected: false, life: 90 });
     t.step(4);
     const again = { firstBack, second: before - p.hp };
+    // Through the armour of whoever fired it, and stopped by a force field.
+    const back2 = (kind, shieldDown) => {
+      w.beasts = []; w.shots.length = 0;
+      w.addBeast(kind, p.x + p.w + 30, p.y + p.h);
+      const b = w.beasts[0];
+      Object.assign(b, { shieldDown, kneeling: true }); // so that it stays where it is
+      w.addShot({ ...shot, damage: 1, x: p.x + p.w + 4, y: b.y + b.h / 2, vx: -2.3, hostile: true, reflected: false, life: 90 });
+      t.step(4);
+      b.kneeling = false;
+      w.updateSoldier = w.updateTurret = () => {};
+      t.step(30);
+      delete w.updateSoldier; delete w.updateTurret;
+      return [b.armour, b.maxHp - b.hp];
+    };
+    const armoured = { soldier: back2('soldier', 999), field: back2('soldier', 0) };
+    w.beasts = []; w.shots = []; // nor them, nor anything they still had in the air
     // And when it does not.
     t.dev.hooks.healAll();
     t.step(60);
@@ -4599,13 +4710,14 @@ test('the reflect crystal sends some hits back, one straight after another: a sh
     t.step(4);
     const landed = p.character.maxHealth - p.hp;
     Math.random = random;
-    return { back, blow, again, landed };
+    return { back, blow, again, armoured, landed };
   });
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.back, { hostile: false, vx: true, took: 0, droneHit: true });
   assert.ok(r.blow.bearHurt > 0 && r.blow.thrown && r.blow.took === 0, JSON.stringify(r.blow));
   assert.deepEqual(r.again, { firstBack: true, second: 0 });
+  assert.deepEqual(r.armoured, { soldier: [1, 1], field: [1, 0] });
   assert.equal(r.landed, 2);
 });
 
@@ -5535,11 +5647,13 @@ test('a passage is gone into and left by either end; a searchlight that finds th
     const roam = so.lights.map((l) => ({ l, seen: new Set() }));
     for (const s of ['a1', 'a2', 'b1', 'b2']) so.lit.add(s);
     so.vehicle.invulnerable = 99999;
-    let inWall = 0;
+    let inWall = 0, closest = Infinity;
     for (let i = 0; i < 6000; i++) {
       so.updateLights();
+      for (const a of so.lights) for (const b of so.lights) if (a !== b) closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r);
       for (const { l, seen } of roam) { const x = Math.floor(l.x / 16), y = Math.floor(l.y / 16); seen.add(x + ',' + y); if (so.spec.solid.has(so.get(x, y))) inWall++; }
     }
+    out.apart = closest > -3; // they bounce off each other: a touch, and no more
     out.lights = [so.lights.length, inWall, roam.every(({ seen }) => seen.size > 30)];
     for (const s of ['a1', 'a2', 'b1', 'b2']) so.lit.delete(s);
     // A light, once its section is lit.
@@ -5561,7 +5675,7 @@ test('a passage is gone into and left by either end; a searchlight that finds th
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     pass_b_pright: 'left,level,overworld,true', pass_b_qleft: 'right,level,overworld,true', pass_b_rleft: 'right,level,overworld,true', pass_b_pleft: 'left,level,overworld,true',
-    spotted: ['level', WORDS.PLACES.spotted], panels: 4, fabricators: 'left,right', lights: [16, 0, true], lost: 'gameover', saved: true,
+    spotted: ['level', WORDS.PLACES.spotted], panels: 4, fabricators: 'left,right', apart: true, lights: [16, 0, true], lost: 'gameover', saved: true,
   });
 });
 
@@ -5900,7 +6014,7 @@ test('Judas presses to a wall two tiles high, not one; up and down climb it, ove
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
-    one: 0, two: [1, true], top: [0, true, true], hangs: [1, false, true], still: 13, down: [1, true], shimmy: '15,16', sheet: 17 * 16, floor: [0, true, true], away: 0,
+    one: 0, two: [1, true], top: [0, true, true], hangs: [1, false, true], still: 13, down: [1, true], shimmy: '15,16', sheet: 18 * 16, floor: [0, true, true], away: 0,
     leapUp: [0, 15, true, true], leapDown: [0, 15, true, true], spring: [0, -2.2, true], ordinary: [0, 0, true],
   });
 });
@@ -6842,7 +6956,9 @@ test("the Epsilon's ambush: a bowl that Atlas can climb out of either side of, t
     let lifted = 0;
     for (let i = 0; i < 600; i++) { p.invulnerable = 100; t.step(1); if (p.lofted) lifted++; }
     const scouts = w.beasts.filter((b) => b.kind === 'scout').map((b) => b.x).sort((a, b) => a - b);
-    const out = { heights, started, lifted, down: w.beasts.filter((b) => b.kind === 'carrier').some((b) => b.y + b.h > 12.5 * TILE), apart: Math.min(...scouts.slice(1).map((x, i) => x - scouts[i])) };
+    // The wall at each end is drawn as one, all the way up.
+    const half = new Set([0, 1, lv.width - 2, lv.width - 1].flatMap((x) => Array.from({ length: 13 }, (_, y) => lv.solidAt(x, y) && lv.get(lv.fg, x, y) > 176)));
+    const out = { walls: [...half].join(), room: heights.filter((h) => !h).length * TILE, heights, started, lifted, down: w.beasts.filter((b) => b.kind === 'carrier').some((b) => b.y + b.h > 12.5 * TILE), apart: Math.min(...scouts.slice(1).map((x, i) => x - scouts[i])) };
     // Atlas, from the bottom to the top of each side, on foot, with one scout left who does nothing (with none it is over).
     w.beasts = w.beasts.filter((b) => b.kind === 'scout').slice(0, 1);
     w.updateScout = () => {};
@@ -6850,7 +6966,7 @@ test("the Epsilon's ambush: a bowl that Atlas can climb out of either side of, t
     t.step(300); // whoever was in the air is down
     p.setCharacter(t.characters.find((c) => c.id === 'atlas'), w);
     out.climbed = ['left', 'right'].map((way) => {
-      p.x = 17 * TILE; p.y = 13 * TILE - p.h; p.vx = p.vy = 0;
+      p.x = lv.width / 2 * TILE; p.y = 13 * TILE - p.h; p.vx = p.vy = 0;
       let top = 0;
       t.input[way] = true;
       for (let i = 0; i < 900; i++) {
@@ -6868,7 +6984,9 @@ test("the Epsilon's ambush: a bowl that Atlas can climb out of either side of, t
   assert.deepEqual(errors, []);
   assert.deepEqual(r.heights, [...r.heights].reverse());
   assert.ok(r.heights.every((h, i) => !i || Math.abs(h - r.heights[i - 1]) <= 2), 'a step is too high for Atlas');
-  assert.ok(Math.max(...r.heights) === 6 && r.heights[15] === 0, 'it is not a bowl');
+  assert.ok(Math.max(...r.heights) === 6 && r.heights[r.heights.length / 2] === 0, 'it is not a bowl');
+  assert.equal(r.walls, 'true', 'a wall at the end is not drawn as one');
+  assert.ok(r.room > 256, `${r.room} pixels of street to move in`);
   assert.ok(r.started.every(([, up]) => up >= 2), 'somebody started at the bottom');
   assert.ok(r.lifted > 60 && r.down, JSON.stringify(r));
   assert.ok(r.apart >= 12, `two scouts on one spot: ${r.apart}`);

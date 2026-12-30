@@ -222,6 +222,7 @@
   "eye": "#3a6ab0"
  },
  "extras": [
-  "crouch"
+  "crouch",
+  "crouch_step"
  ]
 }

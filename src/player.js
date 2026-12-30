@@ -1,6 +1,7 @@
 import { TILE } from './level.js';
 import { sfx } from './sfx.js';
 import { letGo, drawField } from './world.js';
+import { playedBy } from './input.js';
 import { POWERS, combine, worksOn } from './crystal.js';
 import { difficulty } from './difficulty.js';
 import { numbers } from './numbers.js';
@@ -182,6 +183,7 @@ const DEG = Math.PI / 180;
 const BODY_W = 10, BODY_H = 28;
 export const SUPPRESSED_TICKS = 90; // how long CRYSTAL SUPPRESSED shows over the head
 const CROUCH_H = 19;          // crouched behind cover: two thirds of standing (Doug, 2026-12-20)
+const CROUCH_SPEED = 0.5;     // times walking speed: shuffling along in a crouch, and all that someone spent after a rage can do (Doug, 2026-12-29)
 const CROUCH_DROP = BODY_H - CROUCH_H; // how far the top of the hitbox comes down
 const PLATE_H = 4;            // how far the plate extends the hitbox below his feet
 const PLATE_W = 20, PLATE_SPRITE_H = 5;
@@ -190,6 +192,7 @@ const PLATE_W = 20, PLATE_SPRITE_H = 5;
 const FRAME_W = 16, FRAME_H = 32;
 const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
 export const CROUCH = 12;             // everyone in the party: crouched behind cover
+const SHUFFLE_STRIDE = 8;     // pixels shuffled per frame: CROUCH, and the last frame of the sheet, the same with the legs the other way about
 const RIDE = 13;               // Jasper's sheet only: riding the plate
 const CLING = 13, CLING_ATTACK = 14; // Judas's sheet only: on a wall, and the same with the rifle levelled
 const SHIMMY = [15, 16];       // and going up or down it, hand over hand
@@ -408,9 +411,31 @@ export class Player {
   // The barrier as a box in the level, or null while it is down. It is
   // shorter the less of it is left.
   barrierRect() {
-    if (!this.barrierUp) return null;
+    return this.barrierUp ? this.paneOn(this.barrierSide) : null;
+  }
+
+  // Where the barrier is, or would be, on that side of him.
+  paneOn(side) {
     const h = Math.round(12 + 28 * this.barrierLeft / POWERS.barrier.max);
-    return { x: this.x + this.w / 2 + this.barrierSide * 15 - 2, y: this.y + BODY_H - 2 - h, w: 4, h, side: this.barrierSide };
+    return { x: this.x + this.w / 2 + side * 15 - 2, y: this.y + BODY_H - 2 - h, w: 4, h, side };
+  }
+
+  // A bear has gone through it: down, with nothing left in it.
+  breakBarrier() {
+    this.barrierUp = false;
+    this.barrierLeft = 0;
+  }
+
+  // The barrier does not go through an enemy, so nor does he, walking behind
+  // it: put back by as much as it is into one, and never further than he
+  // came this tick (from `x0`).
+  heldByPane(x0, world) {
+    const pane = this.barrierRect(), came = pane ? (this.x - x0) * pane.side : 0;
+    if (came <= 0) return;
+    const into = Math.max(0, ...world.foesIn(pane).map((b) => world.pastPane(b, pane)));
+    if (!into) return;
+    this.x -= pane.side * Math.min(came, into);
+    this.vx = 0;
   }
 
   // The way the aim turns whoever is on screen, 1 or -1, or 0 if it does not.
@@ -430,9 +455,21 @@ export class Player {
     const side = this.aimSide(input) || this.facing;
 
     const b = POWERS.barrier;
-    if (a === 'barrier' && pressed && this.barrierLeft >= b.least) this.barrierUp = true;
+    if (a === 'barrier' && pressed && this.barrierLeft >= b.least) {
+      // It stays on the side it went up on, whichever way he turns, so he can
+      // back off or run with it behind him. With an enemy where it would be,
+      // it does not go up at all (Doug, 2026-12-29).
+      const pane = this.paneOn(side);
+      if (world.foesIn(pane, true).length) {
+        world.spark(pane.x + pane.w / 2, pane.y + pane.h / 2, '#7ae8ff', 6);
+        sfx.play('static');
+      } else {
+        this.barrierUp = true;
+        this.barrierSide = this.facing = side;
+      }
+    }
     if (this.barrierUp && (a !== 'barrier' || !down || this.barrierLeft <= 0)) this.barrierUp = false;
-    if (this.barrierUp) { this.barrierLeft--; this.barrierSide = side; this.facing = side; }
+    if (this.barrierUp) { this.barrierLeft--; }
     else if (this.barrierLeft < b.max && this.tick % 2 === 0) this.barrierLeft++;
 
     // Phased for as long as it is held, up to a limit; the wait starts when it ends.
@@ -715,18 +752,22 @@ export class Player {
   }
 
   // Crouching: holding down on the ground takes cover. The hitbox is shorter
-  // (its top comes down, the feet stay), he cannot walk, attack or use an
-  // ability, only turn. Letting go stands him up, as does leaving the ground,
+  // (its top comes down, the feet stay), and he cannot attack or use an
+  // ability, only turn, and shuffle along at half speed (Doug, 2026-12-29;
+  // until then he could not move at all). Letting go stands him up, as does leaving the ground,
   // if there is room overhead. Doug's brief (2026-12-20): a choice between
   // attacking and defending. Jasper crouches on his plate whenever he is
   // flying down (down held, diagonals too, so he can still drift sideways),
-  // and stays crouched on it once it is down on the floor, where he only
-  // turns, as anyone does (Doug, 2026-12-20).
+  // and stays crouched on it once it is down on the floor, where he drifts
+  // along as slowly as anyone shuffles (Doug, 2026-12-20 and 29).
   updateCrouch(input, level) {
-    // It starts on down alone (so a thumb drifting low on the touch pad while
-    // walking does not crouch); once down, left and right only turn.
+    // By touch it starts on down alone, so that a thumb drifting low on the
+    // pad while walking does not crouch, and so it does for someone firing
+    // without a mouse, whom down has aim at the ground. Once down, left and
+    // right shuffle.
     const hover = this.mode === 'hover';
-    const down = this.crouched || hover ? input.down : input.down && !input.left && !input.right;
+    const going = this.spent > 0 || (playedBy() !== 'touch' && (input.aim || !input.attack));
+    const down = this.crouched || hover || going ? input.down : input.down && !input.left && !input.right;
     const grounded = hover || (this.mode === 'foot' && this.onGround);
     const want = down && !input.jumpPressed && !(this.mode === 'hover' && input.up) && grounded
       && !this.cling && !this.swing;
@@ -806,13 +847,15 @@ export class Player {
     if (this.wardFlash > 0) this.wardFlash--;
     if (this.reflectFlash > 0) this.reflectFlash--;
     if (this.suppressedFor > 0) this.suppressedFor--;
-    // Spent after a rage: down where they are and helpless. Holding down for
-    // them crouches them on landing (and brings Jasper's plate down first).
+    // Spent after a rage: down where they are, with no attack, ability or
+    // jump, and shuffling along is all they can do (Doug, 2026-12-29; they
+    // could not move). Holding down for them crouches them on landing (and
+    // brings Jasper's plate down first).
     // Burke is the exception: his rage goes into Squishy, and it is Squishy
     // who is spent (world.js, updateGolem); Burke walks on.
     this.updateRage();
     if (this.spent > 0 && !c.golem) {
-      input = { ...input, left: false, right: false, up: false, down: true, jump: false, jumpPressed: false, attack: false, ability: false };
+      input = { ...input, up: false, down: true, jump: false, jumpPressed: false, attack: false, ability: false };
     }
     // Crouched, there is no attacking and no ability: cover or a fight, not both.
     this.updateCrouch(input, level);
@@ -835,13 +878,11 @@ export class Player {
     let dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (this.swing) dir = 0;
     if (dir) this.facing = dir;
-    // Crouched on the ground, turning but no walking. (Jasper crouched in the
-    // air, flying down, still drifts sideways.)
-    if (this.crouched && (this.mode !== 'hover' || this.plateDown(level))) dir = 0;
     // Attacking turns him toward the mouse, whichever way he is walking, but
     // for Atlas (aimSide), who only turns before a swing, not during one.
     if (!this.swing && (input.attack || this.aimTimer > 0 || this.held)) this.facing = this.aimSide(input) || this.facing;
 
+    const x0 = this.x;
     if (this.lofted) this.stand(level);
     if (this.mode === 'hover' && (this.focusing || this.reeled || this.lofted)) this.dropPlate();
 
@@ -857,6 +898,7 @@ export class Player {
       if (this.steady) this.updateFoot({ ...input, left: false, right: false, up: false, down: false, jump: false, jumpPressed: false }, 0, level);
       else this.updateFoot(input, dir, level);
     }
+    this.heldByPane(x0, world);
 
     if (c.ridesPlate && this.mode === 'foot' && !this.reeled) this.updatePlate(this.lofted ? { attack: true } : input, level); // off the plate while a vine or a column of air has him
 
@@ -1213,11 +1255,19 @@ export class Player {
 
   // ---- riding the plate ---------------------------------------------------
 
+  // Half speed: crouched on the ground, or spent, there or in the air.
+  // (Jasper crouched in the air, flying down, still drifts at his own pace.)
+  slowed(level) {
+    if (this.spent > 0 && !this.character.golem) return CROUCH_SPEED;
+    return this.crouched && (this.mode !== 'hover' || this.plateDown(level)) ? CROUCH_SPEED : 1;
+  }
+
   updateHover(input, dir, level) {
     let dx = dir;
     let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
-    const speed = HOVER_SPEED * this.speedUp;
+    const speed = HOVER_SPEED * this.speedUp, slowed = this.slowed(level);
+    if (slowed < 1) dx = dir * slowed; // down is held, but this is no diagonal
     this.vx = approach(this.vx, dx * speed, dx ? HOVER_ACCEL : HOVER_DRAG);
     this.vy = approach(this.vy, dy * speed, dy ? HOVER_ACCEL : HOVER_DRAG);
 
@@ -1347,7 +1397,7 @@ export class Player {
     if (dir) {
       const turning = this.vx !== 0 && Math.sign(this.vx) !== dir;
       const accel = !this.onGround ? (c.airAccel ?? AIR_ACCEL) : turning ? c.turnDecel : c.walkAccel;
-      this.vx = approach(this.vx, dir * c.walkSpeed * this.speedUp, accel);
+      this.vx = approach(this.vx, dir * c.walkSpeed * this.speedUp * this.slowed(level), accel);
     } else if (this.kickLock === 0) {
       this.vx = approach(this.vx, 0, !this.onGround ? AIR_FRICTION : this.steady ? c.turnDecel : c.walkFriction);
     }
@@ -1552,7 +1602,10 @@ export class Player {
   shimmying() { return !!this.cling && this.climbing && !this.attacking(); }
 
   frame() {
-    if (this.crouched) return CROUCH;
+    if (this.crouched) {
+      const shuffling = this.mode === 'foot' && Math.abs(this.vx) > 0.1 && Math.floor(this.walkDistance / SHUFFLE_STRIDE) % 2;
+      return shuffling ? this.sprites[this.character.id].width / FRAME_W - 1 : CROUCH;
+    }
     if (this.mode === 'hover') return RIDE;
     if (this.shimmying()) return SHIMMY[Math.floor(this.climbDistance / SHIMMY_STRIDE) % SHIMMY.length];
     if (this.cling) return this.attacking() ? CLING_ATTACK : CLING;
