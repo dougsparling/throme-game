@@ -434,7 +434,9 @@ export class Player {
     if (came <= 0) return;
     const into = Math.max(0, ...world.foesIn(pane).map((b) => world.pastPane(b, pane)));
     if (!into) return;
-    this.x -= pane.side * Math.min(came, into);
+    const x = this.x - pane.side * Math.min(came, into);
+    if (world.level.rectHitsSolid(x, this.y, this.w, this.h)) return; // he has come down past the edge of something since: not back into it
+    this.x = x;
     this.vx = 0;
   }
 

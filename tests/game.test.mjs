@@ -2671,6 +2671,14 @@ test('the barrier is a wall: enemies and their blows stop at it, so does its wea
     const at = still.x;
     hold(); t.input.right = true; t.step(60);
     out.wearer = [still.x === at, Math.abs(past(still)) < 0.01, p.x > x0];
+    // Held off by someone just past an edge, they are not put back into what they came off.
+    t.input.right = false;
+    const lv = t.level, tx = Math.floor((p.x + 40) / 16), ty = Math.floor((p.y + 10) / 16), under = lv.get(lv.fg, tx, ty), from = p.x;
+    lv.set(lv.fg, tx, ty, lv.get(lv.fg, tx, 14)); // a block of street
+    p.x = (tx + 1) * 16 + 1; still.x = p.barrierRect().x + 1;
+    p.heldByPane(p.x - 4, w);
+    out.edge = [lv.solidAt(tx, ty), lv.rectHitsSolid(p.x, p.y, p.w, p.h)];
+    lv.set(lv.fg, tx, ty, under); p.x = from; still.x = at;
     // It keeps to its side, whichever way they go.
     t.input.right = false; t.input.left = true; t.step(20);
     out.side = [p.barrierSide, p.facing, p.x < x0 + 20];
@@ -2691,6 +2699,7 @@ test('the barrier is a wall: enemies and their blows stop at it, so does its wea
   assert.deepEqual(r.leaning, [true, true]);
   assert.deepEqual(r.robot, ['stunned', true]);
   assert.deepEqual(r.wearer, [true, true, true]);
+  assert.deepEqual(r.edge, [true, false], 'put back into a wall');
   assert.deepEqual(r.side, [1, -1, true]);
   assert.deepEqual([r.into, r.after], [false, true]);
 });
