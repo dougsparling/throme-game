@@ -2921,6 +2921,7 @@ async function start(carryOn = false) {
     } else if (data && !saves.asking) saves.asking = true;
     else {
       const done = save() && saveToSlot(slot);
+      if (done) sfx.play('saved');
       Object.assign(saves, { asking: false, rows: saveRows(true), note: done ? SAVES.saved : SAVES.failed });
     }
   }

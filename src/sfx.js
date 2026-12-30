@@ -38,6 +38,7 @@ const MIX = {
   rush: 3.5,
   throb: 1,
   heal: 1,
+  saved: 1,
   lowHealth: 1,
   crack: 0.9,
   punch: 1.3,
@@ -486,6 +487,17 @@ const SOUNDS = {
       const at = t + 0.3 + i * 0.08;
       osc(ctx, 'sine', f, at, at + 0.5).connect(decay(ctx, at, 0.12, 0.5, 0.01)).connect(out);
       osc(ctx, 'triangle', f * 2, at, at + 0.3).connect(decay(ctx, at, 0.03, 0.3, 0.01)).connect(out);
+    });
+  },
+
+  // The game saved to a slot: a small latch, and the ruin motif turned round
+  // to climb (D E F A), quick and glassy, the last note left ringing.
+  saved(ctx, out, t) {
+    burst(ctx, out, t, 0.12, 'bandpass', 2400, 0.03, 2);
+    [587, 659, 698, 880].forEach((f, i) => {
+      const at = t + 0.04 + i * 0.07, long = i === 3 ? 0.7 : 0.18;
+      osc(ctx, 'triangle', f, at, at + long).connect(decay(ctx, at, 0.14, long, 0.005)).connect(out);
+      osc(ctx, 'sine', f * 2, at, at + long).connect(decay(ctx, at, 0.05, long, 0.005)).connect(out);
     });
   },
 

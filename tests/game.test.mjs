@@ -3500,6 +3500,9 @@ test('the map menu saves to a slot, asking before it saves over one, and the tit
     t.dev.hooks.jumpTo(4);
     for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
     for (let i = 0; i < 60 && t.ui.busy; i++) t.step(1);
+    const chimes = [], play = t.sfx.play;
+    t.sfx.play = (name, ...a) => { if (name === 'saved') chimes.push(t.ui.asking); play.call(t.sfx, name, ...a); };
+    t.save(); // the automatic save makes no sound
     const [who, hurt] = t.party;
     t.player.health[hurt.id] = Math.floor(hurt.maxHealth / 2);
     t.crystal.raw = 3;
@@ -3531,7 +3534,7 @@ test('the map menu saves to a slot, asking before it saves over one, and the tit
     const failed = { note: t.ui.note, data: t.ui.items[0].data };
     sessionStorage.setItem('keepSave', '1');
     t.clearGame(); // as when everyone is lost
-    return { onTitle, idle, empty, first, asked, kept, over, closed, failed, vials: 3 + 2 + 1 + 2, hurt: hurt.id, health: t.player.health[hurt.id], played: t.played };
+    return { chimes, onTitle, idle, empty, first, asked, kept, over, closed, failed, vials: 3 + 2 + 1 + 2, hurt: hurt.id, health: t.player.health[hurt.id], played: t.played };
   });
   await page.reload();
   await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
@@ -3550,6 +3553,7 @@ test('the map menu saves to a slot, asking before it saves over one, and the tit
   assert.deepEqual(errors, []);
   assert.deepEqual(r.onTitle, ['new', 'options'], 'nothing to load yet');
   assert.equal(r.idle, 0, 'the title screen is not time played');
+  assert.deepEqual(r.chimes, [false, true], 'a sound for a save and for one saved over, and none for asking or for failing');
   assert.deepEqual([r.empty.saving, r.empty.items.map((i) => i.data)], [true, [null, null, null]]);
   const { data } = r.first.items[1];
   assert.equal(r.first.note, WORDS.SAVES.saved);
