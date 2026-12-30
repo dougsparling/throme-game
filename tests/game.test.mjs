@@ -3467,6 +3467,7 @@ test('the report after the ending: damage and enemies are counted as they happen
     const skip = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
     skip();
     t.dev.hooks.jumpTo(0);
+    t.step(4000); // over a minute, reading
     skip();
     out.fresh = { ...t.tally };
     const w = t.world, b = w.beasts.find((o) => o.kind === 'hunter') || w.beasts[0];
@@ -3494,6 +3495,8 @@ test('the report after the ending: damage and enemies are counted as they happen
     t.save();
     out.saved = { ...t.tally };
     t.playEnding(2, [...t.recruited].slice(1));
+    out.played = t.played;
+    t.step(300); // the ending itself does not add to the time
     out.report = t.ending.report.map(([, value]) => value);
     return out;
   });
@@ -3516,7 +3519,10 @@ test('the report after the ending: damage and enemies are counted as they happen
   assert.equal(r.broken, 1, 'an assembler counted before it was finished');
   assert.equal(r.finished, 2);
   assert.ok(r.taken > 0);
-  assert.deepEqual(r.report, [String(Math.round(r.saved.taken)), String(Math.round(r.saved.dealt)), '2', '3/8', '2/8', '3/6']);
+  assert.ok(r.played > 3600, 'too short a time to test with');
+  const seconds = Math.floor(r.played / 60), two = (n) => String(n).padStart(2, '0');
+  const time = `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+  assert.deepEqual(r.report, [time, String(Math.round(r.saved.taken)), String(Math.round(r.saved.dealt)), '2', '3/8', '2/8', '3/6']);
   assert.deepEqual(back.after, r.saved, 'the tally was not saved');
   assert.deepEqual(back.before, { taken: 0, dealt: 0, destroyed: 0 }, 'a new game starts with the last one\'s');
 });

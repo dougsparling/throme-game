@@ -15,7 +15,7 @@ import { Music } from './music.js';
 import { sfx } from './sfx.js';
 import { Story, BEATS, LINE_PAGES, RESCUES, TERMINALS } from './story.js';
 import { loadGame, saveGame, clearGame, saveToSlot, takeFromSlot, clearSlot, listSlots } from './save.js';
-import { drawSaves } from './savescreen.js';
+import { drawSaves, playTime } from './savescreen.js';
 import { DevTools } from './devtools.js';
 import { Ending } from './ending.js';
 import { numbers } from './numbers.js';
@@ -4783,10 +4783,12 @@ async function start(carryOn = false) {
   // The report that comes up once the epilogue has stopped: what the game
   // added up to (tally.js). Whoever stayed behind did not survive. Crystal
   // counts once it is known for what it is, whoever has it, the fallen too.
+  // The time is the save screen's, up to the start of the ending.
   function reportRows(survivors) {
     const has = (k) => (k === 'honed' ? crystal.honed : crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k)));
     const words = ENDING.report, all = CHARACTERS.length;
     return [
+      [words.time, playTime(played)],
       [words.taken, Math.round(tally.taken)],
       [words.dealt, Math.round(tally.dealt)],
       [words.destroyed, tally.destroyed],

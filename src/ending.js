@@ -53,7 +53,7 @@ const EPILOGUE_TICKS = 8;         // ticks it takes to climb a pixel: a line in 
 const CRAWL_TOP = 6, CRAWL_BOTTOM = 114, CRAWL_LINE = 8; // the strip of sky the epilogue climbs, and its line spacing
 const REPORT_AFTER = 2 * SECOND;  // the epilogue stopped, before a button brings the report up
 const REPORT_OPENS = 10;          // ticks it takes to open
-const REPORT = { x: 40, y: 22, w: 176, h: 88, line: 11 };
+const REPORT = { x: 40, y: 22, w: 176, h: 99, line: 11 };
 const FROM_WHITE = 80;            // ticks a part takes to come out of the white before it
 
 // ---- small helpers ----
