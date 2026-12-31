@@ -619,9 +619,9 @@ async function start(carryOn = false) {
         tile: otherSquad.tile, dir: otherSquad.dir,
       } : null,
       kit: kitHolder ? kitHolder.id : null, // who carries the field crystal kit (see "splitting the party")
-      // The releases pulled there, the offices finished, and whether Genesis's lie is still believed.
+      // The releases pulled there, and the offices finished.
       soltaris: {
-        ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir, thrown: soltaris.thrown, overrides: soltaris.overrides, reached: soltaris.reached, feint: soltaris.feint,
+        ...soltaris.vehicleTile(), dir: soltaris.vehicle.dir, thrown: soltaris.thrown, overrides: soltaris.overrides, reached: soltaris.reached,
         offices: soltaris.cities.filter((c) => c.office && c.cleared).map((c) => c.area),
       },
       // The encampment: how alerted it is, which patrols are broken, which
@@ -697,7 +697,6 @@ async function start(carryOn = false) {
     kitHolder = data.kit ? byId(data.kit) : null;
     for (const id of data.soltaris.thrown) pullRelease(soltaris, id, true);
     for (const area of data.soltaris.offices) soltaris.markCleared(soltaris.cityFor(area));
-    soltaris.feint = data.soltaris.feint;
     soltaris.reached = data.soltaris.reached;
     soltaris.parkAt(data.soltaris);
     soltaris.vehicle.dir = data.soltaris.dir;
@@ -2168,9 +2167,7 @@ async function start(carryOn = false) {
   // of sections with blast doors between that only a release in the other
   // half opens. Pulling one shows the door opening (overworld.js, the
   // scenes), and at the first, the fourth and the last of the six Genesis
-  // has something to say. At the fourth it says the other party is dead,
-  // which is a lie: they have an answer to that the next time the player
-  // goes over to them. Of the doors in the walls, the passages are fights
+  // has something to say. Of the doors in the walls, the passages are fights
   // that can be entered and left by either end (level.js, buildPassage), the
   // offices are fights nobody has to have, with a cabinet of crystal at the
   // end (buildOffice), and the rest never open. A searchlight that finds the
@@ -2180,7 +2177,7 @@ async function start(carryOn = false) {
   // the doors, the offices, the releases: 2026-12-24).
   const LIGHT_GRACE = 200; // ticks the searchlights leave the party alone after a fight, or a passage
   const SQUAD_GRACE = 90;  // and after the player comes over to it from the other
-  const FEINT_AT = 4;
+  const FEINT_AT = 4;      // releases pulled when Genesis speaks the second time
   const releases = () => Object.keys(DOORS).length;
   const REGROUP_BEAT = BEATS.findIndex((b) => b.regroups);
   const entryFor = (half) => soltaris.cityFor(`entry_${half}`);
@@ -2218,7 +2215,6 @@ async function start(carryOn = false) {
     const n = soltaris.thrown.length;
     const words = n === 1 ? GENESIS.first : n === FEINT_AT ? GENESIS.feint : n === releases() ? GENESIS.last : null;
     const goBack = () => { soltaris.scene.back = true; };
-    if (n === FEINT_AT) soltaris.feint = 'told';
     save();
     if (words) showPages({ title: GENESIS.title }, words, () => { setMode('overworld'); goBack(); });
     else goBack();
@@ -2557,10 +2553,7 @@ async function start(carryOn = false) {
     o.dir = theirs.dir;
     m.idle = { x: mine.tile.x, y: mine.tile.y, dir: mine.dir, who: mine.character.id };
     if (m.worm) m.worm.seen = null; // it goes after them now, from where they are
-    if (m === soltaris) {
-      o.invulnerable = SQUAD_GRACE;
-      if (soltaris.feint === 'told') soltaris.feint = 'seen'; // so much for that: nobody has to say so (Doug, 2026-12-22)
-    }
+    if (m === soltaris) o.invulnerable = SQUAD_GRACE;
     notice = { text: !first ? MAP.otherParty : party.includes(THOMAS) ? MAP.thomasGoes : MAP.secondParty, ticks: NOTICE_TICKS };
   }
 
@@ -4471,8 +4464,7 @@ async function start(carryOn = false) {
         }
       }
       if (map === soltaris && canDispatch()) {
-        const hint = soltaris.feint === 'told' ? SOLTARIS_WORDS.feintHint : MAP.switchHint;
-        drawText(ctx, hint, VIEW_W - 8 - textWidth(hint), 26, '#a6e8b8');
+        drawText(ctx, MAP.switchHint, VIEW_W - 8 - textWidth(MAP.switchHint), 26, '#a6e8b8');
       }
       if (takingShip() && map === overworld) {
         // How many ships are still standing on the pad.

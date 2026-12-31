@@ -5653,7 +5653,7 @@ const AT_SOLTARIS = `
   const use = (area) => { so.vehicle.invulnerable = 9999; so.parkAt(city(area)); press('attack'); };
 `;
 
-test('inside Soltaris each release opens a blast door for the other party and lights what is past it; Genesis lies about them at the fourth; both overrides thrown bring the parties together at the last hub; it is saved', async () => {
+test('inside Soltaris each release opens a blast door for the other party and lights what is past it; Genesis speaks at the fourth; both overrides thrown bring the parties together at the last hub; it is saved', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(`(() => {
     ${AT_SOLTARIS}
@@ -5662,22 +5662,20 @@ test('inside Soltaris each release opens a blast door for the other party and li
     out.scene = so.scene && so.scene.kind;
     settle();
     out.first = { open: !so.solidAt(13, 58) && !so.solidAt(14, 58), lit: [...so.lit].sort().join(), shown: city('release_a1').revealed, mine: so.solidAt(16, 13) };
-    // The rest, going back and forth. The fourth is the lie.
+    // The rest, going back and forth. Genesis speaks at the fourth.
     press('squad'); use('release_a0'); settle(); use('release_a1');
     settle();
-    out.hint = so.feint;
     press('squad'); use('release_b1');
     for (let i = 0; i < 400 && t.mode !== 'story'; i++) t.step(2);
-    out.lie = tells(WORDS.GENESIS.feint);
+    out.speaks = tells(WORDS.GENESIS.feint);
     // It speaks with the view still on the door, and then the view goes back.
     const onDoor = { ...so.scene.cam };
     out.during = [so.scene.kind, so.scene.back, !so.solidAt(so.scene.ship.x, so.scene.ship.y)];
     for (let i = 0; i < 400 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(1); }
     out.after = [t.mode, !!so.scene && so.scene.back, !!so.scene && Math.hypot(so.scene.cam.x - onDoor.x, so.scene.cam.y - onDoor.y) < 40];
     settle();
-    out.told = so.feint;
     press('squad');
-    out.alive = t.mode === 'overworld' && so.feint; // nothing is said about it
+    out.over = t.mode;
     settle();
     use('office_a1'); t.step(60);
     knockOver();
@@ -5730,7 +5728,7 @@ test('inside Soltaris each release opens a blast door for the other party and li
   const loaded = await page.evaluate(() => {
     const t = window.throme, so = t.soltaris;
     t.input.pressed.attack = true; t.step(5);
-    const out = { thrown: so.thrown.length, overrides: so.overrides.join(), lit: so.lit.size, office: so.cityFor('office_a1').cleared, feint: so.feint, beat: t.story.beat.id, mode: t.mode, other: t.otherSquad };
+    const out = { thrown: so.thrown.length, overrides: so.overrides.join(), lit: so.lit.size, office: so.cityFor('office_a1').cleared, beat: t.story.beat.id, mode: t.mode, other: t.otherSquad };
     so.vehicle.invulnerable = 999;
     so.parkAt(so.cityFor('entry_b'));
     t.input.pressed.attack = true; t.step(2);
@@ -5742,12 +5740,12 @@ test('inside Soltaris each release opens a blast door for the other party and li
   assert.deepEqual(r, {
     mode: 'overworld', beat: 'arrival', lit: 'a0,b0', dark: true, shut: true, scene: 'door',
     first: { open: true, lit: 'a0,a1,b0', shown: true, mine: true },
-    hint: null, lie: true, during: ['door', false, true], after: ['overworld', true, true], told: 'told', alive: 'seen', office: ['overworld', true],
+    speaks: true, during: ['door', false, true], after: ['overworld', true, true], over: 'overworld', office: ['overworld', true],
     short: 'level,override,true,choice,1', sent: ['overworld', 0], fightB: 'choice,2', free: ['overworld', 0], on: ['overworld', true, true, 4], held: ['story', true, 'arrival'], fightA: 'level,override,true,choice,2',
     together: ['regroup', true], hub: ['village', WORDS.VILLAGE.toCore, null],
     places: ['toCore', 'roster', 'identify', 'assign', 'heal', 'leave'].map((k) => WORDS.VILLAGE[k]).join(),
   });
-  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, office: true, feint: 'seen', beat: 'regroup', mode: 'overworld', other: null, hub: `village,${WORDS.VILLAGE.toCore}` });
+  assert.deepEqual(loaded, { thrown: 6, overrides: 'b,a', lit: 8, office: true, beat: 'regroup', mode: 'overworld', other: null, hub: `village,${WORDS.VILLAGE.toCore}` });
 });
 
 test('Genesis: its plates stop shots and blows, Jasper tears one off and another grows in five seconds; a lost party is followed by the next with half its damage back; beaten, it is the ending', async () => {

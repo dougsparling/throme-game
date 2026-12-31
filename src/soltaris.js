@@ -342,7 +342,6 @@ function buildSoltaris(map) {
   map.reached = []; // the halves whose override has been fought through to, held or not: no fight the next time
   map.lit = new Set();
   map.lights = makeLights();
-  map.feint = null; // Genesis's lie about the other party: 'told' until they are seen again, then 'seen' (main.js)
   light(map, 'a0');
   light(map, 'b0');
 }

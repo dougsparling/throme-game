@@ -501,8 +501,7 @@
     "wait": "EXPLORE MORE",
     "fetch": "GO BACK FOR IT",
     "oneLeft": "ONE OVERRIDE REMAINS",
-    "opened": "A BLAST DOOR SLAMS OPEN",
-    "feintHint": "{jump}: ARE THEY THERE?"
+    "opened": "A BLAST DOOR SLAMS OPEN"
   },
   "DECK": {
     "title": "SHIP'S RECORDS",
