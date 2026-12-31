@@ -2360,10 +2360,12 @@ def tile_poster_fleet_top(rng): return poster(rng, art_fleet)[0]
 def tile_poster_fleet_bottom(rng): return poster(rng, art_fleet)[1]
 
 
-def banner(rng, bottom):
-    """A banner hung from the ceiling in front of the glass: blue, with the
-    red-bordered yellow circle, and runes along its top and bottom."""
-    t = tile_glass(rng)
+def banner(rng, bottom, wall=None):
+    """A banner hung from the ceiling in front of the glass (or of `wall`):
+    blue, with the red-bordered yellow circle, and runes along its top and
+    bottom."""
+    wall = wall or tile_glass
+    t = wall(rng)
     t.rect(2, 0, 12, 16, rgb("24409a"))
     t.rect(2, 0, 1, 16, rgb("3a5ac0"))
     t.rect(13, 0, 1, 16, rgb("182c6a"))
@@ -2379,7 +2381,7 @@ def banner(rng, bottom):
         for x in range(2, 14):                                # a swallow-tailed end
             cut = 3 - abs(x - 7.5) // 2
             for y in range(16 - int(cut), 16):
-                t.set(x, y, tile_glass(rng).get(x, y))
+                t.set(x, y, wall(rng).get(x, y))
     return t
 
 
@@ -4497,8 +4499,8 @@ TILES += [tile_ship_display, tile_ship_display_b, tile_ship_console, tile_ship_s
 
 # --------------------------------------------------------------------------
 # The barracks on Molunis, north of the concourse: the settlement's garrison,
-# left in a hurry. Drab prefab walls, war banners with the concourse's
-# yellow circle over black chevrons, racks with nothing in them, bunks
+# left in a hurry. Drab prefab walls, war banners with a yellow circle over
+# black chevrons by turns with the concourse's own (tile_bk_banner_top), racks with nothing in them, bunks
 # stacked two and three high, overturned bunks for cover, rubbish
 # everywhere, and at the far end the crystal rack somebody tore open. Doug's
 # brief (2026-12-21); the look is invented.
@@ -5991,6 +5993,18 @@ def tile_half_window(rng):
 
 
 TILES += [tile_half_floor, tile_half_wall, tile_half_window]
+
+# --------------------------------------------------------------------------
+# The concourse's banner again, on the barracks' wall. Doug's brief
+# (2026-12-30).
+# --------------------------------------------------------------------------
+
+
+def tile_bk_banner_top(rng): return banner(rng, False, tile_bk_wall)
+def tile_bk_banner_bottom(rng): return banner(rng, True, tile_bk_wall)
+
+
+TILES += [tile_bk_banner_top, tile_bk_banner_bottom]
 
 
 # An Epsilon foot patrol in the encampment, from above, nose up: a red hood,

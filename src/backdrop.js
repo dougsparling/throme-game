@@ -36,7 +36,7 @@ export function drawLevelLight(ctx, level, camX, tick) {
     case 'roof': drawFireCast(ctx, tick); break;
     case 'tower': drawFireCast(ctx, tick, 0.45); break; // only what gets in at the windows
     case 'worm': drawWormLight(ctx, tick); break;
-    case 'molunis': break; // the green glow is Throme's: not out on the red sand
+    case 'molunis': case 'concourse': break; // the green glow is Throme's: not out on the red sand, nor in the hall
     case 'space': break;   // nor in space
     case 'liftoff': drawFireCast(ctx, tick, 0.45 * Math.max(0, 1 - level.risen / 120)); break; // what gets in at the windows, until the fires are below
     default: drawGlowCast(ctx);

@@ -207,6 +207,8 @@ export const T = {
   RUNG_R: 176,
   // What is left of a building that can be stood on (buildStandoff): solid
   HALF_FLOOR: 177, HALF_WALL: 178, HALF_WINDOW: 179,
+  // The concourse's banner, on the barracks' wall
+  BK_BANNER_TOP: 180, BK_BANNER_BOTTOM: 181,
 };
 
 const SOLID = new Set([
@@ -2186,7 +2188,10 @@ function buildBarracks() {
     for (let y = 0; y <= CEILING; y++) lv.set(lv.fg, x, y, T.FAC_CEILING);
     for (let y = CEILING + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, T.BK_WALL);
   }
-  const banner = (x) => { lv.set(lv.bg, x, CEILING + 2, T.WAR_BANNER_TOP); lv.set(lv.bg, x, CEILING + 3, T.WAR_BANNER_BOTTOM); };
+  const banner = (x, war) => {
+    lv.set(lv.bg, x, CEILING + 2, war ? T.WAR_BANNER_TOP : T.BK_BANNER_TOP);
+    lv.set(lv.bg, x, CEILING + 3, war ? T.WAR_BANNER_BOTTOM : T.BK_BANNER_BOTTOM);
+  };
   const gunRack = (x) => { lv.set(lv.bg, x, k.FLOOR - 3, T.GUN_RACK_TOP); lv.set(lv.bg, x, k.FLOOR - 2, T.GUN_RACK_BOTTOM); };
   // Bunks against the wall, two tiles long and `high` to a stack.
   const bunks = (x, high = 3) => {
@@ -2204,7 +2209,7 @@ function buildBarracks() {
     lv.beastSpots.push({ kind: 'turret', x: tx * TILE + 2, y: (k.FLOOR - 4) * TILE });
   };
 
-  for (const x of [5, 17, 29, 41, 53, 65, 77, 92]) banner(x);
+  for (const [i, x] of [5, 17, 29, 41, 53, 65, 77, 92].entries()) banner(x, i % 2 === 0); // the garrison's and the concourse's, by turns (Doug, 2026-12-30)
   for (const x of [8, 9, 24, 36, 48, 49, 60, 72, 84]) gunRack(x);
   for (const x of [2, 12, 20, 32, 44, 56, 68, 80]) bunks(x, x % 3 === 0 ? 2 : 3);
   for (const x of [7, 15, 23, 27, 35, 39, 47, 51, 59, 63, 71, 75, 83, 86, 91]) {
