@@ -7,8 +7,8 @@ a GIF. Run with the ComfyUI venv python (Pillow).
 Then all16.py makes the contact sheet art/3d/nes/all16.png.
 """
 import subprocess, sys, os
-ROOT = "/path/to/throme-game"
-PY = os.path.expanduser("~/Programming/diffusion/ComfyUI/.venv/bin/python")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+PY = os.path.expanduser(os.environ.get("COMFY_DIR", "~/Programming/diffusion/ComfyUI")) + "/.venv/bin/python"
 OUT = f"{ROOT}/art/3d/nes"
 PX = 30  # a person's 1.8 m in pixels before the chibi proportions (they end about 29 tall)
 PEOPLE = "atlas thomas jasper michael judas malloc burke alan ryman soldier carrier scout gan redman woman hunter blade".split()

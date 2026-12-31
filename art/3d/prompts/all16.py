@@ -2,7 +2,7 @@
 the whole sheet: idle, walk 1-4, jump, the same attacking, then extras), zoomed (default 4)."""
 import sys, os
 from PIL import Image, ImageDraw
-ROOT = "/path/to/throme-game/art/3d/nes"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../nes"))
 z = int(sys.argv[1]) if len(sys.argv) > 1 else 4
 out = sys.argv[2] if len(sys.argv) > 2 else f"{ROOT}/all16.png"
 order = "atlas thomas jasper michael judas malloc burke alan ryman soldier carrier scout gan redman woman hunter shambler squishy robot bear rat insect toaster".split()

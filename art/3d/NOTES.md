@@ -447,7 +447,7 @@ out on 2026-12-30 (it is in git history, commit 629f203). The rigs in use are
   posed sheet, `NAME16_game.png` the game's frames (same picks as the
   full-size `_game` sheets). `walter_call16.png` = redman16 frames 12, 13.
   Toaster16.png is two rows (idle spec, firing spec).
-- Driver: `~/Programming/diffusion/ComfyUI/.venv/bin/python art/3d/prompts/nes_all.py [NAME...]`
+- Driver: `$COMFY_DIR/.venv/bin/python art/3d/prompts/nes_all.py [NAME...]`
   writes `art/3d/nes/NAME16.png` + `NAME16_walk.gif` (creatures also
   `NAME16_game.png`). Then the contact sheet `art/3d/nes/all16.png`
   (`art/3d/prompts/all16.py`). Re-running a name is safe; a full run takes

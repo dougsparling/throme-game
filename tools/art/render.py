@@ -5,11 +5,11 @@
 
 Saves art/raw/NAME/<seed>.png and art/raw/NAME/meta.json.
 """
-import argparse, json, time, urllib.error, urllib.request, uuid
+import argparse, json, os, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 COMFY = "http://127.0.0.1:8188"
-COMFY_DIR = Path.home() / "Programming/diffusion/ComfyUI"
+COMFY_DIR = Path(os.environ.get("COMFY_DIR", "~/Programming/diffusion/ComfyUI")).expanduser()
 OUT = Path(__file__).resolve().parents[2] / "art" / "raw"
 
 

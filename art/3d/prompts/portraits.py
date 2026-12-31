@@ -10,7 +10,7 @@ anyone's own extra arguments, and a char file's "portrait" block its
 touch-ups (Atlas's visor, Thomas's eye).
 """
 import subprocess, sys, os
-ROOT = "/path/to/throme-game"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 OUT = f"{ROOT}/art/3d/portraits"
 # The party, then the speakers in the story who are not in it (story.js, `speaker`):
 # the man in red is `red` there and `redman` here, an Epsilon is the scout.

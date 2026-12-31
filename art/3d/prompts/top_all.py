@@ -10,7 +10,7 @@ The NES-size proportions (--nes) and the character files' "nes" blocks are
 used as for the side sprites. Run with the ComfyUI venv python (Pillow).
 """
 import subprocess, sys, os, shutil
-ROOT = "/path/to/throme-game"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 OUT = f"{ROOT}/art/3d/top"
 PX = 22  # a 1.8 m figure's height in pixels at this scale: about 12 across the shoulders from above
 PEOPLE = "jasper michael atlas thomas malloc judas burke alan".split()

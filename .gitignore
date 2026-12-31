@@ -24,3 +24,7 @@ art/index.html
 
 # The playtest bot: its recordings, and videos of them.
 tools/bot/runs/
+
+# Notes for this machine only.
+AGENTS.local.md
+docs/release-checklist.md

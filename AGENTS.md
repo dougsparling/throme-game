@@ -94,7 +94,7 @@ python3 tools/gen_assets.py                        # the art that is drawn in co
 
 ## Source material
 
-The original campaign notes are in `/path/to/campaign-notes`. Treat them as read-only.
+The original campaign notes are not in the repository. Where they are on this machine is in `AGENTS.local.md`, which git ignores. Treat them as read-only.
 
 | Path | Contents |
 |---|---|

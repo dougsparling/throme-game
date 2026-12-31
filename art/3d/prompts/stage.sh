@@ -2,8 +2,8 @@
 # stage.sh NAME SEED [MESHSEED] [TAG]: split the chosen turnaround, mesh, peek, paint, list colours.
 # Outputs art/raw/3d/NAME.glb/.blend and a peek in art/raw/NAME3d/peek_TAG.png
 set -e
-cd /path/to/throme-game
-PY=~/Programming/diffusion/ComfyUI/.venv/bin/python
+cd "${0:A:h}/../../.."
+PY=${COMFY_DIR:-~/Programming/diffusion/ComfyUI}/.venv/bin/python
 n=$1; seed=$2; ms=${3:-1}; tag=${4:-$seed.$ms}
 $PY tools/art/split_turn.py art/raw/${n}3d/$seed.png art/raw/${n}3d
 python3 tools/art/mesh3d.py $n art/raw/${n}3d/front.png --left art/raw/${n}3d/left.png --seed $ms

@@ -11,7 +11,7 @@ time. Run with the ComfyUI venv python (Pillow).
 import subprocess, sys, os, shutil
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
-ROOT = "/path/to/throme-game"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 OUT = f"{ROOT}/art/3d/fall"
 W, H, PX = 40, 32, 30  # the scale of the 16x32 sheets (nes_all.py)
 PEOPLE = "jasper michael atlas thomas malloc judas burke alan".split()
