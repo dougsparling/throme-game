@@ -2,7 +2,7 @@
 
 A side-scrolling action game based on Throme, a tabletop campaign Doug ran in 2008: NES *Teenage Mutant Ninja Turtles* (1989) in style, with side-scrolling areas tied together by top-down maps, a roster of eight, and permanent death. It is built from the first area to the ending.
 
-This file is the index, and the rules that hold whatever you are working on. The design as built, with the reasons for it, is in [docs/design/](docs/design/).
+This file is where work on the game starts: the index, and the rules that hold whatever you are working on. `README.md` is for people, and nothing in it is needed here. The design as built, with the reasons for it, is in [docs/design/](docs/design/).
 
 ## Where things are
 
@@ -29,7 +29,7 @@ grep -rn "searchlight" docs/design src  # or by what it is about
 | Whether a change made the game harder or easier: `tools/bot/bench.mjs`, before a gameplay change goes onto `main` | [tools/bot/README.md](tools/bot/README.md) |
 | What the bot has found: exploits, dead ends, where the time goes, for follow-up | [docs/playtest.md](docs/playtest.md) |
 | Multiplayer: a tech design, not built or decided on | [docs/multiplayer.md](docs/multiplayer.md) |
-| The code: what each file holds, the text editor, the art pipeline, tests, `window.throme` and the dev panel | [README.md](README.md) |
+| The code: what each file holds, the text editor, the art pipeline, tests, `window.throme` and the dev panel | [docs/code.md](docs/code.md) |
 
 - **The story in order** is `TRACK` in `src/story.js`, one beat to a line with a comment on what happens: `sed -n '/^const TRACK/,/^];/p' src/story.js`. Each beat's words are under its id in `BEATS` in `src/text.json`.
 - `docs/ideas.md` is Doug's own scratch list, not a list of work to do.
@@ -40,15 +40,16 @@ Plain JavaScript (ES modules) drawing to a 2D canvas: no engine, no dependencies
 
 ```sh
 npm start -- 8766     # serve the game (8765, the default, may be Doug's: leave it running)
-npm test              # headless; needs a recent Node (22 works, 16 does not)
+npm test              # headless; needs a recent Node (22 works, 16 does not); setup is in docs/code.md, "Tests"
 node tools/text/text.mjs get|find|set|note|check   # the game's text
 python3 tools/gen_assets.py                        # the art that is drawn in code
 ```
 
 - 256x240, scaled up by whole numbers in a window, and to fill the screen in full screen or by touch. Tiles are 16x16, character frames 16x32. Fixed 60 Hz update; movement is in pixels per tick.
 - Text on the canvas uses the pixel font in `src/font.js`.
+- Serve it with `npm start` and not another static server, which can leave the browser running old modules with new ones.
 - `assets/` is generated: do not edit it by hand. Sound is synthesised, with no samples.
-- To try a change, drive the game through `window.throme` (README.md, "Debugging"); `throme.dev.hooks.jumpTo(n)` goes to any beat.
+- To try a change, drive the game through `window.throme` ([docs/code.md](docs/code.md), "Debugging"); `throme.dev.hooks.jumpTo(n)` goes to any beat.
 
 ## Rules that hold everywhere
 
@@ -130,8 +131,8 @@ Left for later on purpose. Don't fill these in unasked.
   - Commit only your own changes, and check the diff of those two files first: his edits go in when he asks. Never stash, discard, restore or overwrite changes of his that are not committed; if they are in the way of something, ask him.
   - Where two versions of the text conflict, his wording stays. If both are his, ask him which.
   - The game and the text editor may already be running on their usual ports for him, so give yours another (`npm start -- 8766`), and leave his running.
-- **The design goes in `docs/design/`**, in the entry it belongs to, in the same change as the code; a new entry gets a `## ` heading. [plot](docs/plot.md) and [roster](docs/roster.md) are kept current the same way. This file is read at the start of every session, so keep it short: only what is needed whatever the task, and a line in the table for any new doc.
-- **Change the text only with the text tool**, `node tools/text/text.mjs` (`get`, `find`, `set`, `note`, `check`; README.md, "The text"), never by editing `src/text.json` or `tools/text/notes.json` directly, with a script or otherwise. It reads the files afresh for each change, so it does not undo what Doug has just saved, and it refuses to change a line of his. Look at a line with `get` just before changing it. Only where the tool cannot do it (adding, moving or renaming keys) edit the file itself: read it again right before, change nothing else, run `check` after, and tell Doug, since an editor he has open needs reloading.
+- **The design goes in `docs/design/`**, in the entry it belongs to, in the same change as the code; a new entry gets a `## ` heading. [plot](docs/plot.md), [roster](docs/roster.md) and [code](docs/code.md) (a new file, tool or `window.throme` hook) are kept current the same way. This file is read at the start of every session, so keep it short: only what is needed whatever the task, and a line in the table for any new doc.
+- **Change the text only with the text tool**, `node tools/text/text.mjs` (`get`, `find`, `set`, `note`, `check`; [docs/code.md](docs/code.md), "The text"), never by editing `src/text.json` or `tools/text/notes.json` directly, with a script or otherwise. It reads the files afresh for each change, so it does not undo what Doug has just saved, and it refuses to change a line of his. Look at a line with `get` just before changing it. Only where the tool cannot do it (adding, moving or renaming keys) edit the file itself: read it again right before, change nothing else, run `check` after, and tell Doug, since an editor he has open needs reloading.
 - Text the player sees goes in `src/text.json`, never inline in code. Put what a new line is for in its note. Crystal comes in vials, never pieces, in the game's text and in these docs. A line with something filled in has a slot for it (`{name}`, `{count}`), listed in `SLOTS` in `src/textfill.js`.
 - **Tests never copy the game's text**, whole lines or phrases, nor how many pages something has: he rewords and splits it all the time. In `tests/game.test.mjs` compare with `WORDS` (`src/text.json`), and use `tells(WORDS.BEATS.camp.pages)` for whether those pages are up; both are there inside `page.evaluate` too. The one exception is a check that something is not given away.
 - **All of the game's text goes through Doug.** He is rewriting it by hand, and `mine` in `tools/text/notes.json` holds every line he has written or passed.

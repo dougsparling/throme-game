@@ -1,6 +1,6 @@
 // Every piece of text the game shows. The words are in text.json, and
 // nothing on screen is written anywhere else: change them there, with the
-// editor or the commands in tools/text/text.mjs (README.md, "The text").
+// editor or the commands in tools/text/text.mjs (docs/code.md, "The text").
 // What each line is for, and who wrote it, is in tools/text/notes.json.
 //
 // This file hands the words to the rest of the game under the names it uses:

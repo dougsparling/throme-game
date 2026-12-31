@@ -1,5 +1,5 @@
 // Headless checks of the game in a real browser. They drive it through
-// `window.throme` (see README.md, Debugging): `step(n)` advances it n ticks,
+// `window.throme` (see docs/code.md, Debugging): `step(n)` advances it n ticks,
 // with the game's own frame loop switched off and Math.random seeded, so a
 // run is the same every time.
 //
