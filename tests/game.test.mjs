@@ -7609,6 +7609,28 @@ test('the help shows only the controls in use, whoever has joined, and the place
   await phone.close();
 });
 
+test('the page shows that it is loading until the title screen is up, and nothing half filled in', async () => {
+  const context = await browser.newContext(), page = await context.newPage();
+  const shown = () => page.evaluate(() => ({ loading: !!document.getElementById('loading'), hint: getComputedStyle(document.getElementById('hint')).visibility }));
+  let words, image;
+  const wordsGo = new Promise((r) => { words = r; }), imageGoes = new Promise((r) => { image = r; });
+  await page.route('**/src/text.json', async (route) => { await wordsGo; await route.continue(); });
+  await page.route('**/assets/tiles_saigon.png', async (route) => { await imageGoes; await route.continue(); });
+  await page.goto(URL_, { waitUntil: 'commit' });
+  await page.waitForSelector('#touch', { state: 'attached' });
+  const scripts = await shown();
+  words();
+  await page.waitForFunction(() => document.querySelector('#hint a').textContent);
+  const images = await shown();
+  image();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  const title = await shown();
+  await context.close();
+  assert.deepEqual({ scripts, images, title }, {
+    scripts: { loading: true, hint: 'hidden' }, images: { loading: true, hint: 'visible' }, title: { loading: false, hint: 'visible' },
+  });
+});
+
 test('the link to the source is under the game on a computer, does not take the keys, and is not there by touch', async () => {
   const desk = await open();
   const link = desk.page.locator('#hint a');

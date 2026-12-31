@@ -10,8 +10,17 @@
   body.full { overflow: hidden; }
   canvas { image-rendering: pixelated; image-rendering: crisp-edges; background: #000; cursor: none; }
 
+  #hint:has(a:empty) { visibility: hidden; } /* until its words are there */
   #hint a { color: inherit; }
   #hint a:hover { color: #c8d0f0; }
+
+  /* Three squares, until the title screen is up (src/main.js takes them away). No words: those are still loading too.
+     Not in the first moments, so that a quick load does not flash them. */
+  #loading { position: fixed; left: 50%; top: 50%; display: flex; gap: 8px; transform: translate(-50%, -50%); pointer-events: none; }
+  #loading i { width: 8px; height: 8px; background: #7ab890; opacity: 0; animation: loading 1.2s steps(1) 0.4s infinite; }
+  #loading i:nth-child(2) { animation-delay: 0.6s; }
+  #loading i:nth-child(3) { animation-delay: 0.8s; }
+  @keyframes loading { 0% { opacity: 1; } 50% { opacity: 0.2; } 100% { opacity: 0.2; } }
 
   /* Touch controls (src/input.js). Hidden until the page is used by touch. */
   #touch { display: none; }
@@ -52,6 +61,7 @@
 </head>
 <body>
 <canvas id="screen" width="256" height="240"></canvas>
+<div id="loading"><i></i><i></i><i></i></div>
 <!-- The words in these are filled in from src/text.js. -->
 <div id="hint"><span></span> | <a href="https://github.com/dougsparling/throme-game" target="_blank" rel="noopener"></a></div>
 <div id="turn"></div>

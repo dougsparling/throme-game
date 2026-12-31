@@ -57,6 +57,9 @@ window.addEventListener('resize', fitCanvas);
 browserFull.addEventListener('change', fitCanvas);
 fitCanvas();
 
+// The page shows that it is loading until there is something to draw (index.html).
+const doneLoading = () => document.getElementById('loading')?.remove();
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -4559,6 +4562,7 @@ async function start(carryOn = false) {
     titleChoice = was ? items.findIndex((item) => item.label === TITLE.newGame) : items.length - 1; // back on NEW GAME, or OPTIONS
   }
   setMode('title');
+  doneLoading();
   if (carryOn && savedGame) { restore(savedGame); resume(); }
 
   // ---- save slots ----
@@ -4975,6 +4979,7 @@ async function start(carryOn = false) {
 
 start().catch((err) => {
   console.error(err);
+  doneLoading();
   ctx.fillStyle = '#fff';
   ctx.fillText(String(err.message), 8, 16);
 });
