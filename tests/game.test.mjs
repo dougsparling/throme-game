@@ -2545,7 +2545,7 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
     skip();
     t.step(40);
     const w = t.world, g = w.boss(), p = t.player, floor = t.level.pixelHeight - 2 * 16;
-    let shots = 0;
+    let shots = 0, nearest = Infinity;
     p.x = 12 * 16; // out in the middle, on open floor
     t.step(1);
     g.swoopTimer = 9999; // no swoop yet
@@ -2553,8 +2553,9 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
       t.step(1);
       p.invulnerable = 60; // nothing he does counts yet
       shots = Math.max(shots, w.shots.filter((s) => s.hostile).length);
+      if (i >= 60) nearest = Math.min(nearest, floor - (g.y + g.h)); // once he is up
     }
-    const hover = { state: g.state, above: floor - (g.y + g.h), shots };
+    const hover = { state: g.state, above: nearest, shots };
     // Make him swoop now, at someone standing still, who can be hurt.
     g.hp = 50;
     g.swoopTimer = 0;
@@ -2573,7 +2574,7 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
   await close();
   assert.deepEqual(errors, []);
   assert.equal(r.hover.state, 'hover');
-  assert.ok(r.hover.above > 24, `Gan is not in the air: ${JSON.stringify(r.hover)}`);
+  assert.ok(r.hover.above > 42, `Gan came down to where a sword can reach from the floor: ${JSON.stringify(r.hover)}`); // as high as Atlas's stroke goes: 14 over his head
   assert.ok(r.hover.shots > 0, `Gan threw no bolts: ${JSON.stringify(r.hover)}`);
   for (const s of ['rise', 'swoop', 'spent', 'hover']) assert.ok(r.states.includes(s), `no ${s} in ${r.states}`);
   assert.ok(r.lowest <= 2, `the swoop did not come down to the floor: ${r.lowest}`);
@@ -3278,6 +3279,7 @@ test('a bike that is broken leaves the Orion where it was; one that gets away kn
       const bike = o.bikes[o.bikes.length - 1];
       o.vehicle.invulnerable = 0;
       o.parkAt({ x: Math.floor(bike.x / 16), y: Math.floor(bike.y / 16) });
+      const at = { x: o.vehicle.x, y: o.vehicle.y };
       let n = 0;
       while (t.mode !== 'level' && n++ < 120) t.step(1);
       const inAmbush = t.mode === 'level';
@@ -3286,7 +3288,6 @@ test('a bike that is broken leaves the Orion where it was; one that gets away kn
       t.player.x = t.level.exitX + 4;
       n = 0;
       while (t.mode !== 'overworld' && n++ < 120) t.step(1);
-      const at = { x: o.vehicle.x, y: o.vehicle.y };
       t.step(30);
       return { inAmbush, back: t.mode === 'overworld', blinking: o.vehicle.invulnerable > 0, moved: o.vehicle.x !== at.x || o.vehicle.y !== at.y, gone: !o.bikes.includes(bike) };
     };
@@ -3297,9 +3298,7 @@ test('a bike that is broken leaves the Orion where it was; one that gets away kn
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r.broken, { inAmbush: true, back: true, blinking: false, moved: false, gone: true }, 'a broken patrol still knocked the Orion back');
-  assert.equal(r.away.inAmbush, true);
-  assert.equal(r.away.gone, false);
-  assert.equal(r.away.blinking, true, 'a patrol that got away left the Orion alone');
+  assert.deepEqual(r.away, { inAmbush: true, back: true, blinking: true, moved: true, gone: false }, 'a patrol that got away left the Orion alone');
 });
 
 test('the Cisguard robot braces, charges faster and faster, throws whoever it hits, and is stunned by a wall', async () => {
@@ -4630,12 +4629,12 @@ test('the ship leaves Throme, everyone is mended aboard, Jasper reads the record
   assert.deepEqual(loaded, { mode: 'overworld', soltaris: true, docked: true, party: ['malloc', 'judas', 'burke', 'alan'], other: ['jasper', 'michael', 'atlas', 'thomas'], kit: 'malloc' });
 });
 
-test('a new game asks how hard: easy halves the damage taken and fills caches fuller, and it is saved; a jetting soldier fires a few bursts, not a stream', async () => {
+test('a new game asks how hard: easy halves the damage taken and fills caches fuller, and it is saved; a jetting soldier fires one burst, not a stream', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; t.step(1); // NEW GAME
-    const asked = { difficulty: t.difficulty };
+    const asked = { difficulty: t.difficulty, still: t.ui.menu }; // the question is up, and nothing has started
     t.input.pressed.down = true; t.step(1);
     t.input.pressed.attack = true; t.step(1); // EASY
     asked.chosen = t.difficulty;
@@ -4690,7 +4689,7 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
   });
   await close();
   assert.deepEqual(errors, []);
-  assert.deepEqual(r.asked, { mode: 'story', difficulty: 'normal', chosen: 'easy' });
+  assert.deepEqual(r.asked, { still: 'difficulty', mode: 'story', difficulty: 'normal', chosen: 'easy' });
   assert.deepEqual(r.half, { first: 0, second: 1, third: 3 });
   assert.equal(r.cache, 1);
   assert.ok(r.jet.aloft && r.jet.shots > 0 && r.jet.shots <= 3, JSON.stringify(r.jet)); // one burst
@@ -4862,10 +4861,20 @@ test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, an
     const before = { ...t.crystal.powers, bio: t.crystal.biomedical, rean: t.crystal.reanimation };
     t.crystal.raw = 5; // only what the rack gave
     t.enterVillage(t.molunis.cityFor('concourse'));
+    const { sorted } = t.crystal;
     t.identify();
     skip();
     const found = { reflect: t.crystal.powers.reflect - before.reflect, rage: t.crystal.powers.rage - before.rage, bio: t.crystal.biomedical - before.bio, rean: t.crystal.reanimation - before.rean };
-    return { seekersPerSwarm, guns, cover, blast, pages, gained, after, found };
+    // Again, with other rolls of the dice.
+    const rolls = new Set();
+    for (let i = 0; i < 8; i++) {
+      const was = { ...t.crystal.powers }, bio = t.crystal.biomedical, rean = t.crystal.reanimation;
+      t.crystal.raw = 5; t.crystal.sorted = { ...sorted };
+      t.identify();
+      skip();
+      rolls.add([...Object.keys(was).flatMap((k) => (t.crystal.powers[k] > was[k] ? `${k} ${t.crystal.powers[k] - was[k]}` : [])), t.crystal.biomedical - bio, t.crystal.reanimation - rean].join());
+    }
+    return { seekersPerSwarm, guns, cover, blast, pages, gained, after, found, rolls: [...rolls] };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -4878,6 +4887,7 @@ test('the barracks: guns, tipped bunks for cover, a red drone in every swarm, an
   assert.equal(r.gained, 5);
   assert.deepEqual(r.after, { mode: 'overworld', cleared: true });
   assert.deepEqual(r.found, { reflect: 1, rage: 0, bio: 2, rean: 2 });
+  assert.deepEqual(r.rolls, ['reflect 1,2,2'], 'the rack is not the same every time');
 });
 
 test('the reflect crystal sends some hits back, one straight after another: a shot back the way it came, a blow onto whoever struck it', async () => {
@@ -5911,10 +5921,22 @@ test('a passage is gone into and left by either end; a searchlight that finds th
     return out;
   })()`);
   await close();
+  // The same again, and the other of the two parties lost.
+  const second = await open();
+  r.other = await second.page.evaluate(`(() => {
+    ${AT_SOLTARIS}
+    t.enterPassage('pass_b_p');
+    t.step(5);
+    const theirs = t.otherSquad.length;
+    for (const c of [...t.party]) { t.player.invulnerable = 0; t.player.hurt(999, 1); t.step(200); if (t.menu.open) { t.input.pressed.attack = true; t.step(200); } }
+    return [t.mode, theirs > 0, Object.keys(localStorage).length > 0];
+  })()`);
+  await second.close();
+  errors.push(...second.errors);
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     pass_b_pright: 'left,level,overworld,true', pass_b_qleft: 'right,level,overworld,true', pass_b_rleft: 'right,level,overworld,true', pass_b_pleft: 'left,level,overworld,true',
-    spotted: ['level', WORDS.PLACES.spotted], panels: 4, fabricators: 'left,right', apart: true, lights: [16, 0, true], lost: 'gameover', saved: true,
+    spotted: ['level', WORDS.PLACES.spotted], panels: 4, fabricators: 'left,right', apart: true, lights: [16, 0, true], lost: 'gameover', saved: true, other: ['gameover', true, true],
   });
 });
 
@@ -7042,6 +7064,14 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
     win();
     t.step(200);
     out.last = [m.raid.buggies.some((g) => g.id === b.id), m.raidersLeft()];
+    // With the player at the door it is their own party's fight.
+    m.parkAt({ x: 11, y: 27 });
+    m.idle.x = 14; m.idle.y = 24;
+    const own = m.raid.buggies[0];
+    toDoor(own);
+    out.own = [until(() => t.mode === 'level'), ids() === mine, t.raidBuggy === own];
+    win();
+    m.parkAt({ x: 30, y: 34 });
     // With nobody in the door it is the end.
     m.idle.x = 14; m.idle.y = 24;
     const c = m.raid.buggies[0];
@@ -7062,6 +7092,7 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
   assert.deepEqual(r.won, [true, false, 7]);
   assert.ok(r.second, 'its ship did not send another');
   assert.deepEqual(r.last, [false, 6], 'a ship sent out a third');
+  assert.deepEqual(r.own, [true, true, true], 'the player at the door did not have the fight');
   assert.equal(r.empty, 'gameover');
 });
 
