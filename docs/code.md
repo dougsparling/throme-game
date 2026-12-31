@@ -85,7 +85,7 @@ node tools/text/text.mjs check                         # also run by the tests
 The site at <https://throme.cyberdeck.dev> is `index.html`, `src/` and `assets/` in an nginx image (`Dockerfile`, `deploy/nginx.conf`), with no build step. Argo CD runs what `deploy/k8s/` on `main` says.
 
 ```sh
-deploy/deploy.sh               # test, build, push the image, commit its tag, push main, wait for the site
+deploy/deploy.sh               # test, build, push the image, commit its tag, push main, wait for the site, push to GitHub
 deploy/deploy.sh --skip-tests  # when they have just passed on this commit
 ```
 

@@ -11,7 +11,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 REGISTRY="${REGISTRY:-registry.local:32000}"
-REMOTE="${REMOTE:-gitea}"
+REMOTE="${REMOTE:-gitea}"   # the one Argo CD follows
+MIRROR="${MIRROR:-github}"  # gets the same main once the site is serving it
 SITE="${SITE:-https://throme.cyberdeck.dev}"
 KUSTOMIZATION=deploy/k8s/kustomization.yaml
 
@@ -38,7 +39,11 @@ git push "$REMOTE" main
 
 echo "waiting for Argo CD (it looks every few minutes)"
 for _ in $(seq 60); do
-  if [[ "$(curl -fsS -m 10 "$SITE/version.txt" 2>/dev/null)" == "$tag" ]]; then echo "$SITE is serving $tag"; exit 0; fi
+  if [[ "$(curl -fsS -m 10 "$SITE/version.txt" 2>/dev/null)" == "$tag" ]]; then
+    echo "$SITE is serving $tag"
+    git push "$MIRROR" main || die "the site is up to date, but $MIRROR is not: git push $MIRROR main"
+    exit 0
+  fi
   sleep 10
 done
 die "$SITE is not serving $tag after 10 minutes: look at the throme app in Argo CD"
