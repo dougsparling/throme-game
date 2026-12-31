@@ -1119,7 +1119,6 @@ export class World {
     this.motes = [];     // what is drained out of them, on its way to Malloc
     this.crystals = [];  // dropped crystal waiting to be picked up: { x, y, vy, t }
     this.crystalFound = 0; // vials picked up and not yet counted; the game takes them from here
-    this.detecting = false; // whoever is on screen can sense crystal (Thomas)
     this.tick = 0;
     this.beasts = [];    // every enemy: hunters, animals, machines, drones and Returners
     this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
@@ -1737,7 +1736,6 @@ export class World {
     }
 
     // Dropped crystal falls to the ground and waits. Touching it picks it up.
-    this.detecting = !!player.character.detectsCrystal;
     for (const c of this.crystals) {
       c.t++;
       c.vy = Math.min(MAX_FALL, c.vy + DEBRIS_GRAVITY);
@@ -6289,19 +6287,6 @@ export class World {
           ctx.fillRect(Math.round(m.x + (dx / dist) * i - camX), Math.round(m.y + (dy / dist) * i), 1, 1);
         }
       }
-    }
-
-    if (this.detecting && hunter.crystal) {
-      // Thomas can sense the crystal they carry: a faint blue glow, even
-      // on one who is still hidden.
-      const pulse = 0.5 + 0.5 * Math.sin(this.tick / 14);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(70, 130, 255, ${0.1 + 0.1 * pulse})`;
-      ctx.fillRect(x + 1, y + 1, HUNTER_W - 2, HUNTER_H - 2);
-      ctx.fillStyle = `rgba(120, 180, 255, ${0.35 + 0.3 * pulse})`;
-      ctx.fillRect(x + 9, y + 5, 2, 2);
-      ctx.restore();
     }
 
     if (hunter.hp < HUNTER_HP) {

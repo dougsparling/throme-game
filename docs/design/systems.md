@@ -44,7 +44,7 @@ The campaign's crystal rules have crystal passing to a new host on death, and ex
 
 ## Crystal in the notes, not built
 
-Passive traits that would work like the worn kinds: regeneration (on four of the sheets; set aside because it undercuts healing only at a hub), heat tolerance (Malloc's and Thomas's sheets; flashfire on the map would not hurt the wearer), danger sense or precognition (enemy tells shown earlier), and detect crystal (Thomas's glow, for whoever wears it). Abilities: invisibility (the Epsilon scout). Phasing is built (the phase control crystal), but does not go through walls (see FREE).
+Passive traits that would work like the worn kinds: regeneration (on four of the sheets; set aside because it undercuts healing only at a hub), heat tolerance (Malloc's and Thomas's sheets; flashfire on the map would not hurt the wearer), and danger sense or precognition (enemy tells shown earlier). Abilities: invisibility (the Epsilon scout). Phasing is built (the phase control crystal), but does not go through walls (see FREE).
 
 ## Hubs
 

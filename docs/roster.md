@@ -110,7 +110,7 @@ The tribe's crystal tinkerer. Curious, charitable, and a magnet for strange even
 - **Force Punch (built as crystal):** from his ring: a hit that launches enemies into each other. He joins wearing a punch crystal, which is like any other: it can be handed on (Doug, 2026-12-25; it used to be his own, with no crystal).
 - **Bracer shield and time sense (built as crystal):** the barrier and time sense kinds, which anyone can wear.
 - **Not built:** the light crystal (a flare that lights dark rooms) and regeneration (set aside: it undercuts healing only at a hub).
-- **Detect Crystal (passive, built):** enemies carrying crystal glow faintly blue while he is on screen, including ones still hidden.
+- **Detect Crystal (cut):** the Protomac's snipers glowed faintly blue while he was on screen if they carried crystal. Doug took it out (2026-12-30): hardly anything carries crystal while he is in the party, and Doug himself had never noticed it.
 - **Weakness:** skinny, so he takes extra knockback. Weirdness Magnet could trigger random hazards near him.
 
 Source: character sheet (crystal-enhanced shotgun, ring, bracers, Enhanced Time Sense, Light college, Regeneration, Detect, Skinny, Weirdness Magnet).

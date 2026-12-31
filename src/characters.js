@@ -53,7 +53,6 @@ export const CHARACTERS = [
     name: NAMES.thomas,
     sheet: 'assets/thomas.png',
     attack: 'shotgun',     // short-range spread, with recoil
-    detectsCrystal: true,  // enemies carrying crystal glow blue while he is on screen
     crystal: 'punch',      // he comes wearing it (crystal.js): the force punch, from his ring
     maxHealth: 10,
     ...STANDARD,
