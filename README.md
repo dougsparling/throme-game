@@ -1,20 +1,30 @@
-# Throme
+![THROME in block letters, each filled with one of the game's places](docs/images/title.png)
 
-A side-scrolling action game in the style of the NES *Teenage Mutant Ninja Turtles* (1989), built from a GURPS tabletop campaign that ran in 2008. Side-scrolling areas are tied together by a top-down overworld map, the party is chosen from a roster of eight, and death is permanent.
+A side-scrolling action game, mashing up several nostalgic games:
 
-It runs in a browser: plain JavaScript (ES modules) drawing to a 256x240 canvas, with no dependencies and no build step. The sound is synthesised; the art is drawn in code or rendered from 3D models.
+* NES *Teenage Mutant Ninja Turtles* (1989)
+* A [GURPS](https://en.wikipedia.org/wiki/GURPS) tabletop campaign, set in the titular world of Throme
+* Final Fantasy, for general aesthetics, the title theme, and the whole "gather crystals to save the world" thing
 
-The design (what the game is meant to be, and which parts come from the campaign) is in [docs/design/](docs/design/) and the rest of [docs/](docs/). The campaign notes themselves are not in this repository. Working on the code starts at [AGENTS.md](AGENTS.md).
+It is hosted here: https://throme.cyberdeck.dev
+
+It started as an idle experiment of: what would happen if I told Claude to make a game using some old campaign notes, and then turned into, well, lets just finish the whole story and tie up loose threads.
 
 ## Running it
 
-ES modules do not load from `file://`, so serve the folder. That, the tests and the text editor need Node and nothing else; Python is only for making art.
+A simple dev server hosts the game with caching disabled for ease of iteration. That, the tests and the text editor need Node.js and nothing else.
 
 ```sh
-npm start
-# then open http://127.0.0.1:8765/
+npm start                                    # then open http://127.0.0.1:8765/
 npm start -- 8765 <this machine's address>   # to reach it from a phone on the same network
 npm run text                                 # the text editor, at http://127.0.0.1:8770/
 ```
 
 It tells the browser never to cache, so a plain reload always runs the current code. A plain static server may not, and can leave the browser running a mix of old and new code.
+
+# Credits
+
+The art, music, sounds, and code are all Claude. Even the docs, which were produced by ingesting the campaign notes and organizing into areas, enemies, powers, etc. Character appearance and abilities come from parsing everybody's [GCS](https://gurpscharactersheet.com/) files.
+
+The text and dialogue, playtesting, balance, creative decisions, and plot beyond where the campaign ended are maybe 95% human-made.
+
