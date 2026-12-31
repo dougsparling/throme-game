@@ -28,3 +28,8 @@ The art, music, sounds, and code are all Claude. Even the docs, which were produ
 
 The text and dialogue, playtesting, balance, creative decisions, and plot beyond where the campaign ended are maybe 95% human-made.
 
+The people and most of the creatures started as pictures from Krea 2, which Hunyuan3D turned into 3D models to render the sprites from.
+
+# License
+
+The code is [MIT](LICENSE). The words, story, characters, art and music are [CC BY-NC-SA 4.0](LICENSE-CC-BY-NC-SA-4.0.txt): share and change them, with credit and the same license, but don't sell them. [NOTICE.md](NOTICE.md) says exactly what is under which, with the terms on the AI-made art and the GURPS® trademark.
