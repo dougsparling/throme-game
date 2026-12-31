@@ -20,7 +20,7 @@ Six rows of flashfire. Fire travels along each row, alternate rows in opposite d
 
 ## The shut-down line
 
-A few tiles north of the belt the Scapers switch the Orion off. The party walks the road north (a dirt road lit red by flashfires on the horizon, with bears, insects, and a crystal cache in an abandoned gas station), which leads straight into Cisguard. Clearing Cisguard frees the Orion, which is then waiting there, and the line is gone. Before Cisguard is on the map the Orion will not cross the line at all.
+A few tiles north of the belt the Scapers switch the Orion off. It is an intelligent machine, so it turns up in their dream, and they silence it for its chatter; the friends it says it has made once it is awake are the dreamers. **They know nothing else of the world outside, nor of the facility and its defences** (Doug, 2026-12-30): not that anyone was riding in it, nor that the party has fought its way in, and nothing they say should show that they do. The party walks the road north (a dirt road lit red by flashfires on the horizon, with bears, insects, and a crystal cache in an abandoned gas station), which leads straight into Cisguard. Clearing Cisguard frees the Orion, which is then waiting there, and the line is gone. Before Cisguard is on the map the Orion will not cross the line at all.
 
 ## The Village
 
