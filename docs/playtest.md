@@ -51,6 +51,17 @@ Sixty whole games each for three players on the same seeds (2026-12-29): `d646ad
 - **Found, there before, and fixed since:** the ground had no side below the bottom of the map, so Jasper falling down a pit could drift in under it, and his plate brought him up inside the ground. The sides of a pit now go on down.
 - **Stuck games** were as common as before (7 of 180 against 6), in the same places but for one of Jasper dithering in Saigon with nothing in his way.
 
+## The quicker guns, and the encampment's way out
+
+Sixty whole games each for three players on the same seeds (2026-12-30): `7d0b076` against `d646ad1`.
+
+- **Planetary defence costs more,** as it was meant to since its guns were made quicker: the average player on easy loses 19 health there against 15 (by luck: under 1 in 1000). The usual player loses 9 against 7, which is within luck.
+- **The raid after it costs the average player on easy less,** 21 against 26 (under 1 in 1000). Nothing was changed there on purpose, and it has not been looked into.
+- **The encampment is no harder** for having somebody behind all three barricades on the way out: the usual player loses 20 there against 22, and on easy 11 against 10.
+- **As many finish as before:** the usual player 28 of 60 against 30, the average one on easy 44 against 43, and on normal none, as ever.
+- **Stuck games** were 11 of 180, against 7: four in ruins, three in the last ship, two in the raid, one in Saigon and one on the map.
+- **Not in it:** the spring crystal's second jump working all the way down, which came just after.
+
 ## To follow up
 
 | | Finding | Sure? | Next |
