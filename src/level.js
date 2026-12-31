@@ -209,6 +209,14 @@ export const T = {
   HALF_FLOOR: 177, HALF_WALL: 178, HALF_WINDOW: 179,
   // The concourse's banner, on the barracks' wall
   BK_BANNER_TOP: 180, BK_BANNER_BOTTOM: 181,
+  // The trains in the Saigon subway (streetKit, trainCar), and the track they stand on: background, but for the roofs, which are stood on
+  FAR_TRACK: 182,
+  CAR_ROOF: 183,          // these three, the side and the panel each: the middle, then the left end, then the right
+  CAR_SIDE: 186,
+  CAR_WINDOW: 189, CAR_BROKEN_A: 190, CAR_BROKEN_B: 191,
+  CAR_PANEL: 192,
+  CAR_DOOR: 195, CAR_DOOR_LOW: 196,
+  CAR_UNDER: 197, CAR_WHEEL: 198, CAR_COUPLER: 199,
 };
 
 const SOLID = new Set([
@@ -232,13 +240,13 @@ const SOLID = new Set([
 
 // What can be jumped up through from below and stood on: the gratings in the
 // tower's floors (buildTower), the greenhouse's trellises, the platforms
-// round Genesis, a ladder's rungs, and the concourse's glass walkways, which
+// round Genesis, a ladder's rungs, the trains in the Saigon subway, and the concourse's glass walkways, which
 // are drawn less than half a tile thick (Doug, 2026-12-20: they were solid, so
 // drones caught on the empty part under the glass). Nothing collides with
 // them from the side or from underneath, but for shots with a grating
 // (solidAt); whatever comes down on one from above lands on it, and down and
 // jump drops through.
-const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM, T.RUNG_L, T.RUNG_R]);
+const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM, T.RUNG_L, T.RUNG_R, T.CAR_ROOF, T.CAR_ROOF + 1, T.CAR_ROOF + 2]);
 const RUNGS = new Set([T.RUNG_L, T.RUNG_R]);
 
 // What stands behind an area that somebody could climb: the fronts of ruined
@@ -499,13 +507,27 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
       lv.beastSpots.push({ kind: 'bear', x: tx * TILE, y: top(tx) * TILE });
     },
 
-    // `count` giant rats on the street round tile `tx`, a little apart.
-    // They are one pack: when one of them goes for the party, they all do.
-    rats(tx, count) {
-      const pack = `rats${tx}`;
-      for (let i = 0; i < count; i++) {
-        lv.beastSpots.push({ kind: 'rat', x: tx * TILE + i * 14, y: FLOOR * TILE, pack });
+    // A car of a train left standing on the subway's far track, its left end
+    // at tile `x`. It is background, but its roof is a platform, jumped up
+    // through and dropped through, with a ladder up to it at each end (Doug,
+    // 2026-12-31). `plan` is a letter to a tile:
+    // `w` a window, `b` a broken one, `r` a broken one with a giant rat behind
+    // it, `d` doors, and anything else a plain piece of its side. The rats of
+    // a car are one pack: when one hears the party they start to come out, and
+    // once the party is past the `middle` all of them do (world.js, RATS).
+    trainCar(x, plan) {
+      const TOP = FLOOR - 4, last = plan.length - 1, pack = `car${x}`;
+      for (let i = 0; i <= last; i++) {
+        const at = x + i, end = i === 0 ? 1 : i === last ? 2 : 0; // which of three: the middle, the left end, the right
+        const put = (row, id) => lv.set(lv.bg, at, TOP + row, id);
+        lv.set(lv.fg, at, TOP, T.CAR_ROOF + end);
+        put(1, { w: T.CAR_WINDOW, b: T.CAR_BROKEN_A, r: i % 2 ? T.CAR_BROKEN_A : T.CAR_BROKEN_B, d: T.CAR_DOOR }[plan[i]] || T.CAR_SIDE + end);
+        put(2, plan[i] === 'd' ? T.CAR_DOOR_LOW : T.CAR_PANEL + end);
+        put(3, [1, 2, last - 2, last - 1].includes(i) ? T.CAR_WHEEL : T.CAR_UNDER);
+        if (plan[i] === 'r') lv.beastSpots.push({ kind: 'rat', x: at * TILE + 2, y: (TOP + 1) * TILE + 13, pack, inside: true, middle: (x + plan.length / 2) * TILE });
       }
+      this.ladder(x, 4, -1);
+      this.ladder(x + last, 4, 1);
     },
 
     // `count` shamblers standing about on the floor round tile `tx`. They
@@ -724,64 +746,60 @@ function buildSaigonStreet() {
 }
 
 // Under Saigon: the subway, reached by dropping down the stairwell at the
-// end of the street. A tunnel of crumbling white stone with dead lights in
-// its roof and barricades of torn-out seating (chapter 5 notes). The roof is
-// low, three tiles over the track and four where it has sagged less, so
-// there is no jumping over trouble. Starlight comes down where it has
-// fallen in. The giant rats are invented for the game; the
-// notes have beetles swarming out of the walls instead. The layout is
-// invented too. Reaching the far end, where the roof is open, clears Saigon.
-// There is no going back up the stairwell.
+// end of the street. A long tunnel of crumbling white stone with dead lights
+// in its roof (chapter 5 notes) and two tracks: the party walks along the
+// near one, and trains stand abandoned on the far one, their windows broken.
+// Giant rats live in them, and come out of the windows (world.js, RATS). The
+// trains are Doug's (2026-12-31), in place of a low bare tunnel with packs of rats
+// loose in it. Starlight comes down where the roof has fallen in. The rats
+// are invented for the game; the notes have beetles swarming out of the walls
+// instead. The layout is invented too. Reaching the far end, where the roof
+// is open, clears Saigon. There is no going back up the stairwell.
 function buildSaigonSubway() {
-  const W = 84;
+  const W = 180;
   const k = streetKit(PLACES.subway, W, 4471, [T.TRACK, T.GROUND]);
   const lv = k.lv;
   lv.backdrop = 'subway';
   lv.banner = AREA.subwayBanner;
-  const LOW = 9, HIGH = 8; // rows the roof hangs from
+  const ROOF = 5; // the row the roof hangs from: high enough to stand on the trains, and too low for Jasper to fly over what is on them
 
-  // The roof: earth from the top of the map down to it, then the tunnel wall.
-  // There is a dead light in every seventh roof tile.
-  const roof = (x0, x1, row) => {
-    for (let x = x0; x < x1; x++) {
-      for (let y = 0; y < row; y++) lv.set(lv.fg, x, y, T.EARTH);
-      lv.set(lv.fg, x, row, x % 7 === 3 ? T.ROOF_LAMP : T.ROOF);
-      for (let y = row + 1; y < k.FLOOR; y++) {
-        lv.set(lv.fg, x, y, T.EMPTY); // a higher roof replaces a lower one laid first
-        lv.set(lv.bg, x, y, T.TUNNEL);
-      }
-    }
-  };
+  // The roof: earth from the top of the map down to it, then the tunnel wall
+  // and the far track. There is a dead light in every seventh roof tile.
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < ROOF; y++) lv.set(lv.fg, x, y, T.EARTH);
+    lv.set(lv.fg, x, ROOF, x % 7 === 3 ? T.ROOF_LAMP : T.ROOF);
+    for (let y = ROOF + 1; y < k.FLOOR; y++) lv.set(lv.bg, x, y, y === k.FLOOR - 1 ? T.FAR_TRACK : T.TUNNEL);
+  }
   // A hole all the way up. With `light`, starlight falls through it.
   const open = (x, w, light = true) => {
-    for (let i = x; i < x + w; i++) for (let y = 0; y <= HIGH + 1; y++) lv.set(lv.fg, i, y, T.EMPTY);
+    for (let i = x; i < x + w; i++) for (let y = 0; y <= ROOF; y++) lv.set(lv.fg, i, y, T.EMPTY);
     if (light) lv.beams.push({ x: x * TILE, w: w * TILE });
   };
-
-  roof(0, W, LOW);
-  roof(24, 34, HIGH);
-  roof(50, 60, HIGH);
   open(3, 2, false);   // the stairwell the party dropped down
-  open(20, 2);         // fallen in
-  open(44, 3);
-  open(66, 2);
+  for (const [x, w] of [[25, 2], [46, 3], [80, 2], [101, 3], [151, 3]]) open(x, w); // fallen in, between the trains
   open(W - 4, 4);      // the way back up to the street
 
-  // Barricades of seating, only where the roof is high enough to get over them.
-  k.solid(T.SEATS, 28, 1);
-  k.solid(T.SEATS, 55, 1, 2, 1);
+  // Seating torn out of the trains, heaped up where there is none.
+  k.solid(T.SEATS, 44, 1);
+  k.solid(T.SEATS, 83, 1, 2, 1);
+  k.solid(T.SEATS, 120, 1);
+  k.solid(T.SEATS, 149, 1);
 
-  k.debris([5, 12, 18, 23, 31, 38, 46, 52, 58, 64, 71, 77]);
+  k.debris([6, 14, 23, 28, 36, 43, 49, 57, 67, 74, 79, 90, 99, 104, 112, 122, 130, 141, 148, 154, 163, 172]); // before the trains, or it would be on top of them
 
-  // Packs of rats, bigger the deeper in.
-  k.rats(10, 3);
-  k.rats(19, 3);
-  k.rats(30, 4);
-  k.rats(40, 4);
-  k.rats(48, 3);
-  k.rats(58, 5);
-  k.rats(68, 4);
-  k.rats(75, 5);
+  // The trains, with room between them, and more rats the deeper in. Some have
+  // nobody in them, and windows broken all the same (Doug, 2026-12-31).
+  k.trainCar(10, '-wrdwbwdwrw-');
+  k.trainCar(30, '-wbdwwbdbww-');  // empty
+  k.trainCar(51, '-rwdbrwdbwr-');
+  lv.set(lv.bg, 63, k.FLOOR - 1, T.CAR_COUPLER);
+  k.trainCar(64, '-bwdbbwdwwb-');  // empty
+  k.trainCar(86, '-brdwrbdrww-');
+  k.trainCar(106, '-wwdbwbdbbw-'); // empty
+  k.trainCar(124, '-wrdrwbdrbr-');
+  lv.set(lv.bg, 136, k.FLOOR - 1, T.CAR_COUPLER);
+  k.trainCar(137, '-rbdwrwdr-');
+  k.trainCar(157, '-wrdbrwdbrw-');
 
   // Under the stairwell. There is no way back up it: the only way out of the
   // subway is its far end (Doug, 2026-11-22).

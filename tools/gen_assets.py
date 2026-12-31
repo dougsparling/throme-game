@@ -864,11 +864,15 @@ def tile_earth(rng):
 def tile_track(rng):
     """The tunnel floor: a rail on its sleepers, over ballast."""
     t = Image(16, 16, rgb("252b28"))
-    for x in (1, 9):                        # sleepers
-        t.rect(x, 2, 6, 3, rgb("3a2a22"))
-        t.rect(x, 2, 6, 1, rgb("5a4232"))
-    t.rect(0, 0, 16, 2, rgb("6a7078"))      # the rail
-    t.rect(0, 0, 16, 1, rgb("a8b0b8"))
+    t.rect(3, 4, 10, 5, rgb("3e2c22"))      # a sleeper
+    t.rect(3, 4, 10, 1, rgb("6a4e3a"))
+    t.rect(3, 8, 10, 1, rgb("231812"))
+    t.rect(0, 0, 16, 1, rgb("a8b0b8"))      # the rail: its head, the web in shadow, its foot
+    t.rect(0, 1, 16, 1, rgb("6a7078"))
+    t.rect(0, 2, 16, 1, rgb("2c3036"))
+    t.rect(0, 3, 16, 1, rgb("545a62"))
+    for x in (4, 10):                       # what holds it down
+        t.rect(x, 2, 2, 2, rgb("8a5a3a"))
     for _ in range(18):
         t.set(rng.randrange(16), rng.randrange(5, 16), rgb("343c38"))
     for _ in range(6):
@@ -4824,6 +4828,163 @@ def tile_bk_banner_bottom(rng): return banner(rng, True, tile_bk_wall)
 
 
 TILES += [tile_bk_banner_top, tile_bk_banner_bottom]
+
+# --------------------------------------------------------------------------
+# The trains left standing in the Saigon subway, on a second track along the
+# far wall. Doug's brief (2026-12-31): abandoned cars with broken windows.
+# Four tiles high: the roof, the windows, the side, and the wheels on the
+# track. All background but the roof, which is a platform.
+# --------------------------------------------------------------------------
+
+CAR, CAR_LIT, CAR_DIM, CAR_LINE = rgb("4e5966"), rgb("6c7a88"), rgb("38414c"), rgb("222830")
+CAR_BAND, CAR_BAND_DIM, CAR_RUST, CAR_BLACK = rgb("7a3a34"), rgb("56282a"), rgb("6a4632"), rgb("06090b")
+
+
+def far_track(t):
+    """The second track, along the foot of the wall."""
+    t.rect(0, 13, 16, 3, rgb("1c211f"))
+    for x in (1, 9):
+        t.rect(x, 13, 5, 2, rgb("3a2a22"))
+    t.rect(0, 12, 16, 1, rgb("7a828a"))
+    t.rect(0, 13, 16, 1, rgb("343a40"))
+    return t
+
+
+def car_rust(t, rng, y0, y1, n):
+    for _ in range(n):
+        x, y = rng.randrange(1, 14), rng.randrange(y0, y1)
+        t.rect(x, y, 1, rng.randrange(1, 4), CAR_RUST)
+    return t
+
+
+def tile_far_track(rng):
+    return far_track(tile_tunnel(rng))
+
+
+def tile_car_roof(rng, end=0):
+    """The roof, which can be stood on. `end` is -1 or 1 at the ends of a car, where it curves down a little."""
+    t = Image(16, 16)
+    for x in range(16):
+        far = x if end < 0 else 15 - x if end > 0 else 16
+        top = 3 if far < 1 else 1 if far < 3 else 0
+        t.rect(x, top, 1, 16 - top, CAR)
+        t.rect(x, top, 1, 1, rgb("93a2b0"))     # a clear edge: there is standing on it
+        t.rect(x, top + 1, 1, 1, CAR_LIT)
+        t.rect(x, top + 2, 1, 2, CAR_DIM)
+    if not end:
+        t.rect(3, 6, 10, 3, CAR_DIM)        # a vent
+        for x in range(4, 13, 2):
+            t.rect(x, 7, 1, 1, CAR_LINE)
+    t.rect(0, 11, 16, 1, CAR_LINE)          # the gutter
+    t.rect(0, 12, 16, 1, CAR_LIT)
+    if end:
+        t.rect(0 if end < 0 else 15, 4, 1, 12, CAR_LINE)
+    return car_rust(t, rng, 13, 15, 2)
+
+
+def car_wall(rng):
+    t = Image(16, 16, CAR)
+    for _ in range(3):
+        t.set(rng.randrange(16), rng.randrange(16), CAR_DIM)
+    return t
+
+
+def tile_car_side(rng, end=0):
+    """The side of the car between its windows, or at its ends."""
+    t = car_rust(car_wall(rng), rng, 1, 13, 3)
+    t.rect(7, 0, 1, 16, CAR_DIM)
+    if end:
+        t.rect(0 if end < 0 else 15, 0, 1, 16, CAR_LINE)
+        t.rect(1 if end < 0 else 14, 0, 1, 16, CAR_LIT)
+    return t
+
+
+def tile_car_window(rng, broken=0):
+    """A window: black behind dirty glass, or what is left of the glass round the edge of the hole."""
+    t = car_wall(rng)
+    t.rect(1, 0, 14, 14, CAR_LINE)
+    t.rect(2, 1, 12, 12, CAR_BLACK if broken else rgb("1c2a30"))
+    if not broken:
+        for i in range(5):                  # starlight on it
+            t.rect(4 + i, 8 - i, 2, 1, rgb("36505a"))
+            t.set(9 + i, 11 - i, rgb("2a3e46"))
+        t.set(5, 4, rgb("5a7a84"))
+    else:
+        glass, edge = rgb("36505a"), rgb("8ab0ba")
+        for x, long in ((2, 5), (3, 3), (4, 1), (9, 1), (10, 3), (11, 2), (12, 4), (13, 7)) if broken == 1 else ((2, 3), (3, 2), (5, 2), (6, 4), (7, 2), (12, 2), (13, 3)):
+            t.rect(x, 1, 1, long, glass)    # hanging from the top
+            t.set(x, long, edge)
+        for x, high in ((2, 3), (3, 1), (13, 2)):
+            t.rect(x, 13 - high, 1, high, glass)
+            t.set(x, 13 - high, edge)
+    t.rect(1, 13, 14, 1, CAR_LIT)           # the sill
+    return t
+
+
+def tile_car_panel(rng, end=0):
+    """Under the windows: a band of faded red, and rust."""
+    t = car_wall(rng)
+    t.rect(0, 3, 16, 4, CAR_BAND)
+    t.rect(0, 3, 16, 1, rgb("93504a"))
+    t.rect(0, 6, 16, 1, CAR_BAND_DIM)
+    for _ in range(3):                      # where the paint has gone
+        t.rect(rng.randrange(14), rng.randrange(3, 6), 2, 1, CAR_DIM)
+    t.rect(0, 13, 16, 1, CAR_DIM)
+    t.rect(0, 14, 16, 2, CAR_LINE)
+    car_rust(t, rng, 8, 13, 5)
+    if end:
+        t.rect(0 if end < 0 else 15, 0, 1, 16, CAR_LINE)
+    return t
+
+
+def tile_car_door(rng, low=False):
+    """A pair of doors, two tiles high, shut."""
+    t = tile_car_panel(rng) if low else car_wall(rng)
+    t.rect(1, 0, 14, 14 if low else 16, CAR_DIM)
+    t.rect(1, 0, 1, 16, CAR_LINE)
+    t.rect(14, 0, 1, 16, CAR_LINE)
+    if low:
+        t.rect(2, 3, 12, 4, CAR_BAND_DIM)
+        t.rect(1, 14, 14, 2, CAR_LINE)
+    else:
+        t.rect(1, 0, 14, 1, CAR_LINE)
+        for x in (3, 9):
+            t.rect(x, 3, 4, 10, rgb("16222a"))
+            t.rect(x, 3, 1, 4, rgb("36505a"))
+    t.rect(7, 0, 2, 14 if low else 16, CAR_LINE)
+    return t
+
+
+def tile_car_under(rng, wheel=False):
+    """Under the floor: boxes and pipes in the dark, or a wheel, on the far track."""
+    t = far_track(Image(16, 16, rgb("0c1012")))
+    if wheel:
+        ellipse(t, 7.5, 7, 5.5, 5.5, rgb("23292e"))
+        ellipse(t, 7.5, 7, 4, 4, rgb("454e56"))
+        ellipse(t, 7.5, 7, 1.6, 1.6, CAR_RUST)
+        t.rect(0, 1, 16, 2, rgb("2c343a"))
+    else:
+        t.rect(2, 0, 11, 5, rgb("20272c"))
+        t.rect(2, 0, 11, 1, rgb("343d44"))
+        t.rect(0, 7, 16, 1, rgb("20272c"))
+    return t
+
+
+def tile_car_coupler(rng):
+    """Between two cars of a train: the coupling."""
+    t = tile_far_track(rng)
+    t.rect(0, 4, 16, 3, rgb("2c343a"))
+    t.rect(0, 4, 16, 1, rgb("545e66"))
+    t.rect(6, 3, 4, 5, CAR_RUST)
+    return t
+
+
+TILES += [tile_far_track, tile_car_roof, lambda r: tile_car_roof(r, -1), lambda r: tile_car_roof(r, 1),
+          tile_car_side, lambda r: tile_car_side(r, -1), lambda r: tile_car_side(r, 1),
+          tile_car_window, lambda r: tile_car_window(r, 1), lambda r: tile_car_window(r, 2),
+          tile_car_panel, lambda r: tile_car_panel(r, -1), lambda r: tile_car_panel(r, 1),
+          tile_car_door, lambda r: tile_car_door(r, True),
+          tile_car_under, lambda r: tile_car_under(r, True), tile_car_coupler]
 
 
 # An Epsilon foot patrol in the encampment, from above, nose up: a red hood,

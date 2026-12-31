@@ -52,9 +52,8 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 // edge (Doug, 2026-11-22: it stood there and was easy pickings); a wider
 // pit stops it.
 // After landing a hit it backs off for a moment, then comes again.
-// The bear is one heavy brute. Rats come in packs: quick and weak, each a
-// little faster or slower than the next so a pack strings out. A pack goes
-// all at once, as soon as any one of it comes on screen (see rousePacks).
+// The bear is one heavy brute. Rats are quick and weak, each a little faster
+// or slower than the next, and there are many, but they take turns (RATS).
 const RUNNERS = {
   bear: {
     w: 26, h: 16, spriteW: 30, spriteH: 26, hp: 28, // the frame is taller than the bear standing, for its leap
@@ -79,7 +78,7 @@ const RUNNERS = {
     damage: 1,
     recover: 30,
     backOff: 0.8,
-    hop: -4, leap: -4.6, // under a low roof
+    hop: -4, leap: -4.6, // and as high as a train, after somebody who is up there (RATS)
     stride: 5,
   },
   // The shamblers of the laboratory on Molunis: things made the way Squishy
@@ -116,6 +115,44 @@ const RUNNERS = {
     whips: true,
   },
 };
+
+// The rats of the subway live in the trains left there (level.js, trainCar).
+// When the party comes within `wakes` pixels of a car (so before it is all on
+// the screen) its rats wake: their eyes show in the broken windows for `eyes`
+// ticks, and then they come out, one every `every` ticks, until there are
+// `most` on the screen, and only from a window that is on it too. But once the
+// party is past the middle of a car, all that are still in it come out at once,
+// so running through brings the lot, and none is left behind. Each climbs onto
+// the sill for `sill` ticks and drops to the track, or goes up onto the roof if
+// the party is up there. Up there is no way out of it: they leap up to `spring`
+// pixels, onto the roof or at Jasper flying, cross from car to car, and drop
+// through after somebody who goes back down (Doug, 2026-12-31: to catch
+// Jasper). But after somebody standing on a train, who may want a rest, only so
+// many go up out of a window that there are `up` there with them, and from the
+// track one, once there has been none up there for `quiet` ticks; each waits
+// that long between goes, and the ones below do not attack. Out, it keeps about
+// `hang[0]` pixels off (each `hang[1]` more than the last). As soon as one that
+// is down and near enough is ready, it goes for the party, and every other that
+// is ready too, or will be within `join` ticks, goes with it: they run on the
+// spot for `tell` ticks, and run in to bite, for `run` ticks at most. After
+// somebody running from them they are `after` times as fast, or nobody who kept
+// running would ever be caught. Each is ready again `rest` ticks after it is
+// done. One that is not on its way in does no harm to touch. When any of them
+// dies, all the rest run from the party for `flee` ticks, stand for `pause`,
+// and come again; those on a sill go back in, and nobody comes out or bites
+// meanwhile. So killing one buys time, and killing the next buys more. Doug's
+// briefs (2026-12-31): the packs that all came charging in at once were too
+// punishing; and, having played it with them taking turns, that they go
+// together, the middle of the car, and the running on the spot. The numbers are
+// invented.
+const RATS = {
+  wakes: 200, eyes: 45, every: 70, most: 4, sill: 30,
+  hang: [48, 13], amble: 1.1, far: 130, // farther off than `far`, it runs to catch up
+  tell: 20, run: 110, rest: 60, join: 40, after: 1.5,
+  flee: 45, pause: 50,
+  spring: 80, up: 2, quiet: 150,
+};
+const RAT_BITING = new Set(['tell', 'charge']);
 
 // A plant thing that has been shuffling for between `walk[0]` and
 // `walk[1]` ticks stops, if whoever is on screen is within `range` and it
@@ -1053,6 +1090,7 @@ export function drawCrystal(ctx, x, y, tick = 0) {
 const BEHAVIOUR = {
   hunter: (w, b, p) => w.updateHunter(b, p),
   ...Object.fromEntries(Object.entries(RUNNERS).map(([kind, r]) => [kind, (w, b, p) => w.updateRunner(b, p, r)])),
+  rat: (w, b, p) => w.updateRat(b, p),
   insect: (w, b, p) => w.updateInsect(b, p),
   drone: (w, b, p) => w.updateDrone(b, p),
   toaster: (w, b, p) => w.updateToaster(b, p),
@@ -1129,6 +1167,7 @@ export class World {
     this.tick = 0;
     this.beasts = [];    // every enemy, and what else can be broken (NOT_ENEMIES)
     this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
+    this.rats = { shy: 0, out: 0, climb: 0, count: 0, passed: new Set() }; // the ticks until which they are scared, none comes out, and none climbs onto a train from the track; how many have come out; and the cars the party has got half way along (leadRats)
     this.toppled = null; // an office's cabinet, once it has been knocked over: { x, floor, way, t }
     this.medicalFound = 0; // of the crystal picked up this tick, how much was healing crystal from a cabinet
     this.cache = null;   // a crystal cache, if the level has one: { x, y, vials, open }
@@ -1170,6 +1209,7 @@ export class World {
       if (s.kind === 'free') Object.assign(b, { state: 'wait', phased: true }); // until the game wakes him
       if (s.brood) Object.assign(b, { brood: [...s.brood], delay: s.delay }); // an access panel
       if (s.roof) Object.assign(b, { roof: true, w: 24, h: 10, y: s.y }); // a duct in the ceiling
+      if (s.inside) Object.assign(b, { inside: true, middle: s.middle }); // behind a window: not there to be seen or hit until it comes out (RATS)
       if (s.hangs) b.hold = { x: 0, y: 1 }; // on the ceiling (the others in the lab: updateSibling)
       if (s.sprite) b.sprite = s.sprite; // drawn as something else (the grav bike at the port)
     }
@@ -1269,7 +1309,7 @@ export class World {
 
   // Everything the party can hurt.
   targets() {
-    return this.beasts.filter((b) => b.kind !== 'panel' && b.kind !== 'plate'); // not an access panel, nor Genesis's armour
+    return this.beasts.filter((b) => b.kind !== 'panel' && b.kind !== 'plate' && !b.inside); // not an access panel, nor Genesis's armour, nor a rat still in its train
   }
 
   // How many Protomac are left, snipers and blades: some areas cannot be
@@ -1592,7 +1632,7 @@ export class World {
     // sets all of them on the party (Doug, 2026-12-20).
     if (GROUPED.has(hunter.kind) && this.view) {
       for (const b of this.beasts) {
-        if (b !== hunter && b.kind === hunter.kind && b.state === 'idle' && b.hp > 0 && this.onScreen(b) && this.inSight(b)) this.rouse(b);
+        if (b !== hunter && b.kind === hunter.kind && b.state === 'idle' && !b.inside && b.hp > 0 && this.onScreen(b) && this.inSight(b)) this.rouse(b);
       }
     }
     this.spark(cx, cy, '#ff7a5a', 3);
@@ -1671,6 +1711,7 @@ export class World {
 
     this.springAmbush(player);
     this.rousePacks(view);
+    this.leadRats(player);
     for (const b of this.beasts) {
       if (b.hurtFlash > 0) b.hurtFlash--;
       if (b.shieldDown > 0) b.shieldDown--;
@@ -1694,6 +1735,7 @@ export class World {
       if (lastRobe) this.crystalFound++;
       else if (b.hp <= 0 && b.crystal) this.crystals.push({ x: b.x + b.w / 2 - CRYSTAL_W / 2, y: b.y, vy: -2.2, t: 0 });
       else if (b.hp <= 0 && b.kind === 'nodule') this.acidSpray(b.x + b.w / 2, b.y + b.h / 2);
+      if (b.hp <= 0 && b.kind === 'rat') this.scatterRats();
       if (b.hp <= 0 && WORM[b.kind] && !b.sank) this.burstFlesh(b);
       if (b.hp <= 0 && PORT[b.kind]) this.portThingGone(b);
       if (b.hp <= 0 && b.kind === 'buggy') {
@@ -2229,7 +2271,7 @@ export class World {
       b.thrown = null;
       b.launched = undefined;
       b.vx *= LANDING;
-      b.state = RUNNERS[b.kind] ? 'charge' : MACHINES[b.kind]?.bounces ? 'idle' : 'chase'; // a toaster or a popper starts priming again
+      b.state = b.kind === 'rat' ? 'prowl' : RUNNERS[b.kind] ? 'charge' : MACHINES[b.kind]?.bounces ? 'idle' : 'chase'; // a toaster or a popper starts priming again
       b.timer = 0;
       if (b.onGround) this.spark(b.x + b.w / 2, b.y + b.h, '#c2c8d6', 3);
     }
@@ -2243,7 +2285,7 @@ export class World {
     const roused = this.rousedPacks; // kept, so killing the one that was seen still brings the rest
     for (const b of this.beasts) {
       if (!b.pack || roused.has(b.pack)) continue;
-      if (b.state !== 'idle' || b.hp < b.maxHp || (view && this.onScreen(b) && this.inSight(b))) roused.add(b.pack);
+      if (b.state !== 'idle' || b.hp < b.maxHp || (view && !b.inside && this.onScreen(b) && this.inSight(b))) roused.add(b.pack);
     }
     for (const b of this.beasts) {
       if (b.pack && b.state === 'idle' && roused.has(b.pack)) this.rouse(b);
@@ -2299,7 +2341,8 @@ export class World {
 
   // Set an enemy that was waiting onto the party.
   rouse(b) {
-    if (RUNNERS[b.kind]) b.state = 'charge';
+    if (b.kind === 'rat') { b.state = b.inside ? 'wake' : 'prowl'; b.timer = RATS.eyes; }
+    else if (RUNNERS[b.kind]) b.state = 'charge';
     else if (MACHINES[b.kind]?.bounces) { b.state = 'prime'; b.bounced = b.leapt ? MACHINES[b.kind].bounces - MACHINES[b.kind].again : 0; }
     else {
       b.state = 'chase';
@@ -2336,7 +2379,7 @@ export class World {
   // Whether the pane and `b` are solid to each other: not scenery, wrecks,
   // someone kneeling, or FREE while he is out of phase.
   solidToPane(b) {
-    return b.hp > 0 && !NOT_ENEMIES.has(b.kind) && b.state !== 'wreck' && !b.kneeling && !b.phased && b.grip !== 'held';
+    return b.hp > 0 && !b.inside && !NOT_ENEMIES.has(b.kind) && b.state !== 'wreck' && !b.kneeling && !b.phased && b.grip !== 'held';
   }
 
   // Whether `b` is on the far side of the pane, by its middle.
@@ -2456,6 +2499,130 @@ export class World {
       b.timer = r.recover;
       this.spark(px, player.y + 12, '#ff7a5a', 6);
     }
+  }
+
+  // ---- the rats (RATS) ----
+  // Which of them come out next, and when they go for the party.
+  leadRats(player) {
+    const rats = this.beasts.filter((b) => b.kind === 'rat'), turn = this.rats;
+    if (!rats.length || player.dead) return;
+    for (const b of rats) if (b.inside && player.x + player.w / 2 >= b.middle) turn.passed.add(b.pack);
+    const out = rats.filter((b) => !b.inside), above = player.mode !== 'hover' && this.onTrain(player); // having a rest on a train
+    for (const b of out) if (RAT_BITING.has(b.state)) b.rested = this.tick + (above ? RATS.quiet : RATS.rest);
+    if (!above || this.ratsUp() > 0) turn.climb = this.tick + RATS.quiet;
+    if (this.tick < turn.shy) return;
+    const comesOut = (b) => Object.assign(b, { inside: false, state: 'sill', timer: RATS.sill, facing: Math.sign(player.x - b.x) || 1, place: turn.count++ });
+    for (const b of rats) if (b.inside && turn.passed.has(b.pack)) comesOut(b);
+    if (this.tick >= turn.out && out.filter((b) => this.onScreen(b)).length < RATS.most) {
+      // Whichever is furthest on the way the party is facing, so that somebody running has some in front.
+      const on = (b) => (b.x - player.x) * player.facing;
+      const next = rats.filter((b) => b.inside && b.state === 'wake' && b.timer <= 0 && this.onScreen(b)).sort((a, b) => on(b) - on(a))[0];
+      if (next) {
+        comesOut(next);
+        turn.out = this.tick + RATS.every;
+      }
+    }
+    const off = (b) => Math.abs(b.x + b.w / 2 - player.x - player.w / 2);
+    const ready = out.filter((b) => b.state === 'prowl' && b.onGround && !b.thrown && !b.grip && off(b) < RATS.far && this.onScreen(b) && (!above || this.onTrain(b)));
+    if (!ready.some((b) => this.tick >= (b.rested || 0))) return;
+    for (const b of ready) if (this.tick + RATS.join >= (b.rested || 0)) Object.assign(b, { state: 'tell', timer: RATS.tell });
+  }
+
+  // One of them has died: the rest think better of it for a while.
+  scatterRats() {
+    this.rats.shy = this.tick + RATS.flee + RATS.pause;
+    for (const b of this.beasts) {
+      if (b.kind !== 'rat' || b.inside || b.hp <= 0) continue;
+      if (b.state === 'sill') Object.assign(b, { inside: true, state: 'wake', timer: RATS.eyes });
+      else Object.assign(b, { state: 'flee', timer: RATS.flee });
+    }
+  }
+
+  updateRat(b, player) {
+    const r = RUNNERS.rat, dx = player.x + player.w / 2 - (b.x + b.w / 2), toward = Math.sign(dx) || 1;
+    if (b.state === 'idle') {
+      if (Math.abs(dx) < (b.inside ? RATS.wakes : r.notice) && Math.abs(player.y - b.y) < 90 && !player.dead) this.rouse(b); // and the rest of its pack with it: rousePacks
+      if (b.inside || b.state === 'idle') return;
+    }
+    if (b.inside) { if (b.timer > 0 && this.tick >= this.rats.shy) b.timer--; return; }
+    if (b.state === 'sill') {
+      if (--b.timer > 0) return;
+      // Down to the track, or up onto the roof if that is where the party is.
+      Object.assign(b, { state: 'prowl', vx: toward * 0.8, vy: -1.4 });
+      this.ratClimbs(b, player);
+      return;
+    }
+
+    let want = 0, speed = b.speed;
+    if (b.state === 'flee') {
+      want = -toward;
+      if (--b.timer <= 0) Object.assign(b, { state: 'pause', timer: RATS.pause });
+    } else if (b.state === 'pause') {
+      if (--b.timer <= 0) b.state = 'prowl';
+    } else if (b.state === 'recover') {
+      want = -toward * r.backOff;
+      if (--b.timer <= 0) b.state = 'prowl';
+    } else if (b.state === 'tell') {
+      if (--b.timer <= 0) Object.assign(b, { state: 'charge', timer: RATS.run });
+    } else if (b.state === 'charge') {
+      if (Math.abs(dx) > 6) want = toward;
+      if (--b.timer === 0) b.state = 'prowl'; // out of its reach
+    } else {
+      // Keeping its distance, each a little farther off than the last.
+      const off = Math.abs(dx), hang = RATS.hang[0] + ((b.place || 0) % RATS.most) * RATS.hang[1];
+      if (off > hang + 8) want = toward;
+      else if (off < hang - 8) want = -toward;
+      if (off < RATS.far) speed = RATS.amble;
+    }
+    if (want === toward && speed === b.speed && player.vx * toward > 1) speed *= RATS.after;
+    b.facing = b.state === 'flee' ? -toward : toward;
+    const feet = b.y + b.h, onTop = b.onGround && this.onTrain(b), coming = b.state === 'charge' || b.state === 'prowl';
+    if (b.onGround) b.climbing = false;
+    if (onTop && coming && player.y + player.h > feet + TILE) { b.y += 1; b.onGround = false; } // down through the roof after them
+    else if (onTop && want && !this.walkwayAhead(b, want)) { if (player.y + player.h <= feet + TILE) b.vy = r.hop; } // over to the next car, or off the end
+    else if (!onTop && this.atEdge(b, want)) want = 0;
+    else if (b.onGround && want && b.blocked) b.vy = this.hopFor(b, Math.sign(want), r.hop, 1);
+    else if (b.onGround && b.state === 'charge') {
+      const above = b.y - (player.y + player.h); // up at anyone over it, on a train or in the air
+      if (Math.abs(dx) < 34 && above > 6) { if (player.mode === 'hover') this.ratLeaps(b, above + b.h); else if (above < 80) b.vy = r.leap; }
+    } else if (b.onGround && !onTop && b.state === 'prowl' && Math.random() < 0.05) this.ratClimbs(b, player);
+    this.walk(b, want, speed, r.accel);
+
+    if (b.state === 'charge' && this.touches(b, player) && this.hurtPlayer(player, r.damage, toward, b)) {
+      Object.assign(b, { state: 'recover', timer: r.recover });
+      this.spark(player.x + player.w / 2, player.y + 12, '#ff7a5a', 6);
+    }
+  }
+
+  // Whether somebody is standing on a train (or its ladder), and how many rats are.
+  onTrain(o) { return this.level.standsOnGrate(o.x, o.w, o.y + o.h); }
+  ratsUp() { return this.beasts.filter((b) => b.kind === 'rat' && !b.inside && (b.climbing || this.onTrain(b)) && this.onScreen(b)).length; }
+
+  // Up into the air, just high enough for its feet to clear `high` pixels.
+  ratLeaps(b, high) {
+    if (high > RATS.spring) return;
+    b.vy = -Math.sqrt(2 * BEAST_GRAVITY * (high + HOP_SPARE)) - BEAST_GRAVITY;
+    b.onGround = false;
+  }
+
+  // Up through the roof of the train it is under (or in), if the party is as high as that.
+  ratClimbs(b, player) {
+    const tx = Math.floor((b.x + b.w / 2) / TILE), feet = b.y + b.h;
+    let top = null; // the highest there is to stand on, over any rungs
+    for (let ty = Math.ceil(feet / TILE) - 1; ty >= 0 && feet - ty * TILE <= RATS.spring; ty--) if (this.level.oneWayAt(tx, ty)) top = ty * TILE;
+    if (top === null || player.y + player.h > top + 4 || (player.mode !== 'hover' && (b.onGround ? this.tick < this.rats.climb : this.ratsUp() >= RATS.up))) return;
+    this.ratLeaps(b, feet - top);
+    b.climbing = true;
+    this.rats.climb = this.tick + RATS.quiet;
+  }
+
+  // Its eyes, in the dark behind the window, once it is awake.
+  drawRatEyes(ctx, b, camX) {
+    if (b.state !== 'wake' || (this.tick + Math.floor(b.x)) % 90 < 5) return; // blinking
+    const x = Math.round(b.x - camX) + 3, y = Math.round(b.y) + 1;
+    ctx.fillStyle = '#ff4a3a';
+    ctx.fillRect(x, y, 1, 1);
+    ctx.fillRect(x + 3, y, 1, 1);
   }
 
   // A shambler's attacks (SHAMBLE). Returns true while it is busy with one,
@@ -6443,6 +6610,7 @@ export class World {
     this.drawVines(ctx, camX);
     for (const b of this.beasts) {
       if (b.kind === 'panel' || b.kind === 'core' || b.kind === 'plate') continue; // drawn before this
+      if (b.inside) { this.drawRatEyes(ctx, b, camX); continue; }
       if (b.kind === 'hunter') { this.drawHunter(ctx, b, camX); continue; }
       if (b.kind === 'walter') { this.drawWalter(ctx, b, camX); continue; }
       if (b.kind === 'free') { this.drawFree(ctx, b, camX); continue; }
@@ -6478,6 +6646,7 @@ export class World {
         : r && b.state === 'retch' ? 2 // a shambler bringing up goo
         : r && (b.state === 'reel' || b.state === 'heave') ? 2 // a plant thing drawn back to whip, or to haul itself up
         : r && (b.state === 'lash' || b.state === 'hoist') ? 3 // and whipping, or on its way
+        : b.kind === 'rat' && b.state === 'tell' ? Math.floor(b.timer / 3) % 2 // running on the spot, about to go
         : r ? (Math.abs(b.vx) > 0.3 ? Math.floor(b.stride / r.stride) % 2 : 0)
         : b.state === 'wreck' ? 3 // an assembler, broken down
         : b.kind === 'mender' ? (b.state === 'mend' ? 2 : Math.floor(b.stride / 5) % 2)
@@ -6496,7 +6665,8 @@ export class World {
         : drone && b.seeker ? (b.state !== 'idle' && Math.floor(this.tick / (b.armed ? 4 : 2)) % 2 ? 1 : 0) // the red drone, flashing once roused
         : drone ? (b.state === 'tell' ? 1 : 0) : Math.floor(this.tick / 3) % 2;
       ctx.save();
-      const hover = b.sprite === 'gravbike' ? -(Math.floor(this.tick / 18) % 2) : 0; // bobbing on its light
+      const hover = b.sprite === 'gravbike' ? -(Math.floor(this.tick / 18) % 2) // bobbing on its light
+        : b.kind === 'rat' && b.state === 'tell' ? -(Math.floor(b.timer / 3) % 2) : 0; // and a rat on its toes
       if (b.facing < 0) { ctx.translate(x + sw, y + hover); ctx.scale(-1, 1); } else ctx.translate(x, y + hover);
       if (b.kneeling) {
         // On his knees: the idle frame sunk into the ground to the shins.
@@ -6510,10 +6680,12 @@ export class World {
       if (b.blink > 0) ctx.globalAlpha = Math.floor(this.tick / 4) % 4 ? 0.08 : 0.25;
       // The staff he holds upright is the last three columns of his sheet: not there while it is coming down (below).
       const seen = m && m.staff && b.swing > 0 ? sw - 3 : sw;
-      ctx.drawImage(this.sprites[b.sprite || (m && m.sprite) || b.kind], frame * sw, 0, seen, sh, 0, 0, seen, sh);
+      // A rat on its way out over the sill comes up from behind it.
+      const under = b.kind === 'rat' && b.state === 'sill' ? Math.max(0, Math.round(sh * (b.timer * 2 / RATS.sill - 1))) : 0;
+      if (under < sh) ctx.drawImage(this.sprites[b.sprite || (m && m.sprite) || b.kind], frame * sw, 0, seen, sh - under, 0, under, seen, sh - under);
       // A shambler about to rush or retch flashes, and so does a drone about to
       // fire, or a fabricator about to let one out.
-      if (b.state === 'tell' && Math.floor(this.tick / 4) % 2) {
+      if (b.state === 'tell' && b.kind !== 'rat' && Math.floor(this.tick / 4) % 2) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
         ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);

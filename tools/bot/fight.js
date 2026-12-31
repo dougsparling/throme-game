@@ -14,11 +14,11 @@ const THINK_EVERY = 3;
 
 // What a player learns about each kind of enemy. `touch`: damage for being
 // touched. `speed`: how fast it comes. `reach`, `windup`, `damage`: a blow, how
-// near it has to be and how long it takes. `shot`: speed and damage of what it fires after its tell.
+// near it has to be and how long it takes. `tells`: it hurts only once it has shown that it will. `flown`: it leaps this high at Jasper on his plate. `shot`: speed and damage of what it fires after its tell.
 const SPECS = {
   hunter: { shot: 4.5, damage: 2 },
   bear: { touch: 4, speed: 2.45, leaps: 56 },
-  rat: { touch: 1, speed: 2.7, leaps: 22 },
+  rat: { touch: 1, speed: 2.7, leaps: 22, flown: 68, tells: true }, // harmless until it goes for somebody
   shambler: { touch: 2, speed: 1.1, leaps: 50 },
   creeper: { touch: 2, speed: 0.8, leaps: 34 },
   insect: { touch: 1, speed: 1.6, flies: true },
@@ -121,7 +121,7 @@ export class Fighter {
     }
     this.foes = [];
     for (const b of t.world.beasts) {
-      if (b.hp <= 0 || b.kneeling || b.phased || b.blink > 0 || b.state === 'wait') continue;
+      if (b.hp <= 0 || b.kneeling || b.phased || b.inside || b.blink > 0 || b.state === 'wait') continue;
       if (!inView(b)) continue;
       if (!known(b)) continue;
       this.foes.push(b);
@@ -336,8 +336,9 @@ export class Fighter {
     }
     for (const b of this.foes) {
       const k = SPECS[b.kind];
-      if (!k || b.state === 'wreck' || b.grip) continue;
+      if (!k || b.state === 'wreck' || b.grip || (k.tells && b.state !== 'tell' && b.state !== 'charge')) continue;
       const f = { b, k, x: b.x, y: b.y, w: b.w, h: b.h, vx: b.vx, vy: b.vy, strike: -1, fire: -1 };
+      if (k.tells && b.state === 'tell') f.wait = b.timer;
       if (k.windup) {
         if (b.state === 'windup' || b.state === 'fuse') f.strike = Math.max(1, b.timer);
         else if (b.state === 'recover') f.wait = b.timer;
@@ -392,7 +393,7 @@ export class Fighter {
           if (k.flies) y += Math.max(-k.speed, Math.min(k.speed, (py + 10 - y) * 0.06));
         }
         // Animals leap at whoever is over them.
-        if (k.leaps && awake && !f.flying && !wait && Math.abs(dx) < f.w / 2 + 9 && py + ph < y && py + ph > y - k.leaps && !(b.state === 'recover')) { hit(i, k.touch * 0.8); break; }
+        if (k.leaps && awake && !f.flying && !wait && Math.abs(dx) < f.w / 2 + 9 && py + ph < y && py + ph > y - (this.flying && k.flown || k.leaps) && !(b.state === 'recover')) { hit(i, k.touch * 0.8); break; }
         const touching = x < px + 12 && x + f.w > px - 2 && y < py + ph + 1 && y + f.h > py - 1;
         if (k.touch && touching && (awake || k.touch < 6)) { hit(i, k.touch * (parried ? (b.kind === 'bear' ? 0.02 : 0.25) : 1)); if (i >= safeUntil - 45) break; }
         if (f.runs && touching) { hit(i, 5); break; }

@@ -4087,6 +4087,119 @@ test('losing the whole party on the roof: Walter laughs on while the screen fade
   assert.deepEqual(r, { wiping: true, mode: 'level', laughing: true, stillWiping: true, after: 'village' });
 });
 
+test('the rats of the metro come out of the trains one by one, or all at once past the middle of a car, bite together, and run when one dies', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const t = window.throme, { AREAS, T } = await import('/src/level.js');
+    const plan = AREAS.subway(), windows = plan.beastSpots.every((s) => s.kind === 'rat' && s.inside && [T.CAR_BROKEN_A, T.CAR_BROKEN_B].includes(plan.get(plan.bg, s.x >> 4, (s.y - 1) >> 4)));
+    t.dev.hooks.jumpTo(2);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('saigon'));
+    t.step(40);
+    t.player.setCharacter(t.characters.find((c) => c.id === 'atlas'), t.world);
+    t.player.x = (t.level.drop.x0 + t.level.drop.x1) / 2; t.player.y = t.level.pixelHeight - t.player.h - 2;
+    for (let i = 0; i < 60 && t.level.backdrop !== 'subway'; i++) t.step(1);
+    t.step(60);
+    const w = t.world, p = t.player, rats = () => w.beasts.filter((b) => b.kind === 'rat'), out = () => rats().filter((b) => !b.inside);
+    const hidden = out().length === 0 && w.targets().length === 0; // nothing to see or shoot at yet
+    const biting = (b) => b.state === 'tell' || b.state === 'charge';
+    let atOnce = 0, unwarned = 0, bites = 0, before = new Map(), came = [];
+    const watch = (ticks) => {
+      came = [];
+      for (let i = 0; i < ticks; i++) {
+        const hp = p.hp, seen = new Set(out());
+        t.step(1);
+        for (const b of out()) { if (!seen.has(b)) came.push(i); if (b.state === 'charge' && before.get(b) !== 'charge' && before.get(b) !== 'tell') unwarned++; }
+        before = new Map(rats().map((b) => [b, b.state]));
+        atOnce = Math.max(atOnce, out().filter(biting).length);
+        if (p.hp < hp) { bites++; p.health.atlas = p.character.maxHealth; }
+      }
+    };
+    const first = rats()[0], next = rats().find((b) => b.pack !== first.pack);
+    // Short of the middle of the first car, one by one.
+    p.x = first.middle - 40;
+    watch(300);
+    const apart = came.length > 1 && came.every((at, i) => !i || at - came[i - 1] > 20);
+    // Past the middle of the second, all that are in it, at once.
+    p.x = next.middle;
+    watch(3);
+    const rush = came.length > 1 && came.every((at) => at === came[0]) && !rats().some((b) => b.inside && b.pack === next.pack);
+    watch(400);
+    // One dies: the others make off, wait, and come again.
+    const far = () => Math.min(...out().map((b) => Math.abs(b.x - p.x)));
+    p.invulnerable = 1e6;
+    for (let i = 0; i < 300 && !out().some((b) => b.state === 'charge'); i++) t.step(1);
+    w.damageHunter(out().find(biting), 99, true);
+    t.step(1);
+    const left = out().length, fled = out().every((b) => b.state === 'flee'), from = far();
+    t.step(44);
+    const gone = far();
+    let calm = 0;
+    while (calm < 600 && !out().some(biting)) { t.step(1); calm++; }
+    return { windows, hidden, together: atOnce > 1, unwarned, bitten: bites > 0, apart, rush, left: left > 0, fled, away: gone > from, calm: calm > 30 && calm < 600 };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { windows: true, hidden: true, together: true, unwarned: 0, bitten: true, apart: true, rush: true, left: true, fled: true, away: true, calm: true });
+});
+
+test('the trains in the metro: up a ladder at the end, along the roof, down through it, and the rats come up and go down after the party', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, TILE = 16, ROOF = 9 * TILE;
+    t.dev.hooks.jumpTo(2);
+    for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); }
+    t.enterCity(t.overworld.cityFor('saigon'));
+    t.step(40);
+    const as = (id) => t.player.setCharacter(t.characters.find((c) => c.id === id), t.world);
+    as('atlas'); // whoever jumps lowest
+    t.player.x = (t.level.drop.x0 + t.level.drop.x1) / 2; t.player.y = t.level.pixelHeight - t.player.h - 2;
+    for (let i = 0; i < 60 && t.level.backdrop !== 'subway'; i++) t.step(1);
+    t.step(60);
+    const w = t.world, p = t.player, feet = () => p.y + p.h, first = w.beasts[0];
+    w.beasts = [];
+    const jump = () => { t.input.jump = t.input.jumpPressed = true; t.step(30); t.input.jump = false; t.step(15); };
+    // Every car has a way up at both ends.
+    const ends = [];
+    for (let x = 1; x < t.level.width - 1; x++) if (t.level.oneWayAt(x, 9) && (!t.level.oneWayAt(x - 1, 9) || !t.level.oneWayAt(x + 1, 9))) ends.push(x);
+    const climbs = ends.map((x) => {
+      p.x = x * TILE + (t.level.oneWayAt(x - 1, 9) ? 5 : 1); p.y = 13 * TILE - p.h; p.vx = p.vy = 0;
+      t.step(2);
+      for (let i = 0; i < 5 && feet() > ROOF; i++) jump();
+      return feet() === ROOF && p.onGround;
+    });
+    // Down and jump goes through.
+    p.x = first.middle; p.y = ROOF - p.h; p.vy = 0;
+    t.step(5);
+    const stood = feet() === ROOF;
+    t.input.down = t.input.jumpPressed = true; t.step(2); t.input.down = false; t.step(60);
+    const fell = feet() === 13 * TILE;
+    // A rat on the track goes up after them, and down again.
+    p.invulnerable = 1e6;
+    const rat = (x, y) => { w.beasts = []; w.addBeast('rat', x, y); w.beasts[0].state = 'prowl'; return w.beasts[0]; };
+    const b = rat(p.x + 50, 13 * TILE);
+    t.step(5);
+    p.y = ROOF - p.h;
+    let up = 0;
+    while (up < 600 && !(b.onGround && b.y + b.h === ROOF)) { t.step(1); up++; }
+    p.y = 13 * TILE - p.h; t.step(120);
+    const down = b.y + b.h === 13 * TILE;
+    // And they reach Jasper on his plate, well over their heads.
+    as('jasper');
+    p.x = first.middle; p.y = ROOF + 4; t.step(60);
+    const flying = p.mode === 'hover';
+    p.y = ROOF - 34 - p.h;
+    const c = rat(p.x + 40, 13 * TILE), full = p.hp;
+    p.invulnerable = 0;
+    let caught = false;
+    for (let i = 0; i < 900 && !caught; i++) { t.input.up = p.y + p.h > ROOF - 30; t.step(1); caught = p.hp < full; }
+    return { ends: ends.length > 2 && ends.length % 2 === 0, climbs: climbs.every(Boolean), stood, fell, rest: up > 100, up: up < 600, down, flying, caught, rat: c.hp > 0 };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { ends: true, climbs: true, stood: true, fell: true, rest: true, up: true, down: true, flying: true, caught: true, rat: true });
+});
+
 test('nothing that flies starts inside a wall, in any area', () => {
   const stuck = [];
   for (const [id, build] of Object.entries(AREAS)) {
