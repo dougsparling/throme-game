@@ -97,7 +97,6 @@ export class Fighter {
     this.climb = this.way = null;
     this.lookedAt = -1;
     this.edge = [Infinity, -Infinity, Infinity]; // how far it goes: left, right and up, in tiles
-    this.fled = 0;
     this.pushUntil = 0;
     this.shakeUntil = 0;
     this.shakes = 0;
@@ -144,11 +143,11 @@ export class Fighter {
     const { level } = t, W = level.width;
     if (g.spot && !this.sight[Math.max(0, Math.min(level.height - 1, g.spot[1])) * W + g.spot[0]]) {
       if (level.vertical) return this.upward(level);
-      return this.outward(level, g.spot[0] >= t.player.x / TILE ? 1 : -1);
+      return this.outward(g.spot[0] >= t.player.x / TILE ? 1 : -1);
     }
     return g;
   }
-  outward(level, way) {
+  outward(way) {
     const end = way > 0 ? this.edge[1] : this.edge[0];
     return { key: `on${way}${end}`, plain: 'on', at: (tx) => (way > 0 ? tx >= end - 1 : tx <= end + 1), widen: way };
   }
@@ -184,7 +183,7 @@ export class Fighter {
     if (vial && !this.foes.some((b) => this.wary(b))) {
       const tx = Math.floor((vial.x + 3) / TILE), ty = Math.round((vial.y + 5) / TILE);
       const key = `vial${tx},${ty}`;
-      if (this.bad !== key) return { key, at: (x, y) => x === tx && Math.abs(y - ty) <= 1, vial, px: vial.x + 3, py: vial.y + 5 };
+      return { key, at: (x, y) => x === tx && Math.abs(y - ty) <= 1, vial, px: vial.x + 3, py: vial.y + 5 };
     }
     if (world.cache && !world.cache.open) {
       const tx = Math.floor((world.cache.x + 6) / TILE), ty = Math.round((world.cache.y + 10) / TILE);
@@ -255,7 +254,7 @@ export class Fighter {
     const ways = this.way = this.ways.get(m.key).ways;
     // As far on as can be stood on, if the very edge of what is in sight cannot.
     if (g.widen) { const at = g.at; let off = 0; const any = () => { for (const k of ways.edges.keys()) if (at((k % ways.W) + off * g.widen, 0)) return true; return false; }; while (off < 14 && !any()) off++; g.at = (tx, ty) => at(tx + off * g.widen, ty); }
-    this.costs = ways.costs(g.at, null, g.cost);
+    this.costs = ways.costs(g.at);
     // No way there that can be seen: as near as there is, for a better look.
     const from = player.onGround ? ways.placeOf(player) : -1;
     this.lost = !flying && from < 0;
@@ -280,10 +279,9 @@ export class Fighter {
         if (near.length) this.air = airCosts(this.grid, near, m.hover);
       }
     }
-    const about = g.plain || g.key;
-    if (g.plain ? g.key !== this.progressKey : about !== this.progressKey) { this.progressKey = g.plain ? g.key : about; this.best = Infinity; if (!g.plain || this.edge.join() !== this.wasEdge) this.bestAt = this.tick; this.wasEdge = this.edge.join(); }
+    if (g.key !== this.progressKey) { this.progressKey = g.key; this.best = Infinity; if (!g.plain || this.edge.join() !== this.wasEdge) this.bestAt = this.tick; this.wasEdge = this.edge.join(); }
   }
-  foldFg(level) { let h = 0; for (let i = 0; i < level.fg.length; i++) h = (h * 31 + level.fg[i]) | 0; return (this.fgHash = h); }
+  foldFg(level) { let h = 0; for (let i = 0; i < level.fg.length; i++) h = (h * 31 + level.fg[i]) | 0; return h; }
 
   // How far a body is from the goal, in ticks. A thing to be touched (`px`) is
   // walked right up to.
@@ -317,7 +315,7 @@ export class Fighter {
   }
 
   // ---- danger ----
-  // Whether an enemy is one to be careful of: awake, or able to shoot.
+  // Whether an enemy is one to be careful of: anything that can hurt, awake or not.
   wary(b) {
     if (HARMLESS.has(b.kind) || b.state === 'wreck') return false;
     return !!SPECS[b.kind];
@@ -363,7 +361,7 @@ export class Fighter {
   }
 
   // Follow an idea and add up what it would cost in health.
-  // `at(i)` fills `b` with the body after tick i.
+  // `track`: the body after each of the `n` ticks, four numbers to a tick (x, y, height, and one not used).
   harm(track, n, d, level, player, stand = false) {
     let harm = 0, safeUntil = player.invulnerable;
     const hit = (i, damage) => {
@@ -386,7 +384,7 @@ export class Fighter {
       const parried = stand && !k.flies && !k.shot; // standing his ground, Atlas's sword meets it
       for (let i = 0; i < n; i++) {
         const o = i * 4, px = track[o], py = track[o + 1], ph = track[o + 2], dx = px + 5 - (x + f.w / 2);
-        if (f.flying) { vy += 0.38; x += vx; y += vy; if (level.solidAt(Math.floor((x + f.w / 2) / TILE), Math.floor((y + f.h) / TILE)) && vy > 0) { f.flying && (vy = 0); y = Math.floor((y + f.h) / TILE) * TILE - f.h; vx = 0; } }
+        if (f.flying) { vy += 0.38; x += vx; y += vy; if (level.solidAt(Math.floor((x + f.w / 2) / TILE), Math.floor((y + f.h) / TILE)) && vy > 0) { vy = 0; y = Math.floor((y + f.h) / TILE) * TILE - f.h; vx = 0; } }
         else if (f.runs) x += vx = sign(vx) * Math.min(3.6, Math.abs(vx) + 0.075);
         else if (wait > 0) { wait--; }
         else if (k.speed && (awake || Math.abs(dx) < 150) && strike < 0) {
@@ -446,7 +444,7 @@ export class Fighter {
     const engaged = target && this.tick > this.pushUntil && !this.options.pacifist;
     const hover = player.mode === 'hover';
     let ideas = hover ? AIR_IDEAS : IDEAS;
-    // Carrying on with what it is in the middle of is always one of them.
+    // Carrying on with a jump it is in the middle of is one of them too.
     if (this.idea && !hover && !('dx' in this.idea)) {
       const i = this.idea, gone = this.tick - this.ideaAt;
       const on = { ...i, at: Math.max(0, i.at - gone), jump: i.jump < 0 ? -1 : i.jump - gone, on: true };
@@ -661,11 +659,11 @@ export class Fighter {
     if (b && b.kind === 'bear') v += { sword: dist < 95 ? 5 : 0, arrow: 1, telekinesis: -1 }[c.attack] || 0;
     if (this.options.bench === c.id && t.story.index >= (this.options.after || 0)) v -= 40; // an experiment: do without them
     const reach = !this.blind && !(this.tick < this.blindUntil);
-    if (this.options.lean === c.id && reach) v += hp > (c.golem ? 1 : 3) ? 5 : 0;
-    if (this.options.sends && (this.options.sends[t.level.name] || this.options.sends[t.level.kind]) === c.id && hp > 1) v += 8; // or for one sort of fight // or put them on whenever they are fit
+    if (this.options.lean === c.id && reach) v += hp > (c.golem ? 1 : 3) ? 5 : 0; // or put them on whenever they are fit
+    if (this.options.sends && (this.options.sends[t.level.name] || this.options.sends[t.level.kind]) === c.id && hp > 1) v += 8; // or for one sort of fight
     if (this.options.star === c.id) v += 40; // or use nobody else
     if (this.options.stay && c === t.player.character && hp > 3 && reach) v += 30; // no swapping until it is needed
-    // A ward is worth having on whoever is there, and they come back while their wearers are off.
+    // A ward is worth having on whoever is there. In a fight, one that is down comes back only while its wearer is on.
     if (this.options.wards && (t.crystal.equipped[c.id] || []).includes('ward')) v += t.player.wardDown[c.id] ? -2 : 5;
     if (this.options.reckless === c.id && t.story.index < 22) v += 8; // he is not let die yet
     if (this.options.worth) v += this.options.worth(c, t, this) || 0;
@@ -689,14 +687,15 @@ export class Fighter {
     return best === player.character ? null : best;
   }
 
-  // Two ways of making a swap do more than change who is there. Undefined: nothing of the kind just now.
+  // Two ways there were of making a swap do more than change who is there, both since closed (setCharacter in
+  // src/player.js). Undefined: nothing of the kind just now.
   trick(t) {
     const { player } = t, b = this.target, id = player.character.id, list = t.menu.characters;
     const able = (player.onGround || (player.mode === 'hover' && this.grid.rectHitsSolid(player.x, player.y + player.h, player.w, 8))) && !(player.rage > 0) && !(player.spent > 0);
     if (!able || !b || t.level.peaceful) return undefined;
     const with_ = (who) => list.find((c) => c.id === who), hp = (c) => player.health[c.id] ?? c.maxHealth;
     if (this.options.cancel) {
-      // The wait between shots is forgotten by swapping out and back.
+      // The wait between shots was forgotten by swapping out and back.
       const who = with_(this.options.cancel), other = list.find((c) => c.id !== this.options.cancel);
       if (!who || !other || hp(who) <= 2) return undefined;
       const near = Math.hypot(b.x + b.w / 2 - player.x, b.y + b.h / 2 - player.y);
@@ -704,10 +703,10 @@ export class Fighter {
         const ready = { shotgun: player.cooldown > 1 && player.ammo.shotgun > 0 && near < 70, rifle: player.cooldown > 4, sword: !!player.swing && player.swing.t >= 17 }[who.attack];
         return ready ? other : near < 90 ? null : undefined;
       }
-      if (this.cancelled === this.tick - 1 || near < 90 || who.attack === 'rifle') return who.attack === 'shotgun' && (player.reload.shotgun > 0 || player.ammo.shotgun === 0) ? undefined : who;
+      if (near < 90 || who.attack === 'rifle') return who.attack === 'shotgun' && (player.reload.shotgun > 0 || player.ammo.shotgun === 0) ? undefined : who;
     }
     if (this.options.cheese && !this.blind && !(this.tick < this.blindUntil)) {
-      // Michael's arrowhead flies on without him: loose it, and bring on somebody who can shoot as well.
+      // Michael's arrowhead flew on without him: loose it, and bring on somebody who can shoot as well.
       const m = with_('michael'), arrow = t.world.shots.some((s) => s.kind === 'arrow');
       if (!m || hp(m) <= 2) return undefined;
       if (id === 'michael' && arrow) { const next = list.filter((c) => c !== m).sort((a, c) => this.worth(c, t) - this.worth(a, t))[0]; return next && hp(next) > 2 ? next : undefined; }
@@ -832,6 +831,5 @@ function zoneHits(z, i, x, y, h) {
     return xx > x - 4 && xx < x + 14 && yy > y - 4 && yy < y + h + 4 ? 2 : 0;
   }
   if (z.hits) return z.hits(i, x, y, h) ? z.damage : 0;
-  if (z.box) { const b = z.box(i); return b && x < b.x + b.w && x + 10 > b.x && y < b.y + b.h && y + h > b.y ? z.damage : 0; }
   return 0;
 }

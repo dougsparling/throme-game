@@ -35,7 +35,7 @@ import { ENDING } from './text.js';
 
 const TILE = 16;
 const SECOND = 60;
-export const ENDING_PARTS = ['star', 'map', 'hill'];
+const ENDING_PARTS = ['star', 'map', 'hill'];
 
 // ---- timing, in ticks ----
 const STAR_CRACKS = 10 * SECOND;  // the first crack
@@ -322,7 +322,7 @@ function bakeHill() {
   c.fillStyle = '#b07858';
   c.fillRect(23, hillY(20) - 30, 1, 30);
   c.fillRect(14, hillY(20) - 27, 14, 1);
-  return { sky, far, hill, rand };
+  return { sky, far, hill };
 }
 
 // ---- the ending -------------------------------------------------------------
@@ -565,7 +565,7 @@ export class Ending {
     white(ctx, Math.max(1 - t / FROM_WHITE, (t - MAP_WHITE) / (MAP_LENGTH - MAP_WHITE - 10)));
   }
 
-  // The tile to show at a place on the map: the belt's fires as the map
+  // The tile to show at a place on the map: the flashfires as the map
   // itself would show them, until each goes out for good.
   mapTile(tx, ty) {
     const map = this.map;
@@ -591,7 +591,6 @@ export class Ending {
       // out. Every one burns up in the sky, well short of the ground; a few
       // are near, big, and go up and over before they do.
       const big = rand() < 0.07;
-      // They go every way from the sun; the big ones up and over, toward the viewer.
       const a = big ? Math.PI * (0.8 + rand() * 0.5) : rand() * Math.PI * 2;
       const from = 26 + rand() * 30;
       const speed = big ? 2.4 + rand() : 0.8 + rand() * 1.4;

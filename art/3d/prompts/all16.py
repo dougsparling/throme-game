@@ -1,6 +1,6 @@
 """all16.py [ZOOM] [OUT]: the contact sheet of every NES-size sheet in art/3d/nes (one row each,
 the whole sheet: idle, walk 1-4, jump, the same attacking, then extras), zoomed (default 4)."""
-import sys, glob, os
+import sys, os
 from PIL import Image, ImageDraw
 ROOT = "/path/to/throme-game/art/3d/nes"
 z = int(sys.argv[1]) if len(sys.argv) > 1 else 4

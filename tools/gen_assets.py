@@ -4,7 +4,7 @@
 Art is authored here as character grids plus a palette, so it stays diffable
 and needs no image editor. Standard library only.
 
-    python3 tools/gen_assets.py            # writes assets/*.png
+    python3 tools/gen_assets.py            # writes assets/*.png, but for FROM_3D and PICKED below
     python3 tools/gen_assets.py --preview out.png   # also writes an upscaled contact sheet
 """
 import os
@@ -134,7 +134,7 @@ TORSO = [
 ARM_NEUTRAL = [(7, 11, "t"), (7, 12, "t"), (7, 13, "t"), (7, 14, "t"), (7, 15, "S")]
 ARM_FORWARD = [(7, 11, "t"), (8, 12, "t"), (9, 13, "t"), (10, 14, "t"), (11, 15, "S"), (11, 14, "K"), (12, 15, "K")]
 ARM_BACK = [(7, 11, "t"), (6, 12, "t"), (5, 13, "t"), (4, 14, "t"), (3, 15, "S"), (3, 14, "K"), (2, 15, "K")]
-# Arm held straight out. Used for every character's attack pose.
+# Arm held straight out: the attack pose, for a character with no `attack_arm` of their own.
 ARM_COMMAND = [(8, 12, "t"), (9, 12, "t"), (10, 12, "t"), (11, 12, "t"),
                (12, 12, "t"), (13, 12, "t"), (14, 12, "S"),
                (12, 11, "K"), (13, 11, "K"), (14, 11, "K"), (15, 12, "K"),
@@ -220,7 +220,7 @@ SWAP_LEGS = str.maketrans("PpOo", "pPoO")
 
 
 class Character:
-    """A playable character built from shared leg and arm animation plus their
+    """A character built from shared leg and arm animation plus their
     own palette, head and torso. Palettes must define the keys the shared
     grids use: K outline, S hand, t sleeve, P/p legs, O/o boots.
 
@@ -363,7 +363,7 @@ THOMAS = Character(THOMAS_PAL, THOMAS_HEAD, THOMAS_TORSO, in_front=thomas_coat_t
 MALLOC_PAL = {
     "K": rgb("16121f"),
     "H": rgb("2a2a3e"), "h": rgb("56567a"),
-    "S": rgb("f0ece8"), "s": rgb("c4bcb8"),
+    "S": rgb("f0ece8"),
     "b": rgb("3a3848"),  # beard
     "E": rgb("0c0c14"),
     "J": rgb("5a5272"),  # jacket
@@ -465,7 +465,7 @@ ATLAS = Character(ATLAS_PAL, ATLAS_HEAD, ATLAS_TORSO, behind=atlas_sword, behind
 # --------------------------------------------------------------------------
 # Michael Farraday. No character sheet. The log has him burned by exposure
 # early on (session 1.1) and wearing a Protomac battle suit he took from a
-# prisoner (session 1.2), so he is drawn in a grey battle suit with a burn
+# prisoner (session 1.3), so he is drawn in a grey battle suit with a burn
 # scar. Dark hair is invented.
 # --------------------------------------------------------------------------
 
@@ -611,7 +611,7 @@ def judas_sheet():
 
 BURKE_PAL = {
     "K": rgb("16121f"),
-    "H": rgb("8a7a6a"), "h": rgb("b0a090"),
+    "H": rgb("8a7a6a"),
     "S": rgb("f0d8c8"), "s": rgb("c8a898"),
     "E": rgb("4ab4ff"),
     "L": rgb("c8d0d8"),  # spectacles
@@ -619,7 +619,6 @@ BURKE_PAL = {
     "w": rgb("a8a89c"),
     "X": rgb("8a3a30"),  # stains
     "t": rgb("b8b8ac"),
-    "B": rgb("3a3430"),
     "P": rgb("3a3a44"), "p": rgb("2a2a32"),
     "O": rgb("2e2420"), "o": rgb("201a16"),
 }
@@ -834,10 +833,11 @@ def robot_sheet():
 
 
 # --------------------------------------------------------------------------
-# Elder Ryman Toloway. Not playable; the game uses his idle frame as a
-# portrait. Ceremonial garb from his notes: fine brown fabric open over a
-# white undershirt, with a flap of black fabric reaching the belt line. He is
-# over a thousand years old; the long white hair is invented.
+# Elder Ryman Toloway. Not playable; the game shows only his face, from
+# assets/portraits/, or his idle frame if that is missing. Ceremonial garb
+# from his notes: fine brown fabric open over a white undershirt, with a flap
+# of black fabric reaching the belt line. He is over a thousand years old; the
+# long white hair is invented.
 # --------------------------------------------------------------------------
 
 RYMAN_PAL = {
@@ -870,8 +870,8 @@ RYMAN = Character(RYMAN_PAL, HEAD, RYMAN_TORSO)
 
 
 # The old Regan woman who hands over the lost pages. Not playable: she stands
-# in the camp, and her idle frame is her portrait. The notes call her a crafty
-# saleswoman in a dingy dark tent; her look is invented.
+# in the camp. The notes call her a crafty saleswoman in a dingy dark tent;
+# her look is invented.
 WOMAN_PAL = {
     "K": rgb("16121f"),
     "H": rgb("9a9aa8"), "h": rgb("c8c8d4"),
@@ -888,8 +888,9 @@ WOMAN_PAL = {
 WOMAN = Character(WOMAN_PAL, THOMAS_HEAD, THOMAS_TORSO)
 
 
-# The man in red. Not playable: he stands at the spaceport's beacon. The
-# red robes are from the session log; the hood and the rest are invented.
+# The man in red. Not playable: he stands at the console of planetary defence,
+# and is fought on the roof of the tower at the ancient port. The red robes
+# are from the session log; the hood and the rest are invented.
 RED_PAL = {
     "K": rgb("16121f"),
     "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),
@@ -1005,8 +1006,7 @@ CARRIER = Character(CARRIER_PAL, RED_HEAD, RED_TORSO, in_front=carrier_staff, at
 
 # A Returner soldier: black armour, a sealed helmet, a rifle (the notes on
 # the Returners have black-armoured marines). Built like the playable
-# characters so that it walks and levels its rifle the same way; the game
-# uses frames 0-4 and their attack-arm twins, 6-10.
+# characters so that it walks and levels its rifle the same way.
 SOLDIER_PAL = {
     "K": rgb("16121f"),
     "A": rgb("3c4150"), "a": rgb("626a80"), "d": rgb("25272f"),
@@ -1171,7 +1171,7 @@ def cover_sprite():
 
 
 # Protomac hunter, prone behind a rifle, facing right. 26x10. Camouflaged
-# battle suit and goggles, per the faction notes. The first 20 columns are
+# battle suit and goggles, per the faction notes. The first 23 columns are
 # the body; the rifle sticks out past it.
 HUNTER_PAL = {
     "K": rgb("16121f"),
@@ -1203,8 +1203,9 @@ def hunter_sprite():
 
 
 # --------------------------------------------------------------------------
-# Animals of the ruins. Both are invented for the game. They are drawn with
-# shapes instead of grids: a body, then an outline round whatever was drawn.
+# Animals of the ruins, invented for the game, and machines and other things
+# drawn as they are: with shapes instead of grids, a body and then an outline
+# round whatever was drawn.
 # --------------------------------------------------------------------------
 
 def ellipse(img, cx, cy, rx, ry, c):
@@ -1296,7 +1297,6 @@ def insect_frame(wings_up):
     """A flying insect, facing right. 8x7. A dark body with a glowing tail."""
     img = Image(8, 7)
     img.rect(2, 3, 4, 2, rgb("2a2430"))
-    img.set(6, 3, rgb("2a2430"))
     img.set(1, 4, rgb("7aff8a"))
     img.set(6, 3, rgb("ff5a3c"))             # eye
     wing = rgb("b8c8e0", 200)
@@ -2890,7 +2890,7 @@ def tile_pad(rng):
 
 
 def tile_beacon_mast(rng):
-    """The beacon's mast."""
+    """The mast on the roof of the tower at the ancient port."""
     t = Image(16, 16)
     t.rect(7, 0, 2, 16, TOWER_STEEL)
     t.rect(7, 0, 1, 16, TOWER_STEEL_LIT)
@@ -3147,8 +3147,7 @@ def ow_dune(rng, humps=1):
         t.set(x, y - 1, rgb("34483f"))
         t.set(x, y, rgb("3e5448"))
         for d in range(1, 4):
-            if y + d < 16:
-                t.set(x, y + d, rgb("141e1c") if d < 3 else rgb("172220"))
+            t.set(x, y + d, rgb("141e1c") if d < 3 else rgb("172220"))
     return t
 
 
@@ -3291,7 +3290,7 @@ def ow_old_road(rng, kind):
         if (x, y - 1) not in paved:
             t.set(x, y, lit)
     for x, y in paved:                                        # a shadow on the sand under it
-        if (x, y + 1) not in paved and y + 1 < 16:
+        if (x, y + 1) not in paved:
             t.set(x, y + 1, shade)
     cx, cy = {"slab": (3, 2), "split": (2, 8), "corner": (10, 2)}[kind]
     for _ in range(6):                                        # a crack
@@ -3540,7 +3539,7 @@ def mo_pillbox(rng):
     t.rect(3, 3, 10, 1, rgb("f0ece0"))
     t.rect(7, 1, 2, 7, rgb("5a5a64"))                  # mast
     t.rect(5, 5, 6, 1, rgb("5a5a64"))
-    t.set(8, 1, rgb("ff5a3c"))                         # its light, still blinking? no: dead red
+    t.set(8, 1, rgb("ff5a3c"))                         # its light
     return t
 
 
@@ -3555,7 +3554,7 @@ def mo_window(rng):
 
 
 def mo_door(rng):
-    """The great glass door in the window: the way in."""
+    """The great glass door in the concourse's window. The game has it only at the laboratory, as the way in."""
     t = mo_window(rng)
     t.rect(9, 2, 7, 12, rgb("6a2e22"))
     t.rect(9, 2, 1, 12, rgb("f0ece0"))
@@ -3637,8 +3636,8 @@ MO_TILES = [mo_sand, mo_sand_b, mo_dust, mo_rail, mo_lot,
 MO_TILES += [mo_track_piece(mask) for mask in range(1, 16)]
 
 
-# The spaceport, in the south-east corner, and what lands when its beacon is
-# lit. These come after the track so that the track's ids do not move.
+# The spaceport, in the south-east corner, and what lands once its guns are
+# off. These come after the track so that the track's ids do not move.
 
 def mo_pad(rng):
     """The landing pad from above."""
@@ -4411,7 +4410,7 @@ TILES += [tile_ship_wall, tile_ship_panel, tile_ship_conduit, tile_ship_strip,
 # --------------------------------------------------------------------------
 # The bridge of the same ship, on the way up to Soltaris (level.js,
 # buildDeck): the corridor's black panels, with big screens set into the
-# walls, consoles along the floor and the seat in the middle. The windows
+# walls, consoles along the floor and the pilot's seat in the bow. The windows
 # are holes in the wall: the starfield behind them is drawn by the game
 # (backdrop.js, 'space'). Doug's brief (2026-12-21); invented.
 # --------------------------------------------------------------------------
@@ -4465,7 +4464,7 @@ def tile_ship_console(rng):
 
 
 def tile_ship_seat(rng):
-    """The middle seat: a high black back and a headrest, side on."""
+    """The pilot's seat: a high black back and a headrest, side on."""
     t = tile_ship_wall(rng)
     t.rect(4, 1, 5, 11, SHIP_EDGE)                            # the back
     t.rect(5, 2, 3, 9, SHIP_SHEEN)
@@ -4499,8 +4498,8 @@ TILES += [tile_ship_display, tile_ship_display_b, tile_ship_console, tile_ship_s
 # --------------------------------------------------------------------------
 # The barracks on Molunis, north of the concourse: the settlement's garrison,
 # left in a hurry. Drab prefab walls, war banners with the concourse's
-# red-bordered yellow circle over black chevrons, racks with nothing in
-# them, bunks stacked three high, overturned bunks for cover, rubbish
+# yellow circle over black chevrons, racks with nothing in them, bunks
+# stacked two and three high, overturned bunks for cover, rubbish
 # everywhere, and at the far end the crystal rack somebody tore open. Doug's
 # brief (2026-12-21); the look is invented.
 # --------------------------------------------------------------------------
@@ -4525,8 +4524,8 @@ def tile_bk_wall(rng):
 
 
 def war_banner(rng, bottom):
-    """A war banner on the wall: dark red, the yellow circle with its red
-    ring, and black chevrons under it. Torn at the foot."""
+    """A war banner on the wall: dark red, the yellow circle ringed in
+    black with a red middle, and black chevrons under it. Torn at the foot."""
     t = tile_bk_wall(rng)
     red, red_lit, red_dark = rgb("7a1e1a"), rgb("9a2e26"), rgb("4a100e")
     t.rect(3, 0, 10, 16, red)
@@ -4628,7 +4627,7 @@ def tile_bunk_over_top(rng): return overturned(rng, True)
 
 def tile_litter(rng):
     """Rubbish on the floor in front of the wall: a boot, a helmet,
-    papers, a mug, ration tins."""
+    papers, a ration tin."""
     t = tile_bk_wall(rng)
     ellipse(t, 4, 13, 3, 2.5, rgb("4a5a3a"))                  # a helmet
     t.rect(1, 14, 7, 2, rgb("2e3824"))
@@ -4662,10 +4661,9 @@ def vial_rack(rng, bottom):
     else:
         t.rect(1, 6, 14, 1, BK_STEEL)
         t.rect(14, 0, 2, 9, BK_STEEL)
-        for x, y in ((3, 13), (8, 14), (11, 12)):             # fallen vials in the rubbish
-            t.rect(x, y, 2, 1, glow)
+        t.rect(11, 12, 2, 1, glow)
         t.rect(0, 13, 16, 3, rgb("2a2c22"))
-        for x, y in ((3, 13), (9, 14), (12, 13)):
+        for x, y in ((3, 13), (9, 14), (12, 13)):             # fallen vials in the rubbish
             t.rect(x, y, 2, 1, glow)
             t.set(x, y - 1, rgb("d8f8ff"))
     return t
@@ -5037,7 +5035,7 @@ def cp_jail(rng):
 
 
 def cp_door(rng):
-    """Where a tent is gone into: its flap open on the ground."""
+    """Where a tent was gone into, its flap open on the ground. Not used now: see cp_flap."""
     t = cp_ground(rng)
     t.rect(4, 0, 8, 7, rgb("100606"))
     t.rect(4, 0, 2, 9, rgb("9a2a22"))
@@ -5401,8 +5399,7 @@ def so_bob_lit(rng):
 
 def so_entry(rng):
     """An entryway to the crystal chamber: a step lit blue from the glass behind it."""
-    t = Image(16, 16, rgb("2a4a60"))
-    t.rect(0, 0, 16, 16, rgb("23384c"))
+    t = Image(16, 16, rgb("23384c"))
     for d in range(0, 8, 2):
         c = rgb("4aa8d0") if d % 4 == 0 else rgb("2a5a78")
         t.rect(d, d, 16 - 2 * d, 1, c)
@@ -5415,7 +5412,7 @@ def so_entry(rng):
 # Which half this is, for the party in it: a stripe along the hallway's
 # floor now and then, and a pair of small lights set into it at its edges
 # that blink. Red in the first party's half, blue in the second's (Doug,
-# 2026-12-24). One of each along a hallway, and one across the map.
+# 2026-12-24). Each is drawn both ways: for a hallway across the map, and up it.
 SO_HALVES = {"a": (rgb("5a2630"), rgb("44242e"), rgb("ff6a5a")), "b": (rgb("28487a"), rgb("243250"), rgb("6ab4ff"))}
 
 
@@ -5782,10 +5779,10 @@ TILES += [tile_ship_glass, lambda r: tile_ship_glass(r, True), tile_ship_glass_i
 
 
 # The assemblers that built Soltaris and never stopped (world.js,
-# ASSEMBLERS). Drawn from shapes, facing right. Each has a last frame lying
-# broken, which a mender can put back together. Doug's brief (2026-12-21):
-# a mender small, tough and fast and unarmed; a bulky one that turns out
-# drones, slow, and keeps away. The look is invented.
+# ASSEMBLERS). Drawn from shapes, facing right. Each but the mender has a last
+# frame lying broken, which a mender can put back together. Doug's brief
+# (2026-12-21): a mender small, tough and fast and unarmed; a bulky one that
+# turns out drones, slow, and keeps away. The look is invented.
 ASM, ASM_LIT, ASM_DARK, ASM_JOINT = rgb("8a6a3a"), rgb("d0a860"), rgb("54401f"), rgb("3a3a4a")
 
 
@@ -5909,9 +5906,8 @@ def soltaris_sheet():
     return sheet
 
 
-# The party on foot in the encampment, from above, nose up: whoever leads,
-# a head and shoulders. And an Epsilon foot patrol: a red hood, with a
-# staff over the shoulder. Both invented.
+# The party on foot, on the maps crossed that way, from above, nose up: a head
+# and shoulders, for whoever has no NAME_top.png of their own. Invented.
 WALKER_PAL = {
     "K": rgb("16121f"),
     "H": rgb("6a4526"), "h": rgb("8e6238"),
@@ -5997,6 +5993,8 @@ def tile_half_window(rng):
 TILES += [tile_half_floor, tile_half_wall, tile_half_window]
 
 
+# An Epsilon foot patrol in the encampment, from above, nose up: a red hood,
+# with a staff over the shoulder. Invented.
 PATROL_PAL = {
     "K": rgb("16121f"),
     "R": rgb("b0201c"), "r": rgb("e04a3a"), "d": rgb("6e1216"),
@@ -6027,8 +6025,9 @@ PATROL = [
 
 
 # Sheets drawn by the 3D pipeline (tools/art/3D.md, at the NES size) and copied
-# into assets/ by hand: this script leaves them alone. The functions that drew
-# them here stay, for the previews and in case one is wanted back.
+# into assets/ by tools/art/install_nes.py: this script leaves them alone. The
+# functions that drew them here stay, for the previews and in case one is wanted
+# back, but lack the frames added since (the party's crouch, for one).
 FROM_3D = {f"{n}.png" for n in (
     "alan atlas bear burke carrier gan hunter insect jasper judas malloc michael rat redman "
     "robot ryman scout shambler soldier squishy thomas toaster walter_call woman").split()}

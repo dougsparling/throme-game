@@ -29,7 +29,7 @@ import { PLACES } from './text.js';
 // Tile ids match the column order of tiles_molunis.png in
 // tools/gen_assets.py (id = column + 1).
 
-export const M = {
+const M = {
   SAND: 1, SAND_B: 2, DUST: 3, RAIL: 4, LOT: 5,
   DOME_TL: 6, DOME_TR: 7, DOME_BL: 8, DOME_BR: 9, DOME_SMALL: 10, SCAFFOLD: 11,
   WRECK_A: 12, WRECK_B: 13, HAULER_DEAD: 14,
@@ -115,8 +115,8 @@ const GATE = { x: 9, y: 9 };
 // The greenhouse: the dome at [24, 14], the one with every panel still in
 // it. The way in is its lower left corner, where its airlock is and the
 // track runs up to: the hauler parks on the dome itself, and that corner is
-// the one piece of a dome that is not solid (Doug, 2026-12-23; it was the
-// tile outside). Doug's brief (2026-12-21); which dome is invented.
+// the one piece of a dome that is not solid (Doug, 2026-12-23). Doug's brief
+// (2026-12-21); which dome is invented.
 const GREENHOUSE = [24, 14];
 const GREENHOUSE_DOOR = { x: GREENHOUSE[0], y: GREENHOUSE[1] + 1 };
 
@@ -158,12 +158,13 @@ const CITIES = [
   { area: 'spaceport', name: PLACES.spaceport, x: SPACEPORT.x, y: SPACEPORT.y },
 ];
 
-// Past the airlock, track runs out to every dome, scaffold and
-// building on the map (invented). What steers a new stretch: a tile of sand
-// costs 10, a tile of track already laid costs TRACK_REUSE (so stretches
-// share a trunk and branch off it), a corner costs TRACK_TURN (so they run
-// straight where they can), and a tile beside other track costs
-// TRACK_BESIDE more (so two stretches do not run side by side).
+// Past the airlock, track runs out to every dome and scaffold on the map,
+// the small building and planetary defence, but not to the barracks
+// (invented). What steers a new stretch: a tile of sand costs 10, a tile of
+// track already laid costs TRACK_REUSE (so stretches share a trunk and branch
+// off it), a corner costs TRACK_TURN (so they run straight where they can),
+// and a tile beside other track costs TRACK_BESIDE more (so two stretches do
+// not run side by side).
 const TRACK_REUSE = 3, TRACK_TURN = 40, TRACK_BESIDE = 30;
 
 // The derelict parking lot north of the concourse, between it and the
@@ -189,13 +190,13 @@ const ROCK_COUNT = 55;
 // Groups of security drones roam the sand, each round a fixed loop, given by
 // its corners in tiles, with how many ticks round it the group starts. The
 // legs run along rows and columns; a leg may double back on itself. They
-// behave as the Protomac bikes do on Throme, but only see ahead (CONE): a group whose light
-// falls on the hauler breaks off and chases it for a moment, and one
-// that catches it starts a fight on foot. Between them the loops watch nearly
-// all of the open sand, the edges of the map included, so there is no safe
-// way round (Doug, 2026-12-25). They are kept clear of everything solid, and
-// their light off every way in, so that nobody is caught coming out.
-// Where they run is invented; the drones are from the notes.
+// behave as the Protomac bikes do on Throme, but only see ahead (CONE): a
+// group whose light falls on the hauler breaks off and chases it for a
+// moment, and one that catches it starts a fight on foot. Between them the
+// loops watch nearly all of the open sand, the edges of the map included, so
+// there is no safe way round (Doug, 2026-12-25). They are kept clear of
+// everything solid, and their light off every way in, so that nobody is
+// caught coming out. Where they run is invented; the drones are from the notes.
 const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const PATROLS = [
   { loop: box(1, 2, 13, 10), start: 0 },                     // round the barracks' compound

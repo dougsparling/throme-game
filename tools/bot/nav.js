@@ -11,10 +11,9 @@ const approach = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to
 // the screen (`seen`, a flag to a tile): the rest is open air with nothing known of it.
 export class Grid {
   constructor(level, seen) {
-    this.seen = seen;
     const W = this.width = level.width, H = this.height = level.height;
-    this.pixelWidth = W * TILE; this.pixelHeight = H * TILE;
-    this.X0 = 2; this.S = W + 4; this.R = H + 8; // a border: two tiles either side, four above and below
+    this.pixelHeight = H * TILE;
+    this.S = W + 4; this.R = H + 8; // a border: two tiles either side, four above and below
     this.solid = new Uint8Array(this.S * this.R); this.shot = new Uint8Array(this.S * this.R); this.one = new Uint8Array(this.S * this.R);
     for (let y = -4; y < H + 4; y++) for (let x = -2; x < W + 2; x++) {
       const k = (y + 4) * this.S + x + 2;
@@ -58,7 +57,7 @@ export function moverOf(player) {
   };
 }
 
-// A body to try things out on. `hold`: jump is being held on the way up.
+// A body to try things out on.
 export function bodyOf(player) {
   return {
     x: player.x, y: player.y, vx: player.vx, vy: player.vy, w: player.w, h: player.h,
@@ -123,10 +122,11 @@ export function stepHover(b, m, level, dx, dy) {
   if (b.y > max) { b.y = max; b.vy = 0; }
 }
 
-// The ways of moving tried from every place somebody can stand: [direction,
-// ticks into it that jump goes down (-1: never), ticks it is held, ticks
-// before the direction applies, dropping through a grating, starting at a run,
-// ticks after which the direction is let go].
+// The ways of moving tried from every place somebody can stand. `d`: the
+// direction. `jump`: ticks into it that jump goes down (-1: never), and `hold`
+// ticks it is held. `late`: ticks before the direction applies, and `stop` ticks
+// after which it is let go. `run`: starting at a run, and `edge` from the very
+// edge of the tile. `drop`: through a grating.
 const MOVES = [];
 for (const d of [-1, 1]) {
   MOVES.push({ d, jump: -1 });
@@ -138,8 +138,8 @@ MOVES.push({ d: 0, jump: 0, hold: 40 }, { d: 0, jump: -1, drop: true });
 // Every place to stand in a level, and what each move from it comes to, for
 // one way of moving. Then how far each place is from a goal, in ticks.
 export class Ways {
-  // `before`: the same from when less had been seen, `fresh` a rectangle of
-  // tiles, [x0, x1], outside which nothing has changed since.
+  // `before`: the same from when less had been seen, `fresh` the columns,
+  // [x0, x1], outside which nothing has changed since.
   constructor(level, mover, before = null, fresh = null) {
     this.level = level;
     this.W = level.width;
@@ -196,22 +196,21 @@ export class Ways {
   }
 
   // Ticks from each place to the nearest place `isGoal` is true of: a Map.
-  costs(isGoal, extra = null, offset = null) {
+  costs(isGoal) {
     const dist = new Map();
-    // A bucket queue: the costs are small whole numbers. `offset` is what a goal costs to begin with.
+    // A bucket queue: the costs are small whole numbers.
     const buckets = [];
     for (const k of this.edges.keys()) {
       const tx = k % this.W, ty = Math.floor(k / this.W);
       if (!isGoal(tx, ty)) continue;
-      const c = offset ? Math.round(offset(tx, ty)) : 0;
-      dist.set(k, c);
-      (buckets[c] ||= []).push(k);
+      dist.set(k, 0);
+      (buckets[0] ||= []).push(k);
     }
     for (let c = 0; c < buckets.length; c++) {
       for (const k of buckets[c] || []) {
         if (dist.get(k) !== c) continue;
         for (const [from, cost] of this.back.get(k) || []) {
-          const n = c + cost + (extra ? extra(from, k) : 0);
+          const n = c + cost;
           if (dist.has(from) && dist.get(from) <= n) continue;
           dist.set(from, n);
           (buckets[n] ||= []).push(from);

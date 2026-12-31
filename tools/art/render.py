@@ -3,7 +3,7 @@
   render.py NAME "prompt" [--seeds 1,2,3,4] [--lora FILE:STRENGTH]... [--ref IMAGE[:STRENGTH]]
             [--size 1024x1024] [--shift 4.0] [--scheduler beta]
 
-Saves out/NAME/<seed>.png and out/NAME/meta.json. --ref wires the style-reference
+Saves art/raw/NAME/<seed>.png and art/raw/NAME/meta.json. --ref wires the style-reference
 route (krea2_style_reference + TextEncodeQwenImageEditPlus), as in
 krea2-prompting/assets/krea2-turbo-reference-style.json.
 """

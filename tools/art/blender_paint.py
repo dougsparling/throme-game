@@ -83,7 +83,7 @@ mod.ratio = min(1.0, faces / len(ob.data.polygons))
 bpy.ops.object.modifier_apply(modifier="dec")
 bpy.ops.object.shade_smooth()
 
-def project(path, horiz, flip=False):
+def project(path, horiz):
     """Colour every point from one picture, projected along the axis it doesn't use."""
     img = bpy.data.images.load(path)
     w, h = img.size
@@ -94,8 +94,6 @@ def project(path, horiz, flip=False):
     co = np.array([v.co for v in ob.data.vertices])
     lo, hi = co.min(0), co.max(0)
     u = (co[:, horiz] - lo[horiz]) / (hi[horiz] - lo[horiz])
-    if flip:
-        u = 1 - u
     t = (co[:, 2] - lo[2]) / (hi[2] - lo[2])
     pxs = np.clip((x0 + u * (x1 - x0)).round().astype(int), 0, w - 1)
     pys = np.clip((y0 + t * (y1 - y0)).round().astype(int), 0, h - 1)

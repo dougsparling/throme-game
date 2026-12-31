@@ -2,7 +2,7 @@
 // the field), and which entry of its menus that is. All of it by the buttons.
 
 // Who is worth most in a party, before their health is looked at.
-export const RANK = { thomas: 9, malloc: 8.5, michael: 8, judas: 7, atlas: 7.5, alan: 6, burke: 5.5, jasper: 3 };
+const RANK = { thomas: 9, malloc: 8.5, michael: 8, judas: 7, atlas: 7.5, alan: 6, burke: 5.5, jasper: 3 };
 // Who should have each kind that is worn, best first.
 const USUAL = {
   vitality: ['malloc', 'thomas', 'michael', 'judas', 'atlas', 'alan', 'jasper', 'burke'],
@@ -21,10 +21,10 @@ const ACTIVE = new Set(['punch', 'barrier', 'timesense', 'rage', 'phase']);
 export const hpOf = (t, c) => t.player.health[c.id] ?? c.maxHealth;
 export const alive = (t) => [...t.recruited].filter((c) => !t.fallen.has(c));
 
-export function partyWanted(t, plan) {
+function partyWanted(t, plan) {
   const need = plan.need || [], bar = plan.bar || [];
   const rank = (c) => (need.includes(c.id) ? 50 : 0) + (plan.rank?.[c.id] ?? RANK[c.id]) - (hpOf(t, c) <= 3 ? 6 : hpOf(t, c) <= c.maxHealth / 2 ? 2 : 0);
-  return alive(t).filter((c) => !bar.includes(c.id) || t.party.includes(c)).sort((a, b) => rank(b) - rank(a)).slice(0, plan.size || 4).map((c) => c.id);
+  return alive(t).filter((c) => !bar.includes(c.id) || t.party.includes(c)).sort((a, b) => rank(b) - rank(a)).slice(0, 4).map((c) => c.id);
 }
 
 // The next thing to put on somebody, or take off: { who, kind }, or null.
@@ -56,11 +56,11 @@ function dressing(t, among, wear) {
   return null;
 }
 
-// Who to spend healing crystal on next, or null. `save`: vials to keep back.
+// Who to spend healing crystal on next, or null.
 function mending(t, among, plan) {
   const list = alive(t).filter((c) => among.includes(c.id));
   if (t.crystal.reanimation > 0) { const down = [...t.fallen].filter((c) => among.includes(c.id) && t.recruited.has(c)).sort((a, b) => RANK[b.id] - RANK[a.id])[0]; if (down) return down.id; }
-  if (t.crystal.biomedical <= (plan.save || 0)) return null;
+  if (t.crystal.biomedical <= 0) return null;
   const waste = plan.generous ? 1 : 5;
   const hurt = list.filter((c) => c.maxHealth - hpOf(t, c) >= waste || (hpOf(t, c) <= 4 && c.maxHealth - hpOf(t, c) >= (c.golem ? 2 : 3)))
     .sort((a, b) => (hpOf(t, a) / a.maxHealth - RANK[a.id] * 0.03) - (hpOf(t, b) / b.maxHealth - RANK[b.id] * 0.03));
@@ -71,7 +71,7 @@ function mending(t, among, plan) {
 // `plan` may say who has to be in the party (`need`), who not (`bar`), and what
 // is done last (`then`: the id of an entry, 'leave' if not given).
 export function hubMove(t, ui, plan) {
-  const { crystal } = t, everyone = [...t.recruited].map((c) => c.id);
+  const everyone = [...t.recruited].map((c) => c.id);
   const inField = ui.hub ? ui.hub === 'field' : this_field;
   if (ui.hub) this_field = inField;
   const among = inField ? [...new Set([...t.party.map((c) => c.id), ...t.healable])].filter((id) => everyone.includes(id)) : everyone; // both parties, side by side
@@ -84,7 +84,7 @@ export function hubMove(t, ui, plan) {
     case 'hub': {
       const entry = (id) => ui.items.findIndex((i) => i.id === id && !i.off);
       const pickOf = (id) => { const i = entry(id); return i >= 0 ? { at: i } : null; };
-      return (plan.unknown > 0 && pickOf('identify')) || (mend && pickOf('heal')) || ((out || add) && !plan.refused && pickOf('roster'))
+      return (plan.unknown > 0 && pickOf('identify')) || (mend && pickOf('heal')) || ((out || add) && pickOf('roster'))
         || (dress && pickOf('assign')) || pickOf(plan.then || 'leave') || (ui.hub === 'field' ? null : pickOf('leave')) || pickOf('back') || { back: true };
     }
     case 'roster': {

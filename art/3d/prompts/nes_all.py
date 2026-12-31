@@ -2,11 +2,12 @@
 
 People: 16x32 frames, the game's 12 (plus extras), art/3d/nes/NAME16.png and
 NAME16_walk.gif. Creatures and things: frames at their original game size
-(half the hi-res jobs.py size), the whole posed sheet as NAME16.png, the game's
-frames picked out as NAME16_game.png, and a GIF. Run with the ComfyUI venv python (Pillow).
+(half the hi-res jobs.py size; the bear's are taller, for its leap), the whole
+posed sheet as NAME16.png, the game's frames picked out as NAME16_game.png, and
+a GIF. Run with the ComfyUI venv python (Pillow).
 Then all16.py makes the contact sheet art/3d/nes/all16.png.
 """
-import subprocess, sys, os, json
+import subprocess, sys, os
 ROOT = "/path/to/throme-game"
 PY = os.path.expanduser("~/Programming/diffusion/ComfyUI/.venv/bin/python")
 OUT = f"{ROOT}/art/3d/nes"
@@ -21,7 +22,7 @@ THINGS = {
     "bear": (30, 26, 17, 0, ["--yaw", "15"], [12, 13, 14, 15], [("walk", 1, 4), ("game", 12, 2), ("jump", 14, 2)]),
     "rat": (16, 10, 6, 1, ["--yaw", "15"], [12, 13], [("walk", 1, 4), ("game", 12, 2)]),
     "insect": (8, 7, 7.5, 0, [], [12, 13], [("flap", 12, 2)]),
-    "toaster": (16, 16, 11, 0, [], None, None),  # idle and fire: two specs, below
+    "toaster": None,  # idle and fire: two specs, below
 }
 
 

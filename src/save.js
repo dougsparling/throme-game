@@ -5,7 +5,7 @@
 
 const KEY = 'throme-save';
 const SLOT_KEY = 'throme-slot-'; // then the slot's number
-export const SAVE_SLOTS = 3;
+const SAVE_SLOTS = 3;
 const VERSION = 8; // bump when the shape of a save changes; older saves are then ignored
 
 // The saved game, or null if there is none or it cannot be used.

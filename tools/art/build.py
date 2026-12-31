@@ -5,11 +5,12 @@
 For each art/candidates/<asset>/ that still has a PNG in it, copies the
 lowest-numbered one to assets/hd/<asset>.png; picking is deleting the others.
 An empty folder, or none, leaves the old art in use. Writes
-assets/hd/manifest.json, the list the game loads hi-res sheets from (src/hd.js),
-and checks each sheet's size against the old one's: twice it, or for a sheet
-whose frames are bigger than twice the old ones (people: jobs.PERSON_FRAME), the
-same number of frames at that size. For those the manifest also gives the frame
-sizes and where the head starts, which src/hd.js needs.
+assets/hd/manifest.json, the list the game loaded hi-res sheets from (src/hd.js,
+since taken out: see README.md), and checks each sheet's size against the old
+one's: twice it, or for a sheet whose frames are bigger than twice the old ones
+(people: jobs.PERSON_FRAME), the same number of frames at that size. For those
+the manifest also gives the frame sizes and where the head starts, which
+src/hd.js needed.
 """
 
 

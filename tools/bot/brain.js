@@ -14,7 +14,6 @@ export class Bot {
     this.wait = 0;       // ticks before the next press in a menu
     this.diary = options.diary || null;
     this.memo = {};      // what plan.js wants to remember
-    this.tick = 0;
   }
 
   // One press, and a moment before another.
@@ -33,7 +32,6 @@ export class Bot {
   think(t) { return (this.held = this.decide(t)); }
 
   decide(t) {
-    this.tick++;
     if (this.wait > 0) this.wait--;
     const ui = t.ui;
     if (ui.busy) return {};
@@ -56,7 +54,7 @@ export class Bot {
         const plan = nextMove(this, t, ui), move = hubMove(t, ui, plan);
         if (move.back) return this.press('cancel');
         const out = this.menuTo(move.at, ui);
-        // Somebody who will not come after all: asked twice and no more.
+        // Somebody who will not come after all: asked three times and no more.
         if (move.toggles && out.attack && !t.party.some((c) => c.id === move.toggles) && (this.memo.tries[move.toggles] = (this.memo.tries[move.toggles] || 0) + 1) > 2) this.memo.barred.add(move.toggles);
         return out;
       }
@@ -97,7 +95,7 @@ export function play(bot, until, limit = 200000) {
     if (!seen.has(spot) || hurt < least) { if (seen.size > 2 && !seen.has(spot)) seen.clear(); seen.add(spot); least = hurt; fresh = H.ticks; }
     if (mode !== was) { was = mode; seen.clear(); least = Infinity; fresh = H.ticks; }
     if (H.ticks - fresh > 5000 && t.mode !== 'ending') { result = 'stuck'; break; }
-    if (bot.options.arrowDies) { const id = t.player.character.id; if (bot.wasWho === 'michael' && id !== 'michael' && t.world) for (const q of t.world.shots) if (q.kind === 'arrow') q.life = 0; bot.wasWho = id; } // an experiment: as if the game took it away
+    if (bot.options.arrowDies) { const id = t.player.character.id; if (bot.wasWho === 'michael' && id !== 'michael' && t.world) for (const q of t.world.shots) if (q.kind === 'arrow') q.life = 0; bot.wasWho = id; } // from before the game took it away itself (setCharacter in src/player.js): nothing is left to do here
     const health = { ...t.player.health }, about = t.mode === 'level' ? why() : '', dead = t.fallen.size;
     const o = bot.think(t);
     let mask = 0;
@@ -115,7 +113,7 @@ export function play(bot, until, limit = 200000) {
   return { result, last, ticks: H.ticks - start, hits, events, state: summary(t), thinking: thinking(bot, t), pit: window.pitTrail, diary: bot.diary?.done(H.ticks) };
 }
 
-export function summary(t) {
+function summary(t) {
   const health = {};
   for (const c of t.recruited) health[c.id] = t.fallen.has(c) ? 0 : t.player.health[c.id] ?? c.maxHealth;
   const { raw, biomedical, reanimation, powers, equipped } = t.crystal;
@@ -124,7 +122,7 @@ export function summary(t) {
 }
 
 // What is on its mind, for finding out why it is stuck.
-export function thinking(bot, t) {
+function thinking(bot, t) {
   const f = bot.fighter, p = t.player, on = t.mode === 'level' && f.level === t.level && f.g;
   return JSON.stringify({ ui: t.ui.menu && { ...t.ui, items: undefined }, who: p.character.id, x: p.x | 0, y: p.y | 0, vx: p.vx, vy: p.vy, mode: p.mode, ...(on ? { goal: f.g.key, far: Math.round(f.far(p, t.level)), idea: f.idea, harm: f.expects, push: f.pushUntil > f.tick, target: f.target && `${f.target.kind}/${f.target.state}@${f.target.x | 0},${f.target.y | 0} hp${f.target.hp}`, foes: f.foes.length, near: [...f.lastSeen].slice(0, 4).map(([b, s]) => `${b.kind}@${s.x | 0},${s.y | 0}`), exit: [t.level.exitX, t.level.exitLeftX], left: t.world.foesLeft() } : {}) });
 }

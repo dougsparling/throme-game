@@ -51,7 +51,7 @@ import { PLACES, SOLTARIS_WORDS } from './text.js';
 // The doors and releases are four tiles each, by the side of the wall they
 // open on: up, right, down, left (`dir`, as DIRS in overworld.js).
 
-export const S = {
+const S = {
   GLASS: 1, GLASS_B: 2, SEAM: 3, VOID: 4, VOID_B: 5, WALL: 6, WALL_B: 7, GAP: 8, AIRLOCK: 9, CLAMP: 10,
   CHAMBER: 11, CHAMBER_LIT: 12, VEIN: 13, BOB: 14, BOB_LIT: 15, ENTRY: 16, ROOM: 17, ROOM_B: 18,
   BLAST: 19, BLAST_OPEN: 21, // two tiles each, the left half and the right
@@ -170,7 +170,7 @@ function opensOn(x, y) {
 // pair of lights that blink, red in A's and blue in B's (TRIM); and the arrow
 // to its override. The trim for a tile of a plan, or 0 for none: only where
 // the hallway runs straight.
-export const COLOURS = { a: '#ff8a7a', b: '#8ac4ff' };
+const COLOURS = { a: '#ff8a7a', b: '#8ac4ff' };
 const TRIM_EVERY = 5;
 function trimAt({ half, r, c }) {
   const { rows } = HALVES[half], open = (y, x) => /[.o]/.test((rows[y] || '')[x] || '#');
@@ -212,14 +212,12 @@ const CITIES = [
 // The searchlights: circles of light, two to each part of sections 1 and
 // 2, that go about its passages, over the walls' edges and all, and at every
 // fork take any way but back, unless two of them meet: then they bounce off
-// each other (`bounceLights`, overworld.js). They never turn up a dead end, so a dead end
-// is out of the light, and nor does it reach into a doorway or a release's
-// recess. A tiny bit faster than the party, which covers 1.23 pixels a tick
-// (WALK_SPEED, in whole ticks to a tile), so one cannot simply be outrun
-// (Doug, 2026-12-29; they were slower, at 1.08). Doug's brief
-// (2026-12-22; it was one to a part, round and round the outside): two, the
-// forks, a bit quicker. Each part as [half, column, row, column, row] on
-// the plan.
+// each other (`bounceLights`, overworld.js). They never turn up a dead end,
+// so a dead end is out of the light, and nor does it reach into a doorway or
+// a release's recess. A tiny bit faster than the party, which covers 1.23
+// pixels a tick (WALK_SPEED, in whole ticks to a tile), so one cannot simply
+// be outrun (Doug, 2026-12-29). Doug's brief (2026-12-22): two, the forks, a
+// bit quicker. Each part as [half, column, row, column, row] on the plan.
 const LIGHT_SPEED = 1.3, LIGHT_RADIUS = 21;
 const PARTS = [
   ['b', 1, 9, 12, 17], ['b', 17, 9, 28, 17], ['b', 17, 19, 28, 25], ['b', 1, 19, 12, 25],
@@ -271,8 +269,8 @@ function makeLights() {
 }
 
 // ---- what is open ----
-// `map.thrown` is the releases pulled, by section, in order: all there is to
-// save. The rest follows from it.
+// `map.thrown` is the releases pulled, by section, in order. What is lit and
+// which doors are open follows from it, so of those nothing else is saved.
 
 // Whether a tile can be made out: everything but the sections still dark.
 // The chamber is seen once either of the sections beside it is.
@@ -288,7 +286,7 @@ function light(map, section) {
   for (const c of map.cities) if (c.section === section) map.reveal(c.area);
 }
 // Open the blast door out of a section, and light what is past it.
-export function openDoor(map, id) {
+function openDoor(map, id) {
   for (const k of [0, 1]) map.set(DOORS[id].x + k, DOORS[id].y, S.BLAST_OPEN + k);
   light(map, id[0] + (Number(id[1]) + 1));
 }

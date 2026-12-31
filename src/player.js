@@ -39,8 +39,7 @@ import { numbers } from './numbers.js';
 //           presses to any wall two tiles high or more that he moves into,
 //           shimmies up and down it, and jumps off it (updateCling).
 //   Burke   no attack of his own: attack has Squishy jump. Squishy, his
-//           golem, fights for him
-//           (world.js).
+//           golem, fights for him (world.js).
 //   Alan    his omnitool, thrown at the aim. It spins out a few tiles and
 //           comes back to his hand, hurting whatever it passes through
 //           each way. One in the air at a time.
@@ -52,7 +51,7 @@ import { numbers } from './numbers.js';
 // last moved, and the mouse does not turn him (Doug, 2026-12-27). Only a stick
 // held over to aim does (`input.steered`, input.js).
 // With no mouse (`input.aim` is null) everything aims the way the character
-// faces, and holding down angles Thomas's and Malloc's shots at the ground.
+// faces, and holding down angles shots at the ground.
 //
 // Units are pixels and 60 Hz ticks. Per-character movement is in characters.js.
 
@@ -73,13 +72,14 @@ const HOVER_DRAG = 0.07;
 const PLATE_RETURN_SPEED = 6;
 const PLATE_LOST_DEPTH = 24;  // how far below the level a dropped plate can fall
 
-// Damage dealt. Hunters subtract their armour from each hit unless it ignores armour.
+// Damage dealt. Enemies subtract their armour from each hit unless it ignores armour.
 const NEEDLE_DAMAGE = 1;      // ignores armour
 const PELLET_DAMAGE = 4;      // per pellet, six per blast
 const SWORD_DAMAGE = 10;
 
 const AIM_DOWN = 25 * Math.PI / 180; // holding down angles a shot at the ground
 const HURT_INVULNERABLE = 45; // ticks of safety after being hit
+const REVIVE_INVULNERABLE = 120; // and after stepping in for someone who died
 const WARD_FLASH = 12;        // ticks a ward's field shows as it takes a hit
 const REFLECT_FLASH = 10;     // ticks the reflect crystal's field flares as it sends a hit back
 // What each character has their own of, and what it is when ready (see `clocks`).
@@ -87,7 +87,6 @@ const CLOCKS = { cooldown: 0, abilityCool: 0, barrierLeft: POWERS.barrier.max };
 const SPARED = Math.floor(HURT_INVULNERABLE / 2); // ticks for which whatever just hit them for nothing cannot hit them again (Player.spare)
 const THROB_TICKS = 26;
 const SPRING_PUFF = 12;       // ticks the ring of light shows where the spring crystal's second jump was
-const REVIVE_INVULNERABLE = 120; // and after stepping in for someone who died
 
 // Telekinesis
 const GRAB_RANGE = 80;
@@ -96,7 +95,7 @@ const THROW_SPEED = 7.5;
 // Needles
 const NEEDLE_INTERVAL = 5;    // ticks between needles: twelve a second
 const NEEDLE_SPEED = 6;
-const NEEDLE_LIFE = 19;       // about 115 pixels: a couple of tiles further than the shotgun (Doug, 2026-12-26; it was a screen's width, then a tile less than this)
+const NEEDLE_LIFE = 19;       // about 115 pixels: a couple of tiles further than the shotgun (Doug, 2026-12-26)
 // How far a needle strays, in radians from edge to edge: with a full magazine,
 // and what is added to that by the time it is empty, in proportion to what is
 // gone. So a burst from a full one is dead straight, and hosing sprays
@@ -129,7 +128,7 @@ const WRENCH_SPEED = 4.2;
 const WRENCH_OUT = 22;        // about five and a half tiles out
 const WRENCH_DAMAGE = 6;
 const WRENCH_LIFE = 240;      // if it somehow cannot get back to him
-const WRENCH_COOLDOWN = 45;    // ticks from one throw to the next at least, however soon it is back: three quarters of a second (Doug, 2026-12-21; it was 8, and up close he hit far too often)
+const WRENCH_COOLDOWN = 45;    // ticks from one throw to the next at least, however soon it is back: three quarters of a second (Doug, 2026-12-21)
 
 // Judas on a wall
 const WALL_KICK = 2.2;        // sideways speed when he jumps off a wall
@@ -152,10 +151,11 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // The attacks that run out: how many shots to a magazine, and the ticks it
 // takes to reload, which starts when it is empty or on the reload key. One
 // with `regrow` never reloads: a shot comes back every that many ticks, all
-// the time he is on screen, so once it is empty it sputters at that rate. `who` has it.
-// One with `pips` holds a shot, or two with the quiver crystal, and is
-// always reloading while he is on screen: `pips` is the ticks each takes to come back, the first
-// and then the second, from the last shot fired, which starts it over. The
+// the time he is on screen, so once it is empty it sputters at that rate.
+// `who` has it. One with `pips` holds a shot, or two with the quiver
+// crystal, and is always reloading while he is on screen: `pips` is the
+// ticks each takes to come back, the first and then the second, from the
+// last shot fired, which starts it over. The
 // first is back by the time he could fire again anyway, so without quiver
 // they never notice. The second takes a pause: fired as fast as they go,
 // they fire one at a time as ever. Judas gets his in half a second more
@@ -163,9 +163,8 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // damage, about what quiver is worth to Thomas. Michael's come back while
 // his arrowheads fly. Doug's brief (2026-12-26); the numbers are invented.
 // The quiver crystal makes a magazine bigger (capacity).
-// Doug, 2026-12-22: Malloc's needles had no end to them, and the shotgun
-// had twelve shells. 2026-12-23: the needles, fifteen and a three second
-// reload until then, are twenty that grow back at half the rate he fires.
+// The shotgun's eight shells are Doug's (2026-12-22), and so are the twenty
+// needles that grow back at half the rate he fires them (2026-12-23).
 export const MAGAZINES = {
   shotgun: { who: 'thomas', size: 8, reload: 150 },
   needles: { who: 'malloc', size: 20, regrow: 2 * NEEDLE_INTERVAL },
@@ -188,7 +187,7 @@ const CROUCH_DROP = BODY_H - CROUCH_H; // how far the top of the hitbox comes do
 const PLATE_H = 4;            // how far the plate extends the hitbox below his feet
 const PLATE_W = 20, PLATE_SPRITE_H = 5;
 
-// Frame indices in the character sheets, set by tools/gen_assets.py.
+// Frame indices in the character sheets, which the 3D pipeline renders (tools/art/3D.md).
 const FRAME_W = 16, FRAME_H = 32;
 const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
 export const CROUCH = 12;             // everyone in the party: crouched behind cover
@@ -249,10 +248,10 @@ export class Player {
     // Held up on an Epsilon carrier's column of air (world.js, LOFT): { feet },
     // the height their feet are kept at. Set afresh every tick, as `reeled` is.
     this.lofted = null;
-    this.evaded = false;      // the last hit missed them (the evasion crystal)
+    this.evaded = false;      // the last hit missed them (the evasion crystal), or is one that just came to nothing (spare)
     // Abilities (crystal.js). These clocks, like the wait before the next
     // attack, are those of whoever is on screen: see `clocks`.
-    this.abilityCool = 0;     // ticks until the punch or the time sense can be used again
+    this.abilityCool = 0;     // ticks until it can be used again (the barrier goes by barrierLeft instead)
     this.abilityWas = false;  // the ability button was down last tick
     this.barrierUp = false;
     this.barrierSide = 1;     // which side of him the barrier stands
@@ -273,8 +272,8 @@ export class Player {
     // reloads and needles while there is a fight on (Doug, 2026-12-26).
     this.clocks = {};
     this.loadGuns();
-    this.lifted = 0;          // ticks since a blast lifted him during which the jump cut is off
-    this.throb = 0;           // ticks left of the red pulse when Malloc absorbs a kill
+    this.lifted = 0;          // ticks left, after a blast has lifted him, for which the jump cut is off
+    this.throb = 0;           // ticks left of the red pulse as they absorb a kill (the sapping crystal)
     this.respawn();
   }
 
@@ -361,7 +360,7 @@ export class Player {
     this.cling = 0;         // Judas on a wall: -1 on one to his left, 1 to his right
     this.climbing = false;  // and going up or down it this tick
     this.climbDistance = 0;
-    this.crouched = false;  // down held on the ground: shorter, still, and no attacking
+    this.crouched = false;  // down held on the ground: shorter, slow, and no attacking
     this.kickLock = 0;
     this.resetAttack();
     const riding = !!this.character.ridesPlate;
@@ -383,10 +382,9 @@ export class Player {
     return !this.nulled && (this.equipped[this.character.id] || []).includes(kind);
   }
 
-  // Walter's anti-crystal (world.js, EPSILON.walter) has reached whoever is
-  // on screen: for `ticks` their crystal does nothing, and neither do
-  // Malloc's needles heal him. Each character's runs out on its own, and
-  // only while they are on screen, as a ward recharges.
+  // Walter's anti-crystal (world.js, WALTER) has reached whoever is
+  // on screen: for `ticks` their crystal does nothing. Each character's runs
+  // out on its own, and only while they are on screen, as a ward recharges.
   // It says so over their head (main.js draws `suppressedFor`): it does no
   // damage, and without a word it looked like a miss (Doug, 2026-12-20).
   nullify(ticks) {
@@ -450,7 +448,7 @@ export class Player {
   updateAbility(input, world) {
     if (this.abilityCool > 0) this.abilityCool--;
     if (this.slow > 0) this.slow--;
-    const a = this.ability, down = !!input.ability && !this.dead;
+    const a = this.ability, down = !!input.ability;
     const pressed = down && !this.abilityWas;
     this.abilityWas = down;
     // It faces the mouse, if there is one (and he is not Atlas), and otherwise the way he does.
@@ -507,8 +505,8 @@ export class Player {
     this.abilityCool = POWERS.phase.cool;
   }
 
-  // How much faster than usual whoever is on screen moves, and how much
-  // higher they jump (as a multiple of the height): haste and rage.
+  // How many times their usual speed whoever is on screen moves at: haste,
+  // rage and being phased.
   get speedUp() {
     return combine(this.wears('haste') ? POWERS.haste.speed : 1, this.rage > 0 ? POWERS.rage.speed : 1, this.phased > 0 ? POWERS.phase.speed : 1);
   }
@@ -543,8 +541,8 @@ export class Player {
     return this.wears('ward') && !this.wardDown[this.character.id];
   }
 
-  // Take health off whoever is on screen, after armour. Returns true if that
-  // killed them. Death is permanent: the game takes them out of the party.
+  // Take health off whoever is on screen, after armour. Death is permanent:
+  // the game takes them out of the party.
   damage(amount) {
     const c = this.character;
     let taken = amount;
@@ -560,7 +558,6 @@ export class Player {
     }
     this.health[c.id] = Math.max(0, this.hp - taken);
     if (this.health[c.id] === 0) this.dead = 'health';
-    return this.health[c.id] === 0;
   }
 
   // Whoever wears the sapping crystal takes in what was drained from a
@@ -579,11 +576,10 @@ export class Player {
   // the way it was going. Atlas, being heavy, is moved less. Not while
   // safe after a hit, as a hit would not.
   shove(dir, push, lift) {
-    if (this.invulnerable > 0 || this.dead) return false;
+    if (this.invulnerable > 0 || this.dead) return;
     const heft = this.character.heavy ? 0.75 : 1;
     this.vx += dir * push * heft;
     if (this.mode === 'foot') this.vy = Math.min(this.vy, -lift * heft);
-    return true;
   }
 
   // The reflect crystal: whether the hit coming in now goes back instead
@@ -633,8 +629,7 @@ export class Player {
     }
     if (this.warded) {
       // The ward takes its share, which is all of a small hit, and goes down.
-      // The knock is still felt. (It stopped any hit outright until Doug,
-      // 2026-12-26: it was the best thing for nearly everyone to wear.)
+      // The knock is still felt.
       this.wardDown[c.id] = POWERS.ward.recharge;
       this.wardFlash = WARD_FLASH;
       if (damage > POWERS.ward.off) {
@@ -740,9 +735,9 @@ export class Player {
     this.flash = 0;         // ticks of muzzle flash left
     this.swing = null;      // Atlas's swing in progress: { t, hit }
     this.rifleAim = 0;      // ticks Judas has been aiming
+    this.steady = false;    // and planted where he is for it
     this.tap = 0;           // ticks until the second shot of his double tap
     this.lead = null;       // Michael's arrowhead that a second is to follow, until it does
-    this.steady = false;    // and planted where he is for it
     this.golemJump = 0;     // ticks left of Burke having told Squishy to jump
   }
 
@@ -755,9 +750,9 @@ export class Player {
 
   // Crouching: holding down on the ground takes cover. The hitbox is shorter
   // (its top comes down, the feet stay), and he cannot attack or use an
-  // ability, only turn, and shuffle along at half speed (Doug, 2026-12-29;
-  // until then he could not move at all). Letting go stands him up, as does leaving the ground,
-  // if there is room overhead. Doug's brief (2026-12-20): a choice between
+  // ability, only turn, and shuffle along at half speed (Doug, 2026-12-29).
+  // Letting go stands him up, as does leaving the ground, if there is room
+  // overhead. Doug's brief (2026-12-20): a choice between
   // attacking and defending. Jasper crouches on his plate whenever he is
   // flying down (down held, diagonals too, so he can still drift sideways),
   // and stays crouched on it once it is down on the floor, where he drifts
@@ -850,9 +845,9 @@ export class Player {
     if (this.reflectFlash > 0) this.reflectFlash--;
     if (this.suppressedFor > 0) this.suppressedFor--;
     // Spent after a rage: down where they are, with no attack, ability or
-    // jump, and shuffling along is all they can do (Doug, 2026-12-29; they
-    // could not move). Holding down for them crouches them on landing (and
-    // brings Jasper's plate down first).
+    // jump, and shuffling along is all they can do (Doug, 2026-12-29).
+    // Holding down for them crouches them on landing (and brings Jasper's
+    // plate down first).
     // Burke is the exception: his rage goes into Squishy, and it is Squishy
     // who is spent (world.js, updateGolem); Burke walks on.
     this.updateRage();
@@ -1739,7 +1734,7 @@ export class Player {
   }
 
   // The ward's: the same shell in blue, seen only as it takes a hit, going
-  // out and thinning (Doug, 2026-12-29; it was a box).
+  // out and thinning (Doug, 2026-12-29).
   drawWardField(ctx, camX, bob) {
     drawField(ctx, Math.round(this.x - camX) + this.w / 2, Math.round(this.y) + bob + this.h / 2, this.w / 2 + 5, this.h / 2 + 3, this.tick, {
       flare: this.wardFlash / WARD_FLASH, colour: 'rgba(122, 232, 255, 0.8)', glint: '#e8fbff', fill: '122, 232, 255',

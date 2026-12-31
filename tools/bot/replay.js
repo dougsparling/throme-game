@@ -8,7 +8,7 @@ await back.next();
 
 const clock = (ticks) => { const s = Math.floor(ticks / 60); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 
-// Where things begin: each beat of the story, and each area in it.
+// Where things begin: each area, and the ending.
 let gone = 0;
 for (const r of run.stretches) {
   for (const e of r.events) {

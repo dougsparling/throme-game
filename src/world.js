@@ -7,8 +7,8 @@ import { numbers } from './numbers.js';
 import { tally } from './tally.js';
 
 // Everything in a level that is not the player: loose debris and barricades,
-// Protomac hunters, the animals of the ruins and the subway, shots in flight, sparks, what
-// Malloc drains, dropped crystal, and crystal caches.
+// every enemy, Squishy, shots in flight, sparks, what the sapping crystal
+// drains, dropped crystal, and crystal caches.
 // Units are pixels and 60 Hz ticks.
 
 const DEBRIS_GRAVITY = 0.3;
@@ -30,7 +30,9 @@ const HUNTER_SIGHT_TICKS = 28; // the sight line shows for this much of the aim
 const HUNTER_COOLDOWN = 80;
 const BULLET_SPEED = 4.5;
 const BULLET_DAMAGE = 2;
-const CRYSTAL_CHANCE = 0.3;    // of a hunter carrying crystal, which they drop when they die, unless the level has a `crystalChance` of its own
+// Of a hunter carrying crystal, which they drop when they die, unless the
+// level has a `crystalChance` of its own.
+const CRYSTAL_CHANCE = 0.3;
 const HUNTER_LEAD = 1;         // how much of the target's movement a hunter allows for: 0 none, 1 all of it
 // With no line to whoever is on screen, a hunter on screen shimmies along
 // on his belly toward them to get one, `HUNTER_CRAWL` pixels a tick. He
@@ -43,8 +45,8 @@ const CRYSTAL_W = 6, CRYSTAL_H = 5;
 // Animals. All invented for the game.
 //
 // Two of them run along the ground: the bear of the ruins and the giant rat
-// of the Saigon subway. Each charges whoever it notices, hops low obstacles,
-// or whoever hurts it, will not run into a pit, and leaps at anyone hanging
+// of the Saigon subway. Each charges whoever it notices, or whoever hurts it,
+// hops low obstacles, will not run into a pit, and leaps at anyone hanging
 // in the air above it. The bear leaps a pit up to `gap` tiles across, to
 // land level with where it took off or lower, rather than stopping at the
 // edge (Doug, 2026-11-22: it stood there and was easy pickings); a wider
@@ -57,9 +59,9 @@ const RUNNERS = {
   bear: {
     w: 26, h: 16, spriteW: 30, spriteH: 26, hp: 28, // the frame is taller than the bear standing, for its leap
     back: 4, rear: 7, // how far it stands over that box, and rising in a leap: only what is aimed at it goes by these (hits)
-    speed: 2.45,     // just faster than anyone walks (2.4), or than Jasper flies (Doug: it was 3.1, then 2.5 until 2026-12-22)
+    speed: 2.45,     // just faster than anyone walks (2.4), or than Jasper flies (Doug, 2026-12-22)
     spread: 0,       // how much one animal's speed varies from the next, as a fraction
-    accel: 0.14,     // slow to get going and to turn round (it was 0.22 until the same day)
+    accel: 0.14,     // slow to get going and to turn round (the same day)
     notice: 150,     // pixels, sideways
     damage: 4,
     recover: 50,     // ticks it backs off after a hit
@@ -71,7 +73,7 @@ const RUNNERS = {
   },
   rat: {
     w: 12, h: 7, spriteW: 16, spriteH: 10, hp: 3,
-    speed: 2.7, spread: 0.15, // (Doug, 2026-12-20: it was 3.0)
+    speed: 2.7, spread: 0.15, // (Doug, 2026-12-20)
     accel: 0.35,
     notice: 130,
     damage: 1,
@@ -83,8 +85,8 @@ const RUNNERS = {
   // The shamblers of the laboratory on Molunis: things made the way Squishy
   // was, and not finished. Slow, hard to kill, and many. They stand
   // about in groups, and when one of a group notices the party it grunts and
-  // all of them come (Doug, 2026-12-25; each used to notice for itself). They cannot get over anything two tiles high, but they lunge up
-  // at anyone hanging over them.
+  // all of them come (Doug, 2026-12-25). They cannot get over anything two
+  // tiles high, but they lunge up at anyone hanging over them.
   shambler: {
     w: 14, h: 22, spriteW: 20, spriteH: 24, hp: 14,
     speed: 0.9, spread: 0.25,
@@ -124,11 +126,11 @@ const RUNNERS = {
 // sent back) and reels them in: they are dragged straight at the plant,
 // `reelSpeed` pixels a tick, wherever they were, until they are `reelTo`
 // from its head and over what it stands on (they are drawn in with their
-// feet `reelLift` above its own), a wall holds them for `stuck` ticks, or `reelMost` ticks
-// have gone. The vine comes back at `back` a tick. Anything of the party's
-// that hits the vine while it is out (a shot, a blow, thrown debris) cuts
-// it: the attack is over, whoever it held is let go, and the plant takes
-// `cut`, a fixed amount. Doug's brief (2026-12-21): reels back before a long
+// feet `reelLift` above its own), a wall holds them for `stuck` ticks, or
+// `reelMost` ticks have gone. The vine comes back at `back` a tick. Anything of
+// the party's that hits the vine while it is out (a shot, a blow, thrown
+// debris) cuts it: the attack is over, whoever it held is let go, and the plant
+// takes `cut`, a fixed amount. Doug's brief (2026-12-21): reels back before a long
 // whip at any angle, deals damage and draws the character in, from any
 // distance or height, and can be struck to stop it. The numbers are invented.
 const WHIP = {
@@ -149,12 +151,13 @@ const WHIP = {
 const HOIST = { patience: 60, tell: 26, speed: 3 };
 
 // A shambler that has been walking for between `walk[0]` and `walk[1]`
-// ticks (Doug, 2026-12-20: 1 to 2.5 seconds; it was 2 to 4), or `first` before
-// its first (Doug, 2026-12-25: sooner; the numbers are invented), stops and flashes for `tell` ticks, then either rushes
-// along the floor at `rushSpeed`, if its target is on its level within
-// `runway` pixels with nothing in the way and no drop, or brings up a ball
-// of goo that arcs onto them (`goo`: under `gravity`, `flight` ticks in the
-// air at most and at least, never into the roof). The rush goes `rushFar`
+// ticks (Doug, 2026-12-20: 1 to 2.5 seconds; it was 2 to 4), or `first`
+// before its first (Doug, 2026-12-25: sooner; the numbers are invented),
+// stops and flashes for `tell` ticks, then either rushes along the floor at
+// `rushSpeed`, if its target is on its level within `runway` pixels with
+// nothing in the way and no drop, or brings up a ball of goo that arcs onto
+// them (`goo`: under `gravity`, `flight` ticks in the air at most and at
+// least, never into the roof). The rush goes `rushFar`
 // pixels at most and stops at a wall or an edge; it does `rushDamage`.
 // After the goo it stands retching for `retch` ticks. Doug's brief
 // (2026-12-20); the numbers are invented. One held up by something too high
@@ -173,8 +176,8 @@ const BEAST_GRAVITY = 0.38;
 // are on, floor, wall or ceiling, round its corners, and wait in the dark
 // with only their eyes to see. They are in groups, and when one of a group
 // notices the party all of it comes (so does any other on the screen when
-// one is hit). One that is roused creeps for `creep` ticks at a time, making for a
-// place `aside` pixels to one side of whoever is on screen and `over`
+// one is hit). One that is roused creeps for `creep` ticks at a time, making
+// for a place `aside` pixels to one side of whoever is on screen and `over`
 // above them, then stops, and if it can see them within `range` its eyes
 // flare for `tell` ticks and it spits `barbs` small barbs, `every` ticks
 // apart, for `damage` each. Hurt by `grasp` or more since it last took
@@ -200,9 +203,9 @@ const HOP_SPARE = 5;
 const CLIMB_MOST = 2;
 const MAX_DROP = CLIMB_MOST;
 
-// Insects fly. They drift toward whoever they notice (or whoever hurts one of their swarm) and every so often
-// dart at them. One sting each, then they pull back. They are what makes the
-// air unsafe for Jasper.
+// Insects fly. They drift toward whoever they notice (or whoever hurts one of
+// their swarm) and every so often dart at them. One sting each, then they pull
+// back. They are what makes the air unsafe for Jasper.
 const INSECT_W = 6, INSECT_H = 5, INSECT_SPRITE_W = 8, INSECT_SPRITE_H = 7;
 // What the party's attacks can hit reaches this far past the body on every
 // side, so a small weaving target is fair to aim at: 12 by 11. The sting and
@@ -211,7 +214,7 @@ const INSECT_HIT_PAD = 3;
 const INSECT_HP = 2;
 // Jasper flies at 2.2. Even the dart is a little slower than that, so he can
 // always pull away from them, slowly.
-const INSECT_SPEED = 1.4, INSECT_DART = 1.8; // (Doug, 2026-12-20: they were 1.6 and 2.0)
+const INSECT_SPEED = 1.4, INSECT_DART = 1.8; // (Doug, 2026-12-20)
 const INSECT_NOTICE = 170;
 const INSECT_DART_EVERY = 95, INSECT_DART_TICKS = 16;
 const INSECT_DAMAGE = 1;
@@ -301,12 +304,12 @@ const MACHINES = {
     maxLeap: 5.5,                  // the most it can go sideways a tick
     wild: 46,                      // it comes down within this many pixels of its target, short or long: either side of them
     slamReach: 20, damage: 4,      // the slam catches anyone on the ground this close to where it lands
-    cool: 26,                      // ticks it sits cooling afterward (it was 110, and three bounces each time)
+    cool: 26,                      // ticks it sits cooling afterward
   },
   roller: {
     w: 10, h: 10, spriteW: 12, spriteH: 14, hp: 4, armour: 0,
     notice: 150,
-    speed: 1.4,                    // slower than anyone walks but Atlas
+    speed: 1.4,                    // slower than anyone walks, even Atlas (1.8)
     arc: 20, damage: 1, every: 50, // the probe: how far it reaches, and how often
   },
   robot: {
@@ -328,10 +331,10 @@ const MACHINES = {
   },
   crazed: {
     w: 14, h: 28, spriteW: 20, spriteH: 30, armour: 0, sprite: 'robot',
-    hp: 11,                        // it lives through one stroke of Atlas's sword (10), until that is honed (Doug, 2026-12-25; it was 8)
+    hp: 11,                        // it lives through one stroke of Atlas's sword (10), until that is honed (Doug, 2026-12-25)
     notice: 170,
-    speed: 1.7, accel: 0.12,       // faster than anyone but Jasper in the air
-    hop: -4.6, climb: 2,           // it leaps what is in its way at a run, up to this many tiles high (Doug, 2026-12-23; it was one)
+    speed: 1.7, accel: 0.12,       // fast for a machine, but a little slower than Atlas walks (1.8)
+    hop: -4.6, climb: 2,           // it leaps what is in its way at a run, up to this many tiles high (Doug, 2026-12-23)
     near: 20, fuse: 18,            // this close it lights up, and this many ticks later it goes off
     radius: 34, damage: 5,         // the blast, from its middle to the middle of whoever it catches
   },
@@ -366,8 +369,8 @@ const HAZARDS = {
   jet: { halfWidth: 6, damage: 3, grow: 8 }, // it takes `grow` ticks to reach full length, and as long to die back
 };
 
-// The Returners, and the tower guns of planetary defence. All three shoot the same
-// way: a burst of `burst` shots `gap` ticks apart, each thrown off by up to
+// The Returners, and guns on mountings. All three shoot the same way: a
+// burst of `burst` shots `gap` ticks apart, each thrown off by up to
 // `spread` radians either side, so a burst is a fan and not a line. The
 // gun shows it is about to fire for `tell` ticks first, and needs a clear
 // line to its target within `range`. `every` is the wait between bursts.
@@ -375,11 +378,11 @@ const HAZARDS = {
 //            walks in if the party is further off than `far`, backs away
 //            if it is nearer than `near`, and drops to one knee to fire:
 //            kneeling is the warning (Doug, 2026-12-20).
-//   turret   A gun on top of a tower at planetary defence, or on a bracket in
-//            Cisguard. It does not move. A level can have better ones
-//            (`level.guns`, over the numbers here): `lead` is how much of
-//            its target's movement across it allows for, and with `tracks`
-//            it turns and aims afresh for each shot of a burst.
+//   turret   A gun on top of a tower at planetary defence, or on a bracket
+//            (Cisguard, the barracks, the port). It does not move. A level can
+//            have better ones (`level.guns`, over the numbers here): `lead` is
+//            how much of its target's movement across it allows for, and with
+//            `tracks` it turns and aims afresh for each shot of a burst.
 //   buggy    A raiding party's buggy, stopped for the fight. It does not
 //            move either. Its roof gun covers both sides; the fight
 //            is won once it and every soldier are gone (main.js), and it
@@ -398,8 +401,8 @@ const HAZARDS = {
 // straight up, `jetHeight` above the ground. From `jetTell` ticks in he
 // fires `jetBursts` bursts of `burst` shots (`gap` apart, thrown off by up
 // to `jetSpread`, which is wild), `jetBurstEvery` ticks apart, and then he
-// drops (Doug, 2026-12-19: it was a steady stream, too much; 2026-12-20:
-// up and down only, no swooping across, one wild burst).
+// drops (Doug, 2026-12-19 and 2026-12-20: up and down only, no swooping
+// across, one wild burst).
 // No more than JET_ALOFT of them are up at once.
 //
 // He notices the party as soon as he is on the screen with it, however far
@@ -418,8 +421,8 @@ const HAZARDS = {
 const RETURNERS = {
   soldier: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 14, armour: 1,
-    // Slower, kneeling longer before a burst, and a longer wait between
-    // bursts (Doug, 2026-12-20: speed was 1.1, tell 22, every 120).
+    // Slow, kneeling a good while before a burst, and a long wait between
+    // bursts (Doug, 2026-12-20).
     notice: 170, speed: 0.8, accel: 0.08, near: 70, far: 110, hop: -5, climb: 2,
     shield: 120,
     range: 190, every: 150, tell: 40, burst: 3, gap: 7, spread: 0.3, shotSpeed: 3.6, damage: 1,
@@ -458,10 +461,9 @@ const SHELL_BOOM = 14;        // ticks the blast is drawn for
 //            sheet's "force field, ablative"), and he is hard to see: he
 //            fades from sight `cloak` ticks after he last cast or was hit
 //            (the sheet's "Crystal Invisibility"). He can still be hit.
-// Doug, 2026-12-29: both were too easy, met as they are by a party that is
-// fresh. The carrier had 20 health, walked at 1.25 and took 22 ticks over a
-// blow that reached 20; the scout had 9, walked at 1.3 and cast every two to
-// three seconds, and it is one to two now (`every`, give or take `vary` of it).
+// The scout casts every one to two seconds (`every`, give or take `vary` of
+// it). Both were made harder by Doug, 2026-12-29: they were too easy, met as
+// they are by a party that is fresh.
 // Where a level says so (`lastKneels`) the last of them left does not die:
 // see kneel.
 const EPSILON = {
@@ -494,15 +496,15 @@ const EPSILON = {
   //   rise     every `swoopEvery`, he pulls up and back for `swoopTell`,
   //            his robes lit, then
   //   swoop    dives at where his target was standing (or hanging on a
-  //            wall, or hovering: a jump is what gets out of it), and slides on
-  //            along the floor for `swoopSlide` ticks. Whoever it hits
+  //            wall, or hovering: a jump is what gets out of it), and slides
+  //            on along the floor for `swoopSlide` ticks. Whoever it hits
   //            takes `swoopDamage`, and he heals by `theft`.
   //   spent    on the floor for `spent` ticks: the time to get at him.
   // At `rage` of his health or less he is quicker to fire, his bolts come
   // in fans of `rageFan`, and he swoops `rageSwoops` times running.
   gan: {
     w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 90, armour: 0,
-    notice: 600, shield: 210, blink: 36,
+    shield: 210, blink: 36,
     hoverRange: 88, hoverHeight: 52, hoverSpeed: 1.7, first: 70,
     boltEvery: 80, boltTell: 24, bolts: 2, boltGap: 12, boltSpeed: 2.4, damage: 1, fanSpread: 0.24, color: '#ff5a6a',
     swoopEvery: 300, swoopTell: 42, swoopSpeed: 5, swoopDamage: 4, theft: 3, swoopSlide: 24, spent: 60, over: 24, // `over`: pixels above somebody on a wall that he starts from
@@ -519,10 +521,12 @@ const EPSILON = {
 // half way up it, and hangs there, `drift` pixels up and down every `sway`
 // ticks, a clean target for the rest. They can attack from up there, and edge
 // sideways very slowly (player.js, updateLofted) until they are out of the
-// column and drop. Any hit on him ends it, and it lasts from `most[0]` to `most[1]` ticks (two to
-// three seconds; Doug, 2026-12-29, it was over four, and nobody was still up there by then). One
-// carrier does it at a time, `rest` ticks at least after the last. Doug's
-// brief (2026-12-25; the height and the distance the same day, after playing it); the tell, the numbers and its needing others are invented.
+// column and drop. Any hit on him ends it, and it lasts from `most[0]` to
+// `most[1]` ticks (two to three seconds; Doug, 2026-12-29: over four, and
+// nobody was still up there by then). One carrier does it at a time, `rest`
+// ticks at least after the last. Doug's brief (2026-12-25; the height and the
+// distance the same day, after playing it); the tell, the numbers and its
+// needing others are invented.
 const LOFT = {
   from: 56, to: 170, tell: 44, fixed: 20, half: 18, most: [120, 180], rest: 260, first: 70, recover: 40,
   fall: 3, // what coming down costs whoever was held to the end of it; not whoever got out, or hit him (Doug, 2026-12-29)
@@ -531,7 +535,6 @@ const LOFT = {
 // How many of the Epsilon in a fight carry crystal, at least and at most.
 // The last of them drops his as he kneels, so the party comes away with this many.
 const EPSILON_CRYSTAL = [2, 3];
-// Everything with a table of numbers: its width, sprite, health and so on.
 // Inside the sandworm of the deep Sodam (level.js, buildWorm). Invented,
 // to Doug's brief (2026-11-22).
 //   polyp     comes up out of the floor near the party: the floor bulges
@@ -580,8 +583,7 @@ const CABINET = { w: 20, h: 38, hp: 1, armour: 0, fall: 22, vials: 3 };
 // Whoever stands still for `still` ticks (moving less than `stillSlack`
 // pixels sideways) has one form right over them, and another every
 // `stillEvery` while they stay.
-// Drops are big and fall slowly, to be seen in time (Doug, 2026-12-20:
-// gravity was 0.22, and they were drawn half the size).
+// Drops are big and fall slowly, to be seen in time (Doug, 2026-12-20).
 const ACID = { form: 42, gravity: 0.1, maxFall: 3, hitPad: 1, splash: 9, damage: 2, sprayDamage: 1, spray: 5, nearSpotEvery: 0.5, still: 120, stillEvery: 90, stillSlack: 6 };
 
 // Walter, the man in red, on the roof of the tower at the ancient port
@@ -598,8 +600,7 @@ const ACID = { form: 42, gravity: 0.1, maxFall: 3, hitPad: 1, splash: 9, damage:
 //           any hit through, of any kind. It goes down whenever he attacks
 //           (WALTER_OPEN), and while he is on the floor after a dive or
 //           laughing: those are the times to hit him. Doug's call
-//           (2026-11-22), in place of a staff that turned aside blows from
-//           in front, which left him all but unhittable.
+//           (2026-11-22).
 //   staff   In `reach` he swings his staff: `windup`, `staffDamage`, then
 //           `recover`.
 //   close   He comes in to use it: at `closeSpeed`, for up to `closeFor`,
@@ -655,10 +656,11 @@ const ACID = { form: 42, gravity: 0.1, maxFall: 3, hitPad: 1, splash: 9, damage:
 //           is on screen, `waveH` high: the one to be jumped and then the other.
 //   sore    What he has been struck with lately, whatever his field let through
 //           of it, wearing off by `soreEase` a tick. At `soreMost`, about
-//           three of Atlas's blows, with whoever is on screen (or Squishy) within `near`, he does not stand
-//           there: he breaks away from them at the pace he comes in at, for up to
-//           `breakFor` ticks or until he is `far` off, and has made up his mind what
-//           to do next soon after. He gets up off the floor for it, but does
+//           three of Atlas's blows, with whoever is on screen (or Squishy)
+//           within `near`, he does not stand there: he breaks away from them
+//           at the pace he comes in at, for up to `breakFor` ticks or until he
+//           is `far` off, and has made up his mind what to do next soon
+//           after. He gets up off the floor for it, but does
 //           not cut short an attack. With less than `breakRoom` of roof
 //           behind him he goes past them instead. Doug, 2026-12-29: Atlas
 //           could stand by him and strike him for as long as he liked.
@@ -736,23 +738,22 @@ const BLADE_LENGTH = 10;        // pixels of steel, drawn in code (drawBladeOf)
 // behind them, if all they have is a sword or Squishy). He is there at least
 // `least` ticks, and until their aim is off him by `off` radians, or `most`
 // at the outside; then he takes `form` ticks to come solid, fires `needles`
-// quick needles `every` ticks apart for `damage` each, stands `spent` for
-// that many ticks, and lingers for
-// `linger`, running at `speed` (the party walks at 2.4). Solid, he can be
-// hit: he is committed until he is no longer spent, but after that he is gone
-// again the moment something is coming at him from within `dodge` pixels,
+// quick needles `every` ticks apart for `damage` each, stands for `spent`,
+// and lingers for `linger`, running at `speed` (the party walks at 2.4). Solid,
+// he can be hit: he is committed until he is no longer spent, but after that he
+// is gone again the moment something is coming at him from within `dodge` pixels,
 // and `flinch` damage in one appearance sends him off at once whatever he
 // is doing; he never loses more than `cap` in one, so that no one weapon
-// is the end of him in a moment. Below half his health he fires `more` needles, may come solid
-// in the air (up to `up` tiles), and now and then (`feint`) comes only half
-// way and goes. Not much health: it is the blinking that keeps him alive.
-// He does not die (freeFalls). Doug's brief (2026-12-21): a mirror of
-// Malloc who phases to get the angle, comes back for a short burst of quick,
-// light shots, with little health and quicker than the party. Eased the
+// is the end of him in a moment. Below half his health he fires `more`
+// needles, may come solid in the air (up to `up` tiles), and now and then
+// (`feint`) comes only half way and goes. Not much health: it is the blinking
+// that keeps him alive. He does not die (freeFalls). Doug's brief (2026-12-21):
+// a mirror of Malloc who phases to get the angle, comes back for a short burst
+// of quick, light shots, with little health and quicker than the party. Eased the
 // same day, after he had fought him: solid for longer, a little slower, less
 // health (it was 60), and up to 15 lost in one appearance (it was 10). The
 // other numbers are invented.
-export const FREE = {
+const FREE = {
   w: 10, h: 28, spriteW: 16, spriteH: 32, hp: 45, armour: 0,
   drift: 3, range: 90, close: 46, least: 60, most: 120, off: 1.1,
   form: 22, spent: 40, needles: 5, more: 7, every: 4, needleSpeed: 4.6, needleLife: 60, spread: 0.1, damage: 1,
@@ -791,22 +792,22 @@ export const FREE = {
 //               no sooner than `rest`. It comes out of a duct in the
 //               ceiling, which is a panel (`roof`). Doug's brief
 //               (2026-12-24: something to force a pause, for whoever blows
-//               straight through; it used to drop on them).
+//               straight through).
 //   panel       An access panel in the wall, that they come out of. It is
-//               only wall: nothing hurts it (it could be hit and jammed
-//               until Doug, 2026-12-24). It rattles for `rattle` ticks, and
-//               then opens. The first is out after `first` ticks and one every `gap`, for a good while.
+//               only wall: nothing hurts it (Doug, 2026-12-24). It rattles
+//               for `rattle` ticks, and then opens. The first is out after
+//               `first` ticks and one every `gap`, for a good while.
 // Neither a panel nor a fabricator adds to a fight that is full already
 // (CROWD).
-// A builder or a fabricator whose health runs out does not go: it breaks
-// down (`falls`) and lies there with its health over again. Take that off it
+// A builder, a fabricator or a rigger whose health runs out does not go: it
+// breaks down (`falls`) and lies there with its health over again. Take that off it
 // too and it is gone for good; leave it, and a mender may get to it.
 // Doug's brief (2026-12-21): the mender small, tough, fast and unarmed, the
 // broken ones that have to be destroyed twice, the bulky one that turns out
 // drones and avoids the party, the panels; and (2026-12-22) more out of each
 // panel over longer, the builder's bolt, the fabricator's shock, and the
-// rigger, all as harmless machines put to fighting. The numbers are invented. That
-// Genesis ran the building of Soltaris, and the self-replicating assemblers,
+// rigger, all as harmless machines put to fighting. The numbers are invented.
+// That Genesis ran the building of Soltaris, and the self-replicating assemblers,
 // are from the chapter 3 notes and Hans Toloway's journal.
 const ASSEMBLERS = {
   builder: {
@@ -821,14 +822,14 @@ const ASSEMBLERS = {
   },
   fabricator: {
     w: 28, h: 26, spriteW: 34, spriteH: 32, hp: 40, armour: 2, falls: true, fallenH: 18,
-    notice: 190, speed: 0.55, accel: 0.04, shy: 120, every: 108, tell: 45, most: 5, // a drone every 153 ticks, `every` and `tell` together: twice as fast, and five and not three (Doug, 2026-12-24)
+    notice: 190, speed: 0.55, accel: 0.04, shy: 120, every: 108, tell: 45, most: 5, // a drone every 153 ticks, `every` and `tell` together (Doug, 2026-12-24)
     zap: { near: 30, range: 34, charge: 28, every: 100, damage: 3, throwX: 5, throwY: -2.5 },
   },
   rigger: {
     w: 16, h: 16, spriteW: 20, spriteH: 18, hp: 10, armour: 0, falls: true, fallenH: 6,
 notice: 260, speed: 3, gain: 2.8, accel: 0.24, tell: 12, room: 34, lead: 150, lower: 5, hang: 110, follow: 2, lost: 120, damage: 3, climb: 4, rest: 45,
   },
-  panel: { w: 16, h: 24, spriteW: 16, spriteH: 24, hp: 1, armour: 0, near: 84, roofNear: 210, rattle: 45, first: 24, gap: 95 },
+  panel: { w: 16, h: 24, hp: 1, armour: 0, near: 84, roofNear: 210, rattle: 45, first: 24, gap: 95 },
 };
 // How many machines, drones and all, can be up and within `reach` pixels of
 // whoever is on screen before the panels and the fabricators hold off; and a
@@ -841,11 +842,12 @@ const CROWD = { most: 4, reach: 190 };
 // height, or is on course to be right at it by the time it blows (up to
 // `lead` pixels off), so that running straight through is what it catches,
 // and stopping short or turning back is the way past (Doug, 2026-12-23;
-// with `near` alone a runner was long gone). Then it glows for `fuse` ticks and both bulbs blow together, once,
-// hurting anything within `radius` of either, the assemblers too, so they
-// can be led past one. Between them they reach the whole height of the
-// hall, so nobody flies over (Doug's brief, 2026-12-21 and, for the height
-// and the bulbs, 2026-12-22); the numbers are invented.
+// with `near` alone a runner was long gone). Then it glows for `fuse` ticks
+// and both bulbs blow together, once, hurting anything within `radius` of
+// either, the assemblers too, so they can be led past one. Between them they
+// reach the whole height of the hall, so nobody flies over (Doug's brief,
+// 2026-12-21 and, for the height and the bulbs, 2026-12-22); the numbers are
+// invented.
 const CONDUIT = { near: 34, lead: 150, fuse: 48, radius: 40, damage: 4, hits: 12 };
 
 // Genesis: the core of Soltaris, a ball of light hanging in the middle of
@@ -871,7 +873,7 @@ const CONDUIT = { near: 34, lead: 150, fuse: 48, radius: 40, damage: 4, hits: 12
 // the plates with more health to make up for it, and slower orbs, the
 // chamber being so small. The numbers are invented.
 export const CORE = {
-  w: 32, h: 32, pad: 8, spriteW: 32, spriteH: 32, hp: 330, armour: 0, r: 17, // `pad` is what lets Atlas's sword reach it
+  w: 32, h: 32, pad: 8, hp: 330, armour: 0, r: 17, // `pad` is what lets Atlas's sword reach it
   plates: 4, arc: 0.95, plateR: 29, thick: 6, spin: [0.011, -0.014, 0.018], regrow: 300,
   touch: 2, last: 210, // ticks it takes to go, at the end
   phases: [2 / 3, 1 / 3], rest: [55, 40, 26],
@@ -889,6 +891,7 @@ const CORE_MOVES = [
   ['beam', 'burst', 'spiral', 'beam', 'aimed'],
 ];
 
+// Everything with a table of numbers: its width, sprite, health and so on.
 const specOf = (kind) => (kind === 'free' ? FREE : null) || (kind === 'core' ? CORE : null) || ASSEMBLERS[kind] || SUBJECTS[kind] || MACHINES[kind] || RETURNERS[kind] || EPSILON[kind] || PROTOMAC[kind] || WORM[kind] || PORT[kind] || (kind === 'cabinet' ? CABINET : null) || (kind === 'walter' ? WALTER : null);
 
 // What Jasper's magnetism can take hold of besides debris: enemies made of
@@ -950,7 +953,7 @@ export function drawField(ctx, cx, cy, rx, ry, tick, { flare = 0, down = 0, colo
 // Whether an enemy cannot be seen, or barely: FREE phased, Gan crossing over, a scout who has faded.
 export const outOfSight = (b) => !!b.phased || b.blink > 0 || (!!EPSILON[b.kind]?.cloak && b.seen < CLOAK_FADE && b.state !== 'idle');
 const CLOAK_FADE = 20;        // ticks a scout takes to fade from sight
-const KNEEL_SINK = 7;         // how far down the last of the Epsilon is drawn, on his knees
+const KNEEL_SINK = 7;         // how far down the last of the Epsilon, or Walter, is drawn on his knees
 const THROWN_IMPACT = 3;
 const PUNCH_VX = 8, PUNCH_VY = -3; // how the force punch throws what it hits, before knock scales it
 
@@ -967,9 +970,9 @@ const DRAG_SPEED = 1, DRAG_ACCEL = 0.08, DRAG_STOP = 22;
 //           hand), 'dragged' (along the ground), or 'pinned' (held still
 //           where it is bolted down).
 //   thrown  It is in the air with no say in where it goes, until it lands
-//           (see updateThrown): 'flying' if Jasper threw it and it has yet
-//           to hit anything, which hurts what it hits and itself, or
-//           'tumbling' if a blade knocked it (see knock), Jasper dropped
+//           (see updateThrown): 'flying' if Jasper or the force punch threw
+//           it and it has yet to hit anything, which hurts what it hits and
+//           itself, or 'tumbling' if a blade knocked it (see knock), Jasper dropped
 //           it, or its throw is spent.
 //
 // Jasper lets go of what he holds: `thrown`, with the speed he has just
@@ -998,11 +1001,11 @@ export function drawShimmer(ctx, x, y, w, h, tick) {
 // reassembles beside Burke out of a swirl of red motes. He is only here
 // while Burke is on screen.
 const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
-const GOLEM_SPEED = 1.1;       // a shamble (Doug, 2026-12-29: a bit slower, it was 1.3)
+const GOLEM_SPEED = 1.1;       // a shamble (Doug, 2026-12-29)
 const GOLEM_ACCEL = 0.15;
 const GOLEM_HOP = -5.4;        // over anything a tile high, by himself
 const GOLEM_REACH = 16;        // in front of him
-const GOLEM_DAMAGE = 8;        // medium: between a thrown scrap and Atlas's sword
+const GOLEM_DAMAGE = 8;        // medium: as much as a thrown scrap, and less than Atlas's sword (10)
 const GOLEM_SWING = 14;        // ticks the swing is drawn for
 const GOLEM_COOLDOWN = 40;
 const GOLEM_SUMMON = 36;       // ticks to reassemble
@@ -1017,9 +1020,10 @@ const TERMINAL_W = 16, TERMINAL_H = 32;
 // A cache: the reason to go into a ruin. Touching it spills its crystal.
 const CACHE_W = 12, CACHE_H = 10;
 
-// A hunter killed by whoever wears the sapping crystal (Malloc, unless it
-// has been handed on) withers, and what is left of them
-// streams back to him as red motes. He heals when they arrive.
+// An enemy killed by whoever wears the sapping crystal (Malloc, unless it
+// has been handed on) may be drained (see `drains`): what is left of it
+// streams back as red motes, and they heal when it arrives. A hunter's body
+// withers as it goes.
 const WITHER_TICKS = 34;
 const DRAIN_MOTES = 9;
 
@@ -1081,8 +1085,6 @@ const BEHAVIOUR = {
   plate: (w, b) => w.updatePlate(b),
 };
 
-// The kinds that wait to notice the party and come in numbers: hitting one
-// sets every other one of its kind on the screen on the party (damageHunter).
 // The barrier: ticks between one enemy ringing on it and the same one doing it
 // again, pixels a tick that count as jumping from place to place and not as
 // moving, and how fast something that came down on it is eased off.
@@ -1091,9 +1093,12 @@ const PANE_BEAR = 1.5; // and how fast a bear has to be going to break it, of th
 // What can be broken but is nobody: not counted among the enemies destroyed.
 const NOT_ENEMIES = new Set(['plate', 'panel', 'cabinet', 'beam', 'node', 'membrane', 'nodule']);
 const UNSLEEPING = new Set(['turret', 'buggy', 'core', 'polyp']); // never noticing anyone, they stay `idle` while they shoot (calm)
+// The kinds that wait to notice the party and come in numbers: hitting one
+// sets every other one of its kind on the screen on the party (damageHunter).
 const GROUPED = new Set([...Object.keys(RUNNERS), 'insect', 'drone', 'toaster', 'roller', 'robot', 'crazed', 'popper', 'soldier', 'carrier', 'scout', 'blade', 'sibling', 'builder', 'fabricator', 'rigger']);
 
-// A Protomac blade's steel from the hand at (hx, hy), at angle `a`. The gate's cutscene draws it too (gatescene.js).
+// A Protomac blade's steel from the hand at (hx, hy), at angle `a`. The
+// gate's cutscene draws it too (gatescene.js).
 export function drawSteel(ctx, hx, hy, a) {
   const at = (i) => [Math.round(hx + Math.cos(a) * i), Math.round(hy + Math.sin(a) * i)];
   ctx.fillStyle = '#16121f';
@@ -1106,7 +1111,9 @@ export function drawSteel(ctx, hx, hy, a) {
 }
 
 export class World {
-  // `sprites` has images for: debris, cover, hunter, bear, rat, shambler, insect, drone, squishy, toaster, roller, robot, soldier, turret, buggy, gravbike, carrier, scout.
+  // `sprites` has an image, by name, for each kind of enemy that is not drawn
+  // in code (or for the `sprite` it is drawn as), and for debris, cover,
+  // squishy and walterCall.
   constructor(level, sprites) {
     this.level = level;
     this.sprites = sprites;
@@ -1115,12 +1122,12 @@ export class World {
     this.cells = [];     // loose power cells behind laser walls: { x, y, w, h, wall, state } (see updateCells)
     this.shells = [];    // the buggy's shells on their way: { x, y, t, from, radius, damage, fall, whistle, boom }
     this.sparks = [];
-    this.withering = []; // hunters killed by needles, mid-collapse: { x, y, facing, t }
-    this.motes = [];     // what is drained out of them, on its way to Malloc
-    this.crystals = [];  // dropped crystal waiting to be picked up: { x, y, vy, t }
+    this.withering = []; // hunters drained as they died, mid-collapse: { x, y, facing, t }
+    this.motes = [];     // what is drained out of the dead, on its way to whoever is on screen
+    this.crystals = [];  // dropped crystal waiting to be picked up: { x, y, vx, vy, t, medical }
     this.crystalFound = 0; // vials picked up and not yet counted; the game takes them from here
     this.tick = 0;
-    this.beasts = [];    // every enemy: hunters, animals, machines, drones and Returners
+    this.beasts = [];    // every enemy, and what else can be broken (NOT_ENEMIES)
     this.rousedPacks = new Set(); // packs that have gone for the party (see rousePacks)
     this.toppled = null; // an office's cabinet, once it has been knocked over: { x, floor, way, t }
     this.medicalFound = 0; // of the crystal picked up this tick, how much was healing crystal from a cabinet
@@ -1146,7 +1153,7 @@ export class World {
     this.loftRest = LOFT.first; // ticks until a carrier can lift someone
     this.letFall = null; // the carrier who has just let go of whoever is on screen, until they land (updateFall)
     this.conduits = level.conduits.map((c) => ({ ...c, state: 'quiet', t: 0 })); // quiet | fuse | spent (CONDUIT)
-    this.bolts = [];     // builders' bolts, for the moment they show: { x0, y0, x1, y1, t }
+    this.bolts = [];     // builders' bolts and fabricators' shocks, for the moment they show: { x0, y0, x1, y1, t }
     this.hatches = [];   // access panels done with, standing open: { x, y, roof }
     this.beams = [];     // Genesis's beams: { a, turn, t, warn, ticks }
     this.live = null;    // and its floor: { t }, warning and then live
@@ -1236,6 +1243,8 @@ export class World {
   // `pack` names the pack it belongs to, if it runs with one (see rousePacks).
   // `swarm` names a looser group: its members wait and notice the party each
   // for themselves, but hurting any one of them sets all of them on the party.
+  // (Shamblers and the others in the lab come all at once as soon as one
+  // notices: updateRunner, updateSibling.)
   addBeast(kind, x, y, pack = null, swarm = null) {
     const common = { kind, pack, swarm, vx: 0, vy: 0, facing: -1, armour: 0, hurtFlash: 0, state: 'idle', timer: Math.floor(Math.random() * 60) };
     const r = RUNNERS[kind];
@@ -1277,7 +1286,8 @@ export class World {
   }
 
   // The enemy whose health is shown along the bottom of the screen, if
-  // there is one still fighting (Gan, Walter, or a membrane in the worm).
+  // there is one still fighting (Gan, Walter, FREE or Genesis, a membrane in
+  // the worm, or a support beam of a launch tower).
   boss() {
     // A membrane only once it is in sight: the nearest still whole. A
     // support beam the same, the nearest to whoever is on screen.
@@ -1509,7 +1519,8 @@ export class World {
   }
 
   // Returns the damage that got through. `source` is what did it: a shot's
-  // kind, or nothing for melee and thrown debris.
+  // kind, 'melee', 'debris' and so on, or nothing for a conduit going off,
+  // which is not the party's doing.
   damageHunter(hunter, damage, ignoresArmour, source = null) {
     if (hunter.kind === 'core' && (source === 'melee' || source === 'honed') && this.struckFrom && this.plateTowards(hunter, this.struckFrom)) {
       // A blow lands on whichever plate is between it and the core.
@@ -1522,10 +1533,10 @@ export class World {
     if (hunter.kind === 'plate' || hunter.kind === 'panel') return 0; // nothing hurts them
     if (hunter.kind === 'cabinet') { if (hunter.hp > 0) this.topple(hunter); return damage; }
     if (hunter.kneeling || hunter.phased) return 0; // he is beaten (see kneel, freeFalls), or not all there
-    // Everything that comes here is the party's doing: in a rage it hits
-    // harder (not what the reflect crystal sent back: that is the
-    // same as it was), and Atlas's sword half as hard again once it is
-    // honed. The two add (crystal.js, combine).
+    // Everything that comes here, but for a conduit going off, is the
+    // party's doing: in a rage it hits harder (not what the reflect crystal
+    // sent back: that is the same as it was), and Atlas's sword half as hard
+    // again once it is honed. The two add (crystal.js, combine).
     const raging = this.player && this.player.rage > 0 && source !== 'reflect' && source !== 'cut'; // a cut vine's damage is fixed
     damage *= combine(raging ? POWERS.rage.damage : 1, source === 'honed' ? HONED.damage : 1);
     if (hunter.kind === 'walter' && this.finale) return 0;
@@ -1587,7 +1598,7 @@ export class World {
     this.spark(cx, cy, '#ff7a5a', 3);
     // A kill by the party, with the sapping crystal worn, drains the body.
     // (An assembler only the once, however often it is broken and mended.)
-    if (hunter.hp <= 0 && source && !hunter.drained && this.player && this.player.wears('sapping') && !hunter.drained && this.drains(hunter)) this.wither(hunter);
+    if (hunter.hp <= 0 && source && !hunter.drained && this.player && this.player.wears('sapping') && this.drains(hunter)) this.wither(hunter);
     else if (hunter.hp <= 0) this.spark(cx, cy, '#ffd9a0', 14);
     return dealt;
   }
@@ -1644,13 +1655,13 @@ export class World {
 
   // ---- simulation ---------------------------------------------------------
 
-  // `view` is the stretch of the level on screen, { x, w }.
+  // `view` is what of the level is on screen, { x, y, w, h }, if the game said.
   update(player, view = null) {
     this.tick++;
-    this.player = player; // for what happens when an enemy is hit (Walter's staff), and what notices the party in the tower
-    this.view = view; // the stretch of the level on screen, { x, w }, if the game said
+    this.player = player; // kept for what is not passed it
+    this.view = view;
     this.updateFall(player);
-    player.lofted = null; // and so does a carrier lifting them (updateLoft)
+    player.lofted = null; // a carrier lifting them sets it again (updateLoft)
     if (this.loftRest > 0) this.loftRest--;
     player.reeled = null; // a plant thing reeling them in sets it again (whip)
     const level = this.level;
@@ -1775,8 +1786,8 @@ export class World {
     }
 
     // Reaching someone who needs rescuing: touching them (or getting `near`),
-    // or hopping over their head. Where Protomac have them pinned down, the Protomac have to
-    // be dealt with first.
+    // or hopping over their head. Where there are Protomac or Epsilon
+    // pinning them down (`needsClear`), those have to be dealt with first.
     const r = this.rescue;
     if (r && !r.done && !player.dead && (!r.needsClear || this.foesLeft() === 0)
       && player.x < r.x + 18 && player.x + player.w > r.x - (r.near || 2) && player.y < r.y && player.y + player.h > r.y - 56) {
@@ -2227,8 +2238,7 @@ export class World {
   // A pack goes together. As soon as one of its animals is on screen, has
   // noticed the party or has been hurt, every one of them still waiting
   // charges. So a pack is never seen standing about: the camera can look
-  // further ahead than any one animal notices. `view` is the stretch of the
-  // level on screen, { x, w }.
+  // further ahead than any one animal notices.
   rousePacks(view) {
     const roused = this.rousedPacks; // kept, so killing the one that was seen still brings the rest
     for (const b of this.beasts) {
@@ -2244,8 +2254,9 @@ export class World {
   // and off the screen as well, come for it from the first moment, so that
   // going one way does not leave the other lot standing about (Doug,
   // 2026-12-26). Snipers keep to their places, and have no need to be roused:
-  // they shoot at whatever they can see, and crawl for a line (updateHunter). Being
-  // spotted on Soltaris is not this: what is there is hidden along a long way.
+  // they shoot at whatever they can see, and crawl for a line (updateHunter).
+  // Being spotted on Soltaris is not this: what is there is hidden along a
+  // long way.
   springAmbush(player) {
     if (!this.level.sprung || this.sprung || player.dead) return;
     this.sprung = true;
@@ -2254,9 +2265,10 @@ export class World {
 
   // Whether nothing is after the party: no enemy on the screen (or a step
   // off it) that is awake, and no shot of theirs. Then nobody has to stand
-  // about waiting for anything (player.js, settle; Doug, 2026-12-29). One that has
-  // noticed the party once is awake from then on: a sniper with nobody in
-  // sight, and a toaster between leaps, go back to `idle`. Guns are never asleep.
+  // about waiting for anything (player.js, settle; Doug, 2026-12-29). One that
+  // has noticed the party once is awake from then on: a sniper with nobody in
+  // sight, and a toaster between leaps, go back to `idle`. Guns are never
+  // asleep.
   calm() {
     let calm = true;
     for (const b of this.beasts) {
@@ -2267,8 +2279,8 @@ export class World {
     return calm && !this.shots.some((s) => s.hostile && s.life > 0 && this.onScreen({ x: s.x, y: s.y, w: 1, h: 1 }));
   }
 
-  // Whether `b` is on the screen, or within `spare` pixels of it. In an area that is one screen high (all
-  // of them but the tower), being in the stretch of it on screen is enough.
+  // Whether `b` is on the screen, or within `spare` pixels of it. With no
+  // height to go by, being in the stretch of the level on screen is enough.
   onScreen(b, spare = 0) {
     const v = this.view;
     if (!v) return true;
@@ -2285,7 +2297,7 @@ export class World {
     return this.onScreen(b) && (!p || b.floor === this.level.floorOf(p.y + p.h));
   }
 
-  // Set an animal or a drone that was waiting onto the party.
+  // Set an enemy that was waiting onto the party.
   rouse(b) {
     if (RUNNERS[b.kind]) b.state = 'charge';
     else if (MACHINES[b.kind]?.bounces) { b.state = 'prime'; b.bounced = b.leapt ? MACHINES[b.kind].bounces - MACHINES[b.kind].again : 0; }
@@ -2394,7 +2406,7 @@ export class World {
     return !player.dead && b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y;
   }
 
-  // A bear or a rat; `r` is its entry in RUNNERS.
+  // Whatever runs along the ground; `r` is its entry in RUNNERS.
   updateRunner(b, player, r) {
     const px = player.x + player.w / 2, bx = b.x + b.w / 2;
     const dx = px - bx;
@@ -2499,7 +2511,9 @@ export class World {
 
   // A plant thing's vine (WHIP). Returns true while it is busy with it,
   // when it has done its own moving for the tick. `b.vine` is the vine
-  // while it is out: { angle, len, back, caught }, from `vineRoot`.
+  // while it is out: { angle, len, back, caught }, from `vineRoot`, with
+  // `reeling` once it has hold of them, `held` once it has hold of a perch
+  // (hoist), and `cut` once it has been.
   whip(b, player, dx) {
     const m = WHIP;
     if (b.walkFor === undefined) b.walkFor = this.whipWait();
@@ -3200,7 +3214,7 @@ export class World {
     p.x = core.x + 16 + Math.cos(p.angle) * CORE.plateR - p.w / 2;
     p.y = core.y + 16 + Math.sin(p.angle) * CORE.plateR - p.h / 2;
   }
-  // One that is no longer going round: torn off, and lying where it fell.
+  // One that is no longer going round, torn off, is gone once it has come down.
   updatePlate(p) {
     if (p.state !== 'orbit') p.hp = 0;
   }
@@ -3519,8 +3533,9 @@ export class World {
     }
   }
 
-  // Whether there are as many machines round whoever is on screen as there should be (CROWD).
-  // For a fabricator (`maker`) neither it nor the drones count: they have their own limit (`most`).
+  // Whether there are as many machines round whoever is on screen as there
+  // should be (CROWD). For a fabricator (`maker`) neither it nor the drones
+  // count: they have their own limit (`most`).
   crowded(player, maker = null) {
     const px = player.x + player.w / 2;
     return this.beasts.filter((o) => (ASSEMBLERS[o.kind] || (o.kind === 'drone' && !maker)) && o !== maker && o.kind !== 'panel' && o.state !== 'wreck' && o.state !== 'idle'
@@ -3930,7 +3945,7 @@ export class World {
       this.spark(ex, ey, '#ffffff', 4);
       this.spark(ex, ey, '#ffb040', 8);
     }
-    sfx.play(b.kind === 'beam' ? 'crash' : 'boom');
+    sfx.play('crash');
   }
 
   // A power cell stands loose just behind each laser wall, for whoever has
@@ -4037,7 +4052,8 @@ export class World {
   // ---- the Epsilon ----------------------------------------------------------
 
   // Walk in, wind up, strike what is in front, and stand back a moment: the
-  // carrier's staff and the Protomac blade. `m` is the kind's entry.
+  // carrier's staff, the Protomac blade and the builder's torch. `m` is the
+  // kind's entry.
   updateMelee(b, player, m) {
     if (b.swing > 0) b.swing--;
     const step = b.climb && b.climb.step;
@@ -4220,7 +4236,8 @@ export class World {
   // The shortest way for a climber to where he can strike `player`, or
   // failing that to the nearest place he can stay: a list of steps,
   // { x, y, hold, how }, with `how` 'walk', 'climb', 'leap' or 'drop'. Empty
-  // if he is there already; null if there is nowhere better.
+  // if he is there already, or there is nowhere better; null if nothing is
+  // holding him up, or he is on a bare side with nowhere to stay.
   planClimb(b, player, m) {
     const px = player.x + player.w / 2, py = player.y + player.h / 2;
     const x0 = Math.floor((b.x + b.w / 2) / TILE), y0 = Math.floor((b.y + b.h - 1) / TILE);
@@ -4310,10 +4327,12 @@ export class World {
     if (b.state === 'chase') {
       b.facing = Math.sign(dx) || b.facing;
       const busy = this.gun(b, m, player, b.facing > 0 ? b.x + b.w + 4 : b.x - 4, b.y + 12);
-      // Not while he is casting: he stands to do it.
-      // Nearer still, whoever is held up in a column of air: each by a bit less than the ones who are near anyway, so that they do not end up on one spot.
+      // Nearer still with somebody held up in a column of air. What `closer`
+      // adds counts for less then, but still for something, so that they do
+      // not end up on one spot.
       const held = this.beasts.some((o) => o.state === 'loft');
       const closer = held ? m.pounce.closer + (b.closer || 0) * 0.6 : b.closer || 0;
+      // Not while he is casting: he stands to do it.
       if (!busy) want = Math.abs(dx) > m.far - closer ? Math.sign(dx) : Math.abs(dx) < m.near - closer ? -Math.sign(dx) : 0;
       // Casting or being hit shows him; then he fades again.
       b.seen = busy || b.hurtFlash > 0 || b.fieldFlash > 0 ? m.cloak : Math.max(0, b.seen - 1);
@@ -4462,7 +4481,6 @@ export class World {
     if (big) this.spark(cx, cy, '#a8f060', 12);
   }
 
-  // The worm's things, drawn in code: there are no sheets for them.
   // A support beam or a laser wall's node (PORT).
   drawPortThing(ctx, b, camX) {
     const x = Math.round(b.x - camX), y = Math.round(b.y), flash = b.hurtFlash > 0;
@@ -4529,6 +4547,7 @@ export class World {
     }
   }
 
+  // The worm's things, drawn in code: there are no sheets for them.
   drawWormThing(ctx, b, camX) {
     const x = Math.round(b.x - camX), y = Math.round(b.y);
     if (x < -40 || x > VIEW_W + 40) return;
@@ -4997,7 +5016,8 @@ export class World {
     b.drain = null;
   }
 
-  // What he does next: never the same thing twice running.
+  // What he does next: never the same thing twice running, but for coming in
+  // with the staff.
   walterChooses(b, player, ratio) {
     const m = WALTER;
     if (ratio <= m.diveFrom && !(b.onFoot > 0)) {
@@ -5016,7 +5036,7 @@ export class World {
     if (off > m.fireBeyond) options.push('fire'); // flashfire only for whoever keeps their distance
     options.push(...(near ? Array(options.length).fill('close') : ['close'])); // half the time, up close
     const pick = options.filter((o) => o !== b.last || o === 'close');
-    const choice = pick[Math.floor(Math.random() * pick.length)] || 'fire';
+    const choice = pick[Math.floor(Math.random() * pick.length)];
     b.last = choice;
     b.state = choice;
     b.vx = 0;
@@ -5473,7 +5493,8 @@ export class World {
         life: 5 + Math.floor(Math.random() * 6), color: i ? '#ffb040' : '#e8fbff',
       });
     }
-    // Once he has his angle: a few bursts, well apart, while he has a line.
+    // Once he has his angle: his burst (or `jetBursts` of them, well apart),
+    // while he has a line.
     const since = aloft - m.jetTell, inBurst = since >= 0 && since % m.jetBurstEvery < m.burst * m.gap
       && Math.floor(since / m.jetBurstEvery) < m.jetBursts;
     b.hosing = inBurst && !player.dead; // the rifle up (the firing frame)
@@ -6224,7 +6245,6 @@ export class World {
     }
   }
 
-  // A Protomac hunter, lying prone.
   // A Protomac blade's steel, in the sprite's own pixels (facing right; the
   // caller has flipped for left). Held forward in a low guard; raised over
   // his head while he winds up; swept down through a smear as he cuts.
@@ -6245,6 +6265,7 @@ export class World {
     drawSteel(ctx, hx, hy, a);
   }
 
+  // A Protomac hunter, lying prone.
   drawHunter(ctx, hunter, camX) {
     const x = Math.round(hunter.x - camX), y = Math.round(hunter.y);
     if (x < -40 || x > VIEW_W + 40) return;
@@ -6431,7 +6452,8 @@ export class World {
       if (PORT[b.kind]) { this.drawPortThing(ctx, b, camX); continue; }
       if (b.kind === 'cabinet') {
         this.drawCabinet(ctx, b.x - camX, b.y + b.h);
-        // The map's slow pulse round it (overworld.js, draw), down to the floor: something to be done with it (Doug, 2026-12-24).
+        // The map's slow pulse round it (overworld.js, draw), down to the
+        // floor: something to be done with it (Doug, 2026-12-24).
         const x = Math.round(b.x - camX), y = Math.round(b.y);
         ctx.fillStyle = `rgba(170, 255, 190, ${0.6 + 0.35 * Math.sin(this.tick / 20)})`;
         ctx.fillRect(x - 4, y - 4, b.w + 8, 2);
@@ -6489,7 +6511,8 @@ export class World {
       // The staff he holds upright is the last three columns of his sheet: not there while it is coming down (below).
       const seen = m && m.staff && b.swing > 0 ? sw - 3 : sw;
       ctx.drawImage(this.sprites[b.sprite || (m && m.sprite) || b.kind], frame * sw, 0, seen, sh, 0, 0, seen, sh);
-      // A shambler about to rush or retch flashes.
+      // A shambler about to rush or retch flashes, and so does a drone about to
+      // fire, or a fabricator about to let one out.
       if (b.state === 'tell' && Math.floor(this.tick / 4) % 2) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(this.sprites[b.kind], frame * sw, 0, sw, sh, 0, 0, sw, sh);
@@ -6693,7 +6716,8 @@ export class World {
         ctx.fillStyle = s.color;
         ctx.fillRect(x - 1, y, 3, 1);
       } else if (s.kind === 'barb') {
-        // What the others in the lab spit: a needle like Malloc's, along the way it flies.
+        // What the others in the lab spit, and FREE fires: a needle like
+        // Malloc's, along the way it flies.
         for (let i = 3; i >= 0; i--) {
           ctx.fillStyle = i > 1 ? '#3a8a5a' : i ? s.color : '#ffffff';
           ctx.fillRect(Math.round(x - s.vx * i * 0.6), Math.round(y - s.vy * i * 0.6), 2, 2);
@@ -6717,7 +6741,7 @@ export class World {
         ctx.fillStyle = '#ffd0d0';
         ctx.fillRect(x - Math.ceil(r / 2), y - Math.ceil(r / 2), 1, 1);
       } else if (s.kind === 'hex') {
-        // A scout's bolt: a slow red knot of light with a tail.
+        // A scout's bolt, or Gan's: a slow red knot of light with a tail.
         ctx.fillStyle = '#6e1216';
         ctx.fillRect(Math.round(x - s.vx * 2) - 1, Math.round(y - s.vy * 2) - 1, 3, 3);
         ctx.fillStyle = s.color;

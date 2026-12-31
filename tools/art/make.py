@@ -1,6 +1,6 @@
 """Render candidates for the hi-res art.
 
-  make.py [JOB ...] [--candidates 4] [--max-seeds 10]
+  make.py [JOB ...] [--candidates 4] [--max-seeds 14]
 
 Needs ComfyUI with Krea 2 Turbo running on 127.0.0.1:8188 (see README.md).
 For each job (all of jobs.JOBS by default), renders seeds 1, 2, ... until it has

@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { arg, serve, launch, open, workers } from './lib.mjs';
 const what = process.argv[2], seeds = Number(arg('seeds', 8)), first = Number(arg('first', 301)), pacifist = process.argv.includes('--pacifist');
 const WHO = (arg('who') || 'jasper,michael,atlas,thomas,malloc,judas,burke,alan').split(',');
-// [what to call it, the beat to jump to, the area to go into (none: wherever the beat starts), which map]
+// [what to call it, the beat to jump to, the area to go into (none: wherever the beat starts)]
 const AREAS = [['Regan camp', 0], ['Saigon + metro', 2, 'saigon'], ['Bear ruin', 2, 'ruin1'], ['Malloc ruin', 2, 'ruin5'], ['Judas ruin', 4, 'ruin6'], ['Road + Cisguard', 4, 'road'], ['Concourse', 7], ['Barracks', 8, 'barracks'], ['Greenhouse', 8, 'greenhouse'], ['Laboratory', 8, 'lab'], ['Planetary defence', 8, 'spaceport'],
   ['Raid fight', 9, 'RAID'], ['Ruined Cisguard', 12, 'cisguard'], ['Epsilon ambush', 14], ['Gan', 18], ['Tower', 20], ['Walter', 21], ['Genesis', 26, 'core']];
 // Whole ways of playing to set against the usual one: --plans a,b or all.
@@ -70,7 +70,7 @@ else if (what === 'parties') {
   for (let i = 0; i < seeds; i++) for (const p of four) jobs.push({ seed: first + i, bench: p.join('+'), options: { errands: 'all', always: p } });
 } else if (what === 'games') { for (const bench of (arg('bench') || 'nobody').split(',')) for (let i = 0; i < (bench === 'nobody' ? seeds : Number(arg('each', seeds))); i++) jobs.push({ seed: first + i, bench, options: { bench, after: Number(arg('after', 0)) } }); jobs.sort((a, c) => a.seed - c.seed); }
 else if (what === 'bosses') {
-  // Each of them alone against each boss, with one kind of crystal on besides what they come with.
+  // Each of them alone against each boss, with one kind of crystal on in place of what they come with.
   for (const [name, beat, area] of AREAS.filter(([n]) => ['Gan', 'Walter', 'Genesis'].includes(n))) for (const who of WHO) for (const kind of (arg('kinds') || 'none,vitality,haste,ward,armour,evasion,reflect,timesense,rage').split(',')) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, kind, options: { abilities: true } });
 } else for (const [name, beat, area] of AREAS) for (const who of WHO) for (let i = 0; i < seeds; i++) jobs.push({ seed: first + i, name, beat, area, who, options: { pacifist } });
 await Promise.all(Array.from({ length: workers() }, async () => {

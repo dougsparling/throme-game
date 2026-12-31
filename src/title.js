@@ -14,7 +14,8 @@ const CELL = 5;               // a letter is 7 cells by 8, each this many pixels
 const GW = 7, GH = 8, GAP = 5;
 const LW = GW * CELL, LH = GH * CELL;
 const MARGIN = 2;             // round the letters, for their outline and shadow
-export const LOGO_W = 6 * LW + 5 * GAP + MARGIN * 2 + 2, LOGO_H = LH + MARGIN * 2 + 2;
+export const LOGO_W = 6 * LW + 5 * GAP + MARGIN * 2 + 2;
+const LOGO_H = LH + MARGIN * 2 + 2;
 const REDRAW_EVERY = 3;       // ticks
 
 const LETTERS = [

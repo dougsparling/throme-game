@@ -11,12 +11,11 @@ import words from './text.json' with { type: 'json' };
 import { build, fill, KEY } from './textfill.js';
 import { MARK, padNames } from './buttons.js';
 
-export { KEY } from './textfill.js';
-
 // On the canvas a button is a mark, drawn as whatever it is called at the time.
 const all = build(words, MARK);
 
-// The words on the page around the canvas, which the game's font does not draw: these name the keys.
+// The words on the page around the canvas, which the game's font does not
+// draw: these name the keys.
 export const { PAGE } = build(words);
 
 export const {

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# finish.sh NAME [joints]: (re)measure joints if asked, rig, render the sheet and the walk gif, and a 4x preview.
+# finish.sh NAME [joints|rig]: (re)measure joints and rig, or only rig, if asked; then render the sheet and the walk gif, and a 3x preview.
 set -e
 cd /path/to/throme-game
 PY=~/Programming/diffusion/ComfyUI/.venv/bin/python

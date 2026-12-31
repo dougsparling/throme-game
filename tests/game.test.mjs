@@ -775,7 +775,7 @@ test("quiver gives Judas a double tap after a pause, and singles at the usual ra
     out.every = plain.slice(1).map((v, i) => v - plain[i]);
     out.quivered = quiver.slice(1).map((v, i) => v - quiver[i]);
     go(40); out.early = p.ammo.rifle; go(60); out.rested = p.ammo.rifle;
-    out.tapped = volley(24).length; // let go at once after the first: the second still goes
+    volley(24); // let go at once after the first: the second still goes
     I.attack = false; go(10); out.spent = p.ammo.rifle;
 
     // Michael.
@@ -2118,7 +2118,7 @@ test('poppers in Cisguard after the time skip: they reach someone flying at any 
     w.damageHunter(bot, 5);
     t.step(2);
     const shot = { gone: !w.beasts.includes(bot), lost: p.character.maxHealth - p.hp };
-    return { up, runs, shot, who: p.character.id };
+    return { up, runs, shot };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -2545,7 +2545,7 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
     skip();
     t.step(40);
     const w = t.world, g = w.boss(), p = t.player, floor = t.level.pixelHeight - 2 * 16;
-    let shots = 0, highest = Infinity;
+    let shots = 0;
     p.x = 12 * 16; // out in the middle, on open floor
     t.step(1);
     g.swoopTimer = 9999; // no swoop yet
@@ -2553,7 +2553,6 @@ test('Gan hovers out of reach and throws bolts, then swoops down, and his swoop 
       t.step(1);
       p.invulnerable = 60; // nothing he does counts yet
       shots = Math.max(shots, w.shots.filter((s) => s.hostile).length);
-      highest = Math.min(highest, floor - (g.y + g.h));
     }
     const hover = { state: g.state, above: floor - (g.y + g.h), shots };
     // Make him swoop now, at someone standing still, who can be hurt.
@@ -3009,7 +3008,6 @@ test('a sniper with no line on the party shimmies toward them, and stops at the 
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
     t.enterCity(t.overworld.cityFor('ruin1'));
-    window.requestAnimationFrame = () => 0;
     const w = t.world, lv = t.level;
     p.invulnerable = 1e6;
     t.step(2);
@@ -3046,7 +3044,6 @@ test('the concourse\'s glass walkways are stood on, jumped up through and droppe
   const r = await page.evaluate(() => {
     const t = window.throme, TILE = 16, p = t.player;
     t.enterCity(t.molunis.cityFor('hall'));
-    window.requestAnimationFrame = () => 0;
     t.step(2);
     const lv = t.level, w = t.world;
     w.beasts = [];
@@ -3087,7 +3084,6 @@ test('shamblers: hitting one sets the others on screen on the party; after walki
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
     t.enterCity(t.molunis.cityFor('lab'));
-    window.requestAnimationFrame = () => 0;
     const w = t.world, lv = t.level;
     p.invulnerable = 1e6;
     const keep = w.beasts;
@@ -3128,7 +3124,6 @@ test('shamblers: hitting one sets the others on screen on the party; after walki
       if (a.state === 'rush') { rushed++; fastest = Math.max(fastest, Math.abs(a.vx)); }
       if (a.state === 'recover') break;
     }
-    const hp = p.hp;
     // Goo: the party up out of reach of a rush, so it lobs instead.
     p.invulnerable = 0;
     a.x = p.x + 150; a.state = 'tell'; a.timer = 1; a.vx = 0;
@@ -3159,7 +3154,6 @@ test('shamblers held up by a block two tiles high queue behind it rather than on
   const r = await page.evaluate(() => {
     const t = window.throme, p = t.player;
     t.enterCity(t.molunis.cityFor('lab'));
-    window.requestAnimationFrame = () => 0;
     const w = t.world;
     const group = w.beasts.filter((b) => b.swarm === 'shamblers34');
     w.beasts = [];
@@ -3287,7 +3281,6 @@ test('a bike that is broken leaves the Orion where it was; one that gets away kn
       let n = 0;
       while (t.mode !== 'level' && n++ < 120) t.step(1);
       const inAmbush = t.mode === 'level';
-      if (kill) for (const b of t.world.beasts) b.health = 0;
       t.step(5);
       t.world.beasts.length = kill ? 0 : t.world.beasts.length;
       t.player.x = t.level.exitX + 4;
@@ -3418,7 +3411,7 @@ test('Malloc joins wearing the one sapping crystal, and its wearer\'s kills heal
     t.assign('jasper', 'sapping');
     const mallocWithout = killHeals('malloc', 'needle');
     const jasperWith = killHeals('jasper', 'debris');
-    return { joined, again, mallocHeals, mallocWithout, jasperWith, random: t.characters.length };
+    return { joined, again, mallocHeals, mallocWithout, jasperWith };
   });
   await close();
   assert.deepEqual(errors, []);
@@ -4285,7 +4278,6 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
     for (let i = 0; i < 60 && t.mode !== 'level'; i++) t.step(1);
     const tower = { mode: t.mode, kind: t.level.kind, beams: t.world.left('beam'), boss: t.world.boss() && t.world.boss().kind, near: t.level.exitLeftX };
     // Soldiers keep coming from the left.
-    const before = t.world.beasts.filter((b) => b.kind === 'soldier').length;
     for (const b of t.world.beasts) if (b.kind === 'soldier') b.hp = 0;
     t.player.x = 30 * 16; t.player.invulnerable = 1e6;
     t.step(700);
@@ -4640,7 +4632,7 @@ test('a new game asks how hard: easy halves the damage taken and fills caches fu
   const r = await page.evaluate(() => {
     const t = window.throme;
     t.input.pressed.attack = true; t.step(1); // NEW GAME
-    const asked = { mode: t.mode, difficulty: t.difficulty };
+    const asked = { difficulty: t.difficulty };
     t.input.pressed.down = true; t.step(1);
     t.input.pressed.attack = true; t.step(1); // EASY
     asked.chosen = t.difficulty;
@@ -5213,7 +5205,7 @@ test('the buried hatch in the Sodam opens only with Malloc in the party; his fil
     const slab = !t.overworld.roomFor(place.x, place.y);
 
     // Never met him, then met him but left him behind, then with him fallen: it stays shut.
-    const knock = () => { t.enterCity(place); const pages = t.pageCount, words = t.pageWords; skip(); return { mode: t.mode, pages, words }; };
+    const knock = () => { t.enterCity(place); skip(); return { mode: t.mode }; };
     const unmet = knock();
     t.recruit('malloc');
     t.dev.hooks.fillRoster();
@@ -5764,7 +5756,7 @@ test('Genesis: its plates stop shots and blows, Jasper tears one off and another
     core.hp = 100;
     const first = t.party.map((c) => c.id);
     for (let i = 0; i < 8 && t.party.some((c) => first.includes(c.id)); i++) {
-      core.wait = 999; p.warded = false;
+      core.wait = 999;
       p.invulnerable = 0; p.health[p.character.id] = 1; p.hurt(99, 1);
       for (let k = 0; k < 400; k++) { if (t.menu.open) t.input.pressed.attack = true; t.step(1); if (t.party.length && !t.party.some((c) => first.includes(c.id))) break; }
     }
@@ -6776,7 +6768,6 @@ test("Atlas's sword does not reach through a wall, but does over a low one", asy
     out.open = swing(0, 'blade');
     out.walled = [swing(4, 'blade'), swing(4, 'blade', -1), swing(12, 'blade')];
     out.over = swing(1, 'blade');
-    // A barricade is its own wall.
     return out;
   });
   await close();
@@ -6953,7 +6944,7 @@ test('the raid: a second party stands in the airlock door by itself, a buggy tha
     win();
     t.step(200);
     out.last = [m.raid.buggies.some((g) => g.id === b.id), m.raidersLeft()];
-    // With the player at the door it is theirs, and with nobody there it is the end.
+    // With nobody in the door it is the end.
     m.idle.x = 14; m.idle.y = 24;
     const c = m.raid.buggies[0];
     toDoor(c);

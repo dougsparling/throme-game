@@ -7,7 +7,9 @@ import { PLACES, MAP, CAMP } from './text.js';
 // a time. Places on it are the way into the side-scrolling areas. There are
 // two worlds, each its own map: Throme, crossed in the Orion, and Molunis
 // (molunis.js), crossed in a hauler. The `Overworld` class at the bottom is
-// shared; a world is a spec of its size, tiles, places, vehicle and layout.
+// shared, by them and by two maps crossed on foot, the Epsilon encampment
+// (camp.js) and Soltaris (soltaris.js); each is a spec of its size, tiles,
+// places, speed and layout.
 //
 // Throme: the south of the map is a ruined city, a grid of small blocks of
 // low buildings with streets and alleys between them, and Protomac grav
@@ -56,8 +58,9 @@ const BELT_TOP = 20, BELT_ROWS = 6;
 // across is mostly to drive along with a gap until the one in the row ahead
 // crosses it. Going straight up a column works in under a third of them, and
 // only at the right moment; following the gaps always gets across. (144 lit
-// was too hard, 72 let the Orion sit still; 120 is right: Doug, 2026-11-22.) The patches of flashfire on the burning map are lit for
-// FLARE_TICKS of the same cycle.
+// was too hard, 72 let the Orion sit still; 120 is right: Doug, 2026-11-22.)
+// The patches of flashfire on the burning map are lit for FLARE_TICKS of the
+// same cycle.
 const FLARE_PERIOD = 204, FLARE_TICKS = 72, BELT_FLARE_TICKS = 120, FLARE_WARNING = 36, FLARE_LAG = 12;
 const FLARE_ROW_SHIFT = 53;   // how far out of step each row is with the one above
 const BURN_INVULNERABLE = 60; // ticks the Orion blinks after being thrown back
@@ -68,7 +71,8 @@ const LINE_Y = 14;
 
 // `area` is an id in level.js's AREAS. Positions are in tiles.
 // The Village is on this list too. It is a hub, not an area: it has no level,
-// is never cleared, and the story moves it about (it is a convoy).
+// is only cleared when everyone leaves it for the port (leaveHeap), and the
+// story moves it about (it is a convoy).
 const CITIES = [
   { area: 'village', name: PLACES.village, x: 4, y: 67, hub: true },
   { area: 'regan', name: PLACES.regan, x: 10, y: 67, camp: true },
@@ -106,13 +110,13 @@ const CITIES = [
   // here, like the road, so that the story can send the party into it.
   { area: 'standoff', name: PLACES.standoff, x: 43, y: 5, late: true, inside: true },
   // The ancient port, far down in the deep Sodam (buildSodam). It has no
-  // area yet: going in is the beat.
+  // area of its own: going in is a beat, which leads into its tower (below).
   { area: 'port', name: PLACES.port, x: 31, y: PORT_ROW, late: true, storyOnly: true, port: true },
   // A hatch the wind has uncovered, between the desert's first two walls of
   // rock: the lab Malloc woke in. Optional, and it opens only with him in
   // the party (main.js, "the buried lab"). On the map once the desert is.
   { area: 'mlab', name: PLACES.mlab, x: 21, y: H + 36, late: true, hatch: true },
-  // Its tower, and the roof of it. Never on the map: the story sends the
+  // The port's tower, and the roof of it. Never on the map: the story sends the
   // party into them from the port (main.js, "Walter").
   { area: 'tower', name: PLACES.tower, x: 31, y: PORT_ROW, late: true, inside: true },
   { area: 'roof', name: PLACES.roof, x: 31, y: PORT_ROW, late: true, inside: true },
@@ -237,7 +241,7 @@ const HUNT_RANGE = 24;        // tiles from the pad's middle the Orion has to be
 const HUNT_CLOSE = 3;         // tiles: this close, a buggy drives straight at the Orion, whatever its part
 const HUNT_AHEAD = 4;         // tiles ahead of the Orion that a buggy heading it off makes for
 const HUNT_FLANK = 3;         // and to its side, for one coming round the flank
-export const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone after a fight with one
+const HUNT_FIGHT_COOL = 150; // ticks the buggies leave the Orion alone after a fight with one
 // The part each ship's buggy plays, by the ship (see huntGoal).
 const HUNT_PARTS = ['chase', 'ahead', 'cutoff', 'flank', 'flank'];
 const NOOK_SEEN = 2.3; // tiles from which a door or a release set into a wall is marked (Soltaris; Doug, 2026-12-24)
@@ -257,7 +261,7 @@ const TOPPLE = { fall: 30, falling: 36, worm: 70, wormSpeed: 1.8, swallow: 8, du
 const CRASH = { pan: 70, speed: 1.8, skid: 1.7, drag: 0.008, slowest: 1, falling: 150, teeter: 0.5, worm: 190, wormSpeed: 1.6, linger: 150, dust: 110 };
 const RAM = { start: 35, accel: 0.12, most: 4.5, hold: 70, shake: 18 };
 const WALKER_FRAME_TICKS = 5; // a frame of the walk on foot: the four take about a tile and a half
-// The ship coming in to dock at Soltaris: up from below the screen, slowing into
+// The ship coming in to dock at Soltaris: from off the screen, slowing into
 // the clamp, then a moment before the party steps out.
 const DOCK = { rise: 210, hold: 50 };
 // And pulling out again, with those let off standing by: `wait` ticks in the
@@ -793,7 +797,7 @@ function buildSodam(map) {
     const dx = rand() < 0.5 ? 1 : -1, length = 5 + Math.floor(rand() * 10);
     for (let j = 0; j < length; j++, x += dx) {
       const kind = rand() < 0.35 ? O.DUNE_B : O.DUNE_A;
-      if (y < H && !nearPort(x, y)) map.set(x, y, kind);
+      if (!nearPort(x, y)) map.set(x, y, kind);
     }
   }
   // The walls, the first with its gap on the west side.
@@ -833,7 +837,6 @@ function buildSodam(map) {
   for (let j = 0; j < ph; j++) {
     for (let i = 0; i < pw; i++) {
       const x = port.x + px + i, y = port.y + py + j;
-      if (y >= H) continue;
       const edge = i === 0 || j === 0 || i === pw - 1 || j === ph - 1;
       map.set(x, y, rand() < PAD_DRIFT[edge ? 0 : 1] ? (rand() < 0.5 ? O.SAND_B : O.SAND) : rand() < PAD_CRACKED ? O.PAD_CRACK : O.PAD);
     }
@@ -857,7 +860,7 @@ function buildSodam(map) {
     || (Math.abs(x - port.x) <= 4 && y >= port.y - 1 && y <= port.y + hy + hh);
   for (let placed = 0, tries = 0; placed < PAD_RUBBLE && tries < 500; tries++) {
     const x = port.x + px + 1 + Math.floor(rand() * (pw - 2)), y = port.y + py + 1 + Math.floor(rand() * (ph - 2));
-    if (y >= H || keepClear(x, y)) continue;
+    if (keepClear(x, y)) continue;
     let clear = true;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (map.solidAt(x + i, y + j)) clear = false;
     if (!clear) continue;
@@ -885,7 +888,8 @@ export const THROME = {
   desert: { rows: SODAM_ROWS, build: buildSodam },
   tileFor: (city) => city.hatch ? O.HATCH : city.port ? O.PORT : city.hub || city.area === 'village' ? O.VILLAGE : city.camp || city.tents ? O.CAMP : city.ruin ? O.RUINS : city.cleared ? O.CITY_CLEAR : O.CITY,
   // The Returners' ships, once they are down round the port: landing lights
-  // blinking (main.js, "the ships"). They only land; nothing drives out.
+  // blinking (main.js, "the ships"). They only land (`landOnly`): no raiders
+  // drive out of them for a target, as they do on Molunis.
   // They come down one after another round the pad, each starting down
   // before the last is down, so that the whole of it is soon over, while the
   // view sweeps round the pad's middle (`round`) after them (startRaid).
@@ -897,7 +901,7 @@ export const THROME = {
     spare: { x: PORT_AT.x + SPARE_TOWER[0], y: PORT_AT.y + SPARE_TOWER[1] },
     hunt: { middle: { x: Math.floor(PAD_MIDDLE.x), y: Math.floor(PAD_MIDDLE.y) }, range: HUNT_RANGE },
   },
-  // The belt's tiles show where each is in its cycle of fire, and a landed
+  // Tiles that burn show where each is in its cycle of fire, and a landed
   // ship's lights blink, each in its own time.
   animate(map, tx, ty, id) {
     if (id === O.SHIP) return (map.tick + tx * 17 + ty * 7) % 60 < 8 ? O.SHIP_LIT : id;
@@ -908,9 +912,11 @@ export const THROME = {
   },
 };
 
-// A world's map. `spec` is THROME or MOLUNIS; `sprites` has images for:
-// tiles, vehicle, and bike (what patrols it: a bike, or a group of drones);
-// Throme has `skiff` and `ship` as well, and Molunis `raider` and `ship`.
+// A world's map. `spec` is THROME, MOLUNIS, CAMP_MAP or SOLTARIS; `sprites`
+// has images for: tiles, vehicle, and bike (what patrols it: a bike, a group
+// of drones, or a foot patrol). Throme and Molunis have `raider` and `ship` as
+// well, Throme `skiff` and `heap`, Soltaris `ship`, and the two crossed on
+// foot `walkers` (see drawWalker).
 export class Overworld {
   constructor(spec, sprites) {
     this.spec = spec;
@@ -936,7 +942,8 @@ export class Overworld {
     // A city is not on the map, and cannot be entered, until the story reveals it.
     this.cities = spec.cities.map((c) => ({ ...c, cleared: false, revealed: !!c.alwaysShown }));
     // What patrols this map: Protomac bikes on Throme, groups of drones on
-    // Molunis. Both are called bikes here. They go at `patrolSpeed`.
+    // Molunis, foot patrols in the encampment. All are called bikes here.
+    // They go at `patrolSpeed`.
     this.bikes = [];
     this.tick = 0;
     this.gateOpen = false; // the story has opened the gate between the worlds
@@ -949,7 +956,7 @@ export class Overworld {
     this.vehicle = { x: 0, y: 0, w: VEHICLE_SIZE, h: VEHICLE_SIZE, dir: 0, invulnerable: 0, moving: false, targetX: 0, targetY: 0, speed: 0 };
     this.stalled = new Set(); // directions held when a flashfire threw the vehicle back: ignored until let go of
     this.wanted = 0; // index into DIRS of the direction pressed most recently
-    this.safe = null; // the last tile the vehicle rested on outside the belt
+    this.safe = null; // the last tile the vehicle rested on that does not burn
     this.raid = null; // ships landing and buggies on their way: see startRaid
     this.hunting = false; // the ships at the port send their buggies after the vehicle (main.js says when): see updateHunt
     this.scene = null; // something shown on the map after a fight at the port, with nothing else moving: see startScene
@@ -1028,8 +1035,8 @@ export class Overworld {
     return !!belt && ty >= belt.top && ty < belt.top + belt.rows;
   }
 
-  // Where a belt tile is in its cycle: 'flare' (alight), 'warning' (about to
-  // light), or null (quiet, or not a belt tile at all).
+  // Where a tile is in its cycle of fire: 'flare' (alight), 'warning' (about
+  // to light), or null (quiet, or not a tile that burns at all).
   fireAt(tx, ty) {
     if (!this.burns(tx, ty)) return null;
     const along = ty % 2 ? tx : -tx;
@@ -1192,7 +1199,7 @@ export class Overworld {
     this.raid.show = null;
   }
 
-  // True while the landings are being shown and nothing else moves.
+  // True while the landings or a scene are being shown and nothing else moves.
   get watching() { return (!!this.raid && !!this.raid.show) || !!this.scene; }
 
   land(ship) {
@@ -1566,8 +1573,9 @@ export class Overworld {
   //   ram     the Orion backs off and drives into the last ship's hull.
   //   door    inside Soltaris: a blast door the other party's release has opened
   //           (`ship` is the door).
-  //   dock    at Soltaris (soltaris.js): the ship comes up from below the
+  //   dock    at Soltaris (soltaris.js): the ship comes in from off the
   //           screen and slows into its clamp (`ship` is the clamp's tile).
+  //   undock  and backs out of it again, off the screen.
   // The last two do not bring the view back: they hold where they end
   // (`over`) until the game takes the map away or clears `scene`.
   // Doug's brief (2026-12-19); how they look is invented.
@@ -1594,7 +1602,6 @@ export class Overworld {
     if (kind === 'undock') {
       this.scene.dir = ship.dir === 2 ? 2 : 0;
       this.scene.at = { x: ship.x * TILE, y: ship.y * TILE };
-      this.scene.from = { ...this.scene.at };
       this.scene.speed = 0;
     }
     if (kind === 'dock') {
@@ -1809,7 +1816,7 @@ export class Overworld {
     }
   }
 
-  // Up from below the screen into the clamp, slowing all the way.
+  // From off the screen into the clamp, slowing all the way.
   updateDock(sc, pressed) {
     const D = DOCK;
     if ((pressed.jump || pressed.attack) && sc.t > 10) sc.t = Math.max(sc.t, D.rise);
@@ -2078,7 +2085,11 @@ export class Overworld {
   //   { type: 'caught', bike }   a bike ran the Orion down: an ambush
   //   { type: 'burned' }         a flashfire caught the Orion and threw it back
   //   { type: 'line' }           the Orion tried to cross the shut-down line
-  //   { type: 'raid', buggy }    the vehicle ran into a raiding party's buggy
+  //   { type: 'spotted', light } a searchlight at Soltaris caught the party
+  //   { type: 'gate', city }     the party went through the gate
+  //   { type: 'port', ship }     the Orion drove into a launch tower or a ship at the port
+  //   { type: 'worm' }           the sandworm swallowed the Orion
+  //   { type: 'raid', buggy }    a buggy ran into the vehicle, or with `idle` the other party's
   //   { type: 'fallen' }         a buggy reached what the raiders were after
   //   { type: 'hunted' }         the Epsilon's skiff ran the Orion down
   update(input, pressed) {
@@ -2121,7 +2132,7 @@ export class Overworld {
     if (o.invulnerable > 0) o.invulnerable--;
 
     // A flashfire under the Orion throws it back to where it last stood
-    // outside the belt. Whatever direction was held does nothing until it
+    // clear of the fires. Whatever direction was held does nothing until it
     // is let go of and pressed again, so that it does not drive straight
     // back into the fire (Doug, 2026-12-21).
     const under = this.vehicleTile();
@@ -2261,8 +2272,7 @@ export class Overworld {
       if (dist(at) > 0) {
         const open = DIRS.map(([dx, dy], dir) => ({ x: at.x + dx, y: at.y + dy, dir }))
           .filter((p) => p.y >= top + 1 && p.y < this.height && p.x >= 1 && p.x < this.width - 1);
-        // Nearer if it can; round the side of whatever is in the way if not,
-        // and not straight back where it came from unless there is nothing else.
+        // Whichever is nearest to where it is making for, but not straight back where it came from.
         const ahead = open.filter((p) => !w.from || p.x !== w.from.x || p.y !== w.from.y);
         const best = (ahead.length ? ahead : open).sort((p, q) => dist(p) - dist(q))[0];
         if (best) {
@@ -2325,8 +2335,8 @@ export class Overworld {
     return false;
   }
 
-  // Whether the worm can go under a tile: sand, not rock or ruin, and not
-  // the port's concrete, so the pad is safe ground.
+  // Whether the worm can churn a tile and come up through it: sand, not rock
+  // or ruin, and not the port's concrete, so the pad is safe ground.
   burrows(x, y) {
     return !this.solidAt(x, y) && !HARD.has(this.get(x, y));
   }
@@ -2395,7 +2405,7 @@ export class Overworld {
           if (Math.abs(along) + Math.abs(across) > half * 1.4) continue;
           if (!sand(px, py)) continue; // the churning is only in sand
           ctx.fillStyle = '#6a3424';
-          ctx.fillRect(px, py, w.axis === 0 ? 2 : 2, 2);
+          ctx.fillRect(px, py, 2, 2);
           ctx.fillStyle = '#1a0a06';
           ctx.fillRect(px + (w.axis === 0 ? -run * 2 : 0), py + (w.axis === 0 ? 0 : -run * 2), 2, 2);
         }
@@ -2543,9 +2553,10 @@ export class Overworld {
   }
 
   // A bike circles its loop until the Orion comes within CHASE_TRIGGER tiles
-  // of it, or into its cone if the map's patrols have one. Then it breaks off and goes after the Orion, tile by tile round
-  // anything solid, for CHASE_TICKS. If it has not caught the Orion by then
-  // it gives up and goes back to its loop.
+  // of it, or into its cone if the map's patrols have one. Then it breaks off
+  // and goes after the Orion, tile by tile round anything solid, for
+  // CHASE_TICKS (or the spec's `chaseTicks`). If it has not caught the Orion
+  // by then it gives up and goes back to its loop.
   updateBike(b, vehicleTile, canChase) {
     if (b.cool > 0) b.cool--;
     const tile = () => ({ x: Math.floor(b.x / TILE), y: Math.floor(b.y / TILE) });
@@ -2628,7 +2639,7 @@ export class Overworld {
     return path;
   }
 
-  // On patrol: BIKE_SPEED pixels a tick along the loop, turning at each corner.
+  // On patrol: `patrolSpeed` pixels a tick along the loop, turning at each corner.
   moveBike(b) {
     let left = this.patrolSpeed;
     while (left > 0) {
@@ -2960,7 +2971,7 @@ export class Overworld {
       // `done` is what a place says once it is finished with, where it says something of its own.
       const prompt = city.hub ? MAP.visit : city.exit ? CAMP.leave : city.gate && this.gateBroken ? MAP.gateBroken : city.gate && this.gateOpen ? MAP.gate
         : city.prompt && !city.cleared ? city.prompt
-        : city.cleared ? (city.done || (city.ruin ? MAP.pickedClean : MAP.cleared)) : city.hub ? MAP.visit : MAP.enter;
+        : city.cleared ? (city.done || (city.ruin ? MAP.pickedClean : MAP.cleared)) : MAP.enter;
       const lines = [city.name, prompt];
       ctx.fillStyle = 'rgba(0, 4, 2, 0.72)';
       ctx.fillRect(0, viewH - 30, viewW, 22);

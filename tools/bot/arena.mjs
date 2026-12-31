@@ -1,10 +1,12 @@
 // One fight at a time, over and over: who, wearing what, in which fight.
 //   node tools/bot/arena.mjs --jobs jobs.json --out out.json
 // A job: { party: ['atlas'], wear: { atlas: ['ward', 'haste'] }, fight: 'gan', options: {}, seeds: 6, first: 1 }
-// Comes back as [won, median seconds, mean health lost, world seconds, ...] to a job.
+// Comes back as { n, won, secs, world, lost, falls, swaps, ends, ... } to a job: of the
+// fights won, the median seconds (`world`: not counting menus) and the mean health lost;
+// of all of them, the mean falls and swaps, and how they ended.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { arg, serve, launch, open, workers } from './lib.mjs';
-export const inPage = async (jobs) => {
+const inPage = async (jobs) => {
   const { Bot, play } = await import('/tools/bot/brain.js');
   const H = window.harness, T = () => window.throme;
   const FIGHTS = { raid: 9, launch: 22, ruined: 12, gan: 18, walter: 21, genesis: 26, epsilon: 14, passage: 25, road: 4, metro: 2, tower: 20 };

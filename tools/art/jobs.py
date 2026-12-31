@@ -3,7 +3,7 @@ come back map onto the game's sheets.
 
 A job is one render. `outputs` maps an asset name (a file in assets/) to the
 figures, by index in reading order, that make its frames, left to right. The
-frame size is the hi-res one: twice the old sheet's.
+frame size is the hi-res one: twice the old sheet's, or for people PERSON_FRAME.
 
 Looks: the party follows the character sheets (players/*.gcs in the campaign
 notes) plus the game's notes in tools/gen_assets.py, except that Malloc has no
@@ -28,7 +28,7 @@ POSES = ["standing idle with arms at his sides", "walking with the left leg forw
          "jumping in the air with knees tucked up"]
 ORDER = [0, 1, 2, 3, 2, 4, 5, 6, 7, 8, 7, 9]
 # A person's hi-res frame is bigger than twice the old 16x32: 48x80, the feet
-# where they were and the figure free to stand taller and wider (src/hd.js).
+# where they were and the figure free to stand taller and wider (src/hd.js, since taken out: see README.md).
 PERSON_FRAME = (48, 80)
 
 PEOPLE = {

@@ -186,8 +186,7 @@ function click(ctx, out, t, level, f) {
 
 const jitter = (amount) => 1 + (Math.random() * 2 - 1) * amount;
 
-// A gain set to the sound's level in MIX, on its way to `out`. It is let go
-// once the sound has finished.
+// A gain set to the sound's level in MIX, on its way to `out`.
 function mixed(ctx, out, name) {
   const g = ctx.createGain();
   g.gain.value = MIX[name];
@@ -416,8 +415,8 @@ const SOUNDS = {
     tone.connect(decay(ctx, t, 0.15, 0.25)).connect(out);
   },
 
-  // Malloc taking in what his needles drained: a heartbeat, two beats, with
-  // a dark tone swelling under it.
+  // The sapping crystal's wearer taking in what a kill drained: a heartbeat,
+  // two beats, with a dark tone swelling under it.
   throb(ctx, out, t) {
     thump(ctx, out, t, 0.7, 90, 45, 0.18);
     thump(ctx, out, t + 0.22, 0.55, 80, 40, 0.2);
@@ -478,7 +477,7 @@ const SOUNDS = {
     thump(ctx, out, t + 0.35, 0.7, 70, 20, 2);
   },
 
-  // A biomedical crystal at the Village: the same heartbeat, steadier, and
+  // Biomedical crystal used: `throb`'s heartbeat, steadier, and
   // a bright run of notes climbing out of it.
   heal(ctx, out, t) {
     thump(ctx, out, t, 0.6, 90, 45, 0.18);
@@ -501,9 +500,6 @@ const SOUNDS = {
     });
   },
 
-  // Someone raised by reanimation crystal: a choir crying out. A D major
-  // chord sung on "ah": each voice is a few detuned saws through the
-  // formants of the vowel, swelling, held, and fading with a slow vibrato.
   // Walter laughing.
   laugh(ctx, out, t) { laughter(ctx, out, t, 0.5); },
 
@@ -589,7 +585,8 @@ const SOUNDS = {
     for (let i = 0; i < 14; i++) burst(ctx, out, t + 0.2 + Math.random() * 2.2, 0.25, 'highpass', 2500 + Math.random() * 2500, 0.03);
   },
 
-  // One of planetary defence's great guns going down: a motor running down, and the barrels stopping.
+  // One of planetary defence's great guns going down: a motor running down,
+  // and the barrels stopping.
   stow(ctx, out, t) {
     const o = osc(ctx, 'sawtooth', 170, t, t + 0.45);
     o.frequency.exponentialRampToValueAtTime(48, t + 0.42);
@@ -654,6 +651,9 @@ const SOUNDS = {
     thump(ctx, out, t, 0.4, 110, 45, 0.3);
   },
 
+  // Someone raised by reanimation crystal: a choir crying out. A D major
+  // chord sung on "ah": each voice is a few detuned saws through the
+  // formants of the vowel, swelling, held, and fading with a slow vibrato.
   choir(ctx, out, t) {
     const length = 1.8;
     const g = ctx.createGain();
@@ -701,7 +701,8 @@ function ha(ctx, out, t, pitch, level) {
   }
   g.connect(out);
 }
-// A laugh: five or six of them, each a little lower, the last held longer.
+
+// A laugh: five or six of them, each a little lower and quieter.
 function laughter(ctx, out, t, level, spacing = 0.16) {
   const n = 5 + Math.floor(Math.random() * 2), base = 150 * jitter(0.08);
   for (let i = 0; i < n; i++) ha(ctx, out, t + i * spacing * jitter(0.1), base * (1 - i * 0.035), level * (i === 0 ? 1.1 : 1 - i * 0.06));

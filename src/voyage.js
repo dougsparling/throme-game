@@ -3,8 +3,9 @@
 //
 //   surface   Throme from the ship as it climbs: the burning map under its
 //             red wash, the ancient port in the middle, falling away. The
-//             view pulls out, over the desert to the city, until the whole width of the map fills the screen,
-//             with smoke streaming past on the way up, and goes dark.
+//             view pulls out, over the desert to the city, until the whole
+//             width of the map fills the screen, with smoke streaming past on
+//             the way up, and goes dark.
 //   approach  A long moment of black (time passing: a day aboard), then
 //             stars, and the ship from behind, small, heading for a point
 //             in the middle of them. The point is a black sphere, and it
@@ -27,7 +28,7 @@ const TILE = 16;
 const SECOND = 60;
 
 // ---- timing, in ticks ----
-export const VOYAGE = {
+const VOYAGE = {
   surface: { length: 11 * SECOND, fadeIn: 50, zoom: 9 * SECOND, dark: 7.5 * SECOND, redraw: 8 },
   approach: { length: 14 * SECOND, black: 1.8 * SECOND, stars: 2.6 * SECOND, appears: 3.5 * SECOND, full: 12.6 * SECOND, fullRadius: 190 },
   depart: { length: 8 * SECOND, fadeIn: 40, ship: 0.8 * SECOND, gone: 6.5 * SECOND, dark: 6.8 * SECOND, from: 190, to: 46 },
@@ -78,10 +79,9 @@ export class Voyage {
 
   get length() { return VOYAGE[this.kind].length; }
   get finished() { return this.t >= this.length; }
-  // What plays under it: the burning map's theme over Throme, and the crystal theme out in the dark.
-  // The crystal theme, as Throme falls away and on into the dark, until
-  // Soltaris is in sight: then its own theme comes up (main.js plays it).
-  // Leaving, Soltaris's theme plays on.
+  // What plays under it: the crystal theme, as Throme falls away and on into
+  // the dark, until Soltaris is in sight: then its own theme comes up (main.js
+  // plays it). Leaving, Soltaris's theme plays on.
   get music() { return this.kind === 'depart' || this.kind === 'approach' && this.t >= VOYAGE.approach.appears ? 'soltaris' : 'title'; }
 
   update() {

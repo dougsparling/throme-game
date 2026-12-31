@@ -34,7 +34,7 @@ function mendHere(bot, t) {
 }
 
 // Vials it is any use asking about: the greenhouse's is for Atlas, and nobody can say what it is while he is dead.
-export const unknown = (t) => t.crystal.raw - ([...t.fallen].some((c) => c.id === 'atlas') || t.otherSquad?.includes('atlas') ? t.crystal.sorted.greenhouse : 0);
+const unknown = (t) => t.crystal.raw - ([...t.fallen].some((c) => c.id === 'atlas') || t.otherSquad?.includes('atlas') ? t.crystal.sorted.greenhouse : 0);
 
 // The optional places worth going to on the way, by beat.
 // With `errands: 'all'`, everything optional that the bot can do; 'none', nothing.
@@ -56,7 +56,7 @@ function throme(bot, t) {
   const { biomedical, reanimation } = t.crystal, raw = unknown(t), vials = raw + biomedical;
   const helps = (vials >= 2 && missing(t) >= 10 && strength(t) < 22) || (reanimation && t.fallen.size) || (raw >= 4 && missing(t) >= 8);
   const mark = `${vials},${reanimation},${missing(t)}`;
-  if (helps && bot.memo.visited !== mark && at !== 'home') { bot.memo.visiting = mark; return goTo(bot, t, 'village'); }
+  if (helps && bot.memo.visited !== mark && at !== 'home') return goTo(bot, t, 'village');
   if (at === 'port' && !t.orionUpgraded) return goTo(bot, t, 'village'); // Thomas has something for the Orion
   for (const area of errandsOf(bot, t)) {
     const c = map.cityFor(area);
@@ -184,7 +184,7 @@ function soltaris(bot, t) {
       && !goalsPast(bot, map, map.cityFor(c.far))).sort((a, b) => dist[a.y * W + a.x] - dist[b.y * W + b.x])[0];
     if (onward) return goTo(bot, t, onward.area, lights(map));
     if (map.overrides.includes(other)) return {};
-    return map.vehicle.moving ? hold(bot.driver.last) : bot.press('squad', 30);
+    return bot.press('squad', 30);
   }
   return through(bot, t, goals[0]);
 }
@@ -235,7 +235,6 @@ export function nextMove(bot, t, ui) {
   const at = t.story.beat.at;
   if (ui.menu === 'pause') {
     const i = bot.memo.mending ? ui.items.indexOf(bot.memo.mending) : -1;
-    bot.memo.field = true;
     return i >= 0 ? bot.menuTo(i, ui) : bot.press('cancel');
   }
   if (ui.menu === 'choice') return bot.menuTo(0, ui); // raid; hold; go on
@@ -296,7 +295,7 @@ export function fightOptions(bot, t) {
   if (bot.options.farm && level) {
     // In and out of Saigon for vials first.
     const m = bot.memo;
-    if (level.name === 'SAIGON' && level !== m.farmed) {
+    if (level.name === 'SAIGON') {
       if (t.player.x > 430 && !world.crystals.length) o.flee = (m.trips || 0) < bot.options.farm;
       else o.flee = bot.fighter.options.flee && level === m.fleeing;
       if (o.flee && m.fleeing !== level) { m.fleeing = level; m.trips = (m.trips || 0) + 1; }

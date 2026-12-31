@@ -5,11 +5,13 @@ import { SWAP } from './text.js';
 // member of the party (up to four; a smaller party leaves empty squares).
 // Whoever dies leaves the party, so only the living are shown. When someone
 // dies the same menu comes up `forced`: it cannot be dismissed without
-// picking a survivor. The same goes for Thomas while the story keeps him
-// alive (main.js, thomasGuarded): he is only `down`: still in the party, but not to be picked until it is out of the area.
+// picking a survivor. The same goes for anyone the story keeps alive (Thomas,
+// or whoever has his kit: main.js, `guarded`), who is only `down`: still in
+// the party, but not to be picked until it is out of the area.
 // Portraits are each character's face (main.js, `faces`), or, for anyone
-// without one, the head-and-shoulders of their idle frame drawn at 3x. Under each, their health, in pips
-// as on the HUD: two rows for anyone with more than PIP_ROW.
+// without one, the head-and-shoulders of their idle frame drawn at 3x. Under
+// each, their health, in pips as on the HUD: two rows for anyone with more
+// than PIP_ROW.
 
 const CELL_W = 60, CELL_H = 66, GAP = 4, PAD = 6, HEADER = 11;
 const PANEL_W = PAD * 2 + CELL_W * 2 + GAP;
@@ -22,7 +24,7 @@ export class SwapMenu {
   constructor(party) {
     this.party = party;
     this.forced = false;
-    this.down = null; // who has just been put out of it without dying (Thomas)
+    this.down = null; // who has just been put out of it without dying (`guarded`)
     this.open = false;
     this.cursor = 0;
     this.tick = 0;
@@ -93,7 +95,7 @@ export class SwapMenu {
 
       // Their health: full pips red, lost ones dark.
       const hp = healthOf(c), rows = c.maxHealth > PIP_ROW ? 2 : 1, perRow = Math.ceil(c.maxHealth / rows);
-      const bx = cx + Math.floor((CELL_W - (perRow * (PIP_W + 1) - 1)) / 2), by = cy + (rows === 2 ? 49 : 50); // between the portrait (to cy + 46) and the name (from cy + 58), with room each side
+      const bx = cx + Math.floor((CELL_W - (perRow * (PIP_W + 1) - 1)) / 2), by = cy + (rows === 2 ? 49 : 50); // between the portrait (to cy + 46) and the name (from cy + 58)
       for (let p = 0; p < c.maxHealth; p++) {
         ctx.fillStyle = p < hp ? (selected ? '#ff5a3c' : '#b8442e') : '#2a2030';
         ctx.fillRect(bx + (p % perRow) * (PIP_W + 1), by + Math.floor(p / perRow) * (PIP_H + 1), PIP_W, PIP_H);

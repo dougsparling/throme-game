@@ -474,7 +474,8 @@ function drawCampBackdrop(ctx, backdrop, camX, tick) {
   }
 }
 
-// The foreground of the road north catches the firelight.
+// The foreground catches the firelight, on the road north and wherever else
+// the land outside is burning.
 function drawFireCast(ctx, tick, strength = 1) {
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
@@ -495,8 +496,8 @@ function drawFireCast(ctx, tick, strength = 1) {
 // the concourse's glass.
 const SAND_LINE = 150; // where the sand meets the sky
 function drawMolunisSurface(ctx, camX, tick) {
-  // The sky flashes in bursts: most of the time one bank of cloud is lit
-  // from inside, and now and then the whole sky goes.
+  // The sky flashes in bursts: about a quarter of the time one bank of cloud
+  // is lit from inside, and now and then the whole sky goes.
   const beat = Math.floor(tick / 6);
   const roll = ((beat * 2654435761) >>> 0) % 100;
   const litBank = roll < 26 ? roll % 7 : -1, wholeSky = roll < 3;

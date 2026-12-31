@@ -37,7 +37,6 @@ export class Driver {
       for (const [dx, dy] of DIRS) {
         const nx = x + dx, ny = y + dy, n = ny * W + nx;
         if (nx < 0 || nx >= W || ny < 0 || ny >= H || dist[n] >= 0 || this.shut(map, nx, ny)) continue;
-        if (this.avoid && this.avoid(nx, ny)) continue;
         dist[n] = dist[k] + 1;
         queue.push(n);
       }
@@ -97,7 +96,6 @@ export class Driver {
       return false;
     };
     // The best way through the next few seconds, tile by tile and moment by moment.
-    const R = steps + 2;
     let front = new Map([[at.y * W + at.x, { cost: 0, first: null }]]);
     let best = null;
     for (let i = 0; i < steps; i++) {
@@ -126,7 +124,6 @@ export class Driver {
       }
     }
     for (const [k, s] of front) { const score = s.cost + dist[k] * 1.02; if (!best || score < best.score) best = { score, first: s.first }; }
-    void R; void H;
     this.last = best && best.first !== 'wait' ? best.first : null;
     return this.last;
   }

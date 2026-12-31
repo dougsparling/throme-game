@@ -8,17 +8,16 @@
 //
 // A beat:
 //   id        its key in text.js's BEATS
-//   speaker   who is talking, if the pages are someone's words: 'ryman' or
-//             'woman'. Their portrait goes above the text.
+//   speaker   who is talking, if the pages are someone's words (main.js,
+//             `faces`). Their portrait goes above the text.
 //   reveals   places that appear on the map once the pages are read
 //   village   where the Village is from this beat on, as [x, y] in map tiles
 //             (it is a convoy, and meets the party at a new place each time)
 //   startsIn  an area the party is dropped straight into when the pages end,
 //             instead of onto the map (an area of the world the party is on
 //             by then: the hall is on Molunis)
-//   recruits  characters (by id) who join when the pages end: into the party
-//             if it has room, otherwise to wait at the Village.
-//   assigns   the same, for someone Ryman sends rather than someone met (Thomas)
+//   assigns   characters (by id) who join when the pages end, sent by Ryman:
+//             into the party if it has room, otherwise to wait at the Village
 //   opensGate the gate in Saigon opens to Molunis once this beat's pages are read
 //   forge     after the pages, Thomas's scene at the Forge and the choice of
 //             what it makes (main.js, "the Forge"), before the map
@@ -31,7 +30,8 @@
 //             at this hub, and leaves the party (main.js, "Thomas")
 //   gives     kinds of story crystal (crystal.js, STORY_CRYSTAL) the party
 //             holds once this beat's pages are read
-//   timeSkip  the time skip happens as this beat begins: months go by in the gate (main.js: `timeSkipped`)
+//   timeSkip  the time skip happens as this beat begins: months go by in the
+//             gate (main.js, `timeSkipped`)
 //   at        the objective: an area to clear ('hall' is inside the concourse
 //             on Molunis, and is entered from its menu), 'village' to report to Ryman
 //             (after the time skip, just to go into the Village),
@@ -51,10 +51,10 @@
 //             there, 'roof' to beat Walter on top of it (main.js,
 //             "Walter"), 'ship' to reach the bridge of one of the ships
 //             that land round the port (main.js, "the ships"), 'liftoff' for
-//             it to leave Throme, 'deck' to read the three consoles on its bridge
-//             on the way to Soltaris (level.js, buildDeck), 'chamber' for
-//             both overrides to be thrown, 'core' to beat Genesis, or null when
-//             there is nothing further
+//             it to leave Throme, 'deck' to read the three consoles on its
+//             bridge on the way to Soltaris (level.js, buildDeck), 'chamber'
+//             for both overrides to be thrown, 'core' to beat Genesis, or null
+//             when there is nothing further
 //   campPrompt  after the pages, the choice to raid the encampment now or
 //             wait (main.js, "the encampment"), as going into it again does
 //   standsDown  once the pages are read the encampment stands down and is
@@ -88,21 +88,24 @@
 //             the ship docks at Soltaris (main.js, "the voyage")
 //   splits    once the pages are read, the party is split in two (main.js,
 //             "splitting the party")
+//   regroups  once the pages are read, the two are one again, at a last hub
+//             (main.js, "the chamber")
+//   toHub     once the pages are read, the party is put in its hub's menu
+//             instead of on the map
 //   ends      after the pages, who stays behind, and the ending (main.js, "who stays")
 //
 // A beat's page can be a function of a name: it is filled in with whoever
-// is on screen when the pages start.
+// is on screen when the pages start, but for `talker` and `boards`.
 //
-// A place in `reveals` can be on either map.
+// A place in `reveals` can be on Throme's map or on Molunis's.
 //
 // What happens follows docs/plot.md as far as the Forge. Planetary defence
 // (`spaceport`), its guns and the raid are invented, not the campaign's
-// order of events: there, more Returner ships simply arrive. Parts of the plot that are not playable
-// yet (Saigon's mall, the Klein and the gate) are told in the pages for now.
+// order of events: there, more Returner ships simply arrive. Parts of the
+// plot that are not playable (Saigon's mall, the Klein) are told in the pages.
 // The Forge making an anti-crystal from the schematic crystal, and the trip
 // back through the gate costing the party time (fifteen years there; months
-// here, by Doug's call), are from docs/plot.md
-// (chapters 5 and 6). Thomas being the one to do it, and the Forge making
+// here, by Doug's call), are from docs/plot.md (chapters 5 and 6). Thomas being the one to do it, and the Forge making
 // other crystal from what is left of the vial, are invented.
 // The old woman lying about where the pages came from is from the session log.
 // The Epsilon waiting for the party after the time skip is from the chapter
@@ -117,10 +120,10 @@
 // that the worms eat four of them, ramming the last and fighting through
 // it to the bridge) is Doug's brief (2026-12-19), and the real Book of
 // Toloway and leaving straight from the port his of 2026-12-25. The flight
-// up to Soltaris (Throme falling away, Thomas and the talk
-// of Ryman, a day's rest and the ship's hospital, the bridge and its three
-// consoles, the sphere coming up out of the dark, the docking and the
-// party splitting in two) is Doug's brief (2026-12-21). What Walter can do is from his notes
+// up to Soltaris (Throme falling away, Thomas and the talk of Ryman, a day's
+// rest and the ship's hospital, the bridge and its three consoles, the sphere
+// coming up out of the dark, the docking and the party splitting in two) is
+// Doug's brief (2026-12-21). What Walter can do is from his notes
 // (neutral/Walter O'Dim: the carrier's sheet, anti-crystal, a crystal
 // reservoir, the blood theft, overconfidence).
 
@@ -142,10 +145,12 @@ const TRACK = [
   // The man in red makes for planetary defence (`spaceport`), and the party goes after him.
   // Thomas stays at the concourse from here until the raid.
   // They start from the concourse's menu, to see to their wounds or go straight out.
-  // Between seeing him and going after him, Atlas says how he knows him, or Thomas what he is (Doug, 2026-12-29).
+  // Between seeing him and going after him, Atlas says how he knows him, or
+  // Thomas what he is (Doug, 2026-12-29).
   { id: 'forge', reveals: ['spaceport'], knows: 2, thomasWaits: true, toHub: true, at: 'spaceport' },
-  // He switches the guns off there, and ships come down (the beat was a beacon until Doug, 2026-12-24). The party is back at
-  // the hauler, and has to stop the raiders reaching the concourse.
+  // He switches the guns off there, and ships come down (Doug, 2026-12-24; the
+  // beat's id is from when it was a beacon). The party is back at the hauler,
+  // and has to stop the raiders reaching the concourse.
   { id: 'beacon', reveals: [], at: 'defend' },
   // The raid is beaten. The party means to go home and warn the Village;
   // first Thomas has the Forge make the anti-crystal, then three vials of
@@ -188,7 +193,7 @@ const TRACK = [
   // inside. Straight in, and up (level.js, buildTower).
   { id: 'port', reveals: [], startsIn: 'tower', at: 'tower' },
   // The top of the tower: Walter, and the fight on the roof (level.js,
-  // buildTowerRoof; world.js, EPSILON.walter), which cannot be left. It ends
+  // buildTowerRoof; world.js, WALTER), which cannot be left. It ends
   // with him burnt up by his own flashfire (main.js, "Walter").
   { id: 'walter', speaker: 'red', reveals: [], startsIn: 'roof', at: 'roof' },
   // His laughter, and the ships landing round the port (main.js, "the

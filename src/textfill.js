@@ -7,10 +7,11 @@
 //   from a call the slots listed for the line in SLOTS below
 
 // What the game calls each button when it tells the player to press one: the
-// keyboard key, or the button on a pad while one is being used (buttons.js). The
-// touch buttons carry the keys' names too (PAGE in text.json). Attack is also Shift or the mouse button, jump is
-// also Space or up, the ability is also E or the right mouse button, and the
-// menu is also Tab; only the help screen lists those.
+// keyboard key, or the button on a pad while one is being used (buttons.js).
+// The touch buttons carry the keys' names too (PAGE in text.json). Attack is
+// also Shift or the mouse button, jump is also Space or up, the ability is
+// also E or the right mouse button, and the menu is also Tab; only the help
+// screen lists those.
 export const KEY = { attack: 'X', jump: 'Z', ability: 'C', menu: 'ENTER' };
 
 // The lines the game fills in, by path, with * for any one part of it, and

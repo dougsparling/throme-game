@@ -45,7 +45,7 @@
   const send = (to, event) => { mine = true; try { to.dispatchEvent(event); } finally { mine = false; } };
 
   const H = {
-    BUTTONS, BIT, realFrame,
+    BIT, realFrame,
     ticks: 0,        // in this segment
     log: [],         // of this segment: [ticks since the last entry, mask, mouse x, mouse y], one per change
     mask: 0, mx: 128, my: 120,

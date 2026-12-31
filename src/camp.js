@@ -11,7 +11,7 @@ import { PLACES, CAMP } from './text.js';
 // command post, the story's objective. Off the narrow ways are three places
 // the party can go into or leave alone: the armoury (three unidentified
 // crystal of the kinds that are worn), the infirmary (four unidentified,
-// the healing kinds) and the jail (Alan, behind two guards: level.js,
+// the healing kinds) and the jail (Alan, behind his guards: level.js,
 // buildCampJail). The way out is the gap in the field the party came in by.
 //
 // Epsilon foot patrols jog fixed loops round groups of tents. They look
@@ -29,7 +29,7 @@ import { PLACES, CAMP } from './text.js';
 // Tile ids match the column order of tiles_camp.png in tools/gen_assets.py
 // (id = column + 1).
 
-export const C = {
+const C = {
   GROUND: 1, GROUND_B: 2, TENT_A: 3, TENT_B: 4, TENT_LIT: 5, FIELD_A: 6, FIELD_B: 7,
   FIRE_A: 8, FIRE_B: 9, CRATES: 10, POST: 11, POST_FLAG: 12, ARMOURY: 13, INFIRMARY: 14,
   JAIL: 15, DOOR: 16, GAP: 17,

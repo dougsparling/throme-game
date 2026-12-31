@@ -1,4 +1,4 @@
-# zoom.py NAME [frames...]: an 8x crop of the top of chosen frames, for checking faces
+# zoom.py NAME [frames...]: a 6x crop of the top of chosen frames, for checking faces
 import sys
 from PIL import Image
 n = sys.argv[1]; fr = [int(f) for f in sys.argv[2:]] or [0, 6]

@@ -2,9 +2,9 @@
 
   split_turn.py TURN.png OUTDIR
 
-Whitens the background (flood-filled from the edges), splits at the emptiest
-column near the middle, and pads each figure to a white square: OUTDIR/front.png
-and OUTDIR/left.png, ready for mesh3d.py.
+Whitens the background (flood-filled from the edges), splits in the
+middle of the widest gap between the figures, and pads each figure to a white
+square: OUTDIR/front.png and OUTDIR/left.png, ready for mesh3d.py.
 """
 import sys
 from PIL import Image, ImageDraw
@@ -39,9 +39,10 @@ im = Image.fromarray(a.astype(np.uint8))
 a = np.asarray(im)
 fg = a.min(2) < 250
 w = a.shape[1]; mid = w // 2
-# the gap between the figures: the longest run of (near) empty columns in the
-# middle half. A wide front figure (arms out) can reach past the middle, and the
-# emptiest column within 200 px of it then cut off its arm (the robot, 2026-12-19).
+# the gap between the figures: the longest run of (near) empty columns between
+# a quarter and four fifths of the way across. A wide front figure (arms out) can
+# reach past the middle, and the emptiest column within 200 px of it can cut off
+# its arm (the robot, 2026-12-19).
 cnt = fg.sum(0)
 lo_, hi_ = int(w * 0.25), int(w * 0.8)
 thr = cnt[lo_:hi_].min() + 3

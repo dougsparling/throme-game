@@ -1,12 +1,13 @@
-"""Preview walk cycles as an animated GIF, on scrolling ground at the game's pace.
+"""Preview walk cycles as an animated GIF, on scrolling ground.
 
   walk_gif.py OUT.gif PANEL... [--zoom 3]
 
 Each PANEL is LABEL=SHEET:FIRST:COUNT:FRAME_W (frames FIRST..FIRST+COUNT-1 of
-a sheet of FRAME_W-wide frames, 80 high). A walk frame lasts 7 game pixels of
-stride (src/world.js) split over the cycle's frames, so 4 frames step every
-7 px and 8 every 3.5; the ground moves with the stride, at about the party's
-1.25 game px a tick.
+a sheet of FRAME_W-wide frames, 80 high). A walk cycle is 28 game pixels of
+stride split over its frames, so 4 frames step every 7 px (as the soldiers' and
+the Protomac's do in src/world.js; the party's step every 9, STRIDE in
+src/player.js) and 8 every 3.5. The ground moves with the stride, at about 1.25
+game px a tick.
 
 --res 1: the sheets are at the game's own resolution (the NES-size 16x32 sheets),
 not the hi-res 2x; frames are then as tall as the sheet, not 80.
@@ -35,8 +36,7 @@ FH = 80 if RES == 2 else max(fr[0].height for _, fr, _ in panels)
 G = FH + 6  # the ground line
 W, H = PW * len(panels), FH + 22 if RES == 2 else FH + 10
 frames = []
-ticks = 0
-# 8 GIF frames to a cycle (50 ms each; the game takes 47), two cycles, so it loops exactly
+# 8 GIF frames to a cycle (50 ms each; 1.25 px a tick would be 47), two cycles, so it loops exactly
 STEPS = 8
 for step in range(STEPS * 2):
     stride = step * CYCLE / STEPS

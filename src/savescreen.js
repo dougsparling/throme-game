@@ -28,7 +28,7 @@ function stance(data, c) {
 
 // Everyone who has joined, left to right: the party (both of them, at
 // Soltaris), and then whoever is waiting and whoever has fallen.
-export function lineUp(data) {
+function lineUp(data) {
   const out = [...data.party, ...(data.squad ? data.squad.party : [])];
   const rest = CHARACTERS.map((c) => c.id).filter((id) => data.recruited.includes(id) && !out.includes(id));
   return [...out, ...rest].map((id) => ({ id, out: out.includes(id), stance: stance(data, CHARACTERS.find((c) => c.id === id)) }));

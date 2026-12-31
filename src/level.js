@@ -229,11 +229,13 @@ const SOLID = new Set([
 ]);
 
 // What can be jumped up through from below and stood on: the gratings in the
-// tower's floors (buildTower), and the concourse's glass walkways, which are
-// drawn less than half a tile thick (Doug, 2026-12-20: they were solid, so
+// tower's floors (buildTower), the greenhouse's trellises, the platforms
+// round Genesis, a ladder's rungs, and the concourse's glass walkways, which
+// are drawn less than half a tile thick (Doug, 2026-12-20: they were solid, so
 // drones caught on the empty part under the glass). Nothing collides with
-// them from the side or from underneath, shots included; whatever comes
-// down on one from above lands on it, and down and jump drops through.
+// them from the side or from underneath, but for shots with a grating
+// (solidAt); whatever comes down on one from above lands on it, and down and
+// jump drops through.
 const ONE_WAY = new Set([T.GRATE, T.GLASS_LEDGE, T.TRELLIS, T.SOL_PLATFORM, T.RUNG_L, T.RUNG_R]);
 const RUNGS = new Set([T.RUNG_L, T.RUNG_R]);
 
@@ -264,12 +266,12 @@ class Level {
     this.hunterSpots = []; // Protomac hunters: { x, y, facing, cover } in pixels
     this.sprung = false;   // an ambush: everyone in it comes for the party at once (world.js, springAmbush)
     this.name = '';
-    this.backdrop = 'saigon'; // what is behind the level: 'saigon', 'desert', 'subway', 'burning', 'concourse' or 'molunis' (its surface)
+    this.backdrop = 'saigon'; // what is behind the level (backdrop.js, drawLevelBackdrop)
     this.lights = [];         // lit lanterns, for their glow: { x, y } in pixels
     this.npcs = [];           // people standing about: { who, x, y } with y at their feet
-    this.kind = 'area';       // 'area' (cleared by reaching the far end), 'ruin', or 'ambush'
+    this.kind = 'area';       // 'area' (cleared by reaching the far end), 'ruin', 'ambush', or one with rules of its own (main.js)
     this.mustKillAll = false; // the far end only clears the area once every enemy is dead
-    this.beastSpots = [];     // animals and drones: { kind, x, y, pack, swarm }; y is a bear's feet or where an insect or a drone hovers
+    this.beastSpots = [];     // every enemy but the hunters: { kind, x, y, pack, swarm }, and what else its kind needs; y is its feet, or where an insect or a drone hovers
     this.cacheSpot = null;    // a crystal cache: { x, y, vials }
     this.exitX = (width - 2) * TILE; // walking past this clears the area
     this.exitUnmarked = false;       // no EXIT over it: it is somebody to walk up to
@@ -289,7 +291,7 @@ class Level {
     this.gate = null;
     this.pen = null;         // the stretch Returner soldiers keep to, { x0, x1 } in pixels: see buildRaid
     this.batteries = [];     // great guns standing in the background, { x, y } the ground under their left edge: see buildSpaceport
-    this.stream = null;      // drones that keep coming, { every, max, until }: see buildSpaceport
+    this.stream = null;      // enemies that keep coming, { every, max, until }: drones (see buildSpaceport), or with `kind` and `floor` soldiers (padKit) or builders (buildOverride)
     this.music = null;       // the theme to play here (music.js); null for the area theme. Molunis's areas: 'molunisArea'
     // Someone to find, who joins the party: { who, x, y, needsClear, phased }
     // with x the left of their sprite and y their feet. `needsClear`: every
@@ -406,9 +408,9 @@ class Level {
   }
 }
 
-// The pieces a ruined street is built from. Every area so far is one of
-// these with a different layout. Built in code for now; this should move to
-// a real map format.
+// The pieces a ruined street is built from. Every area but the tower is one
+// of these with a different layout. Built in code for now; this should move
+// to a real map format.
 // `ground` is the pair of tiles the floor is made of: [surface, underneath].
 function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
   const H = 15, FLOOR = 13;
@@ -570,7 +572,7 @@ function streetKit(name, W, seed, ground = [T.STREET, T.GROUND]) {
     },
 
     // A Protomac hunter, prone on whatever is highest in the column and
-    // watching the way the party comes from. Most lie behind a barricade.
+    // watching the way the party comes from, behind a barricade with `cover`.
     // `facing` is which way they start out looking (and which side the
     // barricade goes): -1 left, 1 right.
     hunter(tx, cover, facing = -1) {
@@ -737,7 +739,7 @@ function buildSaigonSubway() {
   const LOW = 9, HIGH = 8; // rows the roof hangs from
 
   // The roof: earth from the top of the map down to it, then the tunnel wall.
-  // `lamps` puts a dead light in every few roof tiles.
+  // There is a dead light in every seventh roof tile.
   const roof = (x0, x1, row) => {
     for (let x = x0; x < x1; x++) {
       for (let y = 0; y < row; y++) lv.set(lv.fg, x, y, T.EARTH);
@@ -896,15 +898,15 @@ function buildConcourseHall() {
 }
 
 // Generic ruins: optional places off the main path, with no story. A cache of
-// crystal sits toward the far end, well short of the way out, and animals live in between: bears on the
-// ground, insects in the air. Either end is a way out, so the party can turn
-// back. Invented for the game; see docs/design/throme.md, "Ruins".
+// crystal sits toward the far end, well short of the way out, and animals
+// live in between: bears on the ground, insects in the air. The near end is
+// always a way out, so the party can turn back; the far end is one once the
+// cache is open. Invented for the game; see docs/design/throme.md, "Ruins".
 //
 // There are two layouts. Each builds its ground and says where its animals
 // and its cache go.
 const RUIN_LAYOUTS = [
-  // A long street broken by four pits. (This layout was the Crossroads
-  // placeholder area before the ruins existed.)
+  // A long street broken by four pits.
   {
     width: 104,
     build(k) {
@@ -996,8 +998,7 @@ function buildRuin(layout, seed) {
 
 // Two ruins that each hold someone who can join the party. They are found
 // like any ruin, and leaving one after the rescue finishes it. Both are
-// invented for the game; the characters are from the
-// campaign's second party.
+// invented for the game; the characters are from the campaign's second party.
 
 // Malloc, found half phased into a wall and stuck there. Animals in the
 // ruin, as in the others.
@@ -1130,7 +1131,7 @@ function buildRoadNorth() {
   tree(75, 4);
   crater(79, 3);
   tree(85, 2);
-  // A heap of rocks to finish on, where the other areas have steps.
+  // A heap of rocks to finish on.
   k.solid(T.ROCK, W - 4, 1, 2, 1);
   k.solid(T.ROCK, W - 3, 2);
 
@@ -1311,8 +1312,8 @@ function buildCisguard(after = false) {
 //
 // There are three streets. Each builds its ground and returns the places a
 // hunter could be, as [tile x, behind a barricade?, facing]. An ambush picks
-// a street and puts three to six hunters in places chosen at random, so some
-// ambushes leave one side clear.
+// a street and puts three to six Protomac in places chosen at random, up to
+// half of them blades, so some ambushes leave one side clear.
 const AMBUSH_STREETS = [
   // Two containers hide the party from the hunters on the ground, but not
   // from the ones up on the ledges.
@@ -1424,7 +1425,7 @@ export function buildAmbush(rand = Math.random, street = Math.floor(rand() * AMB
 // Five Epsilon, two carriers and three scouts, waiting for the party after
 // the time skip is from the chapter 5 notes; the bowl is Doug's brief
 // (2026-12-26; it was an ambush's street until then), and the layout invented.
-export function buildStandoff() {
+function buildStandoff() {
   // Twenty-two tiles of open street: more than a screen, so that there is
   // room to move before either side is on them (Doug, 2026-12-29; it was ten).
   const W = 46, EDGE = 2;
@@ -1494,8 +1495,8 @@ function buildBurningRuin() {
 }
 
 // An Epsilon foot patrol has caught the party inside the encampment
-// (camp.js). The same shape as an ambush on Throme: a short lane, two
-// screens long, with the party in the middle and a way out at each end.
+// (camp.js). The same shape as an ambush on Throme, but longer: a lane of
+// nearly three screens, with the party in the middle and a way out at each end.
 // Here it is a lane between red tents, inside the camouflage field, with
 // the fire beyond it (backdrop.js, 'camp'), and what comes at the party is
 // the Epsilon: three or four, more the more the camp is alerted (`alert`,
@@ -1588,10 +1589,10 @@ export function buildCampBreakout(rand = Math.random, alert = 1) {
 }
 
 // The jail in the encampment: a long tent, two Epsilon guards with staves and
-// a scout (Doug, 2026-12-29), and at the far end a cage with Alan Zackary in it. There is no way out
-// until all the guards are down (`mustKillAll` stops both ends), and then he
-// is let out. Otherwise it works as a ruin with someone in it. Invented,
-// to Doug's brief (2026-11-17).
+// a scout (Doug, 2026-12-29), and at the far end a cage with Alan Zackary in
+// it. There is no way out until all the guards are down (`mustKillAll` stops
+// both ends), and then he is let out. Otherwise it works as a ruin with
+// someone in it. Invented, to Doug's brief (2026-11-17).
 function buildCampJail() {
   const W = 32;
   const k = streetKit(PLACES.jail, W, 7377, [T.DIRT, T.DIRT_DEEP]);
@@ -1988,8 +1989,8 @@ export function buildRaid(rand = Math.random, where = 'molunis') {
 // lot of them. Burke is at the far end with Squishy, behind a barricade two
 // tiles high, which the shamblers cannot get over and the party can.
 //
-// It works as a ruin with someone in it: either end is a way out, the far
-// one only once Burke is found, and leaving after that finishes it.
+// It works as a ruin with someone in it, but that walking up to Burke ends it
+// there and then (`ends`). Until that the near end is a way out.
 //
 // Invented for the game (the brief: Burke in an indoor laboratory full
 // of shambling zombie-like creatures like Squishy). Burke, Squishy, and
@@ -2064,9 +2065,10 @@ function buildBurkeLab() {
 // to M-A110F. The others made as Malloc was are on the floor, the walls and
 // the ceiling (world.js, SUBJECTS), in groups that each come all at once,
 // and FREE, the boss, is alone in the last room. (There are more of them
-// than numbers on the door since Doug, 2026-12-25, wanted bigger groups.) The ceiling comes and goes,
-// with lintels hanging from it, so there are corners for them to come round,
-// and it is never so high that Atlas's sword cannot reach them with a jump.
+// than numbers on the door since Doug, 2026-12-25, wanted bigger groups.) The
+// ceiling comes and goes, with lintels hanging from it, so there are corners
+// for them to come round, and it is never so high that Atlas's sword cannot
+// reach them with a jump.
 // At the far end is the room with the operating tables, and Malloc's file:
 // touching it with him there shows its pages, puts the lights on and clears
 // the area. The way in is a way out, and clears nothing.
@@ -2154,10 +2156,10 @@ function buildMallocLab() {
 
 // The barracks on Molunis, north of the concourse: optional. The garrison's
 // quarters, left in a hurry: war banners on the walls, gun racks with
-// nothing in them, bunks stacked three high with nobody in them, rubbish
-// everywhere. Security drones still hang in its rooms, every swarm with a
-// red one in it (world.js, SEEKER), and guns hang from the ceiling on their
-// cables. Bunks tipped over are the cover, one high (crouch behind it) or
+// nothing in them, bunks stacked two or three high with nobody in them,
+// rubbish everywhere. Security drones still hang in its rooms, every swarm with a
+// red one in it (world.js, SEEKER), and guns hang from the ceiling on
+// rods. Bunks tipped over are the cover, one high (crouch behind it) or
 // two (stand behind it), and they stop the drones' bolts as well as the
 // guns'. At the far end is the crystal rack somebody emptied: touching it
 // shows its pages, gives the five vials that fell from it (main.js,
@@ -2258,7 +2260,7 @@ function buildBarracks() {
 // them. At the far end the party finds fruit, eats (everyone in the party
 // recovers two health) and finds a vial on a rack of garden tools: touching
 // the rack shows the pages, and clears the area. The vial is for a blade,
-// and Thomas works that out (main.js, "Atlas's sword"). The way in is a way
+// and Thomas works that out (main.js, identifyCrystal). The way in is a way
 // out, and clears nothing.
 //
 // Doug's brief (2026-12-21): the greenhouse with a high ceiling, the plant
@@ -2305,7 +2307,7 @@ function buildGreenhouse() {
   walk(69, 8, 4);
   k.solid(T.PLANTER, 75, 1, 3, 1);
   walk(79, 5, 5);
-  // The last bed: the fruit, along the far end.
+  // The fruit: bushes of it, along the far end.
   for (const x of [84, 86, 88]) lv.set(lv.bg, x, k.FLOOR - 1, T.FRUIT);
 
   // Broken pots and tools for Jasper.
@@ -2330,7 +2332,7 @@ function buildGreenhouse() {
   lv.terminal = { x: RACK * TILE, y: k.FLOOR * TILE };
   lv.terminalLabel = AREA.rack;
   lv.rackVials = 1;
-  lv.rackSort = 'greenhouse';       // what the vial is (main.js, "Atlas's sword")
+  lv.rackSort = 'greenhouse';       // what the vial is (main.js, identifyCrystal)
   lv.feast = 2;                     // everyone in the party recovers this much (main.js)
   lv.exitX = lv.pixelWidth + TILE;  // no way out at the far end: the rack is the way
   lv.spawn = { x: 1 * TILE + 3, y: (k.FLOOR - 3) * TILE };
@@ -2338,25 +2340,25 @@ function buildGreenhouse() {
   return lv;
 }
 
-// Area id to builder. The overworld's cities refer to these ids.
 // The communications tower at the ancient port, where the glow was seen
 // (story.js). The one area that scrolls up instead of along: eight storeys,
 // one screen and a half wide, climbed by flights of steps that switch back
 // and forth. Each flight rises toward a wall, and over its last three steps
 // the floor above is a grating (ONE_WAY), which the party jumps up through
-// from the top step and stands on. No jump is more than a tile up, and
-// there are no pits, so Atlas can get through. A gun hangs from the ceiling at the far end of most
-// hallways, over the foot of the next flight, and fires down the hallway at
-// whoever is coming: the dead machines along the way are cover. The
-// machines are Cisguard's (rollers, toasters) and planetary defence's drones, a
-// different mix on each floor. At the top, the hatch onto the roof is the
-// way out. The ground floor's door, the way the party came in, is a way
-// out too, and clears nothing.
+// from the top step and stands on. The steps go up a tile at a time, the
+// dead machines in the way are two tiles high at most, and there are no
+// pits, so Atlas can get through. A gun hangs from the ceiling at the far
+// end of most hallways, over the foot of the next flight, and fires down the
+// hallway at whoever is coming: the dead machines along the way are cover.
+// The machines are Cisguard's (rollers, toasters) and planetary defence's
+// drones, a different mix on each floor. At the top, the hatch onto the roof
+// is the way out. The ground floor's door, the way the party came in, is a
+// way out too, and clears nothing.
 //
 // Invented, to Doug's brief (2026-11-22): a vertical climb up alternating
 // staircases to the top, turrets down the hallways between them, and the
 // machines of Cisguard and the drones back again in mixtures per floor.
-export const TOWER = {
+const TOWER = {
   W: 24,             // tiles: the walls are the outermost columns
   STOREY: 6,         // tiles from one floor to the next
   FLOORS: 8,         // the ground floor and seven above it; the top one has the hatch
@@ -2423,7 +2425,7 @@ function buildTower() {
   // What is on each floor, along the hallway from where the party comes in
   // to the foot of the next flight. `at` is tiles along that way from the
   // far end of the grating (or, on the ground floor, from the door).
-  // block:   a dead machine `h` high, `w` wide: cover, and a toaster's perch
+  // blocks:  dead machines, [at, `w` wide, `h` high]: cover, and a toaster's perch
   // gun:     a gun hung from the ceiling over the foot of the next flight
   // roller, toaster (on the machine before it), drones (`n` of them, a swarm)
   const FLOORPLAN = [
@@ -2501,7 +2503,7 @@ function buildTower() {
 // to whoever it takes from. Fire on the horizon all round, and the
 // Returners' ships in the sky with their landing lights blinking
 // (backdrop.js, 'roof'). No way out: the fight ends when he does. What he
-// does is in world.js (EPSILON.walter). Invented, to Doug's brief (2026-11-22).
+// does is in world.js (WALTER). Invented, to Doug's brief (2026-11-22).
 function buildTowerRoof() {
   const W = 26, EDGE = 2; // the roof, and EDGE tiles of nothing beyond it at each end
   const k = streetKit(PLACES.roof, W, 6121, [T.FAC_FLOOR, T.FAC_BASE]);
@@ -2519,7 +2521,7 @@ function buildTowerRoof() {
   k.solid(T.FAC_BLOCK, MAST - 1, 2, 2, 2);
   for (let y = 1; y < k.FLOOR - 2; y++) lv.set(lv.bg, MAST, y, T.BEACON_MAST);
   lv.set(lv.bg, MAST, 0, T.BEACON_LAMP);
-  // Crates to get behind, and a vent to stand on.
+  // Crates to get behind, and vents to stand on.
   k.solid(T.CRATE, 6, 2, 1, 2);
   k.solid(T.CRATE, W - 7, 2, 1, 2);
   k.solid(T.FAC_BLOCK, 9, 1);
@@ -2559,7 +2561,7 @@ function padKit(name, W, seed) {
   lv.exitLeftX = null;
   lv.spawn = { x: 3 * TILE, y: (k.FLOOR - 3) * TILE };
   // Soldiers keep coming in from just off the left of the screen.
-  lv.stream = { kind: 'soldier', every: 330, max: 2, from: 'left', floor: k.FLOOR * TILE };
+  lv.stream = { kind: 'soldier', every: 330, max: 2, floor: k.FLOOR * TILE };
   // Floodlight poles, long dead, along the pad.
   for (let x = 6; x < W - 12; x += 13) k.deadLamp(x);
   return k;
@@ -2591,9 +2593,8 @@ function buildLaunch() {
 }
 
 // The last ship: open pad all the way to the foot of it, with crates for
-// cover, soldiers in three pairs behind them, and the guns on its hull. It
-// had three barricades to break through until Doug (2026-12-23) thought
-// them odd.
+// cover, soldiers in three pairs behind them and two more in front of the
+// first, and the guns on its hull.
 function buildApproach() {
   const W = 62;
   const k = padKit(PLACES.approach, W, 2713);
@@ -2608,7 +2609,7 @@ function buildApproach() {
     for (const g of guards) lv.beastSpots.push({ kind: 'soldier', x: g * TILE + 3, y: FLOOR * TILE });
   }
   k.debris([6, 12, 16, 25, 30, 38, 43, 52]);
-  // The ship's hull, filling the far end, with a gun on it to each side of the landing strut.
+  // The ship's hull, filling the far end, with two guns on it, one above the other.
   const HULL = W - 6;
   for (let y = 2; y < FLOOR; y++) for (let x = HULL; x < W; x++) lv.set(lv.fg, x, y, T.FAC_BLOCK);
   for (let y = 0; y < 2; y++) for (let x = HULL + 2; x < W; x++) lv.set(lv.fg, x, y, T.FAC_BLOCK);
@@ -2629,8 +2630,9 @@ function buildApproach() {
 // of it, near enough for anyone who shoots to hit from this side (a laser
 // wall lets shots through, not people), and whoever has only a blade or
 // Squishy knocks a loose power cell into it (world.js, updateCells; Doug,
-// 2026-12-26: a party without a long shot had no way on). The breach is a way back out to the map. Reaching
-// the bridge clears it. Doug's brief (2026-12-19); the layout is invented.
+// 2026-12-26: a party without a long shot had no way on). The breach is a
+// way back out to the map. Reaching the bridge clears it. Doug's brief
+// (2026-12-19); the layout is invented.
 const SHIP_LASERS = [[28, 31, 2], [58, 61, 4], [84, 86, 1]]; // [the wall's tile, the node's tile, how far below the ceiling the node is]
 function buildShip() {
   const W = 96;
@@ -2685,8 +2687,8 @@ function buildShip() {
 // about where `crew` puts them: someone at each spot, in order, facing the
 // way it says. Seeing to all four is the way out. Doug's brief
 // (2026-12-21); the layout is invented.
-export const DECK_CONSOLES = [7, 21, 31];          // tiles
-export const DECK_MEDICAL = 26;                    // the medical station's tile
+const DECK_CONSOLES = [7, 21, 31];          // tiles
+const DECK_MEDICAL = 26;                    // the medical station's tile
 export const DECK_PANELS = [[18, 'comms'], [34, 'status'], [43, 'nav']]; // [tile, what it says]; the last is in the bow, and flies the ship
 const DECK_CREW = [[4, 1], [11, -1], [16, 1], [24, -1], [28, 1], [36, 1], [39, -1]]; // [tile, facing]
 // With `landed` it is the same bridge still down on the pad at the ancient
@@ -2709,7 +2711,7 @@ export function buildDeck(crew = [], landed = false) {
   // The bow is the right-hand end: the hull slopes down to a point there,
   // and from the ceiling to the floor the slope is glass, with whatever is
   // outside (the backdrop) past it. The roof is one tile thick, with the
-  // outside over it. Doug, 2026-12-25, in place of a flat window and a solid ceiling.
+  // outside over it (Doug, 2026-12-25).
   for (let x = 0; x < W; x++) {
     for (let y = 0; y < lv.height; y++) {
       const edge = DECK_BOW + y; // the bow's outside edge on this row
@@ -2765,9 +2767,9 @@ export function buildDeck(crew = [], landed = false) {
 }
 
 // ---- inside Soltaris ----
-// The passages under the floor of the shell, and wherever the party is when
-// a searchlight finds it: black glass walls, ribs and pipework, and the
-// assemblers that built the place (world.js, ASSEMBLERS). They come out of
+// The passages, the offices, the ways to the overrides, and wherever the
+// party is when a searchlight finds it: black glass walls, ribs and pipework,
+// and the assemblers that built the place (world.js, ASSEMBLERS). They come out of
 // access panels in the wall, which rattle first, and some of the pipework
 // blows up if anyone goes near. Doug's brief (2026-12-21); the layouts are
 // invented.
@@ -2797,11 +2799,12 @@ function solKit(name, W, seed) {
 }
 
 // The four passages, by half and number (soltaris.js, `passage`): what
-// stands in each, [tile, height]; the conduits' tiles; the panels, [tile,
-// what comes out]; and what is there already. The second of each half is
-// the harder. They fill again every time they are gone into. Every fight on
-// Soltaris has a fabricator in it, menders, and one rigger; they are long, so that it
-// all comes a little at a time (both Doug, 2026-12-22).
+// stands in each, [tile, height]; the conduits' tiles; the panels, and the
+// ducts, [tile, what comes out]; and what is there already. The second of
+// each half is the harder. They fill again every time they are gone into.
+// Every fight on the way to Genesis has a fabricator in it, menders, and (but
+// for the offices) one rigger; they are long, so that it all comes a little
+// at a time (both Doug, 2026-12-22).
 const PASSAGES = {
   b1: {
     blocks: [[14, 1], [26, 1], [40, 2], [56, 1], [70, 2], [84, 1]], conduits: [10, 20, 33, 46, 62, 77, 86],
@@ -2892,7 +2895,8 @@ export function buildOffice(id) {
       for (let up = 1; up <= 5; up++) lv.set(lv.bg, x + i, FLOOR - up, up === 4 ? T.OF_BANK_B : T.OF_BANK);
     }
   }
-  // What stands on a desk, or lies on the floor, is in the layer in front, so that the banks show behind it. It is not solid.
+  // What stands on a desk, or lies on the floor, is in the layer in front,
+  // so that the banks show behind it. It is not solid.
   for (const [i, x] of P.desks.entries()) {
     k.solid(T.OF_DESK, x, 1);
     k.solid(T.OF_DESK_R, x + 1, 1);
@@ -2990,7 +2994,7 @@ export function buildOverride(half) {
 // right under it, only a step up at each wall: Atlas could stand there and
 // hack at it (Doug, 2026-12-22). Doug's brief (2026-12-21); the layout is
 // invented.
-export const CORE_AT = { x: 8 * TILE, y: 7 * TILE };
+const CORE_AT = { x: 8 * TILE, y: 7 * TILE };
 const RING = [[1, 11, 2], [13, 11, 2], [3, 9, 2], [11, 9, 2], [2, 7, 2], [12, 7, 2], [3, 5, 2], [11, 5, 2], [6, 3, 4]]; // [tile, row, how wide]
 export function buildCore() {
   const W = 16;
@@ -3009,6 +3013,7 @@ export function buildCore() {
   return lv;
 }
 
+// Area id to builder. The overworld's cities refer to these ids.
 export const AREAS = {
   regan: buildReganCamp,
   saigon: buildSaigonStreet,
@@ -3020,7 +3025,7 @@ export const AREAS = {
   ruin5: buildMallocRuin,
   ruin6: buildJudasRuin,
   ruin7: buildBurningRuin,   // on the passage to the Epsilon encampment, after the time skip
-  jail: buildCampJail,       // inside the Epsilon encampment (camp.js): Alan, behind two guards
+  jail: buildCampJail,       // inside the Epsilon encampment (camp.js): Alan, behind his guards
   tent: buildCommandTent,    // the command post in the encampment: Gan
   standoff: buildStandoff,   // the Epsilon's ambush on the burning map; no place on the map of its own
   road: buildRoadNorth,

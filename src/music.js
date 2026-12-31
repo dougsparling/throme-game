@@ -287,8 +287,8 @@ function areaTheme() {
 
   bars.forEach(([root, pad], bar) => {
     const t = bar * 4, r = midi(root);
-    // Eighth-note bass: the root, with the octave, seventh and fifth on the
-    // off-beats.
+    // Eighth-note bass: the root, with the octave, seventh and fifth on
+    // beats two, three and four.
     [0, 0, 12, 0, 10, 0, 7, 0].forEach((up, i) => s.add(t + i / 2, 0.42, r + up, 'bass', i % 2 ? 0.2 : 0.27));
     s.chord(t, 4, pad, 'pad', 0.035);
 
@@ -397,7 +397,7 @@ function molunisAreaTheme() {
     s.add(t + 3, 0.3, 'D5', 'clank', 0.15);
     if (bar % 2) s.add(t + 3.75, 0.2, 'A5', 'clank', 0.08);
     for (let i = 0; i < 16; i++) s.add(t + i / 4, 0.05, 'D6', 'tick', i % 2 ? 0.015 : 0.035);
-    if (bar % 4 === 3) s.add(t + 3, 1, 'D4', 'hiss', 0.07); // steam, into each fourth bar
+    if (bar % 4 === 3) s.add(t + 3, 1, 'D4', 'hiss', 0.07); // steam, at the end of every fourth bar
   });
   for (let k = 0; k < 8; k++) s.add(62 + k / 4, 0.2, 'D5', 'clank', 0.05 + 0.014 * k); // fill into the repeat
 
@@ -610,7 +610,7 @@ function burningAreaTheme() {
     const stage = Math.min(3, Math.floor(from / 4)); // how much has come in by now
     for (let bar = from; bar < from + count; bar++) {
       const t = bar * 4;
-      // Pedal bass in eighths, with the octave on the off-beats of the last two.
+      // Pedal bass in eighths, up an octave for the last two.
       [0, 0, 0, 0, 0, 0, 12, 12].forEach((oct, i) => s.add(t + i / 2, 0.4, midi('D2') + up + oct, 'bass', i % 2 ? 0.2 : 0.27));
       // The ostinato, twice a bar, louder at each stage.
       for (const half of [0, 2]) s.line(t + half, CELL, 'pluck', 0.07 + 0.02 * stage, { shift: up, gate: 0.8 });
@@ -657,8 +657,8 @@ function walterTheme() {
   const BAR = 4, SECTION = 32, LENGTH = SECTION * 4;
   const SECOND = [1];
   const RIFF = 0, LEAD = SECTION, BREAK = SECTION * 2, CLIMB = SECTION * 3;
-  // The drums for a bar of straight rock: kick on one and the and of two,
-  // snare on two and four, hats in eighths. `half`: half time.
+  // The drums for a bar of straight rock: kick on one and the ands of two
+  // and three, snare on two and four, hats in eighths. `half`: half time.
   const drums = (t, { half = false, hats = 0.04 } = {}) => {
     if (half) {
       s.add(t, 0.5, 'D1', 'kick', 0.55);
@@ -735,7 +735,7 @@ function walterTheme() {
     }
     s.line(CLIMB + i * 8, RUIN, 'lead', 0.11, { shift: up, gate: 0.9 });
   }
-  // The last two bars on A, and the roll into the riff again. (Over the
+  // An A over the last bar, and the roll into the riff again. (Over the
   // fourth step: the chords, and the riff's A, want D.)
   for (let k = 0; k < 16; k++) s.add(CLIMB + 28 + k / 4, 0.2, 'D3', 'snare', 0.04 + 0.012 * k);
   s.add(CLIMB + 28, 3.8, 'A2', 'gtr', 0.08);
@@ -743,14 +743,6 @@ function walterTheme() {
   return { bpm: 168, length: LENGTH, cycle: 2, echo: 0.5, events: s.sorted() };
 }
 
-// Cisguard: the Scapers' facility. Cold, mechanical, digital. The ruin motif
-// becomes a 16th-note arpeggio on a thin pulse wave, one four-note cell per
-// chord, each the motif's shape on its own chord. It is accented three,
-// three, two, so it never quite lines up with the bar. Later the machine
-// sings the tune back with all its rhythm flattened out: four even beats a
-// phrase, no long note and no short one. Nothing warm: a square bass in
-// steady eighths, a pedal low down, and a few blips of data. Each four bars
-// ends in a glitch, the last beat stuttering on one note.
 function cisguardTheme() {
   const s = new Score();
   const LENGTH = 64; // 16 bars
@@ -882,7 +874,7 @@ function soltarisTheme() {
     s.add(bar * 4 + 0.5, 0.3, 'D1', 'kick', 0.1, passes);
   }
   // A ping every two bars, high up, with the echo carrying it off. On the
-  // third pass it pings back, a fifth down.
+  // third pass it pings back, a fourth down.
   for (let t = 2; t < LENGTH; t += 8) {
     s.add(t, 0.1, 'D6', 'blip', 0.05);
     s.add(t + 1.5, 0.1, 'A5', 'blip', 0.025, THIRD);
@@ -915,9 +907,8 @@ function soltarisTheme() {
 // The tritone comes only where the answer stops on it (the bars on G#),
 // over a chord that has it, so it is tense and not a clash. In the second
 // half the motif is at full length, and the second time round a pulse in
-// eighths and the map's bell come in there. It was all of it at once (a
-// tritone in every bar, a crushed lead, sixteenths throughout) until Doug
-// (2026-12-22) found it clamorous.
+// eighths and the map's bell come in there. Sparse on purpose: all of it at
+// once was clamorous (Doug, 2026-12-22).
 function soltarisAreaTheme() {
   const s = new Score();
   const LENGTH = 64; // 16 bars
@@ -1047,7 +1038,7 @@ function genesisTheme() {
   return { bpm: 172, length: LENGTH, cycle: 2, echo: 0.75, events: s.sorted() };
 }
 
-export const THEMES = { genesis: genesisTheme, soltaris: soltarisTheme, soltarisArea: soltarisAreaTheme, cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
+const THEMES = { genesis: genesisTheme, soltaris: soltarisTheme, soltarisArea: soltarisAreaTheme, cisguard: cisguardTheme, walter: walterTheme, burning: burningTheme, burningArea: burningAreaTheme, overworld: overworldTheme, area: areaTheme, molunis: molunisTheme, molunisArea: molunisAreaTheme, title: titleTheme, ending: endingTheme };
 
 // ---- instruments ---------------------------------------------------------
 // Each takes (ctx, bus, time, seconds, frequency, level). `bus.dry` goes
@@ -1349,6 +1340,7 @@ const VOICES = {
     osc(ctx, 'sawtooth', f * 1.005, t, end).connect(filter);
     filter.connect(g).connect(bus.dry);
   },
+
   // ---- Cisguard ----
 
   // A thin pulse, an eighth of its cycle high: the most digital sound a
@@ -1424,14 +1416,14 @@ const TICK_MS = 60;
 const FADE = 1.2;        // seconds to fade a theme out when another takes over
 const MASTER_LEVEL = 0.6;
 // Themes that come in slowly over the one before, in seconds. Walter's
-// fight takes over from the burning map's theme as it starts.
-// Soltaris's theme comes up out of the crystal theme as the shell fills the
-// view on the way in, and fades in as slowly wherever else it starts.
+// fight takes over from the burning map's theme as it starts. Soltaris's theme
+// comes up out of the crystal theme as the shell fills the view on the way
+// in, and fades in as slowly wherever else it starts.
 const THEME_FADE_IN = { walter: 3, soltaris: 6, genesis: 1.5 };
 const SLOWEST = 3;       // slowing down (Music.slowDown) ends at this many times the length of beat
 
 // One theme playing into `dest`, starting at `startTime` on the context's clock.
-export class ThemePlayer {
+class ThemePlayer {
   constructor(ctx, name, dest, startTime, fadeIn = 0) {
     this.ctx = ctx;
     this.name = name;
@@ -1441,7 +1433,8 @@ export class ThemePlayer {
     this.index = 0;
     this.pass = 0;
 
-    // Echo: a dotted-eighth delay feeding back through a low-pass filter.
+    // Echo: a delay of the theme's `echo` beats, feeding back through a
+    // low-pass filter.
     this.out = ctx.createGain();
     const dry = ctx.createGain(), wet = ctx.createGain();
     const delay = ctx.createDelay(2);
@@ -1498,7 +1491,7 @@ export class ThemePlayer {
   }
 }
 
-export function masterChain(ctx) {
+function masterChain(ctx) {
   const master = ctx.createGain();
   master.gain.value = MASTER_LEVEL;
   const limiter = ctx.createDynamicsCompressor();

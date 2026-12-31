@@ -1,6 +1,7 @@
 // Input: the keyboard, the mouse, a gamepad, and the touch controls over the
-// page's edges (index.html). The rest of the game sees only `input`: the actions
-// held and pressed, and the aim point. Nothing else here is game logic.
+// page's edges (index.html). The rest of the game sees only `input` (the actions
+// held and pressed, and the aim point) and what it is being played with (`touch`,
+// `playedBy`, `controls`). Nothing else here is game logic.
 import { PAGE } from './text.js';
 import { nameButtonsForPad, nameButtonsForKeys } from './buttons.js';
 
@@ -24,19 +25,19 @@ const KEYS = {
 //           chooses, confirms, turns the page, and on the map enters a place.
 //   jump    the secondary button. In an area it jumps; everywhere else it
 //           goes back, skips the rest of the story pages, and on the map
-//           during a raid changes to the other party.
+//           during a raid, and at Soltaris, changes to the other party.
 //   ability the third button: C, E or the right mouse button, and a small
 //           button over the jump button on a touch screen. In an area it
 //           uses whatever ability the character on screen has (crystal.js:
-//           a punch, a barrier while it is held, a moment of slowed time),
+//           a punch, a barrier while it is held, a moment of slowed time and so on),
 //           and does nothing if they have none. Nowhere else does it do
 //           anything.
 //   menu    start. In an area it is the swap menu and nothing else; on the
-//           map it opens a menu with the swap, the help, music, sound and full screen.
+//           map it opens a menu (main.js, pauseMenu).
 // The rest are extras the keyboard has and a pad does not: Escape goes back
 // as jump does, Enter and Tab (start) also choose in a menu, H is the help
-// from anywhere, M mutes music and sound, P changes party, and R reloads Thomas's shotgun
-// early (it reloads by itself when it is empty).
+// from anywhere, M mutes music and sound, P changes party, and R reloads
+// Thomas's shotgun early (it reloads by itself when it is empty).
 //
 // Held state per action, plus `pressed`: actions that went down since the
 // last update tick. `jumpPressed` is the same idea for jumping (jump or up).
@@ -72,10 +73,10 @@ export function letGoOfEverything() {
 // ---- touch -----------------------------------------------------------------
 //
 // On a touch screen the page shows controls over its edges (index.html): a
-// direction pad on the left; on the right a jump button and the stick, which
-// is the attack button and the aim in one; and start in the corner. Each
-// control follows the finger that went down on it, so any number can be held
-// at once.
+// direction pad on the left; on the right the jump and ability buttons and the
+// stick, which is the attack button and the aim in one; and start in the
+// corner. Each control follows the finger that went down on it, so any number
+// can be held at once.
 //
 // The stick: a finger down on it is the attack button held, and where the
 // finger is from where it went down is the aim. The further it is dragged
@@ -159,7 +160,7 @@ const pad = { any: false, used: false, id: null, index: -1, was: NOTHING, tilted
 // What the game is being played with just now: 'keyboard', 'touch' or 'pad'.
 export const playedBy = () => (pad.used ? 'pad' : touch.used ? 'touch' : 'keyboard');
 
-// Every pad plugged in that the game can use. A browser says nothing of one until a button on it is pressed.
+// Every pad plugged in that the game can use.
 const plugged = () => (pad.any ? [...navigator.getGamepads()].filter((p) => p && p.connected && p.mapping === 'standard') : []);
 
 // What there is to play with, for the help: the touch controls or else the
@@ -252,10 +253,10 @@ function pollPad(gesture) {
 }
 
 // ---- full screen -------------------------------------------------------------
-// Full screen, and back (the map's menu). Not every browser can: Safari on
-// a phone cannot. A browser only allows it in answer to a press, and to a
-// finger only as it lifts, so if it is refused it is tried once more as
-// the next finger comes up.
+// Full screen, and back (the map's menu, and the title's options). Not every
+// browser can: Safari on a phone cannot. A browser only allows it in answer
+// to a press, and to a finger only as it lifts, so if it is refused it is
+// tried once more as the next finger comes up.
 export const canFullscreen = !!document.documentElement.requestFullscreen;
 let fullscreenWanted = false;
 export function toggleFullscreen(again = true) {
@@ -444,9 +445,9 @@ export function tickInput() {
 }
 
 // Work out the aim for this tick of a level: from the stick on a touch
-// screen or a gamepad, otherwise from the mouse once it has been over the canvas. Sets
-// `input.aimScreen` (screen pixels, which the camera's lean and the
-// crosshair go by) and `input.aim` (level pixels).
+// screen or a gamepad, otherwise from the mouse once it has been over the
+// canvas. Sets `input.aimScreen` (screen pixels, which the camera's lean and
+// the crosshair go by) and `input.aim` (level pixels).
 export function updateAim(player, world, cameraX, cameraY = 0) {
   const at = pad.used || touch.used ? stickAim(player, world, cameraX, cameraY) : mouse.seen ? { x: mouse.x, y: mouse.y } : null;
   input.aimScreen = at;

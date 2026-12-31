@@ -2,7 +2,7 @@
 
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png [--w 48 --h 80 --px 66 --scale 4 --shift 0 --yaw 35]
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --portrait [--span 0.62 --yaw 55]
-  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --top --nes [--w 16 --h 16 --px 36]
+  blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --top --nes [--w 16 --h 16 --px 22]
   blender -b -P blender_sprite.py -- RIG.blend SPEC.json OUT.png --fall --nes --w 40 --h 32 --px 30 --scale 8
 
 --top renders the figure from straight overhead instead, facing the top of
@@ -22,9 +22,10 @@ portrait at). `--span` is how many metres of the figure the frame is high,
 from just over the top of the head down; `--yaw` defaults to 55, turned more
 toward the front than the sprites, so that more of the face shows. The
 spec's optional "portrait" block touches it up as "nes" does the small
-sprites ("palette", "regions", "dots"), and its "eye" is used here too.
+sprites ("palette", "regions", "dots", "stamps"), and the "nes" block's "eye" is
+used here too.
 
-SPEC.json is the character's (see art/3d/atlas.json): its palette names each
+SPEC.json is the character's (see tools/art/chars/atlas.json): its palette names each
 material with the colour it has in the painted mesh ("match") and the colour
 the sprite shows ("show"); "flat" ones (a glowing visor) are not shaded.
 
@@ -52,7 +53,7 @@ FALL = "--fall" in a  # knocked down: see above
 W, H, PX, S = opt("--w", 48), opt("--h", 42 if PORTRAIT else 80), opt("--px", 66.0), opt("--scale", 4)
 SPAN = opt("--span", 0.62)  # (--portrait) metres of the figure the frame is high
 # (--portrait) the spec's "portrait" block: "palette" entries changed or added,
-# "regions" and "dots", as the "nes" block has them, for this size alone
+# "regions", "dots" and "stamps", as the "nes" block has them, for this size alone
 PORT = SPEC.get("portrait", {}) if PORTRAIT else {}
 # --nes: the low-res mode for the original 16x32 frames (off by default). Chibi
 # proportions (a bigger head, shorter legs, a wider body), fewer colours, no crease
@@ -149,7 +150,7 @@ def arm_down(side, deg=78):
 
 
 ATTACK = SPEC.get("attack", "reach")  # "reach": near arm straight out; "hip_gun": a gun at the hip;
-# "shoulder_rifle": a gun levelled at the shoulder in both hands
+# "shoulder_rifle": a gun levelled at the shoulder in both hands; "overhead": near arm raised to smash down
 HOLD = next(([sp.get("hold", [0, 45])] for sp in SPEC.get("props", {}).values() if sp.get("type") == "staff"), [None])[0]
 
 
@@ -182,13 +183,13 @@ def quad_pose(legs, arms=None, reach=False, lift=0.0, special=None):
     drop(lift)
 
 
-STATIC = bool(SPEC.get("static"))
-STATIC_M0 = [None]  # no skeleton to speak of (blender_static.py): a toaster, an insect
+STATIC = bool(SPEC.get("static"))  # no skeleton to speak of (blender_static.py): a toaster, an insect
+STATIC_M0 = [None]
 
 
 def static_pose(legs=None, arms=None, reach=False, lift=0.0, special=None):
     """special: "up" or "down" flaps the wings (wing_l / wing_r) by "flap" degrees;
-    "hop" lifts the whole thing and squashes it ("squash" < 1 is flatter)."""
+    "squash" flattens the whole thing (to the spec's "squash" of its height)."""
     for pb in rig.pose.bones:
         pb.matrix_basis = Matrix()
     if STATIC_M0[0] is None:
@@ -286,11 +287,11 @@ def pose(legs, arms, reach=False, lift=0.0, special=None):
         fwd("spine_02", -20); fwd("spine_03", -15); fwd("neck_01", -10)
     if special == "slump":  # bent over from the waist, the head down
         fwd("spine_01", -20); fwd("spine_02", -15); fwd("spine_03", -10); fwd("neck_01", -15)
-    # Calling fire, with the far arm: it comes up in front of the face, against the sky.
-    # (The near arm can only cross the hood, red on red, in a frame 16 pixels wide.)
     if special == "raise":  # the near arm, up and out in front
         aim(f"upperarm_{NEAR}", r + Vector((0, 0, 0.45)))
         aim(f"lowerarm_{NEAR}", r + Vector((0, 0, 1.1)))
+    # Calling fire, with the far arm: it comes up in front of the face, against the sky.
+    # (The near arm can only cross the hood, red on red, in a frame 16 pixels wide.)
     if special == "call1":  # half raised, the hand open at the chest
         aim(f"upperarm_{FAR}", r - Vector((0, 0, 1)))
         aim(f"lowerarm_{FAR}", Vector((0, 0, 1)) + r * 0.2)
@@ -431,7 +432,6 @@ if WALK:
 
 # ---- flat colour regions: group the painted colours into a few materials ----
 import colorsys
-K = opt("--materials", 7)
 me = body.data
 vc = np.array([c.color[:3] for c in me.color_attributes["col"].data])
 hexc = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]) ** 2.2  # to linear
@@ -487,12 +487,10 @@ for name, boxes in list(SPEC.get("regions", {}).items()) + list(NESP.get("region
 
 # a stiff skirt: armour plates (or a coat) hanging below the belt follow the
 # pelvis, not the thighs (weighted to the legs they swing and stretch like
-# trousers); "skirt_stiff" under 1 lets a long coat swing partway with each leg
+# trousers)
 skirt_top = SPEC.get("skirt", [0, 0])[1]
 if skirt_top:
-    gidx = {g.name: g.index for g in body.vertex_groups}
     pelvis = body.vertex_groups["pelvis"]
-    legs_ = {gidx[n] for n in gidx if n.startswith(("thigh", "calf", "pelvis", "spine_01"))}
     # arms by distance from the bones, not by weight: a coat panel hanging beside
     # the hand gets bound to the hand, and raising the arm drags it along
     segs = []
@@ -500,7 +498,6 @@ if skirt_top:
         for b in ("lowerarm", "hand"):
             eb = rig.data.bones[f"{b}_{side}"]
             segs.append((Vector(eb.head_local), Vector(eb.tail_local)))
-    pose_rest = [rig.matrix_world @ a for a, _ in segs]
 
     def near_arm(p, r=SPEC.get("sleeve_radius", 0.07)):
         for a, b in segs:
@@ -534,7 +531,7 @@ if skirt_top:
 # the far arm and leg (the figure's left) are drawn in the darker shade
 gname = {g.index: g.name for g in body.vertex_groups}
 far = np.zeros(len(me.vertices))
-NEARARM = np.zeros(len(me.vertices))  # (--nes "near_arm": the near arm in the light shade)
+NEARARM = np.zeros(len(me.vertices))  # ("near_arm": the near arm in the light shade)
 for v in me.vertices:
     if v.groups:
         g = max(v.groups, key=lambda g: g.weight)
@@ -563,7 +560,7 @@ if NES:
 mats = []
 for k in range(K):
     m = bpy.data.materials.new(f"m{k}")
-    m.diffuse_color = ((k + 1) / 64, 0, 0, 1)  # an ID, read back from the ID render (up to 63 materials; it was 16, which clipped past 15)
+    m.diffuse_color = ((k + 1) / 64, 0, 0, 1)  # an ID, read back from the ID render (up to 63 materials)
     mats.append(m)
 me.materials.clear()
 for m in mats: me.materials.append(m)
@@ -576,7 +573,7 @@ import bmesh
 
 
 def box(bm, a, b, w, t, mat):
-    """A box from a to b, w across (in the plane with Y) and t thick along Y."""
+    """A box from a to b, w across (at right angles to Y) and t thick along Y."""
     n = (b - a).normalized()
     side = n.cross(Vector((0, 1, 0))).normalized() * w / 2
     up = Vector((0, 1, 0)) * t / 2
@@ -769,9 +766,9 @@ def ramp(c):
 RAMPS = np.array([[hexc(PAL[n]["show"])] * 3 if PAL[n].get("flat") else ramp(hexc(PAL[n]["show"])) for n in names])
 _na = NESP.get("near_arm", 0.5) if NES else SPEC.get("near_arm", 0)  # (also at full size, from the spec: Malloc's leather sheen)
 _na = 0.5 if _na is True else float(_na or 0)
-RAMPS = np.concatenate([RAMPS, RAMPS[:, 1:2] + (RAMPS[:, 2:3] - RAMPS[:, 1:2]) * _na], axis=1)  # [3]: the near arm (--nes)
+RAMPS = np.concatenate([RAMPS, RAMPS[:, 1:2] + (RAMPS[:, 2:3] - RAMPS[:, 1:2]) * _na], axis=1)  # [3]: the near arm
 OUTLINE = hexc(SPEC.get("outline", "#16121f"))
-# (--nes) forced details: "dots": [{"at": [x, y, z], "to": [x, y, z] (optional: a line),
+# forced details: "dots": [{"at": [x, y, z], "to": [x, y, z] (optional: a line),
 # "colour": palette name or "#rrggbb"}], points in the rest pose like region boxes. Each
 # end follows the mesh point nearest it; painted where that point is not hidden.
 DOTS = []
@@ -796,7 +793,7 @@ for s_ in [] if TOP else (NESP if NES else PORT if PORTRAIT else SPEC).get("stam
     rest = np.array([v.co for v in me.vertices])
     STAMPS.append((int(((rest - np.array(s_["at"])) ** 2).sum(1).argmin()), s_["rows"], {k: hexc(c) for k, c in s_["colours"].items()}))
 
-# depth: written as a colour each frame (distance from the camera along X)
+# depth: written as a colour each frame (distance from the camera along VIEW)
 dep = me.color_attributes.new("depth", "FLOAT_COLOR", "POINT")
 me.color_attributes.active_color = dep
 
@@ -1004,7 +1001,7 @@ for kmap, vmap, line, farmap, depth, dots, nearmap in frames:
     small[solid, 3] = 1
     lk = kmap[line]
     small[line, :3] = np.where(dark[line][:, None], OUTLINE[None], RAMPS[lk, 0])
-    for row_, col_, rgb, dd in dots:  # (--nes) forced details, where not hidden
+    for row_, col_, rgb, dd in dots:  # forced details, where not hidden
         if 0 <= row_ < H and 0 <= col_ < W and solid[row_, col_] and dd <= depth[row_, col_] + (NESP if NES else SPEC).get("dot_depth", 0.05):
             small[row_, col_, :3] = rgb
     out_frames.append(small)

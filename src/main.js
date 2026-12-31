@@ -260,7 +260,7 @@ async function start(carryOn = false) {
   //   village    the hub: speak to Ryman
   //   level      side-scrolling through an area
   //   clear      the same, frozen, with the "cleared" banner up
-  //   overworld  driving the Orion between cities
+  //   overworld  crossing a map: in the Orion, in the hauler or on foot
   //   gameover   everyone is dead
   //   ending     the ending's cutscene (ending.js)
   //   gate       the cutscene of the party going through the gate in Saigon (gatescene.js)
@@ -380,7 +380,7 @@ async function start(carryOn = false) {
   }
   const thomasOut = () => !!otherSquad && otherSquad.party.includes(THOMAS);
   const thomasHere = () => recruited.has(THOMAS) && !fallen.has(THOMAS) && !thomasOut();
-  // Why Thomas cannot see to crystal at the concourse, if he cannot.
+  // Why Thomas cannot see to crystal at the hub, if he cannot.
   const thomasAway = () => fallen.has(THOMAS) ? VILLAGE.thomasFallen : thomasOut() ? VILLAGE.thomasOut : '';
   let thomasLine = 0; // which of his lines comes next, so they take turns
   const nextLine = (lines) => lines[thomasLine++ % lines.length];
@@ -436,9 +436,10 @@ async function start(carryOn = false) {
   const view = () => ({ x: cameraX, y: cameraY, w: VIEW_W, h: VIEW_H }); // what of the level is on screen
 
   // Each mode has its theme. Off the levels it is the world's: Throme's
-  // overworld theme (after the time skip, the burning map's), or Molunis's. A level plays its own `music` if it has
-  // one, otherwise the area theme, which plays on through the "cleared"
-  // banner. The game over screen is silent.
+  // overworld theme (after the time skip, the burning map's), Molunis's or
+  // Soltaris's. A level plays its own `music` if it has one, otherwise the
+  // area theme, which plays on through the "cleared" banner. The game over
+  // screen is silent.
   const TITLE_FADE_IN = 6; // seconds
   const themeFor = (m) => {
     if (m === 'gameover') return null;
@@ -520,9 +521,10 @@ async function start(carryOn = false) {
   // The game saves itself whenever the party is on the map: on arriving
   // there, and every second or so while the Orion is at rest. It also saves
   // when a beat of the story starts and when a character dies, so neither
-  // can be undone by reloading. Areas are not saved part-way: loading always
-  // puts the party on the map. Losing everyone erases the save. The player can
-  // also put a copy of it in a slot, from the map's menu (see "the save screen").
+  // can be undone by reloading. Areas are not saved part-way: loading puts
+  // the party on the map (but for the ship's bridge: see resume). Losing
+  // everyone erases the save. The player can also put a copy of it in a slot,
+  // from the map's menu (see "the save screen").
   let played = 0; // ticks this game has been played, everything but the title screen (update)
   const bikesGone = []; // ids of bikes removed for good
   const dronesGone = []; // and of Molunis's drone patrols
@@ -536,17 +538,18 @@ async function start(carryOn = false) {
   //
   // Some kinds are worn (crystal.js): `powers` is how many of each the party
   // holds and has not handed out, and `equipped` is who wears what, by
-  // character id: a list of kinds, two at most (crystal.js, canWear). Someone who falls keeps theirs until it is taken back at a
-  // hub. The player object reads `equipped` for the effects.
+  // character id: a list of kinds, two at most (crystal.js, canWear). Someone
+  // who falls keeps theirs until it is taken back at a hub. The player object
+  // reads `equipped` for the effects.
   const noPowers = () => Object.fromEntries(POWER_IDS.map((k) => [k, 0]));
-  //
   // `sorted` is how many of the unidentified vials (they are counted in
   // `raw` too) are known to be of one sort, by where they were found: `worn`
   // from the Epsilon's armoury turn out to be kinds that are worn, and
   // `medical` from their infirmary, and from the offices on Soltaris,
-  // biomedical or reanimation (see "the encampment"). `barracks` from the rack in the barracks on Molunis
-  // are the kinds in BARRACKS_VIALS, in that order. `greenhouse` from the
-  // greenhouse's rack is the vial for Atlas's sword (see "Atlas's sword").
+  // biomedical or reanimation (see "the encampment"). `barracks` from the
+  // rack in the barracks on Molunis are the kinds in BARRACKS_VIALS, in that
+  // order. `greenhouse` from the greenhouse's rack is the vial for Atlas's
+  // sword (see identifyCrystal).
   const noSorted = () => ({ worn: 0, medical: 0, barracks: 0, greenhouse: 0 });
   // What fell from the barracks' rack, always (Doug's brief, 2026-12-21). The
   // reflect crystal is found nowhere else (crystal.js). First in the list,
@@ -739,7 +742,7 @@ async function start(carryOn = false) {
   let notice = null;       // a line shown briefly on the map: { text, ticks }
 
   // Pages of text, one screen at a time. `head` is { title, speaker }; with
-  // a speaker of 'ryman' his portrait goes above the text. `done` runs when
+  // a speaker, their portrait goes above the text. `done` runs when
   // the last page is turned or the pages are skipped. A page can also be
   // { title, speaker, text }, with a head of its own.
   let pages = [], pageHeads = [], pageIndex = 0, pageTicks = 0, pagesDone = null, pageTurned = null;
@@ -754,10 +757,7 @@ async function start(carryOn = false) {
     setMode('story');
   }
 
-  // Start a beat of the story: show its pages, then put its places on the
-  // map, move the Village if the beat says so, and hand over to the player
-  // in `back` (the map, or the Village if that is where the beat began).
-  // A place is on one map or the other.
+  // The map a place is on.
   const mapOf = (area) => [overworld, molunis, campMap, soltaris].find((m) => m.cityFor(area)) || null;
   const reveal = (area) => mapOf(area).reveal(area);
 
@@ -777,6 +777,9 @@ async function start(carryOn = false) {
     if (beat.before) playVoyage(beat.before, dock); else dock();
   }
 
+  // Start a beat of the story: show its pages, then put its places on the
+  // map, move the Village if the beat says so, and hand over to the player
+  // in `back` (the map, or the Village if that is where the beat began).
   function beginBeatNow(beat, back = 'overworld') {
     pagesRead = false;
     // Time passes in the gate (months: the time skip), and it is damaged behind the party.
@@ -784,7 +787,6 @@ async function start(carryOn = false) {
     if (beat.timeSkip) overworld.burn();
     const afterPages = () => {
       const fresh = beat.reveals.map(reveal);
-      for (const id of beat.recruits || []) recruit(byId(id));
       for (const id of beat.assigns || []) recruit(byId(id));
       for (const area of beat.reopens || []) mapOf(area).reopen(area);
       if (beat.village) overworld.moveCity('village', ...beat.village);
@@ -862,22 +864,21 @@ async function start(carryOn = false) {
   // every charge used. There is no other way out. It comes once: it is part
   // of the beat's pages, so a game left part-way sees the pages and the
   // whole choice again. Doug, 2026-12-23: only identified kinds, four
-  // charges, and the mix before the making; it was any kind, one at a time.
+  // charges, and the mix before the making.
   const FORGE_CHARGES = 4; // the anti-crystal's included
   const FORGE_KINDS = ['biomedical', 'reanimation', ...RANDOM_POWER_IDS];
   let forgeRows = [];      // 'anti', the kinds on offer, 'commit'
   let forgeMix = {};       // charges put into each kind
   let forgeChoice = 0, forgeNote = '', forgeDone = null;
   const forgeName = (k) => k === 'biomedical' ? VILLAGE.biomedical : k === 'reanimation' ? VILLAGE.reanimation : CRYSTAL_KINDS[k].name;
-  // What the party has of a kind, what somebody is wearing included (Doug, 2026-12-26: it was only the spare).
+  // What the party has of a kind, what somebody is wearing included (Doug, 2026-12-26).
   const wornCount = (k) => Object.values(crystal.equipped).reduce((n, kinds) => n + kinds.filter((o) => o === k).length, 0);
   const forgeHeld = (k) => POWERS[k] ? crystal.powers[k] + wornCount(k) : crystal[k];
   const forgeSays = (k) => k === 'commit' ? FORGE.commitSays : k === 'anti' ? FORGE.antiSays
     : k === 'biomedical' ? THOMAS_LINES.onBiomedical : k === 'reanimation' ? THOMAS_LINES.onReanimation : CRYSTAL_KINDS[k].thomas;
   // Identified: explained at a hub, or in hand or worn (nothing is until it
   // has been). Biomedical always counts, so that there is always something to make.
-  const forgeKnows = (k) => k === 'biomedical' || !!crystal.explained[k] || forgeHeld(k) > 0
-    || Object.values(crystal.equipped).some((worn) => worn.includes(k));
+  const forgeKnows = (k) => k === 'biomedical' || !!crystal.explained[k] || forgeHeld(k) > 0;
   const forgeLeft = () => FORGE_CHARGES - 1 - Object.values(forgeMix).reduce((n, m) => n + m, 0);
 
   function thomasAtForge(done) {
@@ -1046,7 +1047,7 @@ async function start(carryOn = false) {
   const healthOf = (c) => player.health[c.id] ?? c.maxHealth;
 
   // The living character missing the most health (of `among`), or null if all are whole.
-  function mostWounded(among = living()) {
+  function mostWounded(among) {
     let worst = null;
     for (const c of among) {
       if (fallen.has(c)) continue;
@@ -1094,7 +1095,7 @@ async function start(carryOn = false) {
     overworld.boost = ORION_BOOST;
     const alan = byId('alan'), alanHere = recruited.has(alan) && !fallen.has(alan);
     // He wears it if he has room for it: it does not push anything else off.
-    const wears = alanHere && wornBy(alan).length < SLOTS && canWear([...wornBy(alan), 'spring']);
+    const wears = alanHere && canWear([...wornBy(alan), 'spring']);
     if (alanHere) {
       crystal.powers.spring++;
       if (wears) dress(alan, [...wornBy(alan), 'spring']);
@@ -1150,12 +1151,13 @@ async function start(carryOn = false) {
     let biomedical = 0, reanimation = 0;
     const powers = noPowers(); // the kinds that are worn
     // What came from the Epsilon's armoury is all of the kinds that are
-    // worn, one of them always rage, which is found nowhere else (Doug, 2026-12-23), and what came from their infirmary all of the healing kinds, in
-    // the usual proportion. Anything else is anything.
+    // worn, one of them always rage, which is found nowhere else (Doug,
+    // 2026-12-23), and what came from their infirmary all of the healing
+    // kinds, in the usual proportion. Anything else is anything.
     const armoury = Math.min(crystal.sorted.worn, crystal.raw);
     const infirmary = Math.min(crystal.sorted.medical, crystal.raw - armoury);
     const barracks = Math.min(crystal.sorted.barracks, BARRACKS_VIALS.length, crystal.raw - armoury - infirmary);
-    // The greenhouse's vial is no kind of these (see "Atlas's sword").
+    // The greenhouse's vial is no kind of these (see below).
     const garden = Math.min(crystal.sorted.greenhouse, crystal.raw - armoury - infirmary - barracks);
     const sortedCount = armoury + infirmary + barracks + garden;
     for (let i = 0; i < crystal.raw; i++) {
@@ -1276,7 +1278,7 @@ async function start(carryOn = false) {
   function bringCrystal(c) {
     const k = c.crystal;
     if (!k || (POWERS[k].found && (crystal.powers[k] > 0 || Object.values(crystal.equipped).some((kinds) => kinds.includes(k))))) return;
-    if (wornBy(c).length < SLOTS && canWear([...wornBy(c), k])) crystal.equipped[c.id] = [...wornBy(c), k];
+    if (canWear([...wornBy(c), k])) crystal.equipped[c.id] = [...wornBy(c), k];
     else crystal.powers[k]++;
     applyCrystal();
   }
@@ -1330,9 +1332,8 @@ async function start(carryOn = false) {
   // (out in the field, only those in the party; at a hub, not the living who
   // are out with the other party: Doug, 2026-12-29). Picking someone living
   // spends one biomedical crystal on them; picking someone fallen spends a
-  // reanimation crystal raising them (Doug, 2026-12-21: it was on the
-  // roster). It opens on whoever is missing the most, or failing that the
-  // first who has fallen.
+  // reanimation crystal raising them (Doug, 2026-12-21). It opens on whoever
+  // is missing the most, or failing that the first who has fallen.
   let healOpen = false, healChoice = 0;
   const healList = hereList;
   const anyFallen = () => healList().some((c) => fallen.has(c));
@@ -1504,7 +1505,7 @@ async function start(carryOn = false) {
       // post stays open until Gan has talked (see standDown), and the port
       // until the ships have landed (see "Walter").
       const next = story.reached(target.area);
-      if (next) { if (target.area !== 'command' && target.area !== 'port') map.markCleared(target); map.parkAt(target); beginBeat(next); } else setMode('overworld');
+      if (next) { map.parkAt(target); beginBeat(next); } else setMode('overworld');
       return;
     }
     city = target;
@@ -1572,11 +1573,11 @@ async function start(carryOn = false) {
   // jogs faster. The alert, the broken patrols and the places done with
   // are saved. Doug's brief (2026-11-17); the numbers are invented.
   const CAMP_GRACE = 90; // ticks the patrols leave the party alone after it comes out of somewhere
-  const LOOT = { worn: 3, medical: 4 }; // the armoury's vials, and the infirmary's (seven until Doug, 2026-12-26)
+  const LOOT = { worn: 3, medical: 4 }; // the armoury's vials, and the infirmary's (Doug, 2026-12-26)
   const CAMP_BEAT = BEATS.findIndex((b) => b.campPrompt);
 
   // The patrols out at the camp's alert level, less those broken, all at the
-  // speed the alert gives them. Each comes out where its loop starts.
+  // speed the alert gives them. Each comes out at its own start on its loop.
   function putOutPatrols() {
     campMap.bikes = [];
     if (stoodDown()) return;
@@ -1619,7 +1620,7 @@ async function start(carryOn = false) {
   // Reaching the ancient port is a beat, and then straight into its tower
   // (level.js, buildTower), climbed floor by floor to the hatch at the top.
   // The top is a beat too: Walter, and then the fight with him on the roof
-  // (buildTowerRoof; world.js, EPSILON.walter), which cannot be left. A
+  // (buildTowerRoof; world.js, WALTER), which cannot be left. A
   // party lost in either goes out from the Village again, and going into
   // the port again is going back to where it was lost: the foot of the
   // tower, or the roof. Doug's brief (2026-11-22).
@@ -1690,7 +1691,7 @@ async function start(carryOn = false) {
   // Then the party goes after one (the objective 'ship'), and while it
   // does the ships hunt the Orion with their buggies near the pad
   // (overworld.js, updateHunt). A buggy that catches it is a fight on foot
-  // with no way out ("the raid", below). Driving into a ship's launch
+  // with no way out (enterRaid, below). Driving into a ship's launch
   // tower is a fight across the pad to its foot (level.js, buildLaunch);
   // bringing down both its support beams topples it, and back on the map
   // the tower falls, the dust goes up, and a worm comes up under the ship
@@ -1803,7 +1804,7 @@ async function start(carryOn = false) {
   // hospital mending everyone, the fallen too. Then its bridge, as Jasper
   // (see "the bridge"), and once its records are read, Soltaris coming up
   // out of the dark, the ship docking in its clamp, and the party splitting
-  // in two to cross it (see "splitting the party"). From the lift-off on
+  // in two to cross it (see "splitting the party"). Once the lift-off is over
   // the party is on Soltaris's map as far as the game is concerned, though
   // only docked once the ship has come in. Doug's brief (2026-12-21).
 
@@ -1811,9 +1812,10 @@ async function start(carryOn = false) {
   // The bridge of the ship on the pad, Throme out of its windows. Whoever
   // had the last word (`pilot`) walks over to the navigation console in
   // the bow, works it for a few moments, and the land outside slides down out of
-  // sight. Then the voyage. Doug's brief (2026-12-25), in place of flying to
-  // the Village and leaving from there; the timings are invented. Ticks:
-  const LIFT = { walk: 35, speed: 1.1, from: 33, works: 120, shakes: 45, accel: 0.0022, end: 0 };
+  // sight. Then the voyage. Doug's brief (2026-12-25); the timings are
+  // invented. Ticks, but for `speed` (pixels a tick), `accel`, and `from`
+  // and `console` (tiles):
+  const LIFT = { walk: 35, speed: 1.1, from: 33, works: 120, shakes: 45, accel: 0.0022 };
   LIFT.console = DECK_PANELS[DECK_PANELS.length - 1][0]; - 1;                       // the tile to stand on: just short of it
   LIFT.there = LIFT.walk + Math.ceil((LIFT.console - LIFT.from) * TILE / LIFT.speed); // at the console
   LIFT.engines = LIFT.there + LIFT.works;                                         // they light, and the ship shakes
@@ -1919,8 +1921,9 @@ async function start(carryOn = false) {
   // and nothing to attack or use (level.js, buildDeck). Everyone else alive
   // is standing about, and attack beside one of them is asking how they are
   // doing. Attack beside a console reads it: whichever console it is, it
-  // shows the next of the three records, in order (text.js, DECK), and the
-  // third is the end of the day. Doug's brief (2026-12-21).
+  // shows the next of the three records, in order (text.js, DECK). The
+  // medical station has the field crystal kit. Once all four have been seen
+  // to it is the end of the day. Doug's brief (2026-12-21).
   const JASPER = byId('jasper');
   const DECK_REACH = 14; // pixels from the middle of whoever is on screen to the middle of what they can use
   function enterDeck() {
@@ -1951,7 +1954,7 @@ async function start(carryOn = false) {
     };
     const k = nearest(level.consoles, (t) => t.x + TILE / 2);
     if (k) return { console: k };
-    const p = nearest(level.panels || [], (t) => t.x + TILE / 2);
+    const p = nearest(level.panels, (t) => t.x + TILE / 2);
     if (p) return { panel: p };
     const n = nearest(level.npcs.filter((t) => !t.hurl), (t) => t.x + 8);
     return n ? { npc: n } : null;
@@ -2285,10 +2288,9 @@ async function start(carryOn = false) {
   // the ship (voyage.js, 'depart'). Nobody knows what it will do, so whoever
   // stayed gives them more than the day it takes to be down on Throme, and
   // then it is cast. With only one left alive there is no argument and no
-  // waiting. Then the ending, with whoever
-  // got away on the hill, which can be nobody. Nothing of it is saved: a
-  // game left part way, or carried on after the ending, starts the beat
-  // again. Doug's brief (2026-12-21).
+  // waiting. Then the ending, with whoever got away on the hill, which can
+  // be nobody. Nothing of it is saved: a game left part way, or carried on
+  // after the ending, starts the beat again. Doug's brief (2026-12-21).
   function whoStays() {
     const alive = living();
     if (alive.length < 2) {
@@ -2418,7 +2420,7 @@ async function start(carryOn = false) {
     setMode('choice');
   }
 
-  // Into the encampment by the gap in its field, with its patrols where their loops start.
+  // Into the encampment by the gap in its field, with its patrols put out afresh.
   function enterCampMap() {
     map = campMap;
     campMap.parkAt(CAMP_MAP.start);
@@ -2428,8 +2430,8 @@ async function start(carryOn = false) {
     setMode('overworld');
   }
 
-  // Out by the gap, onto Throme's map at the encampment. Once the command
-  // post has been reached the encampment is done with: it is cleared on the
+  // Out by the gap, onto Throme's map at the encampment. Once Gan has
+  // talked (see standDown) the encampment is done with: it is cleared on the
   // map, and cannot be gone into again.
   function leaveCamp() {
     fadeThrough(leaveCampNow);
@@ -2508,10 +2510,10 @@ async function start(carryOn = false) {
   // itself, in a hauler of its own: whoever is waiting there, up to four of
   // them (Thomas first, then the first others). It stands in the airlock's
   // door, the tile the buggies are making for, so that they have to get
-  // through it (sendGuard; Doug, 2026-12-24: the player used to have to
-  // send it). P goes back and forth between the two, each with its own
-  // people and its own hauler; the one the player is not with waits where it
-  // was left, and only a buggy running into it touches it (pullIn). If
+  // through it (sendGuard; Doug, 2026-12-24). P goes back and forth between
+  // the two, each with its own people and its own hauler; the one the player
+  // is not with waits where it was left, and only a buggy running into it
+  // touches it (pullIn). If
   // nobody was waiting when the ships came down, but somebody is later, P
   // sends them out. When the raid is over the party the player is with
   // carries on, and the other goes back to waiting at the concourse. Like
@@ -2683,11 +2685,11 @@ async function start(carryOn = false) {
   // the others dropped (Doug, 2026-12-29); Gan, in his tent, does not wait.
   // Then nobody is in control: whoever is on screen comes to rest,
   // the view sweeps across to him and stays, and the screen fades out
-  // slowly. Whatever crystal is still lying about is picked up. One vial of what the Epsilon dropped
-  // is the beacon, but it stays in the count of unidentified crystal, and
-  // nothing says so, until Thomas sees it (see "the beacon"). If nothing
-  // was dropped at all, a vial is added, so that there is one for him to
-  // find. Then the next beat: he talks.
+  // slowly. Whatever crystal is still lying about is picked up. One vial of
+  // what the Epsilon dropped is the beacon, but it stays in the count of
+  // unidentified crystal, and nothing says so, until Thomas sees it (see
+  // "the beacon"). If nothing was dropped at all, a vial is added, so that
+  // there is one for him to find. Then the next beat: he talks.
   const KNEEL_SWEEP = 90, KNEEL_HOLD = 50, KNEEL_FADE = 150; // ticks: the view crossing to him, resting on him, and the fade
   const KNEEL_FADE_STEPS = 10;
   const NOBODY = { aim: null, aimScreen: null, pressed: {} }; // an input with nothing held
@@ -2760,8 +2762,8 @@ async function start(carryOn = false) {
   }
 
   // Through the gate, either way: to Molunis once, and back once, after the
-  // Forge has made the anti-crystal (Doug, 2026-12-24; the party could go to
-  // and fro before). Both are beats of the story.
+  // Forge has made the anti-crystal (Doug, 2026-12-24). Both are beats of
+  // the story.
   function takeGate() {
     if (map === overworld) {
       map = molunis;
@@ -3032,7 +3034,7 @@ async function start(carryOn = false) {
     if (fade) { updateFade(); return; }
     const pressed = input.pressed;
     input.pressed = {};
-    // Outside an area: the primary button chooses and the secondary goes back (see "input").
+    // Outside an area: the primary button chooses and the secondary goes back (input.js).
     const ok = pressed.attack || pressed.menu;
     const back = pressed.jump || pressed.cancel;
 
@@ -3081,10 +3083,8 @@ async function start(carryOn = false) {
 
     if (mode === 'liftoff') {
       // Going back skips it, but not in its first moments.
-      if (!fade) {
-        updateLift();
-        if (lift.t >= LIFT.end || (back && modeTicks > STORY_SKIP_HOLD)) fadeThrough(liftDone);
-      }
+      updateLift();
+      if (lift.t >= LIFT.end || (back && modeTicks > STORY_SKIP_HOLD)) fadeThrough(liftDone);
       input.jumpPressed = false;
       return;
     }
@@ -3103,7 +3103,7 @@ async function start(carryOn = false) {
     }
 
     if (mode === 'split') {
-      // Everyone, then SET OUT. Choosing someone moves them to the other party.
+      // Everyone, then SET OUT. Choosing someone moves them on: to the other party, or to leading (splitToggle).
       const list = splitList(), n = list.length + 1;
       if (pressed.up) split.at = (split.at + n - 1) % n;
       if (pressed.down) split.at = (split.at + 1) % n;
@@ -3218,7 +3218,6 @@ async function start(carryOn = false) {
       return;
     }
 
-    // The swap menu pauses the action while it is open.
     // A swap in progress holds everything still until it is done.
     if (swap) {
       updateSwap();
@@ -3227,6 +3226,7 @@ async function start(carryOn = false) {
       return;
     }
 
+    // The swap menu pauses the action while it is open.
     if (menu.open) {
       const forced = menu.forced;
       const choice = menu.update(pressed);
@@ -3527,7 +3527,7 @@ async function start(carryOn = false) {
   const SWAP_PEAK = 10;         // how far over their feet the incoming one rises
   const SWAP_REFUSED_TICKS = 45;
   const SPRITE_W = 16, SPRITE_H = 32, BODY_H = 28, IDLE_FRAME = 0, AIR_FRAME = 5;
-  let swap = null;              // { phase: 'out' | 'grab' | 'float' | 'in', who (drawn now), to, feetY, oy, vy }
+  let swap = null;              // { phase: 'out' | 'grab' | 'float' | 'in', who (drawn now), to, feetY, oy, vy, t, thrown, landed }
   // The throw's timing: ticks held still in the waves, then rising, and how high.
   const GRAB_TICKS = 22, FLOAT_TICKS = 30, FLOAT_HEIGHT = 30;
   let swapRefused = 0;          // ticks left of the "land first" note
@@ -3738,8 +3738,8 @@ async function start(carryOn = false) {
     else if (mode === 'liftoff') { /* whoever it is, is one of the people standing about */ }
     else if (!player.dead) player.draw(ctx, camX);
     else player.drawFallen(ctx, camX);
-    // On the bridge, what attack would use, over it and whoever is in front of it.
     if (level.peaceful) drawHurlWords(camX);
+    // On the bridge, what attack would use, over it and whoever is in front of it.
     const near = level.peaceful && mode === 'level' && !swap && !player.held && deckNear();
     if (near && Math.floor(tick / 30) % 2 === 0) {
       const k = near.console || near.panel, label = k ? DECK.read : DECK.talk, t = k || near.npc;
@@ -3833,7 +3833,7 @@ async function start(carryOn = false) {
 
   // Whoever is waiting to be rescued, facing the way the party comes from.
   // Someone phased into a wall shows through the wall's near half. Someone
-  // `crouched` keeps down behind cover (the last frame of the sheet).
+  // `crouched` keeps down behind cover.
   function drawRescue(camX) {
     const r = world.rescue;
     if (!r || r.done) return;
@@ -3879,8 +3879,8 @@ async function start(carryOn = false) {
   }
 
   // The title screen: the logo over a sky of stars and the green glow on the
-  // horizon, and under it a menu. Options has what the map's menu has, for
-  // setting up before going in.
+  // horizon, and under it a menu. Options has the help and the settings
+  // from the map's menu, for setting up before going in.
   const TITLE_STARS = Array.from({ length: 70 }, (_, i) => ({
     x: Math.floor(Math.abs(Math.sin(i * 12.9898) * 43758.5453) % VIEW_W),
     y: Math.floor(Math.abs(Math.sin(i * 78.233) * 12543.531) % 200),
@@ -3917,10 +3917,10 @@ async function start(carryOn = false) {
     drawCentred(ctx, sub ? COMMON.chooseOrBack : COMMON.choose, VIEW_W / 2, VIEW_H - 14, '#5a8a70');
   }
 
-  // Head and shoulders from the idle frame of a character sheet, at 3x, in a frame.
+  // A portrait, in a frame.
   // `who` is a character id or a story speaker, for their face (or their
   // sheet's idle frame enlarged, if they have none), or else an image whose
-  // top left is drawn enlarged (the Orion, the hauler).
+  // top left is drawn enlarged (the Orion, the hauler, the ship).
   // Someone who has fallen is drawn in grey (Doug, 2026-12-21).
   function drawPortrait(who, x, y) {
     ctx.fillStyle = '#2a4a3c';
@@ -3970,7 +3970,7 @@ async function start(carryOn = false) {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     if (inField()) {
-      // Thomas out in the field: his menu over the map, dimmed.
+      // Out in the field: Thomas's menu, or the kit's, over the map, dimmed.
       map.draw(ctx);
       ctx.fillStyle = 'rgba(2, 5, 4, 0.86)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -4141,9 +4141,8 @@ async function start(carryOn = false) {
 
   // The Village: the convoy at rest, side on: hulls off the ground, a
   // lantern on each, runes glowing underneath. The tall one is the Exernev.
-  // The Village's vehicles in a row, hovering. `dead` is the Village after
-  // the time skip: the same hulls down on the ground and dark, under a
-  // red sky, with ash drifted against them and falling.
+  // `dead` is the Village after the time skip: the same hulls down on the
+  // ground and dark, under a red sky, with ash drifted against them and falling.
   function drawConvoy(dead = false) {
     const hulls = [[14, 22, 12], [44, 30, 16], [82, 26, 12], [116, 44, 30], [168, 28, 14], [204, 20, 10], [230, 16, 12]];
     const ground = 92;
@@ -4211,7 +4210,7 @@ async function start(carryOn = false) {
       drawText(ctx, CRYSTAL_KINDS[k].name, 186, y, '#ffd866');
     }
 
-    // One line: what was just done, or that Ryman is waiting.
+    // One line: what was just done, or that Ryman or Thomas is waiting.
     if (villageNote) drawCentred(ctx, villageNote, VIEW_W / 2, 180, '#d8ffe0');
     else if (story.beat.at === 'village' && !thomasHub()) drawCentred(ctx, VILLAGE.waiting, VIEW_W / 2, 180, '#ffd866');
     else if (beaconPending()) drawCentred(ctx, VILLAGE.showThomas, VIEW_W / 2, 180, '#ffd866');
@@ -4449,15 +4448,14 @@ async function start(carryOn = false) {
     if (mode === 'overworld') {
       // The objective's place, if it is on this map. Taking the gate means
       // going to Saigon, and the hall inside the concourse is reached from
-      // the concourse (or, from Throme, by way of the gate in Saigon).
-      const at = story.beat.at === 'gate' ? (map === overworld ? 'saigon' : null)
-        : story.beat.at === 'hall' ? (map === overworld ? 'saigon' : 'concourse')
+      // the concourse.
+      const at = story.beat.at === 'gate' ? 'saigon'
+        : story.beat.at === 'hall' ? 'concourse'
         : story.beat.at === 'caught' || story.beat.at === 'identify' ? 'village' // back to the Village (the first time, the party only thinks so)
         : (story.beat.at === 'command' || story.beat.at === 'tent') && map === overworld ? 'camp' // the command post is inside the encampment
         : story.beat.at === 'tent' ? 'command' // and Gan's tent is behind its door
         : towerGoal() || story.beat.at === 'ship' ? 'port' : story.beat.at; // and the tower and the ships are at the port
-      // Somewhere on Molunis is reached, from Throme, by the gate in Saigon.
-      const goal = at && (map.cityFor(at) || (map === overworld && molunis.cityFor(at) && overworld.cityFor('saigon')));
+      const goal = at && map.cityFor(at);
       // At Soltaris, an arrow to the override in the half the party is in, all the time (Doug, 2026-12-24).
       map.draw(ctx, goal || null, map === soltaris && otherSquad ? bearing(soltaris, soltaris.vehicle.y < soltaris.height * TILE / 2 ? 'b' : 'a') : null);
       // The current objective, top right.
@@ -4488,7 +4486,7 @@ async function start(carryOn = false) {
       }
     } else renderLevel();
     drawHud(player);
-    // A boss's health, along the bottom of the screen (Gan).
+    // A boss's health, along the bottom of the screen (world.js, boss).
     const boss = mode === 'level' && world && world.boss();
     if (boss) {
       const name = BOSSES[boss.kind], barW = 120, x = (VIEW_W - barW) / 2, y = VIEW_H - 14;
@@ -4499,7 +4497,7 @@ async function start(carryOn = false) {
       ctx.fillRect(x, y, Math.ceil(barW * boss.hp / boss.maxHp), 4);
     }
     // Unidentified crystal, top right, under the objective: how much there is
-    // to go back to a hub for (Doug, 2026-12-26; it was all the crystal held).
+    // to go back to a hub for (Doug, 2026-12-26).
     const held = toIdentify();
     if (held > 0) {
       const text = String(held);
@@ -4574,8 +4572,9 @@ async function start(carryOn = false) {
   // ---- save slots ----
   // For tests and the bot; the player has the save screen. Saving copies the
   // last automatic save, so what is in a slot is what CONTINUE would load,
-  // and it works from anywhere. Loading replaces the automatic save and starts the game again
-  // in place from it; it resolves to false if there was nothing in the slot.
+  // and it works from anywhere. Loading replaces the automatic save and
+  // starts the game again in place from it; it resolves to false if there was
+  // nothing in the slot.
   const slots = {
     save: saveToSlot,
     load: async (slot) => {
@@ -4594,7 +4593,7 @@ async function start(carryOn = false) {
   // key) calls these. None of it is reachable from the game itself.
 
   // Jump to the start of a beat, with the world as it would be for someone
-  // who had played straight there and done nothing optional: both maps are
+  // who had played straight there and done nothing optional: the maps are
   // put back to how they start, then every earlier beat is applied (its
   // places revealed, the Village moved, its objective cleared). The party,
   // its health and its crystal are left alone. The beat's pages then play
@@ -4618,7 +4617,6 @@ async function start(carryOn = false) {
     map = overworld;
     for (const beat of BEATS.slice(0, index)) {
       for (const area of beat.reveals) reveal(area);
-      for (const id of beat.recruits || []) recruit(byId(id));
       for (const id of beat.assigns || []) assign(byId(id));
       if (beat.village) overworld.moveCity('village', ...beat.village);
       if (beat.at === 'home') { map = overworld; continue; } // back through the gate, to the Orion
@@ -4659,9 +4657,9 @@ async function start(carryOn = false) {
     if (helpCame) { overworld.fellSpare(); overworld.leaveHeap(); }
     keepPortOpen();
     wipe = null;
-    // From reaching the command post until Gan has talked, the party is inside the encampment.
     // From the ship's leaving Throme on, the party is on its way to Soltaris, or there.
     if (index > LIFT_BEAT) map = soltaris;
+    // From reaching the command post until Gan has talked, the party is inside the encampment.
     if (index > CAMP_BEAT && index <= GAN_BEAT) {
       map = campMap;
       campMap.parkAt(campMap.cityFor('command'));
@@ -4888,7 +4886,7 @@ async function start(carryOn = false) {
     get hubNote() { return villageNote; },
     identify: identifyCrystal,
     assign: (id, kind = null) => setCrystal(byId(id), kind), // give someone a kind of crystal the party has spare, or none
-    // The screen where the Forge makes crystal: how many vials are left
+    // The screen where the Forge makes crystal: how many charges are left
     // to spend (0 when it is not up), and spending one on a kind.
     get forgeLeft() { return mode === 'forge' ? forgeLeft() : 0; },
     get forgeRows() { return mode === 'forge' ? [...forgeRows] : []; },
@@ -4898,13 +4896,13 @@ async function start(carryOn = false) {
     forgeCommit,
     get timeSkipped() { return timeSkipped(); },
     get storyCrystal() { return storyCrystal(); }, // the kinds the story has given the party
-    get kneeling() { return !!kneel; },
+    get kneeling() { return !!kneel; }, // the scene over the last of the Epsilon is playing
     get waitsForTalk() { return waitsForTalk(); }, // the last of the Epsilon is on his knees in the street,
     get canTalk() { return canTalk(); },           // and somebody is near enough to talk to him
     get wiping() { return !!wipe; },           // the whole party lost to Walter, and him laughing over it
     get cameraX() { return cameraX; },
     get cameraY() { return cameraY; },
-    get orionUpgraded() { return upgraded; },       // the grav unit is in the Orion (see "back at the Village")            // the scene over the last of the Epsilon is playing
+    get orionUpgraded() { return upgraded; },       // the grav unit is in the Orion (see "back at the Village")
     takeGate,
     // Picking someone on the assignment screen, the kinds then listed for
     // them (null is none; empty when the list is not open), and choosing one.
@@ -4916,7 +4914,8 @@ async function start(carryOn = false) {
     get pageCount() { return pages.length; }, // pages in the set being shown
     get pageWords() { return pages.map((lines) => lines.join(' ')); }, // and what they say
     enterRaid: (buggy = molunis.raid?.buggies[0] || {}) => enterRaid(buggy), // a raiding party's fight, without driving to it
-    // The ships at the port: the fight at ship `i`'s launch tower (or at the last ship, or inside it once rammed), without driving to it.
+    // The ships at the port: the fight at ship `i`'s launch tower (or at the
+    // last ship, or inside it once rammed), without driving to it.
     enterPort: (i) => enterPort(overworld.raid.ships[i]),
     get raidBuggy() { return raidBuggy; }, // the buggy whose fight the party is in
     get difficulty() { return difficulty.id; }, // 'normal' or 'easy' (difficulty.js)

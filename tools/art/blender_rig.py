@@ -46,8 +46,8 @@ def place(name, head, tail):
     b.align_roll(roll_axis)  # keep the bone's twist as Quaternius had it
 
 
-def follow(parent, children, old_ref, new_ref, k):
-    """Move bones hanging off a placed bone (fingers, toes) with it, scaled by k."""
+def follow(children, old_ref, new_ref, k):
+    """Move bones hanging off a placed bone (the fingers) with it, scaled by k."""
     for n in children:
         b = eb[n]
         b.head = new_ref + (b.head - old_ref) * k
@@ -73,7 +73,7 @@ for side, s in (("l", 1), ("r", -1)):
     place(f"lowerarm_{side}", sh + x * l1, sh + x * (l1 + l2))
     place(f"hand_{side}", sh + x * (l1 + l2), sh + x * (l1 + l2 + 0.4 * l3))
     fingers = [b.name for b in eb[f"hand_{side}"].children_recursive]
-    follow(f"hand_{side}", fingers, old_hand, eb[f"hand_{side}"].head, l3 / old_len)
+    follow(fingers, old_hand, eb[f"hand_{side}"].head, l3 / old_len)
     # turn the arm down about the shoulder into the mesh's A-pose
     ang = math.atan2(-(wr - sh).z, abs((wr - sh).x))
     R = Matrix.Translation(sh) @ Matrix.Rotation(ang * s, 4, "Y") @ Matrix.Translation(-sh)
@@ -184,7 +184,6 @@ while todo:
     todo -= set(done)
 # where the mesh fused a hand to the coat, faces join the two; cut them, or they
 # stretch into wedges when the arm moves
-import bmesh
 bm = bmesh.new(); bm.from_mesh(body.data)
 cut = [f for f in bm.faces if any(v.index in on_arm for v in f.verts) and any(v.index in off_arm for v in f.verts)]
 bmesh.ops.delete(bm, geom=cut, context="FACES")

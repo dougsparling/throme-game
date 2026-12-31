@@ -5,9 +5,9 @@
 //            easy that is half, and a half point left over is carried to the
 //            next hit, so two 1-point shots take 1.
 //   crystal  times the chance of an enemy carrying a vial of crystal (the
-//            Protomac hunters, the nodules in the sandworm: world.js)
-//   cache    vials more in every crystal cache
-export const DIFFICULTIES = {
+//            Protomac, the nodules in the sandworm: world.js)
+//   cache    vials more in every crystal cache, and in the cabinets on Soltaris
+const DIFFICULTIES = {
   normal: { damage: 1, crystal: 1, cache: 0 },
   easy: { damage: 0.5, crystal: 1.6, cache: 1 },
 };

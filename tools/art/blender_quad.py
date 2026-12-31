@@ -5,10 +5,11 @@
 The mesh stands on all fours, feet at z = 0, facing -Y (head toward -Y), its
 left side on +X, as blender_paint.py leaves a turnaround's mesh. The armature:
 a spine from the hips to the shoulders, a head bone forward from the shoulders,
-and four two-bone legs, `{front,back}_{up,lo}_{l,r}`. Weights are by distance,
-not Blender's bone heat (which fails on rough meshes): points in a leg's column
-below the belly follow that leg (the upper bone above the knee, blended across
-it), points ahead of the shoulders follow the head, the rest the spine.
+a tail bone back from the hips, and four two-bone legs,
+`{front,back}_{up,lo}_{l,r}`. Weights are by distance, not Blender's bone heat
+(which fails on rough meshes): points in a leg's column below the belly follow
+that leg (the upper bone above the knee, blended across it), points ahead of the
+shoulders follow the head, points behind the hips the tail, the rest the spine.
 The measured joints are written into SPEC.json under "quad".
 """
 import sys, json

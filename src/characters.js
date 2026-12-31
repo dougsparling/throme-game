@@ -3,10 +3,12 @@ import { NAMES } from './text.js';
 // Everyone who can be in the party. Up to four go out at a time, chosen at
 // the Village; the rest wait there (main.js keeps track of who has joined
 // and who is in the party). The game starts with Jasper, Michael and Atlas.
-// Malloc and Judas are rescued from ruins; Burke is found in the laboratory on Molunis; Thomas is sent by Ryman; Alan is in the Epsilon's jail (see docs/roster.md).
+// Malloc and Judas are rescued from ruins; Burke is found in the laboratory
+// on Molunis; Thomas is sent by Ryman; Alan is in the Epsilon's jail.
 //
-// Movement numbers are pixels and 60 Hz ticks. Each character has one attack
-// so far, on the attack button; player.js implements them. See docs/roster.md.
+// Movement numbers are pixels and 60 Hz ticks. Each character has one attack,
+// on the attack button, but for Burke, who has none; player.js implements
+// them. See docs/roster.md.
 
 const STANDARD = {
   walkSpeed: 2.4,

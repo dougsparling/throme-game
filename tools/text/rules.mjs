@@ -5,7 +5,7 @@ import { KEY, slotRule, slotsIn, fill } from '../../src/textfill.js';
 import { wrapText } from '../../src/font.js';
 import { storyWrap, storyLines } from '../../src/storypage.js';
 
-const PAGE_PATHS = [ // [path, title (a path, or quoted words), who speaks]
+const PAGE_PATHS = [ // [path, the title's path, who speaks]
   ['BEATS.*.pages.*', 'BEATS.*.title', 'beat'], ['BEATS.*.pages.*.*', 'BEATS.*.title', 'beat'],
   ['BEATS.*.reminder', 'VILLAGE.ryman', 'ryman'],
   ['BEATS.*.thomas.*', 'BEATS.*.title', 'beat'], ['BEATS.*.says.*.*', 'BEATS.*.title', 'beat'],
@@ -55,7 +55,7 @@ const FIXED_LISTS = ['SPLIT.groups', 'GENESIS.weakens', 'DECK.consoles'];
 const ON_PAGE = /^PAGE\./;
 
 // Does `pattern` match `path`? Gives what each * stood for, or null.
-export function match(pattern, path) {
+function match(pattern, path) {
   const m = new RegExp(`^${pattern.replace(/\./g, '\\.').replace(/\*/g, '([^.]+)')}$`).exec(path);
   return m && m.slice(1);
 }
@@ -76,8 +76,7 @@ export function shown(path, words, beats = {}) {
   for (const [pattern, title, who] of PAGE_PATHS) {
     const stars = match(pattern, path);
     if (!stars) continue;
-    let speaker = who === '*' ? stars[0] : who === 'beat' ? (beats[stars[0]] || {}).speaker : who;
-    if (pattern === 'BEATS.*.thomas.*' && !speaker) speaker = undefined;
+    const speaker = who === '*' ? stars[0] : who === 'beat' ? (beats[stars[0]] || {}).speaker : who;
     const titlePath = title.replace('*', stars[0]);
     return { kind: 'page', title: fillKeys(at(words, titlePath) || ''), titlePath, speaker };
   }
@@ -91,8 +90,9 @@ const SAMPLE = { name: 'MICHAEL', fallen: 'THOMAS', kind: 'REANIMATION', place: 
 const fillKeys = (text) => fill(text, KEY);
 export const sample = (text) => fill(text, { ...SAMPLE, ...KEY });
 
-// The slots a line may use: [from the game, always]. Lines in a list that is
-// filled in as a whole go by the list's rule.
+// The slots a line may use: `own`, from the game, and `keys`, always; `needed`
+// are those of its own it ought to use. Lines in a list that is filled in as
+// a whole go by the list's rule.
 export function allowedSlots(path) {
   const rule = slotRule(path) || slotRule(path.replace(/\.[^.]+$/, ''));
   const own = rule ? rule.slots.map((s) => s.split('=')[0]) : [];

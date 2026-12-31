@@ -4,7 +4,7 @@
 import { VIEW_W, VIEW_H } from './view.js';
 import { drawText, drawCentred, wrapText } from './font.js';
 
-export const STORY_WRAP = 52;            // letters to a line of story text
+const STORY_WRAP = 52;            // letters to a line of story text
 const LINE_H = 9, DOTS_Y = 196;
 
 const topOf = (speaking) => (speaking ? 62 : 40) + 26;

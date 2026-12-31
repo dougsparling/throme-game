@@ -4,8 +4,9 @@ The sheets come from art/3d/prompts/nes_all.py (see 3D.md, "NES size"): people's
 art/3d/nes/NAME16.png, and for creatures and things the game's frames picked out
 as NAME16_game.png. Each must be the same size as the sheet it replaces, frame
 for frame (the game's layout; see README.md), or it is skipped; a person's may
-be wider, by whole frames, when frames have been added (their order is the game's). tools/gen_assets.py
-leaves these names alone (FROM_3D there). Run with a python that has Pillow.
+be wider, by whole frames, when frames have been added (their order is the
+game's). tools/gen_assets.py leaves these names alone (FROM_3D there). Run with
+a python that has Pillow.
 """
 import os
 import sys
@@ -23,7 +24,7 @@ SOURCES = {**{n: f"{n}16.png" for n in PEOPLE}, **{n: f"{n}16_game.png" for n in
 # Sheets whose size has changed on purpose, with the game changed to match.
 RESIZED = {"hunter": (96, 14),  # two tiles wide, and two crawling frames (Doug, 2026-12-20; world.js, HUNTER_SPRITE_W)
            "squishy": (80, 24),  # a fourth frame, spent after a rage (Doug, 2026-12-20; world.js, drawGolem)
-           "shambler": (60, 24)}  # a third frame, retching goo (Doug, 2026-12-20; world.js, SHAMBLE)  # a fourth frame, spent after a rage (Doug, 2026-12-20; world.js, drawGolem)
+           "shambler": (60, 24)}  # a third frame, retching goo (Doug, 2026-12-20; world.js, SHAMBLE)
 
 names = sys.argv[1:] or list(SOURCES)
 for n in names:

@@ -29,7 +29,6 @@ function serve(port) {
     '/api/line': (b) => setLine(b.path, b.text, { was: b.was, author: true }),
     '/api/list': (b) => setList(b.path, b.items, { was: b.was, author: true }),
     '/api/mark': (b) => mark(b.path, b.on),
-    '/api/note': (b) => setNote(b.path, b.note),
   };
   const server = createServer((req, res) => {
     // Only this machine, and only its own page: another site open in the browser must not be able to write here.

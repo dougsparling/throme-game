@@ -24,7 +24,6 @@ for k, d in D.items():
     she = k == "woman"
     noun = "woman" if she else ("soldier" if k == "soldier" else "man")
     out[k] = HEAD.format(n=noun, p="her" if she else "his") + d + TAIL.format(feet="feet")
-json.dump(out, open("prompts.json", "w"), indent=1)
 
 # creatures (Doug, 2026-12-19): bipeds on the same turnaround; the bear its own
 C = {
@@ -39,7 +38,6 @@ out["bear"] = ("character turnaround sheet for a 3D modeller: the same animal sh
                "a row of large pale ivory bone spikes jutting up along its spine from neck to tail, each spike long and sharp and clearly visible against the dark fur, "
                "and large glowing bright green eyes. Legs straight and apart, the four legs clearly separate, whole animal from head to tail, "
                "orthographic, even flat studio lighting, plain white background, clay-like game asset render")
-json.dump(out, open("prompts.json", "w"), indent=1)
 
 # more things (QUEUE.md, 2026-12-19)
 out["hunter"] = (HEAD.format(n="soldier", p="his") + "A Protomac sniper, lean, in a green camouflage battle suit with darker green and brown blotches, "

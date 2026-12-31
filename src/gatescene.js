@@ -39,8 +39,7 @@ const STRIDE = 9;                           // pixels to a walk frame, as in pla
 // ---- timing, in ticks ----
 const FADE = 30;
 const ARRIVE = Math.round((STOP - START) / SPEED);
-export const GATE_TIMES = {
-  arrive: ARRIVE,
+const GATE_TIMES = {
   lights: ARRIVE + 35, lit: ARRIVE + 135,   // the shimmer comes up
   ripple: ARRIVE + 170,                     // something goes through
   back: ARRIVE + 320, forward: ARRIVE + 380, // whoever is in front looks back, and forward again

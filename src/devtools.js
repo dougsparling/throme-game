@@ -9,7 +9,7 @@
 //   jumpTo(i)   start beat `i`, with the world as it would be by then
 //   fillRoster  everyone joins, and the party is filled to four
 //   healAll     everyone who fell is raised, and everyone is at full health
-//   status()    { beat, world, mode, roster: [{ name, state, health, maxHealth }] }
+//   status()    { beat, world, mode, roster: [{ id, name, worn, state, health, maxHealth }] }
 //   ending(i)   play the ending's cutscene from part `i` (0 to 2)
 //   giveCrystal one of each kind of crystal that is worn, to hand out at a hub
 //   dressAll    everyone living wears a random mix of worn crystal

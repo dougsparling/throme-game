@@ -1,7 +1,7 @@
 """Quick look at a mesh: blender -b -P blender_peek.py -- IN.glb|IN.blend OUT.png
 
-Renders front, side and back views side by side in grey clay (Workbench), with
-the mesh's size and triangle count printed.
+Renders front, side and back views side by side (Workbench), in grey clay, or for a
+.blend in its painted colours, with the mesh's size and triangle count printed.
 """
 import sys, math
 import bpy

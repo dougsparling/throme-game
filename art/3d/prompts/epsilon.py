@@ -1,5 +1,5 @@
 # Shared palette builder for the red-robed Epsilon (carrier, scout, gan, redman).
-import json, sys
+import json
 def build(name, reds, darks, extra_pal, regions, props, skin="#6c727c", red="#9a1c1a", dark="#6e1216",
           robe_bottom=0.12, base="tools/art/chars/michael.json", extra=None):
     j = json.load(open(base))
