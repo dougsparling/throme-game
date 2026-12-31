@@ -1,0 +1,16 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: throme
+spec:
+  ingressClassName: cloudflare-tunnel
+  rules:
+    - host: throme.cyberdeck.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: throme
+                port: {number: 80}

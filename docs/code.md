@@ -80,6 +80,21 @@ node tools/text/text.mjs check                         # also run by the tests
 - `{attack}`, `{jump}`, `{ability}` and `{menu}` are the names of the buttons and work in any line. Other slots are what the game hands that line: `SLOTS` in `src/textfill.js` lists them, and a new line with one has to be added there. Any page of a story beat can use `{name}`.
 - `mine` in `notes.json` holds the author's wording of each line marked as theirs, so that a later change by anyone else shows.
 
+## Deploying
+
+The site at <https://throme.cyberdeck.dev> is `index.html`, `src/` and `assets/` in an nginx image (`Dockerfile`, `deploy/nginx.conf`), with no build step. Argo CD runs what `deploy/k8s/` on `main` says.
+
+```sh
+deploy/deploy.sh               # test, build, push the image, commit its tag, push main, wait for the site
+deploy/deploy.sh --skip-tests  # when they have just passed on this commit
+```
+
+- It wants a clean `main` that has everything the `gitea` remote has. The image's tag is the commit it was built from, and `/version.txt` on the site says which one is being served.
+- To go back, `git revert` the "Deploy" commit and push `main`.
+- Files are served with `no-cache`, so browsers ask each time and never mix old modules with new ones.
+- Saves are kept by the browser for the site's address, so changing the address loses them.
+- `deploy/argocd-app.yaml` sets Argo CD up, and is applied by hand once.
+
 ## Tests
 
 The game has no dependencies, but its tests drive it in a headless browser, so they need Node and Playwright:

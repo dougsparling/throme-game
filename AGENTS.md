@@ -29,6 +29,7 @@ grep -rn "searchlight" docs/design src  # or by what it is about
 | Whether a change made the game harder or easier: `tools/bot/bench.mjs`, before a gameplay change goes onto `main` | [tools/bot/README.md](tools/bot/README.md) |
 | What the bot has found: exploits, dead ends, where the time goes, for follow-up | [docs/playtest.md](docs/playtest.md) |
 | Multiplayer: a tech design, not built or decided on | [docs/multiplayer.md](docs/multiplayer.md) |
+| Putting the game on its website | [docs/code.md](docs/code.md), "Deploying" |
 | The code: what each file holds, the text editor, the art pipeline, tests, `window.throme` and the dev panel | [docs/code.md](docs/code.md) |
 
 - **The story in order** is `TRACK` in `src/story.js`, one beat to a line with a comment on what happens: `sed -n '/^const TRACK/,/^];/p' src/story.js`. Each beat's words are under its id in `BEATS` in `src/text.json`.

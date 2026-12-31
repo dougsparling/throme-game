@@ -1,0 +1,8 @@
+*
+!index.html
+!LICENSE*
+!NOTICE.md
+!src
+!assets
+!deploy/nginx.conf
+**/.DS_Store

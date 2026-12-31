@@ -1,0 +1,19 @@
+# Applied by hand, once. After that Argo CD follows deploy/k8s on main.
+# While the repository is private, Argo CD needs a read-only login for it first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: throme
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://git.cyberdeck.dev/cyberdeck/throme-game.git
+    targetRevision: main
+    path: deploy/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: throme
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
