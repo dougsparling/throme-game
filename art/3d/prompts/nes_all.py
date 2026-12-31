@@ -1,8 +1,7 @@
 """nes_all.py [NAME...]: the NES-size sheets (--nes in blender_sprite.py) and walk GIFs.
 
 People: 16x32 frames, the game's 12 (plus extras), art/3d/nes/NAME16.png and
-NAME16_walk.gif. Creatures and things: frames at their original game size
-(half the hi-res jobs.py size; the bear's are taller, for its leap), the whole
+NAME16_walk.gif. Creatures and things: frames at the game's size, the whole
 posed sheet as NAME16.png, the game's frames picked out as NAME16_game.png, and
 a GIF. Run with the ComfyUI venv python (Pillow).
 Then all16.py makes the contact sheet art/3d/nes/all16.png.
@@ -37,7 +36,7 @@ def blender(rig, spec, out, w, h, px, shift, extra=()):
 
 
 def gif(out, panels):
-    subprocess.run([PY, f"{ROOT}/tools/art/walk_gif.py", out, *panels, "--res", "1", "--zoom", "6"], capture_output=True)
+    subprocess.run([PY, f"{ROOT}/tools/art/walk_gif.py", out, *panels, "--zoom", "6"], capture_output=True)
 
 
 def pick(sheet, fw, out, idx):

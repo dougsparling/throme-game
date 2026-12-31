@@ -3,16 +3,20 @@
 Recipe: `tools/art/3D.md`. Prompts: `art/3d/prompts/prompts.json` (made by
 `mkprompts.py` there). Helpers: `art/3d/prompts/stage.sh NAME SEED [MESHSEED]`
 (split, mesh, paint, list colours) and `finish.sh NAME [joints|rig]` (rig,
-sheet, walk GIF). Outputs: `tools/art/chars/NAME.json`, `art/3d/NAME48.png`,
-`art/3d/NAME_walk.gif`. Also in `art/3d/prompts/`: `oldcols.py NAME` (the old
-sprite's colours, for `show`), `zoom.py NAME [frames]` (a big crop of the heads),
-`epsilon.py` (palette builder shared by the red-robed Epsilon),
+sheet, walk GIF). Outputs: `tools/art/chars/NAME.json`, `art/3d/nes/NAME16.png`,
+`art/3d/nes/NAME16_walk.gif`. Also in `art/3d/prompts/`: `epsilon.py` (palette builder shared by the red-robed Epsilon),
 `run_turns.sh NAME...` (queues 4-seed turnarounds; reads prompts.json each time).
 Turnarounds for the creatures (shambler, squishy, robot, bear) were queued to
 run after the people, then hunter, toaster, insect, rat, all in one chain
 (`art/raw/creature_turns.log`). If that background
 waiters died (agent restart), re-run `art/3d/prompts/run_turns.sh NAME...` for
 any `art/raw/NAME3d/` missing its 4 seed pictures.
+
+This log is from when the sheets were rendered at 48x80 (`NAME48.png`) as well,
+beside a set drawn by the image model (`jobs.py`, `art/candidates/`), and there
+were first versions of some of them (`_v1`, `thomas_wide`). All of that was taken
+out on 2026-12-30 (it is in git history, commit 629f203). The rigs in use are
+`RIG` in `nes_all.py`.
 
 ## For Doug
 

@@ -16,7 +16,7 @@ art/raw/**
 !art/raw/*/meta.json
 art/3d/**/*.png
 art/3d/**/*.gif
-# the shelved hi-res experiment's candidates, review sheets and viewer
+# what may still be on disk of a shelved hi-res experiment (taken out of git 2026-12-30)
 art/candidates/
 art/review/
 art/hd/

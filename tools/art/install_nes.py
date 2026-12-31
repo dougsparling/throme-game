@@ -5,8 +5,7 @@ art/3d/nes/NAME16.png, and for creatures and things the game's frames picked out
 as NAME16_game.png. Each must be the same size as the sheet it replaces, frame
 for frame (the game's layout; see README.md), or it is skipped; a person's may
 be wider, by whole frames, when frames have been added (their order is the
-game's). tools/gen_assets.py leaves these names alone (FROM_3D there). Run with
-a python that has Pillow.
+game's). Run with a python that has Pillow.
 """
 import os
 import sys
