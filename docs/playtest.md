@@ -2,13 +2,13 @@
 
 What the playtest bot has turned up, for follow-up. These are findings, not decisions. Findings 1, 2, 5, 6, 8, 9, 11, 12 and 13 have since been acted on in the game, and what that did is in [After the fixes](#after-the-fixes); everything else here is from before them. How the bot works and what it may know is in [its README](../tools/bot/README.md).
 
-All of it is on normal unless it says otherwise, as of 2026-12-26, from about 3,900 whole games and 48,000 single fights. The game's code is that of `917e5e5` on `main`, with save slots added.
+All of it is on normal unless it says otherwise, as of 2026-12-26, from about 3,900 whole games and 48,000 single fights. The game's code is that of `beba115` on `main`, with save slots added.
 
 **How far to trust it.** The bot aims perfectly, reacts in a quarter of a second and swaps more than any person would. It is poor with Jasper's telekinesis and with anything perched out of a line of sight. So read the comparisons more than the absolute numbers, and be wary of anything that rests on Jasper, or on a game without Michael. Each finding says how sure it is.
 
 ## After the fixes
 
-Forty whole games each, the usual way of playing, on the same seeds (2026-12-26). "Before" is the game the rest of this file is about. "Fixes" is `bba9c6c` on `main`: Malloc's needles short and spraying, sapping by toughness, wards 2 off a hit, armour a third off, recharging only on screen, vials from an enemy's first death only, no arrowhead left behind. The next four are that with one rule put back as it was.
+Forty whole games each, the usual way of playing, on the same seeds (2026-12-26). "Before" is the game the rest of this file is about. "Fixes" is `39d10fd` on `main`: Malloc's needles short and spraying, sapping by toughness, wards 2 off a hit, armour a third off, recharging only on screen, vials from an enemy's first death only, no arrowhead left behind. The next four are that with one rule put back as it was.
 
 | | Finished | Flawless | Falls a game | Damage, in games finished |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Sixty whole games each on the same seeds (2026-12-26), with `tools/bot/bench.mjs
 
 ## Searchlights, the barrier, shuffling and the wider ambush
 
-Sixty whole games each for three players on the same seeds (2026-12-29): `d646ad1` against `9e80263`, the commit before it. Also 40 games each with barrier, rage and reflect crystal handed out at the start, and about 100 stretches of play at random with barrier or rage worn, looking for what should not be possible.
+Sixty whole games each for three players on the same seeds (2026-12-29): `31bcb3f` against `cb29128`, the commit before it. Also 40 games each with barrier, rage and reflect crystal handed out at the start, and about 100 stretches of play at random with barrier or rage worn, looking for what should not be possible.
 
 - **Soltaris is a good deal harder, and it is the searchlights.** The usual player is caught 2.5 times a game against 1.0, and the average one on easy 2.8 against 0.9. The average player on easy finished 43 of 60 against 54 (13 seeds worse, 2 better: 1 in 140 by luck), losing 41 health there against 32, and more people to Genesis just after. The usual player finished 30 against 38, which is within luck.
 - **It is both the bounce and the speed.** On Soltaris alone, 24 games of each: caught 0.7 times with neither, 1.5 with the bounce alone, 2.2 with the speed alone, 2.3 with both. At 1.15 or 1.2 with the bounce it was 1.4 and 1.2, which 24 games cannot tell apart. These games all ended in a loss on Soltaris, so compare them only with each other.
@@ -53,7 +53,7 @@ Sixty whole games each for three players on the same seeds (2026-12-29): `d646ad
 
 ## The quicker guns, and the encampment's way out
 
-Sixty whole games each for three players on the same seeds (2026-12-30): `7d0b076` against `d646ad1`.
+Sixty whole games each for three players on the same seeds (2026-12-30): `67d61da` against `31bcb3f`.
 
 - **Planetary defence costs more,** as it was meant to since its guns were made quicker: the average player on easy loses 19 health there against 15 (by luck: under 1 in 1000). The usual player loses 9 against 7, which is within luck.
 - **The raid after it costs the average player on easy less,** 21 against 26 (under 1 in 1000). Nothing was changed there on purpose, and it has not been looked into.

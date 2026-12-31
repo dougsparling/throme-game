@@ -15,7 +15,7 @@ any `art/raw/NAME3d/` missing its 4 seed pictures.
 This log is from when the sheets were rendered at 48x80 (`NAME48.png`) as well,
 beside a set drawn by the image model (`jobs.py`, `art/candidates/`), and there
 were first versions of some of them (`_v1`, `thomas_wide`). All of that was taken
-out on 2026-12-30 (it is in git history, commit 629f203). The rigs in use are
+out on 2026-12-30 (it is in git history, commit cf13a4f). The rigs in use are
 `RIG` in `nes_all.py`.
 
 ## For Doug
