@@ -22,16 +22,10 @@ export class Diary {
     const n = this.now, w = this.who[id] ||= { ticks: 0, dealt: 0, kills: 0, lost: 0 };
     if (id !== this.last) { this.swaps++; this.last = id; }
     w.ticks++;
-    // Michael's arrowhead still flying with somebody else on screen, and what it hits.
-    const arrow = world.shots.find((s) => s.kind === 'arrow'), stray = !!arrow && id !== 'michael';
-    if (stray && !this.stray) n.strays = (n.strays || 0) + 1;
-    if (this.stray && !arrow && world.arrowLanded && id !== 'michael') { n.strayHits = (n.strayHits || 0) + 1; (n.strayBy ||= {})[id] = (n.strayBy[id] || 0) + 1; }
-    this.stray = stray;
     (n.who ||= {})[id] = (n.who[id] || 0) + 1;
     // Damage done, by whoever was on screen; and what was left, or never woke.
     let any = false;
-    const hit = stray || (world.arrowLanded && id !== 'michael'); // it is his, whoever is there when it lands
-    const credit = (was, now) => { const d = was - Math.max(0, now), his = hit && world.arrowLanded && d <= 13 && (d >= 9 || now <= 0) ? (this.who.michael ||= { ticks: 0, dealt: 0, kills: 0, lost: 0 }) : w; his.dealt += d; if (now <= 0) { his.kills++; n.killed++; } n.dealt += d; n.strayDealt = (n.strayDealt || 0) + (his === w ? 0 : d); };
+    const credit = (was, now) => { const d = was - Math.max(0, now); w.dealt += d; if (now <= 0) { w.kills++; n.killed++; } n.dealt += d; };
     const alive = new Set(world.beasts);
     for (const b of world.beasts) {
       const was = this.hp.get(b);

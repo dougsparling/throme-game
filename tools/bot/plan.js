@@ -292,15 +292,6 @@ export function fightOptions(bot, t) {
       || world.beasts.some((b) => b.kind === 'node') || level.walls.some((w) => w.on);
     o.pacifist = !held;
   }
-  if (bot.options.farm && level) {
-    // In and out of Saigon for vials first.
-    const m = bot.memo;
-    if (level.name === 'SAIGON') {
-      if (t.player.x > 430 && !world.crystals.length) o.flee = (m.trips || 0) < bot.options.farm;
-      else o.flee = bot.fighter.options.flee && level === m.fleeing;
-      if (o.flee && m.fleeing !== level) { m.fleeing = level; m.trips = (m.trips || 0) + 1; }
-    } else o.flee = false;
-  }
   return o;
 }
 

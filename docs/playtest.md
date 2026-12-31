@@ -81,7 +81,7 @@ Go in, kill the first enemies, pick up what they drop, and leave by the way in. 
 - Some vials turn out to be reanimation, so this buys back the dead as well as health, which takes the edge off permanent death.
 - It is open from the first time the party reaches Saigon. Other areas with a way out at the near end are built afresh in the same way, and have not been tried.
 
-To see it: `node tools/bot/exploits.mjs`
+**Closed since:** an enemy carries a vial only the first time it is killed.
 
 ### 2. Malloc heals for free at planetary defence
 

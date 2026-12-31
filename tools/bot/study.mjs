@@ -21,7 +21,6 @@ const PLANS = {
   'no camp stops': { campStops: [] },
   'run the drones': { runDrones: true },
   'all errands': { errands: 'all' },
-  farm: { farm: 25 },                               // in and out of Saigon 25 times first
   stay: { stay: true },                             // swap only when nearly dead
   abilities: { abilities: true, wear: { timesense: ['malloc', 'michael'], rage: ['atlas'], punch: ['thomas'] } },
   'atlas saps': { wear: { sapping: ['atlas'] } },
@@ -34,11 +33,7 @@ const PLANS = {
   'burke where he shines': { errands: WITH_BURKE, always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', CISGUARD: 'burke', 'THE RED ROBES': 'burke' }, wear: BURKES },
   'burke and every errand': { errands: 'all', always: ['burke'], sends: { raid: 'burke', launch: 'burke', approach: 'burke', CISGUARD: 'burke', 'THE RED ROBES': 'burke' }, wear: BURKES },
   // Slower, clumsier players: ticks before they react, ticks between swaps at the least, pixels their aim wanders.
-  'react 20': { react: 20 }, 'react 25': { react: 25 },
-  // Given four wards to begin with: not to be had in play, but it says what they are worth.
-  'four wards': { gift: { ward: 4 }, wards: true, wear: { ward: ['michael', 'atlas', 'malloc', 'thomas', 'judas', 'alan'] } },
-  'average with four wards': { gift: { ward: 4 }, wards: true, react: 35, swapGap: 420, shaky: 14, wear: { ward: ['michael', 'atlas', 'malloc', 'thomas', 'judas', 'alan'] } },
-  'react 30': { react: 30 }, 'react 45': { react: 45 }, 'react 60': { react: 60 },
+  'react 20': { react: 20 }, 'react 25': { react: 25 }, 'react 30': { react: 30 }, 'react 45': { react: 45 }, 'react 60': { react: 60 },
   'swap every 5s': { swapGap: 300 }, 'swap every 15s': { swapGap: 900 },
   'aim off by 10': { shaky: 10 }, 'aim off by 25': { shaky: 25 },
   'good player': { react: 25, swapGap: 180, shaky: 8 },
@@ -48,14 +43,12 @@ const PLANS = {
   'weak on easy': { react: 50, swapGap: 900, shaky: 22, difficulty: 'easy' },
   'average with every errand': { react: 35, swapGap: 420, shaky: 14, errands: 'all' },
   // Tricks, and what to do with crystal.
-  'arrow dies': { arrowDies: true }, 'cheese arrow': { cheese: true },
   'reckless thomas': { reckless: 'thomas' }, 'no healing': { noMend: true },
   'forge wards': { forge: ['ward', 'ward', 'ward'] }, 'forge reanimation': { forge: ['reanimation', 'reanimation', 'reanimation'] },
   'forge biomedical': { forge: ['biomedical', 'biomedical', 'biomedical'] }, 'forge vitality': { forge: ['vitality', 'vitality', 'vitality'] },
   'punch on malloc': { abilities: true, wear: { punch: ['malloc', 'atlas'] } },
   'best crystal': { abilities: true, errands: 'all', forge: ['ward', 'ward', 'ward'], wear: { punch: ['malloc', 'atlas'], ward: ['atlas', 'michael', 'judas', 'alan', 'malloc'], quiver: ['thomas'], haste: ['thomas'], timesense: ['thomas'] } },
   'truly everything': { errands: 'all', offices: true, abilities: true, wear: { punch: ['malloc', 'atlas'] }, always: ['malloc'] },
-  'ward dance': { wards: true, forge: ['ward', 'ward', 'ward'] },
   'lean on burke': { errands: { ...{ toSaigon: ['ruin5'], toCisguard: ['ruin6'], forge: ['lab'] } }, lean: 'burke', rank: { burke: 20 } },
   'lean on thomas': { lean: 'thomas', rank: { thomas: 20 } },
   'lean on atlas': { lean: 'atlas', rank: { atlas: 20 } },
@@ -82,7 +75,6 @@ await Promise.all(Array.from({ length: workers() }, async () => {
       const H = window.harness, t = () => window.throme;
       await H.begin(job.seed);
       const options = { ...job.options, diary: new Diary() };
-      if (options.gift) for (const [k, n] of Object.entries(options.gift)) t().crystal.powers[k] += n;
       if (options.rank) options.rank = { thomas: 9, malloc: 8.5, michael: 8, judas: 7, atlas: 7.5, alan: 6, burke: 5.5, jasper: 3, ...options.rank };
       if (!job.who) {
         const r = play(new Bot(options), (t) => (t.mode === 'gameover' ? 'gameover' : t.mode === 'ending' ? 'ENDING' : null), 700000);

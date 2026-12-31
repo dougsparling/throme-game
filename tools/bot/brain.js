@@ -95,7 +95,6 @@ export function play(bot, until, limit = 200000) {
     if (!seen.has(spot) || hurt < least) { if (seen.size > 2 && !seen.has(spot)) seen.clear(); seen.add(spot); least = hurt; fresh = H.ticks; }
     if (mode !== was) { was = mode; seen.clear(); least = Infinity; fresh = H.ticks; }
     if (H.ticks - fresh > 5000 && t.mode !== 'ending') { result = 'stuck'; break; }
-    if (bot.options.arrowDies) { const id = t.player.character.id; if (bot.wasWho === 'michael' && id !== 'michael' && t.world) for (const q of t.world.shots) if (q.kind === 'arrow') q.life = 0; bot.wasWho = id; } // from before the game took it away itself (setCharacter in src/player.js): nothing is left to do here
     const health = { ...t.player.health }, about = t.mode === 'level' ? why() : '', dead = t.fallen.size;
     const o = bot.think(t);
     let mask = 0;
