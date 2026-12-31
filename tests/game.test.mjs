@@ -7610,3 +7610,19 @@ test('the help shows only the controls in use, whoever has joined, and the place
   assert.deepEqual((await look(phone.page)).devices, ['touch']);
   await phone.close();
 });
+
+test('the link to the source is under the game on a computer, does not take the keys, and is not there by touch', async () => {
+  const desk = await open();
+  const link = desk.page.locator('#hint a');
+  assert.equal(await link.textContent(), WORDS.PAGE.source);
+  assert.ok(await link.isVisible());
+  await desk.page.evaluate(() => document.querySelector('#hint a').addEventListener('click', (e) => e.preventDefault())); // stay off the network
+  await link.click();
+  assert.equal(await desk.page.evaluate(() => document.activeElement === document.body), true);
+  assert.deepEqual(desk.errors, []);
+  await desk.close();
+
+  const phone = await open({ touch: true });
+  assert.equal(await phone.page.locator('#hint a').isVisible(), false);
+  await phone.close();
+});

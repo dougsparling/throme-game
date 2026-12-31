@@ -360,7 +360,10 @@ export function initInput(canvas, size, on) {
   document.addEventListener('fullscreenchange', on.layout);
 
   // The page's own few words.
-  document.getElementById('hint').textContent = PAGE.hint;
+  document.querySelector('#hint span').textContent = PAGE.hint;
+  const source = document.querySelector('#hint a');
+  source.textContent = PAGE.source;
+  source.addEventListener('click', () => source.blur()); // or the next Enter, meant for the game, would open it again
   document.getElementById('turn').textContent = PAGE.turn;
   // The touch buttons carry the names of the keys they stand for, so the
   // game's hints ("X TO CHOOSE") read the same by touch.

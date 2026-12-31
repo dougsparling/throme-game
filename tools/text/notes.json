@@ -237,7 +237,8 @@
     "HELP.here.camp": "on the encampment's map, and in a fight with a patrol there",
     "HELP.here.raid": "during the raid on Molunis, on the map and in its fights",
     "HELP.here.raidFight": "in a fight with a raiding party on Molunis",
-    "HELP.here.split": "inside Soltaris while there are two parties"
+    "HELP.here.split": "inside Soltaris while there are two parties",
+    "PAGE.source": "The link beside the hint, under the game on a computer only. It goes to the repository, for the source, NOTICE.md and the licenses."
   },
   "mine": {
     "NAMES.jasper": "JASPER",

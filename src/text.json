@@ -837,6 +837,7 @@
   },
   "PAGE": {
     "hint": "H: help",
+    "source": "GitHub (notice and licenses)",
     "turn": "TURN YOUR PHONE SIDEWAYS",
     "attack": "{attack}",
     "jump": "{jump}",
