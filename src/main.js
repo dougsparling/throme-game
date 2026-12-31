@@ -22,7 +22,7 @@ import { numbers } from './numbers.js';
 import { tally } from './tally.js';
 import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
 import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn, SECRETS } from './crystal.js';
-import { input, touch, playedBy, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
+import { input, touch, controls, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
@@ -2966,6 +2966,23 @@ async function start(carryOn = false) {
   const HELP_TOP = 8, HELP_BOTTOM = VIEW_H - 20; // the part of the screen the text scrolls in
   const HELP_SCROLL_SPEED = 2;                   // pixels a tick while up or down is held
 
+  // Which of the notes on places (HELP.here) are about where the party is:
+  // nothing about anywhere else, so that the help gives nothing away.
+  function helpHere() {
+    const inArea = mode === 'level' || mode === 'clear';
+    if (!inArea && mode !== 'overworld') return [];
+    const kind = inArea ? level.kind : null, here = [];
+    if (kind === 'area' && map === overworld && city.area === 'saigon') here.push('saigon');
+    if (kind === 'ruin' && map === overworld && city.ruin) here.push('ruin');
+    if ((kind === 'ambush' && ambushBike && map !== soltaris) || (!inArea && map === campMap)) here.push('patrol');
+    if (map === campMap && (!inArea || kind === 'ambush')) here.push('camp');
+    if (map === molunis && defending() && (!inArea || kind === 'raid')) here.push('raid');
+    if (map === molunis && kind === 'raid') here.push('raidFight');
+    if (map === soltaris && otherSquad) here.push('split');
+    return here;
+  }
+  const helpLines = () => help({ ...controls(), who: rosterList().map((c) => c.id), here: helpHere() });
+
   function renderHelp() {
     ctx.fillStyle = '#020504';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -2974,7 +2991,7 @@ async function start(carryOn = false) {
     ctx.rect(0, HELP_TOP - 2, VIEW_W, HELP_BOTTOM - HELP_TOP + 2);
     ctx.clip();
     let y = HELP_TOP - helpScroll;
-    for (const [i, entry] of help(playedBy()).entries()) {
+    for (const [i, entry] of helpLines().entries()) {
       if (entry.startsWith(':')) {
         if (i > 0) y += 10;                       // space before each section
         if (entry.length > 1) {
@@ -4915,6 +4932,7 @@ async function start(carryOn = false) {
     get splitLeaders() { return split ? splitList().filter(splitLeads).map((c) => c.id) : null; },
     get splitLeader() { return split && split.leader ? split.leader.id : null; },
     get hubFace() { return hubFace()[1]; }, // the name under the portrait beside the hub's menu
+    get helpLines() { return helpLines(); }, // what the help screen says just now
     get kitHolder() { return kitHolder ? kitHolder.id : null; },
     get pauseItems() { return pauseMenu().map((m) => m.label); },
     splitGo: () => splitGo(),

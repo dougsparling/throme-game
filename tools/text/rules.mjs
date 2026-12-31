@@ -87,7 +87,7 @@ export function shown(path, words, beats = {}) {
 }
 
 // Stand-ins for what the game fills in, on the long side.
-const SAMPLE = { name: 'MICHAEL', fallen: 'THOMAS', kind: 'REANIMATION', place: 'THE CONCOURSE', n: '10', count: '10', max: '4', all: '4', aimer: 'MOUSE' };
+const SAMPLE = { name: 'MICHAEL', fallen: 'THOMAS', kind: 'REANIMATION', place: 'THE CONCOURSE', n: '10', count: '10', max: '4', all: '4' };
 const fillKeys = (text) => fill(text, KEY);
 export const sample = (text) => fill(text, { ...SAMPLE, ...KEY });
 
@@ -96,7 +96,6 @@ export const sample = (text) => fill(text, { ...SAMPLE, ...KEY });
 export function allowedSlots(path) {
   const rule = slotRule(path) || slotRule(path.replace(/\.[^.]+$/, ''));
   const own = rule ? rule.slots.map((s) => s.split('=')[0]) : [];
-  if (path.startsWith('HELP.')) own.push('aimer');
   return { own, keys: Object.keys(KEY), needed: rule && !rule.optional && !rule.loose ? own : [] };
 }
 

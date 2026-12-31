@@ -7428,3 +7428,38 @@ test("Gan's swoop goes for Judas up a wall and Jasper in the air, and a jump or 
   for (const k of ['low', 'middle', 'high', 'jasper', 'stood']) assert.deepEqual(r[k], { swooped: true, ended: true, hurt: true, onFloor: true }, `${k}: ${JSON.stringify(r[k])}`);
   for (const k of ['dropped', 'jumped']) assert.ok(r[k].swooped && r[k].ended && !r[k].hurt, `${k}: ${JSON.stringify(r[k])}`);
 });
+
+test('the help shows only the controls in use, whoever has joined, and the place the party is in', async () => {
+  const look = (page) => page.evaluate(() => {
+    const H = window.WORDS.HELP, t = window.throme, lines = t.helpLines;
+    const plain = (s) => s.replace(/\{\w+\}|[\uE000-\uE007]/g, '');
+    const has = (s) => lines.some((l) => plain(l) === plain(s));
+    return {
+      devices: ['touch', 'keyboard', 'pad'].filter((d) => has(H.headings[d])),
+      who: Object.keys(H.characters).filter((k) => has(H.characters[k])),
+      here: Object.keys(H.here).filter((k) => has(H.here[k])),
+      attack: lines.filter((l) => l.startsWith('ATTACK|')).map((l) => l.split('|')[1][0]),
+    };
+  });
+  const start = ['jasper', 'michael', 'atlas'];
+  const { page, errors, close } = await open();
+  assert.deepEqual(await look(page), { devices: ['keyboard'], who: start, here: [], attack: ['X'] });
+  await page.evaluate(() => {
+    const t = window.throme;
+    t.recruit('judas');
+    t.enterCity(t.overworld.cityFor('saigon')); t.step(60);
+    const pad = { id: 'Nintendo Switch Pro Controller (STANDARD GAMEPAD Vendor: 057e)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [pad];
+    window.dispatchEvent(new Event('gamepadconnected'));
+  });
+  assert.deepEqual(await look(page), { devices: ['keyboard', 'pad'], who: [...start, 'judas'], here: ['saigon'], attack: ['X', 'Y'] });
+  await page.evaluate(() => { const t = window.throme; t.enterCity(t.overworld.cityFor('ruin1')); t.step(60); });
+  assert.deepEqual((await look(page)).here, ['ruin']);
+  // And it can be drawn.
+  await page.evaluate(() => { const t = window.throme; t.input.pressed.help = true; t.step(2); });
+  await close();
+  assert.deepEqual(errors, []);
+  const phone = await open({ touch: true });
+  assert.deepEqual((await look(phone.page)).devices, ['touch']);
+  await phone.close();
+});

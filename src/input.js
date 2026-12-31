@@ -140,8 +140,7 @@ function followFinger(el, down, move, up) {
 // (`mapping` is 'standard') are used: on any other the numbers mean anything.
 //
 // Whatever was used last, the pad or something else, is what the game is
-// being played with: it decides what the buttons are called, what the help
-// says and what aims.
+// being played with: it decides what the buttons are called and what aims.
 //
 // The right stick aims as the touch stick does, through the same `stick`,
 // but does not attack. With it let go, an attack aims at the nearest enemy
@@ -159,6 +158,16 @@ const pad = { any: false, used: false, id: null, index: -1, was: NOTHING, tilted
 
 // What the game is being played with just now: 'keyboard', 'touch' or 'pad'.
 export const playedBy = () => (pad.used ? 'pad' : touch.used ? 'touch' : 'keyboard');
+
+// Every pad plugged in that the game can use. A browser says nothing of one until a button on it is pressed.
+const plugged = () => (pad.any ? [...navigator.getGamepads()].filter((p) => p && p.connected && p.mapping === 'standard') : []);
+
+// What there is to play with, for the help: the touch controls or else the
+// keyboard, and a pad as well if one is plugged in, whichever was used last.
+export function controls() {
+  const pads = plugged(), p = pads.find((q) => q.index === pad.index) || pads[0];
+  return { devices: [touch.used ? 'touch' : 'keyboard', ...(p ? ['pad'] : [])], padId: p ? p.id : null };
+}
 
 function usePad(p) {
   if (pad.used && pad.id === p.id) return;
@@ -199,7 +208,7 @@ function readPad(p) {
 function pollPad(gesture) {
   if (!pad.any) return;
   // One in the hands of someone on another page is not for this one.
-  const all = document.hasFocus() ? [...navigator.getGamepads()].filter((p) => p && p.connected && p.mapping === 'standard') : [];
+  const all = document.hasFocus() ? plugged() : [];
   const current = all.find((p) => p.index === pad.index);
   const p = current && busy(current) ? current : all.find(busy) || current;
   const now = p ? readPad(p) : NOTHING, was = pad.was;

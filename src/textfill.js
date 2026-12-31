@@ -2,10 +2,9 @@
 // by the text editor and checker (tools/text/), so nothing here may need a browser.
 //
 // A slot is a name in braces, filled in by the game: {name}, {count}. There
-// are three sorts:
+// are two sorts:
 //   a button    {attack} {jump} {ability} {menu}: allowed in any line
 //   from a call the slots listed for the line in SLOTS below
-//   {aimer}     in the help only
 
 // What the game calls each button when it tells the player to press one: the
 // keyboard key, or the button on a pad while one is being used (buttons.js). The

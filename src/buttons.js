@@ -34,7 +34,8 @@ function use(names) {
 }
 use(KEY);
 
-export const nameButtonsForPad = (id) => use(PADS[padKind(id)]);
+export const padNames = (id) => PADS[padKind(id)];
+export const nameButtonsForPad = (id) => use(padNames(id));
 export const nameButtonsForKeys = () => use(KEY);
 
 // The character to draw for `ch`: itself, unless it is part of a mark.
