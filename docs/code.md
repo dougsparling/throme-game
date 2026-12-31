@@ -91,7 +91,7 @@ deploy/deploy.sh --skip-tests  # when they have just passed on this commit
 
 - It wants a clean `main` that has everything the `gitea` remote has. The image's tag is the commit it was built from, and `/version.txt` on the site says which one is being served.
 - To go back, `git revert` the "Deploy" commit and push `main`.
-- Files are served with `no-cache`, so browsers ask each time and never mix old modules with new ones.
+- Files are served with `private, no-cache`, so browsers ask each time and never mix old modules with new ones. With `no-cache` alone, Cloudflare told browsers to keep scripts and images for four hours.
 - Saves are kept by the browser for the site's address, so changing the address loses them.
 - `deploy/argocd-app.yaml` sets Argo CD up, and is applied by hand once.
 
