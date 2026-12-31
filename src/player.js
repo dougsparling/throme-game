@@ -188,7 +188,8 @@ const PLATE_W = 20, PLATE_SPRITE_H = 5;
 
 // Frame indices in the character sheets, which the 3D pipeline renders (tools/art/3D.md).
 const FRAME_W = 16, FRAME_H = 32;
-const IDLE = 0, WALK = [1, 2, 3, 4], AIR = 5;
+const IDLE = 0, AIR = 5;
+export const WALK = [1, 2, 3, 4];
 export const CROUCH = 12;             // everyone in the party: crouched behind cover
 const SHUFFLE_STRIDE = 8;     // pixels shuffled per frame: CROUCH, and the last frame of the sheet, the same with the legs the other way about
 const RIDE = 13;               // Jasper's sheet only: riding the plate

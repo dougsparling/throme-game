@@ -5,7 +5,7 @@
 // brief (2026-12-29), after the old Final Fantasys.
 
 import { CHARACTERS } from './characters.js';
-import { CROUCH } from './player.js';
+import { CROUCH, WALK } from './player.js';
 import { POWERS } from './crystal.js';
 import { drawText, drawCentred, textWidth } from './font.js';
 import { drawCrystal } from './world.js';
@@ -16,6 +16,7 @@ const ROW_X = 8, ROW_W = VIEW_W - ROW_X * 2, ROW_H = 47, ROW_GAP = 3, TOP = 18;
 const FRAME_W = 16, FRAME_H = 32;
 const FALL_W = 40, FALL_DOWN = 2;       // the frame of NAME_fall.png that is lying on the ground
 const STAND_STEP = 18, FALL_STEP = 24;  // how far along the next one is. The fallen are wider than that, and overlap
+const WALK_TICKS = 8, SHUFFLE_TICKS = 16; // each frame of walking on the spot, and of shuffling along in a crouch
 const GROUP_GAP = 8;                    // between those who are out and those waiting at the hub
 
 // 'up', 'hurt' (half their health or less) or 'fallen', from what is in a save.
@@ -40,7 +41,15 @@ export function playTime(ticks) {
   return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 }
 
-function drawLineUp(ctx, data, x, ground, { sprites, falls }) {
+// The frame for someone who is not fallen. In the row that is chosen they walk
+// on the spot, or shuffle if they are hurt; the shuffle's other frame is the
+// last of the sheet.
+function standingFrame(who, sheet, walking, tick) {
+  if (who.stance === 'hurt') return walking && Math.floor(tick / SHUFFLE_TICKS) % 2 ? sheet.width / FRAME_W - 1 : CROUCH;
+  return walking ? WALK[Math.floor(tick / WALK_TICKS) % WALK.length] : 0;
+}
+
+function drawLineUp(ctx, data, x, ground, { sprites, falls }, walking, tick) {
   const standing = [];
   let before = null;
   for (const who of lineUp(data)) {
@@ -56,7 +65,8 @@ function drawLineUp(ctx, data, x, ground, { sprites, falls }) {
   }
   // In front of the fallen.
   for (const [who, at] of standing) {
-    ctx.drawImage(sprites[who.id], (who.stance === 'hurt' ? CROUCH : 0) * FRAME_W, 0, FRAME_W, FRAME_H, at, ground - FRAME_H, FRAME_W, FRAME_H);
+    const sheet = sprites[who.id];
+    ctx.drawImage(sheet, standingFrame(who, sheet, walking, tick) * FRAME_W, 0, FRAME_W, FRAME_H, at, ground - FRAME_H, FRAME_W, FRAME_H);
   }
 }
 
@@ -79,7 +89,7 @@ export function drawSaves(ctx, { title, rows, at, hint, alert }, sheets, tick) {
     drawText(ctx, time, right - textWidth(time), y + 5, '#b8d8c8');
     drawText(ctx, held, right - textWidth(held), y + ROW_H - 10, '#d8e4f8');
     drawCrystal(ctx, right - textWidth(held) - 9, y + ROW_H - 10, tick);
-    drawLineUp(ctx, data, ROW_X + 5, y + ROW_H - 3, sheets);
+    drawLineUp(ctx, data, ROW_X + 5, y + ROW_H - 3, sheets, chosen, tick);
   }
   drawCentred(ctx, hint, VIEW_W / 2, VIEW_H - 14, alert ? '#ff8a6a' : '#5a8a70');
 }

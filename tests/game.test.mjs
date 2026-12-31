@@ -3574,6 +3574,32 @@ test('a save slot brings back the game as it was, undoing what was saved since, 
   assert.deepEqual(r.listed, [null, null, 4]);
 });
 
+test('on the save screen the row that is highlighted walks on the spot, but for the fallen', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { drawSaves } = await import('/src/savescreen.js');
+    const [up, hurt, fallen] = window.throme.characters.map((c) => c.id);
+    const data = { party: [up, hurt], recruited: [up, hurt, fallen], fallen: [fallen], health: { [hurt]: 1 }, crystal: { equipped: {} }, played: 0, vials: 0 };
+    const sheet = (name, width) => Object.assign(document.createElement('canvas'), { width, height: 32, id: name });
+    const sheets = { sprites: {}, falls: {} };
+    for (const id of data.recruited) { sheets.sprites[id] = sheet(id, 14 * 16); sheets.falls[id] = sheet(id, 120); }
+    const ctx = document.createElement('canvas').getContext('2d'), seen = [{}, {}];
+    const names = { [up]: 'up', [hurt]: 'hurt', [fallen]: 'fallen' };
+    ctx.drawImage = (img, sx, sy, w, h, x, y) => {
+      if (!names[img.id]) return;
+      const frames = seen[y < 60 ? 0 : 1][names[img.id]] ??= [];
+      if (!frames.includes(sx / w)) frames.push(sx / w);
+    };
+    const row = { label: '', place: '', data };
+    for (let tick = 0; tick < 240; tick++) drawSaves(ctx, { title: '', rows: [row, row], at: 1, hint: '' }, sheets, tick);
+    return seen;
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r[0], { fallen: [2], up: [0], hurt: [12] }, 'the other rows keep still');
+  assert.deepEqual(r[1], { fallen: [2], up: [1, 2, 3, 4], hurt: [12, 13] }, 'walking, and shuffling in a crouch');
+});
+
 test('the map menu saves to a slot, asking before it saves over one, and the title screen loads it', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(() => {
