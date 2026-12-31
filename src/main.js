@@ -22,7 +22,7 @@ import { numbers } from './numbers.js';
 import { tally } from './tally.js';
 import { difficulty, setDifficulty, DIFFICULTY_IDS } from './difficulty.js';
 import { POWERS, POWER_IDS, RANDOM_POWER_IDS, POWER_CHANCE, STORY_CRYSTAL, SLOTS, isActive, canWear, putOn, worksOn, SECRETS } from './crystal.js';
-import { input, touch, controls, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
+import { input, touch, playedBy, controls, initInput, tickInput, updateAim, letGoOfEverything, canFullscreen, toggleFullscreen } from './input.js';
 import { drawText, drawCentred, wrapText, textWidth } from './font.js';
 import { drawStoryPage, storyWrap } from './storypage.js';
 import { drawLogo, LOGO_W } from './title.js';
@@ -844,7 +844,8 @@ async function start(carryOn = false) {
       texts.push(party.includes(THOMAS) ? beat.thomas.along : beat.thomas.waits);
     }
     if (beat.echoes) sfx.play('laughEcho'); // Walter's laughter, after him
-    const done = beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays : afterPages;
+    const done = beat.forge ? () => thomasAtForge(afterPages) : beat.thomasStays ? thomasStays
+      : beat === BEATS[0] && firstGame ? () => openHelp(afterPages) : afterPages;
     if (beat.throughGate) showPages(beat, filled(beat.pages.before), () => playGateScene(() => showPages(beat, texts, done)));
     else showPages(beat, texts, done);
     save();
@@ -2887,7 +2888,7 @@ async function start(carryOn = false) {
       { label: PAUSE.save, run: () => { pauseOpen = false; openSaves(true); } },
       ...(thomasAlong() ? [{ label: PAUSE.crystal, run: () => { pauseOpen = false; openField(); } }] : []),
       ...(kitAlong() ? [{ label: PAUSE.kit(kitHolder.name), run: () => { pauseOpen = false; openField(true); } }] : []),
-      { label: PAUSE.help, run: () => { pauseOpen = false; helpOpen = true; helpScroll = 0; } },
+      { label: PAUSE.help, run: () => { pauseOpen = false; openHelp(); } },
       ...soundItems(),
     ];
     if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
@@ -2963,6 +2964,21 @@ async function start(carryOn = false) {
   let helpScroll = 0, helpHeight = 0;
   const HELP_TOP = 8, HELP_BOTTOM = VIEW_H - 20; // the part of the screen the text scrolls in
   const HELP_SCROLL_SPEED = 2;                   // pixels a tick while up or down is held
+  // `then` is for the help coming up by itself, before a first game's first
+  // area: what follows once it is closed. That one stays up for its first
+  // moments, in case the press was meant for the pages before it.
+  let helpTicks = 0, helpThen = null;
+  function openHelp(then = null) {
+    helpOpen = true;
+    helpScroll = helpTicks = 0;
+    helpThen = then;
+  }
+  function closeHelp() {
+    const then = helpThen;
+    helpOpen = false;
+    helpThen = null;
+    if (then) then();
+  }
 
   // Which of the notes on places (HELP.here) are about where the party is:
   // nothing about anywhere else, so that the help gives nothing away.
@@ -2979,7 +2995,7 @@ async function start(carryOn = false) {
     if (map === soltaris && otherSquad) here.push('split');
     return here;
   }
-  const helpLines = () => help({ ...controls(), who: rosterList().map((c) => c.id), here: helpHere() });
+  const helpLines = () => help({ playedBy: playedBy(), ...controls(), who: rosterList().map((c) => c.id), here: helpHere() });
 
   function renderHelp() {
     ctx.fillStyle = '#020504';
@@ -3036,14 +3052,15 @@ async function start(carryOn = false) {
 
     // H opens the help from anywhere, and the game waits while it is up.
     if (helpOpen) {
-      if (pressed.help || back) helpOpen = false;
+      helpTicks++;
       const most = Math.max(0, helpHeight - (HELP_BOTTOM - HELP_TOP));
       if (input.up) helpScroll = Math.max(0, helpScroll - HELP_SCROLL_SPEED);
       if (input.down) helpScroll = Math.min(most, helpScroll + HELP_SCROLL_SPEED);
       input.jumpPressed = false;
+      if ((pressed.help || back) && (!helpThen || helpTicks > STORY_SKIP_HOLD)) closeHelp();
       return;
     }
-    if (pressed.help) { helpOpen = true; helpScroll = 0; return; }
+    if (pressed.help) { openHelp(); return; }
     modeTicks++;
     if (saves) { updateSaves(pressed, ok, back); input.jumpPressed = false; return; }
 
@@ -4530,8 +4547,10 @@ async function start(carryOn = false) {
   // again, or options. Starting again asks how hard first (difficulty.js).
   const savedGame = loadGame(), slotsUsed = listSlots().some(Boolean);
   let titleChoice = 0, titleOptions = false, titleDifficulty = false;
+  let firstGame = false; // started with nothing saved: the help comes up after the intro (Doug, 2026-12-31)
   function newGame(id) {
     setDifficulty(id);
+    firstGame = !savedGame && !slotsUsed;
     if (savedGame) clearGame();
     beginBeat(story.beat);
   }
@@ -4544,7 +4563,7 @@ async function start(carryOn = false) {
     if (titleOptions) {
       const items = soundItems();
       if (canFullscreen) items.push({ label: document.fullscreenElement ? PAUSE.window : PAUSE.full, run: () => toggleFullscreen() });
-      items.push({ label: PAUSE.help, run: () => { helpOpen = true; helpScroll = 0; } });
+      items.push({ label: PAUSE.help, run: () => openHelp() });
       items.push({ label: COMMON.backItem, run: closeTitleOptions });
       return items;
     }

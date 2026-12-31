@@ -96,9 +96,12 @@ The directions and three buttons, the same everywhere. **Attack** is the primary
 
 `HELP` in `src/text.json`, put together by `help` in `src/text.js`. It pauses the game, and scrolls. It was one long list of everything until Doug had it cut down (2026-12-30): a dump of unorganized information, with spoilers. It now shows only what is of use at that moment, in this order:
 
-- **Controls** for what the game is being played with: touch, or else the keyboard, and a gamepad as well when one is plugged in, each with its own names for the buttons whichever was used last (`controls` in `src/input.js`). A browser does not report a pad until a button on it has been pressed. A touch screen with a pad plugged in shows both, which was not in the brief. Reloading early is on the keyboard alone, so it is listed only there, without saying whose gun it is for.
+- **How to get it back** (`HELP.again`): H on the keyboard, or the menu on the map by touch or on a pad, which have no button for it. Doug's call (2026-12-31).
+- **Controls** for what the game is being played with: touch, or else the keyboard, and a gamepad as well when one is plugged in, each with its own names for the buttons whichever was used last (`controls` in `src/input.js`). The menu button is at the top of each list (Doug, 2026-12-31). A browser does not report a pad until a button on it has been pressed. A touch screen with a pad plugged in shows both, which was not in the brief. Reloading early is on the keyboard alone, so it is listed only there, without saying whose gun it is for.
 - **Where the party is** (`HELP.here`, chosen by `helpHere` in `src/main.js`): a note for that place, if it has one, and nothing about anywhere else.
 - **The party** (`HELP.characters`): whoever has joined, the fallen included. From the title screen that is the three the game starts with.
 - **Rules** that hold everywhere.
+
+**It comes up by itself once,** in a new game started with no automatic save and nothing in the slots: after the intro's pages, and before the Regan camp, which starts when it is closed. It cannot be closed in its first half second, in case the press was meant to skip the pages. Doug's call (2026-12-31). A game left during the intro or the help counts as a saved one, so carrying on from there does not show it.
 
 What stays out, by Doug's brief: anything an on-screen hint already says or that is plain from the context (how enemies warn of an attack, which button goes back); lists of what is in a menu, which go out of date; spoilers, however far along the player is; how hard a place is; and whether something is optional, in place of which there is a general nudge to explore. Keep it up to date when the controls or rules change.

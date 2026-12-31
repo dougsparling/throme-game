@@ -28,16 +28,19 @@ export const {
 export const FORGE = { ...all.FORGE, unspent: (count) => (count === 1 ? all.FORGE.unspentOne : all.FORGE.unspent(count)) };
 
 // The help screen, opened with H (or from a menu), as lines for main.js
-// (renderHelp) to draw. Only what is of use just then is in it:
+// (renderHelp) to draw. How to get it back comes first, and after that only
+// what is of use just then:
+//   playedBy what the game is being played with: only the keyboard has a key for the help
 //   devices  what there is to play with ('keyboard', 'touch', 'pad'), a list
 //            of controls for each, with the buttons as that one calls them
 //   padId    what the browser calls the pad, if there is one
 //   who      ids of everyone who has joined
 //   here     keys of HELP.here, for where the party is
-export function help({ devices, padId, who, here }) {
+export function help({ playedBy, devices, padId, who, here }) {
   const h = all.HELP;
   const section = (heading, lines) => (lines.length ? [h.headings[heading], ...lines] : []);
   return [
+    playedBy === 'keyboard' ? h.again.keyboard : h.again.menu,
     ...devices.flatMap((d) => section(d, words.HELP[d].map((line) => fill(line, d === 'pad' ? padNames(padId) : KEY)))),
     ...section('here', here.map((key) => h.here[key])),
     ...section('characters', who.map((id) => h.characters[id])),

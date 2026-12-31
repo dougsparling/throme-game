@@ -763,6 +763,10 @@
     "options": "OPTIONS"
   },
   "HELP": {
+    "again": {
+      "keyboard": "PRESS H TO SHOW THIS AGAIN.",
+      "menu": "PRESS {menu} ON THE MAP TO FIND THIS AGAIN."
+    },
     "headings": {
       "touch": ":CONTROLS",
       "keyboard": ":KEYBOARD AND MOUSE",
@@ -772,6 +776,7 @@
       "here": ":WHERE YOU ARE"
     },
     "touch": [
+      "MENU|{menu}",
       "MOVE|THE PAD ON THE LEFT",
       "ATTACK|{attack}, THE STICK ON THE RIGHT",
       "AIM|DRAG THE STICK, OR TAP FOR THE NEAREST",
@@ -779,10 +784,10 @@
       "ABILITY|{ability}",
       "CROUCH|DOWN ON THE PAD",
       "DROP DOWN|DOWN AND {jump}, ON A GRATING OR THIN LEDGE",
-      "LOOK AHEAD|DRAG THE STICK TOWARD EITHER SIDE",
-      "MENU|{menu}"
+      "LOOK AHEAD|DRAG THE STICK TOWARD EITHER SIDE"
     ],
     "keyboard": [
+      "MENU|{menu} OR TAB",
       "MOVE|ARROWS OR WASD",
       "ATTACK|{attack}, SHIFT OR CLICK",
       "AIM|MOUSE",
@@ -792,11 +797,10 @@
       "CROUCH|DOWN OR S",
       "DROP DOWN|DOWN AND {jump}, ON A GRATING OR THIN LEDGE",
       "LOOK AHEAD|MOUSE TOWARD EITHER SIDE",
-      "MENU|{menu} OR TAB",
-      "MUTE|M",
-      "HELP|H"
+      "MUTE|M"
     ],
     "pad": [
+      "MENU|{menu} OR THE TOP BUTTON",
       "MOVE|LEFT STICK OR D-PAD",
       "ATTACK|{attack} OR RIGHT TRIGGER",
       "AIM|RIGHT STICK. LET GO FOR THE NEAREST",
@@ -804,8 +808,7 @@
       "ABILITY|{ability} OR LEFT TRIGGER",
       "CROUCH|DOWN",
       "DROP DOWN|DOWN AND {jump}, ON A GRATING OR THIN LEDGE",
-      "LOOK AHEAD|RIGHT STICK TOWARD EITHER SIDE",
-      "MENU|{menu} OR THE TOP BUTTON"
+      "LOOK AHEAD|RIGHT STICK TOWARD EITHER SIDE"
     ],
     "rules": [
       "THE FALLEN STAY FALLEN WHEN YOU LEAVE AN AREA. LOSE EVERYONE AND THE AUTOMATIC SAVE IS LOST WITH THEM, BUT NOT THE ONES YOU MADE YOURSELF.",

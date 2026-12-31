@@ -7606,7 +7606,47 @@ test('the help shows only the controls in use, whoever has joined, and the place
   assert.deepEqual(errors, []);
   const phone = await open({ touch: true });
   assert.deepEqual((await look(phone.page)).devices, ['touch']);
+  assert.ok(await phone.page.evaluate(() => { const [first] = window.throme.helpLines; return window.tells(window.WORDS.HELP.again.menu, {}, first); }), 'there is no H to press');
   await phone.close();
+});
+
+test('the help comes up after the intro in a first game, and not once there is a save', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, press = (k, n = 1) => { t.input.pressed[k] = true; t.step(n); };
+    press('attack'); // NEW GAME
+    press('attack'); // NORMAL
+    const intro = [t.mode, t.ui.menu];
+    t.step(40);
+    press('jump'); // skip the pages
+    const after = t.ui.menu, first = t.helpLines[0], level = !!t.level;
+    press('jump'); // too soon: it was meant for the pages
+    const soon = t.ui.menu;
+    t.step(40);
+    press('jump');
+    t.step(60);
+    return { intro, after, first, level, soon, end: [t.mode, t.ui.menu, t.story.beat.id] };
+  });
+  assert.deepEqual(r, { intro: ['story', undefined], after: 'help', first: WORDS.HELP.again.keyboard, level: false, soon: 'help', end: ['level', undefined, 'intro'] });
+  // Only a game in a slot: that is not a first game either.
+  await page.evaluate(() => { const t = window.throme; t.save(); t.slots.save(0); t.clearGame(); sessionStorage.setItem('keepSave', '1'); });
+  await page.reload();
+  await page.waitForFunction(() => window.throme && window.throme.mode === 'title', null, { polling: 50 });
+  const again = await page.evaluate(() => {
+    const t = window.throme, press = (k, n = 1) => { t.input.pressed[k] = true; t.step(n); };
+    const ids = t.ui.ids;
+    for (let i = 0; i < 5 && t.ui.ids[t.ui.at] !== 'new'; i++) press('down');
+    press('attack');
+    press('attack');
+    t.step(40);
+    press('jump');
+    const help = t.ui.menu === 'help';
+    t.step(60);
+    return { ids, help, mode: t.mode };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(again, { ids: ['load', 'new', 'options'], help: false, mode: 'level' });
 });
 
 test('the page shows that it is loading until the title screen is up, and nothing half filled in', async () => {
