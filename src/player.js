@@ -1064,13 +1064,14 @@ export class Player {
     this.flash = 4;
   }
 
-  // Where Judas's sight line would end: at the mouse, or the first wall on the way.
+  // Where Judas's sight line would end: at the mouse, or the first thing on
+  // the way that stops a shot.
   sightEnd(m, aim) {
     const dx = aim.x - m.x, dy = aim.y - m.y, dist = Math.min(RIFLE_RANGE, Math.hypot(dx, dy)) || 1;
     const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
     for (let i = 4; i < dist; i += 3) {
       const x = m.x + ux * i, y = m.y + uy * i;
-      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE))) return { x, y };
+      if (this.level.solidAt(Math.floor(x / TILE), Math.floor(y / TILE), true)) return { x, y };
     }
     return { x: m.x + ux * dist, y: m.y + uy * dist };
   }

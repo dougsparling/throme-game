@@ -2938,7 +2938,7 @@ test('rage: three quarters more damage, faster, a point off every hit, then spen
     const bear = w.beasts.find((b) => b.kind === 'bear');
     w.beasts = []; // hit directly, out of the level, so it never comes for him
     t.step(10);
-    const hit = () => { const hp = bear.hp; w.damageHunter(bear, 3, true); return hp - bear.hp; };
+    const hit = () => { const hp = bear.hp; w.damageHunter(bear, 3, true, 'melee'); return hp - bear.hp; };
     const calm = { dealt: hit(), speed: p.speedUp, jump: p.jumpVelocity };
     t.input.ability = true; t.step(1); t.input.ability = false; t.step(1);
     const health = p.hp;
@@ -4350,6 +4350,9 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
     const o = t.overworld, ships = o.raid ? o.raid.ships : [];
     // A game left on the bridge picks up with the ship lifting off, and then it is gone from the pad.
     const at = { gone: ships.filter((s) => s.gone).length, beat: t.story.beat.id, mode: t.mode };
+    const nav = t.level.panels.at(-1).x; // whoever takes it up stops a tile short of the console
+    for (let i = 0; i < 260; i++) t.step(1);
+    at.short = (nav - t.level.npcs.at(-1).x) / 16;
     for (let i = 0; i < 1500 && t.mode !== 'voyage'; i++) t.step(1);
     return { ...at, flown: ships.filter((s) => s.flown).length, pad: o.get(ships[4].x, ships[4].y), next: t.story.beat.id, cutscene: t.voyage.kind };
   });
@@ -4362,7 +4365,7 @@ test('a launch tower falls once both its beams are down and a worm takes its shi
   assert.deepEqual(r.ram, { scene: 'ram', rammed: true, inside: 'ship' });
   assert.deepEqual(r.inside, { laser: true, on: true, ceiling: true, burnt: true, shotsPass: true, off: true });
   assert.deepEqual(r.bridge, { beat: 'bridge', mode: 'liftoff', goal: 'liftoff' });
-  assert.deepEqual(loaded, { gone: 4, beat: 'bridge', mode: 'liftoff', flown: 1, pad: loaded.pad, next: 'voyage', cutscene: 'surface' });
+  assert.deepEqual(loaded, { gone: 4, beat: 'bridge', mode: 'liftoff', flown: 1, pad: loaded.pad, next: 'voyage', cutscene: 'surface', short: 1 });
   assert.notEqual(loaded.pad, r.shipTile, 'the ship is still on the pad');
 });
 
@@ -6182,6 +6185,11 @@ test('the assemblers: one that falls lies there with its health over again, a me
     p.x = 20; p.invulnerable = 0; c.x = w.conduits[0].x; c.state = 'recover'; c.timer = 200;
     t.step(60);
     out.blown = [w.conduits[0].state, c.state, p.hp === hp];
+    // What it does to a machine is its own, however angry whoever is on screen is.
+    const [big] = only(['fabricator', 160]);
+    const blast = (rage) => { p.rage = rage; big.hp = 40; w.conduits = [{ x: big.x + big.w / 2, top: 64, bottom: 208, bulbs: [big.y + big.h / 2], state: 'fuse', t: 999 }]; w.updateConduits(p); return 40 - big.hp; };
+    out.fixed = blast(0) === blast(100);
+    p.rage = 0;
     // It goes at any height, and both bulbs together, so nobody is over it or between them.
     w.beasts = [];
     out.tall = [66, 122, 208 - p.h].map((y) => {
@@ -6197,7 +6205,7 @@ test('the assemblers: one that falls lies there with its health over again, a me
   assert.deepEqual(errors, []);
   assert.deepEqual(r, {
     falls: [true, 'wreck', true], holds: 'wreck', gone: true, mended: [true, true, true], fabricator: [true, true], swarm: 5,
-    wall: 0, rattles: 'rattle', stops: [0, false, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], over: [2, 2, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,hang', 3, 'chase', 64], blocks: 'true,true,true', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], tall: '4,4,4',
+    wall: 0, rattles: 'rattle', stops: [0, false, true], poured: 'panel,builder panel,builder,mender', bolt: [1, 0, 0], over: [2, 2, 0], charges: 'charging', shock: [3, 3, 0], rigger: ['chase,tell,hang', 3, 'chase', 64], blocks: 'true,true,true', duct: '64', fuse: 'fuse', blown: ['spent', 'wreck', true], fixed: true, tall: '4,4,4',
   });
 });
 
@@ -6549,6 +6557,74 @@ test('in the lane of a foot patrol the scouts keep well clear of both ways out, 
   await close();
   assert.deepEqual(errors, []);
   assert.deepEqual(r, { '-1': [true, true], 1: [true, true] });
+});
+
+test('nobody in the encampment starts inside a crate, and there is somebody behind every barricade on the way out', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { buildCampAmbush, buildCampBreakout, TILE } = await import('/src/level.js');
+    const inside = [], lots = new Set();
+    for (let alert = 0; alert <= 3; alert++) {
+      for (let i = 0; i < 40; i++) {
+        for (const lv of [buildCampAmbush(Math.random, alert), buildCampBreakout(Math.random, Math.max(1, alert))]) {
+          for (const s of lv.beastSpots) {
+            for (const x of [s.x, s.x + 9]) if (lv.solidAt(Math.floor(x / TILE), Math.floor((s.y - 1) / TILE))) inside.push(`${lv.kind} ${s.x / TILE | 0}`);
+          }
+          if (lv.kind === 'breakout') lots.add(new Set(lv.beastSpots.map((s) => s.pack)).size);
+        }
+      }
+    }
+    return { inside: [...new Set(inside)], lots: [...lots] };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { inside: [], lots: [3] });
+});
+
+test('Squishy hops a wall two tiles high by himself, and not one of three', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player;
+    t.dev.hooks.fillRoster();
+    const over = (high) => {
+      t.enterAmbush(null, 0);
+      const w = t.world, lv = t.level, floor = Math.floor(lv.pixelHeight / 16) - 2;
+      w.beasts = [];
+      w.debris = [];
+      for (let x = 2; x < 20; x++) for (let y = 0; y < floor; y++) lv.set(lv.fg, x, y, x === 11 && y >= floor - high ? T.CRATE : 0);
+      p.setCharacter(t.characters.find((c) => c.id === 'burke'), w);
+      const stand = (x, n) => { for (let i = 0; i < n; i++) { p.x = x; p.y = floor * 16 - p.h; p.vx = p.vy = 0; p.invulnerable = 99; t.step(1); } };
+      stand(7 * 16, 80);
+      const from = w.golem.x;
+      stand(15 * 16, 260);
+      return [from < 11 * 16, w.golem.x > 11 * 16];
+    };
+    return { two: over(2), three: over(3) };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { two: [true, true], three: [true, false] });
+});
+
+test("Judas's sight line stops where his shot would: at a grating, and not at a laser wall", async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(async () => {
+    const { T } = await import('/src/level.js');
+    const t = window.throme, p = t.player;
+    t.enterAmbush(null, 0);
+    const lv = p.level = t.level;
+    for (let x = 0; x < 20; x++) lv.set(lv.fg, x, 4, 0);
+    const end = () => Math.floor(p.sightEnd({ x: 40, y: 72 }, { x: 200, y: 72 }).x / 16);
+    const clear = end();
+    lv.walls.push({ x0: 6, x1: 6, y0: 0, y1: 12, on: true, laser: true });
+    const laser = end();
+    lv.set(lv.fg, 8, 4, T.GRATE);
+    return { clear, laser, grate: end() };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { clear: 12, laser: 12, grate: 8 });
 });
 
 test('on the burning map no direction is a clear run, and waiting for the fires still gets everywhere unburnt', async () => {

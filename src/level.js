@@ -1506,7 +1506,7 @@ function buildBurningRuin() {
 // open ground to each way out, and the scouts keep off it (`scoutPen`):
 // backed up against an exit they could not be reached without leaving (Doug,
 // 2026-12-29, when it was made twelve tiles longer).
-const CAMP_SPOTS = [10, 13, 16, 28, 31, 34]; // where an Epsilon can stand
+const CAMP_SPOTS = [10, 13, 16, 28, 30, 34]; // where an Epsilon can stand: clear of the crates
 const CAMP_CLEAR = 8;                        // tiles at each end the scouts keep off
 const CAMP_PATROL_MOST = 6;
 export function buildCampAmbush(rand = Math.random, alert = 0) {
@@ -1554,7 +1554,9 @@ export function buildCampAmbush(rand = Math.random, alert = 0) {
 // one more for each time the camp has been alerted, at most seven; each
 // barricade's lot comes on together. Doug's brief (2026-11-17); the layout
 // and the numbers are invented.
-const BREAKOUT_SPOTS = [[15, 0], [17, 0], [25, 1], [27, 1], [34, 2], [36, 2], [30, 1]]; // [tile, which barricade's lot]
+// The spots are filled in order, so one behind each barricade comes first:
+// [tile, which barricade's lot], clear of the crates.
+const BREAKOUT_SPOTS = [[15, 0], [25, 1], [34, 2], [36, 2], [17, 0], [27, 1], [29, 1]];
 const BREAKOUT_MOST = 7;
 export function buildCampBreakout(rand = Math.random, alert = 1) {
   const W = 42, EDGE = 2;

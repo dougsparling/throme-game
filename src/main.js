@@ -1816,7 +1816,7 @@ async function start(carryOn = false) {
   // invented. Ticks, but for `speed` (pixels a tick), `accel`, and `from`
   // and `console` (tiles):
   const LIFT = { walk: 35, speed: 1.1, from: 33, works: 120, shakes: 45, accel: 0.0022 };
-  LIFT.console = DECK_PANELS[DECK_PANELS.length - 1][0]; - 1;                       // the tile to stand on: just short of it
+  LIFT.console = DECK_PANELS[DECK_PANELS.length - 1][0] - 1;                        // the tile to stand on: just short of it
   LIFT.there = LIFT.walk + Math.ceil((LIFT.console - LIFT.from) * TILE / LIFT.speed); // at the console
   LIFT.engines = LIFT.there + LIFT.works;                                         // they light, and the ship shakes
   LIFT.up = LIFT.engines + LIFT.shakes;                                           // and it leaves the ground

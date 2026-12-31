@@ -1003,7 +1003,7 @@ export function drawShimmer(ctx, x, y, w, h, tick) {
 const GOLEM_W = 14, GOLEM_H = 22, GOLEM_SPRITE_W = 20, GOLEM_SPRITE_H = 24;
 const GOLEM_SPEED = 1.1;       // a shamble (Doug, 2026-12-29)
 const GOLEM_ACCEL = 0.15;
-const GOLEM_HOP = -5.4;        // over anything a tile high, by himself
+const GOLEM_HOP = -5.4;        // over anything up to two tiles high, by himself (Doug, 2026-12-30)
 const GOLEM_REACH = 16;        // in front of him
 const GOLEM_DAMAGE = 8;        // medium: as much as a thrown scrap, and less than Atlas's sword (10)
 const GOLEM_SWING = 14;        // ticks the swing is drawn for
@@ -1537,7 +1537,7 @@ export class World {
     // party's doing: in a rage it hits harder (not what the reflect crystal
     // sent back: that is the same as it was), and Atlas's sword half as hard
     // again once it is honed. The two add (crystal.js, combine).
-    const raging = this.player && this.player.rage > 0 && source !== 'reflect' && source !== 'cut'; // a cut vine's damage is fixed
+    const raging = source && this.player && this.player.rage > 0 && source !== 'reflect' && source !== 'cut'; // a cut vine's damage is fixed
     damage *= combine(raging ? POWERS.rage.damage : 1, source === 'honed' ? HONED.damage : 1);
     if (hunter.kind === 'walter' && this.finale) return 0;
     const cx = hunter.x + hunter.w / 2, cy = hunter.y + hunter.h / 2;

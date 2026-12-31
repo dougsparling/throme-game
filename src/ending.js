@@ -34,6 +34,7 @@ import { drawText, drawCentred, textWidth, wrapText } from './font.js';
 import { ENDING } from './text.js';
 
 const TILE = 16;
+const RIDE = 13; // Jasper on his plate, as in player.js
 const SECOND = 60;
 const ENDING_PARTS = ['star', 'map', 'hill'];
 
@@ -661,7 +662,7 @@ export class Ending {
         ctx.drawImage(this.plate, x - 10, py);
         ctx.fillStyle = 'rgba(140, 160, 255, 0.75)';
         for (let k = 0; k < 3; k++) ctx.fillRect(x - 7 + ((k * 6 + (Math.floor(t / 5) % 3) * 2) % 15), py + 5, 2, 1);
-        ctx.drawImage(sheet, 12 * 16, 0, 16, 32, x - 8, py - 32, 16, 32);
+        ctx.drawImage(sheet, RIDE * 16, 0, 16, 32, x - 8, py - 32, 16, 32);
       } else ctx.drawImage(sheet, 0, 0, 16, 32, x - 8, feet - 32, 16, 32);
     });
 
