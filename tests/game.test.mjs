@@ -6559,6 +6559,28 @@ test('in the lane of a foot patrol the scouts keep well clear of both ways out, 
   assert.deepEqual(r, { '-1': [true, true], 1: [true, true] });
 });
 
+test('a dev jump back to an earlier beat starts it as it would be, whatever was being played', async () => {
+  const { page, errors, close } = await open();
+  const r = await page.evaluate(() => {
+    const t = window.throme, h = t.dev.hooks, at = (id) => h.beats.findIndex((b) => b.id === id);
+    const read = () => { for (let i = 0; i < 40 && t.mode === 'story'; i++) { t.input.pressed.cancel = true; t.step(40); } };
+    h.jumpTo(at('ships') + 1); h.fillRoster(); // Thomas has come to the port, and goes out like anyone
+    const thomas = t.characters.find((c) => c.id === 'thomas');
+    if (!t.party.includes(thomas)) { h.toggle(t.party.at(-1).id); h.toggle('thomas'); }
+    const along = t.party.includes(thomas);
+    h.jumpTo(at('months')); // he is seeing to the abandoned Village then
+    const back = t.party.includes(thomas);
+    h.jumpTo(at('gan')); read(); // with the pages of a beat read
+    h.jumpTo(at('gan'));
+    const gan = { desert: t.overworld.desertOpen, patrols: t.campMap.bikes.length > 0, world: h.status().world };
+    h.jumpTo(at('arrival'));
+    return { along, back, gan, world: h.status().world };
+  });
+  await close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r, { along: true, back: false, gan: { desert: false, patrols: true, world: 'the encampment' }, world: 'Soltaris' });
+});
+
 test('nobody in the encampment starts inside a crate, and there is somebody behind every barricade on the way out', async () => {
   const { page, errors, close } = await open();
   const r = await page.evaluate(async () => {

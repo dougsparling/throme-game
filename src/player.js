@@ -155,13 +155,12 @@ const SHOTGUN_LIFT_MAX = 2.6;
 // `who` has it. One with `pips` holds a shot, or two with the quiver
 // crystal, and is always reloading while he is on screen: `pips` is the
 // ticks each takes to come back, the first and then the second, from the
-// last shot fired, which starts it over. The
-// first is back by the time he could fire again anyway, so without quiver
-// they never notice. The second takes a pause: fired as fast as they go,
-// they fire one at a time as ever. Judas gets his in half a second more
-// than it takes to fire again, which by pausing for it makes a third more
-// damage, about what quiver is worth to Thomas. Michael's come back while
-// his arrowheads fly. Doug's brief (2026-12-26); the numbers are invented.
+// last shot fired, which starts it over. The first is back by the time he
+// could fire again anyway, so without quiver they never notice. The second
+// takes a pause: fired as fast as they go, they fire one at a time as ever.
+// Judas gets his in half a second more than it takes to fire again, which by
+// pausing for it makes about a quarter more damage (two shots every 96 ticks
+// against one every 60). Michael's come back while his arrowheads fly. Doug's brief (2026-12-26); the numbers are invented.
 // The quiver crystal makes a magazine bigger (capacity).
 // The shotgun's eight shells are Doug's (2026-12-22), and so are the twenty
 // needles that grow back at half the rate he fires them (2026-12-23).

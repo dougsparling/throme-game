@@ -4599,6 +4599,8 @@ async function start(carryOn = false) {
   // its health and its crystal are left alone. The beat's pages then play
   // as usual, and drop the party wherever the beat starts.
   function devJumpTo(index) {
+    pagesRead = false;               // none of the beat's yet, whatever was being played
+    helpCame = index > LANDING_BEAT; // before anything asks where Thomas is
     overworld.reset();
     visitForfeited = false;
     overworld.boost = upgraded ? ORION_BOOST : 1; // the party keeps what it has, the faster Orion included
@@ -4648,7 +4650,6 @@ async function start(carryOn = false) {
     ambushDir = null;
     raidBuggy = null;
     kneel = null;
-    helpCame = index > LANDING_BEAT;
     recallSquad();
     menu.open = false;
     devStandUp();
@@ -4851,7 +4852,7 @@ async function start(carryOn = false) {
       difficulty: difficulty.id,
       orionBoost: upgraded,
       beat: story.index,
-      world: map === molunis ? 'Molunis' : 'Throme',
+      world: map === molunis ? 'Molunis' : map === campMap ? 'the encampment' : map === soltaris ? 'Soltaris' : 'Throme',
       mode,
       roster: CHARACTERS.map((c) => ({
         id: c.id, name: c.name, worn: wornBy(c).map((k) => CRYSTAL_KINDS[k].name).join(', '),

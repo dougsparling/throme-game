@@ -54,6 +54,7 @@ async function open(d) {
     const from = ends.find((e) => e.direction === 'in'), to = ends.find((e) => e.direction === 'out').endpointNumber;
     const send = (bytes, count = sent++) => { bytes = Uint8Array.from(bytes); bytes[2] = count; return d.transferOut(to, bytes); };
     for (const packet of START) await send(packet);
+    if (device !== d) throw new Error('turned off'); // while it was being started
 
     pad = {
       id: `${d.productName} (USB, Xbox layout)`, index: 100, connected: true, mapping: 'standard', timestamp: 0,

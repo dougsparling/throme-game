@@ -35,7 +35,7 @@ node tools/bot/study.mjs games --seeds 48 --bench nobody,atlas --each 32 --out g
 node tools/bot/study.mjs games --plans all --seeds 40 --out plans.json                      # different ways of playing (PLANS in study.mjs)
 node tools/bot/study.mjs bosses --seeds 12 --out bosses.json                                # everyone against each boss, with each kind of crystal
 node tools/bot/study.mjs solo --seeds 10 [--pacifist] --out solo.json                       # everyone alone in every area, or without attacking
-node tools/bot/exploits.mjs                                                                 # farming Saigon for vials, Malloc healing off the endless drones, standing still
+node tools/bot/exploits.mjs                                                                 # farming Saigon for vials (closed now: an enemy carries one only the first time), Malloc healing off the endless drones, standing still
 ```
 
 Bear in mind who is playing: it is poor with Jasper's telekinesis and with anything perched out of a line of sight, so a bad result for him, or for a game without Michael, says more about it than about the game.
