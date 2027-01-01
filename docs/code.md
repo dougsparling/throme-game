@@ -96,6 +96,14 @@ deploy/deploy.sh --skip-tests  # when they have just passed on this commit
 - What a link to the site shows where it is posted (picture, title, description) is the `og:` tags in `index.html`. They hold the site's whole address, so they change with it. The picture, `assets/link_card.png`, is the letters of `docs/images/title.png` in two rows, on the page's background at 1200x630. Slack shows only the square in the middle, and other apps the whole width, so what matters has to fit in the middle 630x630. Apps remember a picture by its address: give a new one a new file name, and keep the old name working (`deploy/nginx.conf`), or cards already posted lose their picture.
 - `deploy/argocd-app.yaml` sets Argo CD up, and is applied by hand once.
 
+### itch.io
+
+`tools/itch.sh` packs the last commit as `dist/throme-itch.zip` (`dist/` is not in git), to upload by hand to a project whose kind is HTML. It is the same files as the site, and needs nothing changed: every path in the game is relative, which itch.io requires.
+
+- Embed it in the page at 768x780, which is three times the game's size with the line under it, and tick "Mobile friendly", with landscape as the orientation.
+- A new version is a new zip, uploaded in place of the old one. Nothing is sent there by `deploy/deploy.sh`.
+- Saves made there are separate from the site's.
+
 ## Tests
 
 The game has no dependencies, but its tests drive it in a headless browser, so they need Node and Playwright:

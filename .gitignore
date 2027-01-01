@@ -28,3 +28,6 @@ tools/bot/runs/
 # Notes for this machine only.
 AGENTS.local.md
 docs/release-checklist.md
+
+# Packages for other sites (tools/itch.sh), and pictures for their pages.
+dist/
