@@ -93,6 +93,7 @@ deploy/deploy.sh --skip-tests  # when they have just passed on this commit
 - To go back, `git revert` the "Deploy" commit and push `main`.
 - Files are served with `private, no-cache`, so browsers ask each time and never mix old modules with new ones. With `no-cache` alone, Cloudflare told browsers to keep scripts and images for four hours.
 - Saves are kept by the browser for the site's address, so changing the address loses them.
+- What a link to the site shows where it is posted (picture, title, description) is the `og:` tags in `index.html`. They hold the site's whole address, so they change with it. The picture, `assets/link_preview.png`, is `docs/images/title.png` centred on the page's background at 1200x630.
 - `deploy/argocd-app.yaml` sets Argo CD up, and is applied by hand once.
 
 ## Tests
