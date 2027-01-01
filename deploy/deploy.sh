@@ -3,6 +3,8 @@
 #
 #   deploy/deploy.sh [--skip-tests]
 #
+# It then puts the same commit on itch.io (tools/itch.sh); ITCH=no leaves that out.
+#
 # REGISTRY is where this machine pushes images. The cluster pulls the same ones from
 # localhost:32000 (deploy/k8s/kustomization.yaml).
 # If Docker cannot reach it over the local network, go through SSH:
@@ -14,6 +16,7 @@ REGISTRY="${REGISTRY:-registry.local:32000}"
 REMOTE="${REMOTE:-gitea}"   # the one Argo CD follows
 MIRROR="${MIRROR:-github}"  # gets the same main once the site is serving it
 SITE="${SITE:-https://throme.cyberdeck.dev}"
+ITCH="${ITCH:-yes}"
 KUSTOMIZATION=deploy/k8s/kustomization.yaml
 
 die() { echo "$*" >&2; exit 1; }
@@ -21,6 +24,7 @@ die() { echo "$*" >&2; exit 1; }
 [[ "$(git branch --show-current)" == main ]] || die "not on main"
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "there are changes that are not committed"
 [[ -z "$(git ls-files --others --exclude-standard -- index.html src assets deploy)" ]] || die "there are new files that are not committed"
+[[ "$ITCH" == no ]] || tools/itch.sh --check || die "nothing has been deployed (ITCH=no deploys without itch.io)"
 git fetch --quiet "$REMOTE" main
 git merge-base --is-ancestor "$REMOTE/main" HEAD || die "$REMOTE has commits that are not here: rebase first"
 
@@ -42,6 +46,7 @@ for _ in $(seq 60); do
   if [[ "$(curl -fsS -m 10 "$SITE/version.txt" 2>/dev/null)" == "$tag" ]]; then
     echo "$SITE is serving $tag"
     git push "$MIRROR" main || die "the site is up to date, but $MIRROR is not: git push $MIRROR main"
+    [[ "$ITCH" == no ]] || tools/itch.sh --push "$tag" || die "the site is up to date, but itch.io is not: tools/itch.sh --push $tag"
     exit 0
   fi
   sleep 10

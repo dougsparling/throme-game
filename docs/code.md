@@ -85,7 +85,7 @@ node tools/text/text.mjs check                         # also run by the tests
 The site at <https://throme.cyberdeck.dev> is `index.html`, `src/` and `assets/` in an nginx image (`Dockerfile`, `deploy/nginx.conf`), with no build step. Argo CD runs what `deploy/k8s/` on `main` says.
 
 ```sh
-deploy/deploy.sh               # test, build, push the image, commit its tag, push main, wait for the site, push to GitHub
+deploy/deploy.sh               # test, build, push the image, commit its tag, push main, wait for the site, push to GitHub and itch.io
 deploy/deploy.sh --skip-tests  # when they have just passed on this commit
 ```
 
@@ -98,10 +98,11 @@ deploy/deploy.sh --skip-tests  # when they have just passed on this commit
 
 ### itch.io
 
-`tools/itch.sh` packs the last commit as `dist/throme-itch.zip` (`dist/` is not in git), to upload by hand to a project whose kind is HTML. It is the same files as the site, and needs nothing changed: every path in the game is relative, which itch.io requires.
+The game is also at <https://dougsparling.itch.io/throme>. `tools/itch.sh` packs the last commit as `dist/throme-itch.zip` (`dist/` is not in git): the same files as the site, with nothing changed, since every path in the game is relative, which itch.io requires. `tools/itch.sh --push` also uploads it, and `deploy/deploy.sh` does that last, with the commit it has just put on the site (`ITCH=no` leaves it out).
 
+- Uploading is done by [butler](https://itch.io/docs/butler/), itch.io's own tool. It needs `butler login` once on each machine.
+- It goes to the channel `html5`. The first upload to a channel has to be marked "This file will be played in the browser" on the project's edit page; later ones replace it and stay marked.
 - Embed it in the page at 768x780, which is three times the game's size with the line under it, and tick "Mobile friendly", with landscape as the orientation.
-- A new version is a new zip, uploaded in place of the old one. Nothing is sent there by `deploy/deploy.sh`.
 - Saves made there are separate from the site's.
 
 ## Tests
