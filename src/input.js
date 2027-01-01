@@ -340,6 +340,7 @@ export function initInput(canvas, size, on) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') return;
     e.preventDefault();
+    if (!document.hasFocus()) window.focus(); // in a frame on another site, preventDefault keeps the click from bringing the keyboard with it
     trackMouse(e);
     readButtons(e, true);
   });

@@ -7799,3 +7799,19 @@ test('the link to the source is under the game on a computer, does not take the 
   assert.equal(await phone.page.locator('#hint a').isVisible(), false);
   await phone.close();
 });
+
+test('a click on the game brings it the keyboard when another site has it in a frame', async () => {
+  const context = await browser.newContext(), page = await context.newPage();
+  await page.goto(`http://localhost:${PORT}/package.json`); // not the game's 127.0.0.1, so another site to the browser; which file does not matter
+  await page.setContent(`<button>next</button><br><iframe src="${URL_}" width="700" height="600"></iframe>`);
+  const game = page.frames().find((f) => f.url() === URL_);
+  await game.waitForFunction(() => window.throme && window.throme.mode === 'title');
+  for (const where of [page, game]) await where.evaluate(() => { window.keys = []; window.addEventListener('keydown', (e) => window.keys.push(e.code)); });
+  await page.click('button');
+  await page.keyboard.press('ArrowLeft');
+  await game.click('canvas');
+  await page.keyboard.press('ArrowRight');
+  const keys = { outer: await page.evaluate(() => window.keys), game: await game.evaluate(() => window.keys) };
+  await context.close();
+  assert.deepEqual(keys, { outer: ['ArrowLeft'], game: ['ArrowRight'] });
+});
