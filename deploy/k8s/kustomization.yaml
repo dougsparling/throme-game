@@ -9,4 +9,4 @@ images:
   # deploy/deploy.sh sets the tag: the commit the image was built from.
   - name: throme
     newName: localhost:32000/throme
-    newTag: "d7dd37f68225"
+    newTag: "bc3281c40a67"
