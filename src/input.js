@@ -340,8 +340,11 @@ export function initInput(canvas, size, on) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') return;
     e.preventDefault();
-    if (!document.hasFocus()) window.focus(); // in a frame on another site, preventDefault keeps the click from bringing the keyboard with it
     trackMouse(e);
+    // In a frame on another site, preventDefault keeps the click from bringing
+    // the keyboard with it. That click is only to come back to the game, so it
+    // is not a press: its button counts as down already.
+    if (!document.hasFocus()) { window.focus(); buttons = e.buttons; return; }
     readButtons(e, true);
   });
   window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') readButtons(e, false); });

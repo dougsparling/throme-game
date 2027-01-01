@@ -7800,7 +7800,7 @@ test('the link to the source is under the game on a computer, does not take the 
   await phone.close();
 });
 
-test('a click on the game brings it the keyboard when another site has it in a frame', async () => {
+test('a click on the game brings it the keyboard when another site has it in a frame, and does nothing else', async () => {
   const context = await browser.newContext(), page = await context.newPage();
   await page.goto(`http://localhost:${PORT}/package.json`); // not the game's 127.0.0.1, so another site to the browser; which file does not matter
   await page.setContent(`<button>next</button><br><iframe src="${URL_}" width="700" height="600"></iframe>`);
@@ -7809,9 +7809,20 @@ test('a click on the game brings it the keyboard when another site has it in a f
   for (const where of [page, game]) await where.evaluate(() => { window.keys = []; window.addEventListener('keydown', (e) => window.keys.push(e.code)); });
   await page.click('button');
   await page.keyboard.press('ArrowLeft');
-  await game.click('canvas');
+  // The title's first choice would be taken by a press: not by this one, even dragged while it is held.
+  const box = await game.locator('canvas').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const settle = () => game.evaluate(() => new Promise((done) => { let n = 0; const tick = () => (++n < 10 ? requestAnimationFrame(tick) : done()); tick(); }));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y, { steps: 4 });
+  await settle();
+  await page.mouse.up();
+  await settle();
+  assert.equal(await game.evaluate(() => window.throme.ui.menu), 'title'); // not on to how hard, which is where a new game goes
   await page.keyboard.press('ArrowRight');
   const keys = { outer: await page.evaluate(() => window.keys), game: await game.evaluate(() => window.keys) };
+  await page.mouse.click(x, y); // and the next one is a press like any other
+  await game.waitForFunction(() => window.throme.ui.menu === 'difficulty', null, { timeout: 5000 });
   await context.close();
   assert.deepEqual(keys, { outer: ['ArrowLeft'], game: ['ArrowRight'] });
 });
